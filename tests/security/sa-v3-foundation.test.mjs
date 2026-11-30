@@ -8,6 +8,7 @@ const read = (file) => readFileSync(new URL("../../" + file, import.meta.url), "
 const migrations = [
   read("db/migrations/0001_sa_v3_core.sql"),
   read("db/migrations/0002_sa_v3_messaging_photos.sql"),
+  read("db/migrations/0003_sa_v3_compatibility.sql"),
 ];
 const sql = migrations.join("\n");
 
@@ -23,11 +24,13 @@ test("D1 foundation never writes demo/legacy Supabase rows", () => {
 test("D1 schema has the required access, content and notification entities", () => {
   const tables = Array.from(sql.matchAll(/CREATE TABLE IF NOT EXISTS\s+(sa_[a-z0-9_]+)/gi), m => m[1]);
   assert.equal(new Set(tables).size, tables.length, "duplicate table");
+  assert.equal(tables.length, 25, "all PWA feature tables should exist");
   for (const table of [
     "sa_organizations", "sa_users", "sa_sessions", "sa_memberships", "sa_user_permissions",
     "sa_addresses", "sa_people", "sa_jobs", "sa_work_schedules",
     "sa_photo_metadata", "sa_staff_messages", "sa_staff_message_receipts",
-    "sa_push_subscriptions", "sa_push_outbox", "sa_activity_log"
+    "sa_push_subscriptions", "sa_push_outbox", "sa_activity_log",
+    "sa_recruitment_links", "sa_account_directory", "sa_staff_message_purge_audit"
   ]) assert.ok(tables.includes(table), table + " missing");
   const targets = Array.from(sql.matchAll(/REFERENCES\s+(sa_[a-z0-9_]+)\s*\(/gi), m => m[1]);
   for (const target of targets) assert.ok(tables.includes(target), "FK target missing: " + target);
