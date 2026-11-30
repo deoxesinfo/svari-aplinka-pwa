@@ -57,7 +57,7 @@ export function json(status: number, body: Record<string, unknown>): Response {
 }
 const error = (status: number, code: string): Response =>
   json(status, { ok: false, code });
-function cookieValue(request: Request): string | null {
+export function cookieValue(request: Request): string | null {
   const header = request.headers.get("cookie") || "";
   const matches = header.split(";").map(s => s.trim()).filter(s => s.startsWith(COOKIE + "="));
   if (matches.length !== 1) return null;
@@ -66,7 +66,7 @@ function cookieValue(request: Request): string | null {
   const token = onlyCookie.slice(COOKIE.length + 1);
   return SESSION.test(token) ? token : null;
 }
-async function sha256(value: string): Promise<string> {
+export async function sha256(value: string): Promise<string> {
   const bytes = new TextEncoder().encode(value);
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
   return Array.from(digest, b => b.toString(16).padStart(2, "0")).join("");
