@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {dispatchAction} from '../../server/security/action-gateway.ts';
 const org='11111111-2222-4333-8444-555555555555',id='22222222-3333-4444-8555-666666666666';
-const body={action:'core.edit',collection:'jobs',id,version:'2026-11-30T00:00:00.000Z',data:{notes:'Test'}};
+const body={action:'core.edit',collection:'jobs',id,version:'v1:'+'a'.repeat(64),data:{notes:'Test'}};
 const req=(value=body,headers={})=>new Request('https://test.pages.dev/api/v3/actions',{method:'POST',headers:{origin:'https://test.pages.dev','x-organization-id':org,'content-type':'application/json',...headers},body:JSON.stringify(value)});
 test('valid input selects only server allowlisted handler',async()=>{let calls=0;const r=await dispatchAction(req(),'true',{'core.edit':async(o,b)=>{calls++;assert.equal(o,org);assert.deepEqual(b,body);return Response.json({ok:true})}});assert.equal(r.status,200);assert.equal(calls,1)});
 test('cross origin, disabled flag and unknown scope fail before dispatch',async()=>{const handler={'core.edit':async()=>{throw Error('must not call')}};assert.equal((await dispatchAction(req(body,{origin:'https://evil.invalid'}),'true',handler)).status,403);assert.equal((await dispatchAction(req(),'false',handler)).status,503);assert.equal((await dispatchAction(req(body,{'x-organization-id':'other'}),'true',handler)).status,400)});

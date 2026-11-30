@@ -2,14 +2,15 @@ import type {Address,Job,Person,RecruitmentLink} from "./types";
 import type {V3Access} from "./sa-v3-auth-client";
 export type V3Collections={addresses:Address;jobs:Job;people:Person;recruitmentLinks:RecruitmentLink;calendar:Job};
 type Collection=keyof V3Collections;
+export type Versioned<T>=T & {recordVersion:string};
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 type Options={signal?:AbortSignal;range?:{from:string;to:string}};
 function record(value:unknown):value is Record<string,unknown>{return !!value&&typeof value==="object"&&!Array.isArray(value)}
 /** Only same-origin API. No cache, legacy credentials, demo or partial results. */
-export async function readV3Collection<K extends Collection>(organizationId:string,collection:K,options:Options={}):Promise<V3Collections[K][]>{
+export async function readV3Collection<K extends Collection>(organizationId:string,collection:K,options:Options={}):Promise<Versioned<V3Collections[K]>[]>{
  if(!UUID.test(organizationId)||!["addresses","jobs","people","recruitmentLinks","calendar"].includes(collection))throw Error("Neteisinga duomenų užklausa");
  if((collection==="calendar")!==Boolean(options.range))throw Error("Neteisingas datos intervalas");
- const result:V3Collections[K][]=[];let cursor="";
+ const result:Versioned<V3Collections[K]>[]=[];let cursor="";
  for(let page=0;page<500;page++){
  const params=new URLSearchParams({collection});if(cursor)params.set("after",cursor);
  if(options.range){params.set("from",options.range.from);params.set("to",options.range.to)}
@@ -18,8 +19,8 @@ export async function readV3Collection<K extends Collection>(organizationId:stri
  const body:unknown=await response.json();
  if(!record(body)||body["ok"]!==true||!Array.isArray(body["items"])||body["items"].length>200)throw Error("Neteisingas serverio atsakymas");
  for(const item of body["items"]){
-  if(!record(item)||typeof item["id"]!=="string"||!UUID.test(item["id"])||item["id"]<=cursor)throw Error("Neteisinga duomenų seka");
-  cursor=item["id"];result.push(item as unknown as V3Collections[K]);
+  if(!record(item)||typeof item["id"]!=="string"||!UUID.test(item["id"])||item["id"]<=cursor||typeof item["recordVersion"]!=="string"||!/^v1:[a-f0-9]{64}$/.test(item["recordVersion"]))throw Error("Neteisinga duomenų seka");
+  cursor=item["id"];result.push(item as unknown as Versioned<V3Collections[K]>);
  }
  const next=body["nextCursor"];
  if(next===null)return result;

@@ -1,4 +1,5 @@
 import {sameOriginPost} from './request-origin.ts';
+import {RECORD_VERSION} from './record-version.ts';
 const MAX=32768;
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const SHAPES={
@@ -26,7 +27,7 @@ export function validActionBody(action:Action,body:Data):boolean{
  const confirmation=body['confirmed']===undefined||typeof body['confirmed']==='boolean';
  switch(action){
  case 'core.create':return collection&&isRecord(body['data']);
- case 'core.edit':return collection&&id&&typeof body['version']==='string'&&body['version'].length<=40&&Number.isFinite(Date.parse(body['version']))&&isRecord(body['data']);
+ case 'core.edit':return collection&&id&&typeof body['version']==='string'&&RECORD_VERSION.test(body['version'])&&isRecord(body['data']);
  case 'job.lifecycle':return id&&confirmation&&['archive','restore','delete','restoreDeleted'].includes(typeof op==='string'?op:'');
  case 'address.lifecycle':return id&&confirmation&&['archive','restore','delete'].includes(typeof op==='string'?op:'');
  case 'account.admin':return isRecord(body['data']);
