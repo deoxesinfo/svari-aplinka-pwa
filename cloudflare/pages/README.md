@@ -6,7 +6,7 @@ The EXISTING LIVE `main` branch still has its legacy root `wrangler.toml`. This 
 - Runtime: Cloudflare Pages + Functions from root-level `functions/`
 - Build: `npm run build` (current Vite setup)
 - Output: `dist`
-- Preview build env: `VITE_PWA_BASE_PATH=/`
+- V3 feature branch Vite base: `/` by default; optional Preview env `VITE_PWA_BASE_PATH=/` for explicitness.
 - D1 binding: `SA_DB` -> isolated ŠA D1 TEST
 - Private R2: `SA_PHOTOS` -> existing bucket with explicitly reviewed access
 - Route: `/api/health` (read-only D1 foundation check)

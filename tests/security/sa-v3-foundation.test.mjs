@@ -43,6 +43,12 @@ test("Cloudflare Pages probe is read-only and fail-closed", () => {
   assert.doesNotMatch(code, /\.run\(\)|DELETE\s+FROM|INSERT\s+INTO/);
 });
 
+test("Vite build base defaults to Pages root", () => {
+  const config = read("vite.config.ts");
+  assert.match(config, /VITE_PWA_BASE_PATH\\s*\\|\\|\\s*["']\\/["']/);
+  assert.doesNotMatch(config, /base:\\s*process\\.env\\.VITE_PWA_BASE_PATH\\s*\\|\\|\\s*["']\\/svari-aplinka-pwa\\/["']/);
+});
+
 test("PWA install target uses Cloudflare domain root", () => {
   const manifest = JSON.parse(read("public/manifest.webmanifest"));
   assert.equal(manifest.start_url, "/");
