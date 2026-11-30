@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import { pbkdf2Sync, createHash } from 'node:crypto';
-import { login } from '../../server/sa-v3-login.ts';
+import { onRequest as login } from '../../functions/api/v3/auth/login.ts';
 import { sessionUser } from '../../server/sa-v3-access.ts';
 import { PASSWORD_ALGORITHM } from '../../server/security/password-kdf.ts';
 const password='synthetic test phrase ž 🌳', email='worker@example.invalid', salt=Buffer.alloc(32,42);
@@ -39,4 +39,9 @@ test('unknown email, incorrect password and inactive membership return the same 
 test('credential or membership changes between verification and insert cannot mint a session',async()=>{for(const sql of ["UPDATE sa_users SET password_hash='changed'",'UPDATE sa_memberships SET active=0',"UPDATE sa_account_directory SET suspended_at='now'"]){const f=fixture();try{f.beforeInsert(()=>f.db.exec(sql));const r=await login(f.ctx());assert.equal(r.status,401);assert.equal(r.headers.get('set-cookie'),null);assert.equal(count(f.db),0);}finally{f.db.close()}}});
 test('exhausted rate budget blocks login before session creation',async()=>{const {db,ctx}=fixture();try{
  db.exec("INSERT INTO sa_login_rate_limits VALUES('global',CAST(strftime('%s','now') AS INTEGER)/600*600,100)");const r=await login(ctx());assert.equal(r.status,429);assert.equal(r.headers.get('retry-after'),'600');assert.equal(count(db),0);
+}finally{db.close()}});
+
+test('login route rejects GET and accounts with multiple memberships',async()=>{const {db,ctx,env}=fixture();try{
+ const get=await login({request:new Request(origin+'/api/v3/auth/login'),env});assert.equal(get.status,405);
+ db.exec("INSERT INTO sa_memberships VALUES('other','u','worker',1)");const r=await login(ctx());assert.equal(r.status,401);assert.equal(r.headers.get('set-cookie'),null);assert.equal(count(db),0);
 }finally{db.close()}});

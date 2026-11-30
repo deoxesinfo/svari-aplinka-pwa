@@ -23,3 +23,8 @@ Official documentation:
 - https://developers.cloudflare.com/pages/functions/bindings/
 - https://developers.cloudflare.com/pages/functions/wrangler-configuration/
 - https://developers.cloudflare.com/d1/reference/migrations/
+
+## Git recovery checkpoint
+GPT GitHub connector can manage the V3 branch independently of DC's Cloudflare connector. DC GitHub authorization is not required for this workflow. Two previously approved Cloudflare Git project creations failed with HTTP 401 / 8000011; do not retry without new provider-side evidence. Official troubleshooting: https://developers.cloudflare.com/pages/configuration/git-integration/troubleshooting/ . Do not uninstall the shared Cloudflare GitHub App. Owner may inspect the existing dashboard Git setup without deploying; do not click Save and Deploy before separate approval. Direct Upload requires a separate project mode decision, a verified build artifact and compiled Functions; it cannot later be converted to Git integration. Do not upload legacy frontend or use dashboard drag-and-drop as a substitute for Functions.
+
+The D1 login route is now registered in source but disabled by default; single-membership guard matches current access snapshot. Six actual local Node SQLite route tests passed with synthetic database and earlier access-helper excerpt; route, login and test blobs match. Real KDF runtime, full application compile and browser integration remain unverified. No migrations or deploys.

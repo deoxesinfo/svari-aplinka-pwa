@@ -5,12 +5,12 @@ import { reserveLoginBudget } from "./security/login-throttle.ts";
 import { verifyPassword, PASSWORD_ALGORITHM } from "./security/password-kdf.ts";
 import { newSessionMaterial, sessionCookie } from "./security/session-material.ts";
 
-// Internal candidate only: no Pages route is registered. Default disabled.
+// Pages route is staged. Default disabled; activate only after runtime validation.
 export type LoginContext = SAContext & { env: SAContext["env"] & {
   SA_LOGIN_ENABLED?: string; SA_LOGIN_RATE_SECRET?: string;
 } };
 type Credential = { id: string; password_hash: string | null; password_algorithm: string | null };
-const ACTIVE = "u.suspended_at IS NULL AND u.deleted_at IS NULL AND EXISTS (SELECT 1 FROM sa_memberships m JOIN sa_account_directory d ON d.organization_id=m.organization_id AND d.user_id=m.user_id WHERE m.user_id=u.id AND m.active=1 AND m.role IN ('admin','manager','worker') AND d.suspended_at IS NULL AND d.deleted_at IS NULL AND (d.activation_required=0 OR d.activation_completed_at IS NOT NULL))";
+const ACTIVE = "u.suspended_at IS NULL AND u.deleted_at IS NULL AND (SELECT count(*) FROM sa_memberships WHERE user_id=u.id)=1 AND EXISTS (SELECT 1 FROM sa_memberships m JOIN sa_account_directory d ON d.organization_id=m.organization_id AND d.user_id=m.user_id WHERE m.user_id=u.id AND m.active=1 AND m.role IN ('admin','manager','worker') AND d.suspended_at IS NULL AND d.deleted_at IS NULL AND (d.activation_required=0 OR d.activation_completed_at IS NOT NULL))";
 const CREDENTIAL_SQL = "SELECT u.id,u.password_hash,u.password_algorithm FROM sa_users u WHERE u.email=? COLLATE NOCASE AND " + ACTIVE + " LIMIT 1";
 // Recheck the exact verified credential and current membership atomically with insertion.
 const SESSION_SQL = "INSERT INTO sa_sessions(id,user_id,session_token_hash,expires_at) SELECT ?,u.id,?,? FROM sa_users u WHERE u.id=? AND u.password_hash=? AND u.password_algorithm=? AND " + ACTIVE + " RETURNING id";
