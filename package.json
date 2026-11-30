@@ -15,7 +15,9 @@
     "typecheck:server": "tsc --project tsconfig.server.json --noEmit",
     "test:v3:sqlite": "node --test tests/security/sa-v3-foundation.test.mjs tests/security/sa-v3-sqlite.test.mjs",
     "test:v3:access": "vitest run src/test/sa-v3-access.test.ts",
-    "test:v3:api-integration": "node --experimental-strip-types --test tests/security/sa-v3-readonly-api-sqlite.test.mjs tests/security/sa-v3-session.test.mjs"
+    "test:v3:api-integration": "node --experimental-strip-types --test tests/security/sa-v3-readonly-api-sqlite.test.mjs tests/security/sa-v3-session.test.mjs",
+    "test:v3:regression": "node --experimental-strip-types --test tests/security/sa-v3-*.test.mjs",
+    "validate:v3": "npm run test:v3:regression && npm run typecheck:server && tsc --project tsconfig.json --noEmit && npm run test && npm run build"
   },
   "overrides": {
     "rolldown": "1.2.1"
