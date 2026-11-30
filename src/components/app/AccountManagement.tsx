@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { supabase } from "@/lib/supabase-client";
+import { invokeV3Account } from "@/lib/sa-v3-actions-client";
 import { SA_MODULES, type SAAccess, type SAPermissionMap } from "@/lib/sa-access";
 import { accountDeletionConfirmed, accountStateLabel } from "@/lib/account-lifecycle";
 import { defaultInvitePermissions, countInviteModules } from "@/lib/invite-presets";
@@ -23,8 +24,9 @@ const ROLE_LABEL:{[key:string]:string}={
   admin:"Administratorius",manager:"Vadybininkas",worker:"Darbuotojas"
 };
 
-export function AccountManagement({organizationId}:{organizationId:string}){
+export function AccountManagement({organizationId,backend="legacy"}:{organizationId:string;backend?:"legacy"|"d1"}){
   const [loading,setLoading]=useState(true);
+  const [loadError,setLoadError]=useState("");
   const [busy,setBusy]=useState(false);
   const [accounts,setAccounts]=useState<ManagedAccount[]>([]);
   const [expanded,setExpanded]=useState("");
@@ -39,6 +41,7 @@ export function AccountManagement({organizationId}:{organizationId:string}){
   const [manualInvite,setManualInvite]=useState<{email:string;link:string}|null>(null);
   const [rateLimited,setRateLimited]=useState(false);
   const invoke=useCallback(async(action:string,extra:Record<string,unknown>={}):Promise<ApiResponse>=>{
+    if(backend==="d1")return invokeV3Account(organizationId,action,extra);
     const {data,error}=await supabase.functions.invoke<ApiResponse>("sa-account-admin",{
       body:{action,organizationId,...extra}
     });
@@ -59,14 +62,15 @@ export function AccountManagement({organizationId}:{organizationId:string}){
     }
     if(!data?.ok)throw new Error(data?.error||"Nepavyko atlikti veiksmo");
     return data;
-  },[organizationId]);
+  },[organizationId,backend]);
 
   const reload=useCallback(async()=>{
     try{
       const data=await invoke("list");
+      setLoadError("");
       setAccounts(data.accounts||[]);
       setDrafts(Object.fromEntries((data.accounts||[]).map(a=>[a.userId,{...a.permissions}])));
-    }catch(err){toast.error(err instanceof Error?err.message:"Nepavyko gauti paskyrų")}
+    }catch(err){const message=err instanceof Error?err.message:"Nepavyko gauti paskyrų";setAccounts([]);setDrafts({});setLoadError(message);toast.error(message)}
     finally{setLoading(false)}
   },[invoke]);
   useEffect(()=>{void reload()},[reload]);
@@ -78,7 +82,7 @@ export function AccountManagement({organizationId}:{organizationId:string}){
     try{
       await invoke("invite",{email:email.trim(),displayName:displayName.trim(),role,permissions:invitePermissions});
       setRateLimited(false);setManualInvite(null);
-      toast.success("Kvietimas išsiųstas. Pradinės teisės išsaugotos; naudotojas jas gaus tik susikūręs slaptažodį.");
+      toast.success(backend==="d1"?"Paskyra sukurta. Aktyvavimo laiškas dar neišsiųstas.":"Kvietimas išsiųstas. Pradinės teisės išsaugotos; naudotojas jas gaus tik susikūręs slaptažodį.");
       setEmail("");setDisplayName("");setInvitePermissions(defaultInvitePermissions(role));await reload();
     }catch(err){
       const msg=err instanceof Error?err.message:"Kvietimas nepavyko";
@@ -88,6 +92,7 @@ export function AccountManagement({organizationId}:{organizationId:string}){
     finally{setBusy(false)}
   };
   const generateManualInvite=async()=>{
+    if(backend==="d1")return;
     if(!email.trim()){toast.error("Įveskite kviečiamo žmogaus el. paštą");return}
     setBusy(true);
     try{
@@ -156,8 +161,8 @@ export function AccountManagement({organizationId}:{organizationId:string}){
 
   return <div className="space-y-5">
     <section className="card-surface space-y-4 p-5">
-      <h2 className="flex items-center gap-2 text-lg font-semibold"><MailPlus className="size-5"/> Pakviesti naudotoją</h2>
-      <p className="text-sm text-muted-foreground">Registracija nevieša. Pakviestas žmogus pirmiausia susikurs slaptažodį. Jūs galite nustatyti jo pradines teises prieš išsiunčiant kvietimą ir vėliau jas bet kada pakeisti.</p>
+      <h2 className="flex items-center gap-2 text-lg font-semibold"><MailPlus className="size-5"/> {backend==="d1"?"Sukurti naudotoją":"Pakviesti naudotoją"}</h2>
+      <p className="text-sm text-muted-foreground">{backend==="d1"?"Registracija nevieša. Sukuriama aktyvavimo laukianti paskyra; laiškų siuntimas šiame etape neaktyvus.":"Registracija nevieša. Pakviestas žmogus pirmiausia susikurs slaptažodį. Jūs galite nustatyti jo pradines teises prieš išsiunčiant kvietimą ir vėliau jas bet kada pakeisti."}</p>
       <form onSubmit={invite} className="grid gap-3 sm:grid-cols-2">
         <label className="space-y-1 text-sm font-medium">El. paštas
           <input type="email" required className="w-full rounded-lg border bg-background p-3" value={email}
@@ -201,17 +206,17 @@ export function AccountManagement({organizationId}:{organizationId:string}){
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
-          <Button disabled={busy} type="submit"><MailPlus className="size-4"/> Siųsti kvietimą</Button>
-          <Button type="button" variant="outline" disabled={busy||!email.trim()}
+          <Button disabled={busy} type="submit"><MailPlus className="size-4"/> {backend==="d1"?"Sukurti paskyrą":"Siųsti kvietimą"}</Button>
+          {backend==="legacy"&&<Button type="button" variant="outline" disabled={busy||!email.trim()}
             onClick={()=>void generateManualInvite()}>
             <Copy className="size-4"/> Sugeneruoti kvietimo nuorodą
-          </Button>
+          </Button>}
         </div>
       </form>
-      {rateLimited&&<div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+      {backend==="legacy"&&rateLimited&&<div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
         Pasiektas Supabase 2 laiškų per valandą limitas. Galite pasirinkti „Sugeneruoti kvietimo nuorodą“ ir išsiųsti ją per savo el. pašto programą.
       </div>}
-      {manualInvite&&<div className="space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-4">
+      {backend==="legacy"&&manualInvite&&<div className="space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-4">
         <p className="text-sm font-semibold">Kvietimo nuoroda paruošta – laiškas dar neišsiųstas</p>
         <p className="text-xs text-muted-foreground">
           Nuoroda suteikia galimybę patvirtinti paskyrą ir susikurti slaptažodį. Siųskite ją tik nurodytam gavėjui; viešai neskelbkite. Ji galioja ribotą laiką.
@@ -224,7 +229,7 @@ export function AccountManagement({organizationId}:{organizationId:string}){
         </div>
       </div>}
       <p className="text-xs text-muted-foreground">
-        Automatiniai kvietimai ir slaptažodžio atkūrimas siunčiami per Supabase Auth. Norint pašalinti 2 laiškų per valandą limitą ir siųsti nuo „Švari Aplinka“ domeno, būtina prijungti atskirą SMTP.
+        {backend==="d1"?"Resend kvietimai bus prieinami tik patvirtinus siuntimo ir aktyvavimo funkcijas.":"Automatiniai kvietimai ir slaptažodžio atkūrimas siunčiami per Supabase Auth. Norint pašalinti 2 laiškų per valandą limitą ir siųsti nuo „Švari Aplinka“ domeno, būtina prijungti atskirą SMTP."}
       </p>
     </section>
 
@@ -236,7 +241,7 @@ export function AccountManagement({organizationId}:{organizationId:string}){
         </Button>
       </div>
       <p className="text-sm text-muted-foreground">Leidimus galite bet kada papildyti arba sumažinti. „Nėra prieigos“ visiškai paslepia funkciją. Paskyrą galima laikinai sustabdyti arba pašalinti negrįžtamai. Darbų archyvavimas ir trynimas lieka administratoriui.</p>
-      {loading?<p className="text-muted-foreground">Kraunamos paskyros…</p>:accounts.length===0?
+      {loading?<p className="text-muted-foreground">Kraunamos paskyros…</p>:loadError?<p role="alert" className="text-destructive">{loadError}</p>:accounts.length===0?
         <p className="text-muted-foreground">Paskyrų nerasta.</p>:
         <div className="space-y-3">{accounts.map(a=><div key={a.userId} className="rounded-lg border">
           <button type="button" onClick={()=>setExpanded(v=>v===a.userId?"":a.userId)}
@@ -283,7 +288,7 @@ export function AccountManagement({organizationId}:{organizationId:string}){
         <DialogHeader>
           <DialogTitle className="text-destructive">Negrįžtamai ištrinti paskyrą?</DialogTitle>
           <DialogDescription>
-            Pašalinamas Supabase Auth prisijungimas ir visos prieigos teisės. Šios paskyros nebus galima atblokuoti.
+            {backend==="d1"?"Pašalinamas D1 prisijungimas ir visos prieigos teisės.":"Pašalinamas Supabase Auth prisijungimas ir visos prieigos teisės."} Šios paskyros nebus galima atblokuoti.
             Istoriniai darbo, adreso ir nuotraukų įrašai nebus ištrinti.
           </DialogDescription>
         </DialogHeader>
