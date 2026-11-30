@@ -61,7 +61,9 @@ function cookieValue(request: Request): string | null {
   const header = request.headers.get("cookie") || "";
   const matches = header.split(";").map(s => s.trim()).filter(s => s.startsWith(COOKIE + "="));
   if (matches.length !== 1) return null;
-  const token = matches[0].slice(COOKIE.length + 1);
+  const onlyCookie = matches[0];
+  if (typeof onlyCookie !== "string") return null;
+  const token = onlyCookie.slice(COOKIE.length + 1);
   return SESSION.test(token) ? token : null;
 }
 async function sha256(value: string): Promise<string> {
