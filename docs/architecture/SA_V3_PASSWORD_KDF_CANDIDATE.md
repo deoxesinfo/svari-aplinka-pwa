@@ -1,5 +1,0 @@
-# Candidate password verifier (not deployed)
-Native node:crypto PBKDF2-HMAC-SHA256, 600,000 iterations, random 32-byte salt, 32-byte derived key, timing-safe comparison. New passwords provisionally require 15 Unicode code points, up to 1024 UTF-8 bytes; no trimming. Malformed records reject; runtime errors propagate without weak fallback. No real user passwords or accounts created.
-Cloudflare documentation lists node:crypto support: https://developers.cloudflare.com/workers/runtime-apis/nodejs/crypto/. This does NOT prove that the candidate runs within the Free CPU budget: https://developers.cloudflare.com/workers/platform/limits/. Benchmark actual isolated Pages runtime including unknown-user dummy verification, throttling and concurrent requests; if it fails do not enable or reduce the work factor automatically. No public login route or changed compatibility settings. No new dependencies, connection or deployment.
-Exact candidate and test blobs passed 3 Node 22.16 local tests; full application compile and Cloudflare runtime validation pending.
-Run node --experimental-strip-types --test tests/security/sa-v3-password-kdf.test.mjs.
