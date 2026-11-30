@@ -48,3 +48,10 @@ These source-controlled commands **still require running on an authorized full c
 - TypeScript check of locally mirrored access module: PASS.
 - Changes are only in the `feat/sa-v3-cloudflare-preparation-20261130` GitHub branch; current live `main` unchanged.
 - DC migration guard additionally requires UUID-form D1 database IDs in provider readback; added source-controlled negative test on DC feature branch (full DC suite not executed).
+
+
+## Strict tsconfig parity gate
+- An additional check using `--noUncheckedIndexedAccess --exactOptionalPropertyTypes --noImplicitReturns` detected a TypeScript error in cookie indexing. Fixed the session reader to guard a potentially undefined array element.
+- On the isolated mirrored access module, `tsc --noEmit --strict --noUncheckedIndexedAccess --exactOptionalPropertyTypes --noImplicitReturns`: **PASS** after the fix.
+- Rebuilt the mirrored module and ran local suites again: **15 PASS, 0 FAIL**, including the synthetic 206-record two-page query and admin-only recruitment.
+- The full repository's `npm ci`, Vite build, Vitest and DC Preview **remain unexecuted** in this environment. Provider-side migrations and deployments are **not approved or executed** by these tests.
