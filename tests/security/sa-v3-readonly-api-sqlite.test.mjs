@@ -70,7 +70,7 @@ test("missing D1, missing session and malformed cookie reject access", async () 
     assert.equal(status(await sessionUser({...ctx(),env:{}})),503);
   } finally {db.close();}
 });
-test("valid session reads only own tenant data for all five read endpoints", async () => {
+test("valid session reads only own tenant jobs, addresses, people and organizations", async () => {
   const {db,ctx} = fixture();
   try {
     assert.equal(status(await sessionUser(ctx())),200);
@@ -80,8 +80,7 @@ test("valid session reads only own tenant data for all five read endpoints", asy
     for(const [reader,expected] of [
       [c=>readOwnedCollection(c,"jobs"),"j1"],
       [c=>readOwnedCollection(c,"addresses"),"a1"],
-      [readOwnedPeople,"p1"],
-      [readOwnedRecruitmentLinks,"r1"]
+      [readOwnedPeople,"p1"]
     ]) {
       const response=await reader(ctx());
       assert.equal(response.status,200);
@@ -90,6 +89,21 @@ test("valid session reads only own tenant data for all five read endpoints", asy
       assert.equal(data.items.length,1);
       assert.equal(data.items[0].id,expected);
     }
+  } finally {db.close();}
+});
+test("recruitment links remain strictly admin-only, as in the previous PWA", async () => {
+  const {db,ctx}=fixture();
+  try {
+    assert.equal((await readOwnedRecruitmentLinks(ctx())).status,403);
+    db.prepare("UPDATE sa_memberships SET role='manager' WHERE organization_id=? AND user_id=?").run(orgA,"u1");
+    assert.equal((await readOwnedRecruitmentLinks(ctx())).status,403);
+    db.prepare("UPDATE sa_memberships SET role='admin' WHERE organization_id=? AND user_id=?").run(orgA,"u1");
+    const result=await readOwnedRecruitmentLinks(ctx());
+    assert.equal(result.status,200);
+    const body=await result.json();
+    assert.equal(body.items.length,1);
+    assert.equal(body.items[0].id,"r1");
+    assert.equal((await readOwnedRecruitmentLinks(ctx(orgB))).status,403);
   } finally {db.close();}
 });
 test("header of a foreign organization cannot grant unauthorized access", async () => {
