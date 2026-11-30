@@ -16,7 +16,7 @@ IMPORTANT: the V3 feature branch changes the PWA manifest start URL and scope to
 
 V3 Preview intentionally has NO root Wrangler configuration. Pages settings and D1/R2 bindings must be managed through the exact Cloudflare Pages project dashboard/DC binding tools and checked by provider readback. Do not add a root Pages config unless it mirrors the reviewed project settings. Legacy photo Worker deployment uses the unchanged `main` root Wrangler; it is not automatically deployed from the V3 branch.
 
-Manually run independent static guard tests: `node --test tests/security/sa-v3-foundation.test.mjs`
+Manually run independent guard tests (no GitHub Actions): `node --test tests/security/sa-v3-foundation.test.mjs tests/security/sa-v3-sqlite.test.mjs`. Review the output before any real D1 migration.
 
 Official documentation:
 - https://developers.cloudflare.com/pages/functions/get-started/
