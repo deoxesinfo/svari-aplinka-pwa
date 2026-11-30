@@ -84,6 +84,16 @@ describe("ŠA V3.0 server-side D1 access – TEST only", () => {
     expect(await status(requireAccess(context(mockDb({access:"none"})),"jobs"))).toBe(403);
     expect(await status(requireAccess(context(mockDb({access:"edit"})),"jobs"))).toBe(200);
   });
+  it("requires non-suspended and fully activated account directory membership", async () => {
+    const db = mockDb({role:"worker"});
+    expect(await status(requireAccess(context(db),"jobs"))).toBe(200);
+    const q = db.calls.find(c=>c.sql.includes("FROM sa_memberships WHERE"))!;
+    expect(q.sql).toContain("EXISTS (SELECT 1 FROM sa_account_directory d");
+    expect(q.sql).toContain("d.suspended_at IS NULL");
+    expect(q.sql).toContain("d.deleted_at IS NULL");
+    expect(q.sql).toContain("d.activation_completed_at IS NOT NULL");
+    expect(q.args).toEqual([ORG,"user-1"]);
+  });
   it("admin can read while worker without permission cannot", async () => {
     const db = mockDb({role:"admin",access:null});
     expect(await status(requireAccess(context(db),"jobs"))).toBe(200);
@@ -127,5 +137,9 @@ describe("ŠA V3.0 server-side D1 access – TEST only", () => {
     expect(response.status).toBe(200);
     const q = db.calls.find(x=>x.sql.includes("FROM sa_memberships m"))!;
     expect(q.args).toEqual(["user-1"]);
+    expect(q.sql).toContain("JOIN sa_account_directory d");
+    expect(q.sql).toContain("d.suspended_at IS NULL");
+    expect(q.sql).toContain("d.deleted_at IS NULL");
+    expect(q.sql).toContain("d.activation_completed_at IS NOT NULL");
   });
 });
