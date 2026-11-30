@@ -150,10 +150,11 @@ export async function readOwnedPeople(ctx: SAContext): Promise<Response> {
     return error(503,"DATA_UNAVAILABLE");
   }
 }
-/** Recruitment links belong to the same 'people' permission, never public. */
+/** Recruitment links are ADMIN ONLY, matching the existing LIVE cloud-sync rules. */
 export async function readOwnedRecruitmentLinks(ctx: SAContext): Promise<Response> {
   const auth = await requireAccess(ctx,"people");
   if (isResponse(auth)) return auth;
+  if (auth.role !== "admin") return error(403,"ACCESS_DENIED");
   try {
     const rows = await ctx.env.SA_DB!.prepare(
       "SELECT id,data_json,created_at FROM sa_recruitment_links " +
