@@ -12,9 +12,11 @@ The current repository root **wrangler.toml** targets the existing `svari-aplink
 - Route: `/api/health` (read-only D1 foundation check)
 - No custom domain, no Worker routes, no Live DNS, no GitHub Actions
 
-IMPORTANT: Initially, frontend auth/CRUD still calls Supabase and PWA manifest/push scope still points to GitHub Pages path. A Pages asset upload alone does NOT constitute a Cloudflare-native migration. Do not publish a fake successful "migrated" PWA or switch LIVE traffic until each dependency is replaced and validated.
+IMPORTANT: the V3 feature branch changes the PWA manifest start URL and scope to the new Pages root `/`. The frontend auth/CRUD still calls Supabase. The Push service worker relies on its registration scope, and old Supabase invitation and recovery links reference the former GitHub Pages host. These still require full API/Auth migration and end-to-end testing. A Pages asset upload alone does NOT constitute a Cloudflare-native migration.
 
 Before creating a new Pages project, pick an explicit strategy to isolate the legacy root Wrangler configuration from the Pages project. Do not silently overwrite it or assume Cloudflare ignores it.
+
+Manually run independent static guard tests: `node --test tests/security/sa-v3-foundation.test.mjs`
 
 Official documentation:
 - https://developers.cloudflare.com/pages/functions/get-started/
