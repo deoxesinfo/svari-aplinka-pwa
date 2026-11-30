@@ -8,3 +8,8 @@ export const FINALIZE_GUARD_SQL=`WITH actor AS (${actor}),target AS (${target}),
 export const FINALIZE_META_SQL=`INSERT INTO sa_photo_metadata(id,organization_id,address_id,job_id,uploaded_by,object_key,thumbnail_key,mime_type,byte_size) SELECT id,organization_id,address_id,job_id,user_id,'sa-v3-test/'||organization_id||'/'||id||'/full','sa-v3-test/'||organization_id||'/'||id||'/thumb',mime_type,byte_size FROM sa_photo_upload_intents WHERE organization_id=? AND id=? AND state='pending'`;
 export const FINALIZE_PROOF_SQL=`INSERT INTO sa_photo_gps_proofs(organization_id,photo_id,sha256,verified_at,distance_meters,accuracy_meters,radius_meters) SELECT organization_id,id,sha256,verified_at,distance_meters,accuracy_meters,radius_meters FROM sa_photo_upload_intents WHERE organization_id=? AND id=? AND state='pending'`;
 export const FINALIZE_STATE_SQL=`UPDATE sa_photo_upload_intents SET state='committed' WHERE organization_id=? AND id=? AND state='pending'`;
+// The job radius is read from the same authorized target, and rechecked at both writes.
+const radius = `(SELECT CASE WHEN json_extract(j.data_json,'$.gpsRadiusMeters') IN (30,50,100) THEN json_extract(j.data_json,'$.gpsRadiusMeters') ELSE 50 END FROM sa_jobs j WHERE j.organization_id=t.organization_id AND j.id=t.job_id)`;
+export const PHOTO_TARGET_SQL=`WITH actor AS (${actor}), target AS (${target}) SELECT t.*,${radius} AS radius FROM target t`;
+export const RESERVE_VERIFIED_PHOTO_SQL=RESERVE_PHOTO_SQL.replace('WHERE t.snapshot=?','WHERE t.snapshot=? AND '+radius+'=?');
+export const FINALIZE_VERIFIED_GUARD_SQL=FINALIZE_GUARD_SQL.replace('AND i.thumb_sha256=?','AND i.thumb_sha256=? AND i.radius_meters='+radius);
