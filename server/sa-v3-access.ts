@@ -112,6 +112,8 @@ export async function requireAccess(ctx: SAContext, module: Module, action: "rea
     if (!membership || !["admin", "manager", "worker"].includes(membership.role))
       return error(403, "ACCESS_DENIED");
     const role = membership.role as Role;
+    // Staging safeguard: the old worker row-scope is not yet available in D1.
+    if (role === "worker") return error(403,"ASSIGNMENT_SCOPE_NOT_READY");
     if (role !== "admin") {
       const row = await ctx.env.SA_DB!.prepare(
         "SELECT access FROM sa_user_permissions WHERE organization_id=? AND user_id=? AND module=? LIMIT 1"
