@@ -115,7 +115,7 @@ export async function ownOrganizations(ctx: SAContext): Promise<Response> {
     return error(503, "ACCESS_DATABASE_UNAVAILABLE");
   }
 }
-export async function readOwnedCollection(ctx: SAContext, module: Module): Promise<Response> {
+export async function readOwnedCollection(ctx: SAContext, module: Extract<Module, "addresses" | "jobs">): Promise<Response> {
   const auth = await requireAccess(ctx, module);
   if (isResponse(auth)) return auth;
   // Whitelist the table name before interpolation; all user input is D1-bound.
