@@ -1,0 +1,21 @@
+# ŠA V3.0 D1 server access foundation (read-only)
+
+This module is **not a complete authentication system**. It cannot issue a session cookie and deliberately rejects every request without a valid pre-existing 256-bit session token created by a future, independently reviewed auth implementation.
+
+Endpoints:
+- GET /api/v3/me – only current authenticated user and own active organization memberships.
+- GET /api/v3/addresses – list of own organization addresses, only if member with addresses:view/edit or admin.
+- GET /api/v3/jobs – list of own organization jobs, only if member with jobs:view/edit or admin.
+
+Security contracts:
+1. Uses only SA_DB binding, never public D1 SQL/REST calls.
+2. `__Host-sa_session` must be HttpOnly, Secure, SameSite=Strict, Path=/ and contain a cryptographically random session token (created elsewhere). D1 stores only SHA-256 token hashes, never raw tokens.
+3. Session expiry, revocation, user suspension and deletion checked on each request.
+4. Organizational scope from `x-organization-id` always verified against an active D1 membership. Missing or invalid per-user permission fails closed.
+5. Every SQL variable is bound. Table names are fixed server-side, not supplied by clients.
+6. No writes, bootstrap user creation or password auth in this change.
+7. No frontend integration or enabled UI behind these endpoints yet.
+8. Do not deploy until the D1 TEST migration, TypeScript build and real cross-tenant security tests pass.
+
+The final auth system still needs secure password hashing, enrollment, session creation,
+logout, CSRF defenses, throttling, password reset and an approved email provider.
