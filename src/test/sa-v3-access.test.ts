@@ -107,7 +107,7 @@ describe("ŠA V3.0 server-side D1 access – TEST only", () => {
     expect((await response.json()).items[0].data.name).toBe("Test");
     const q = db.calls.find(x=>x.sql.includes("FROM sa_jobs"))!;
     expect(q.sql).toContain("WHERE organization_id=? AND deleted_at IS NULL");
-    expect(q.args).toEqual([ORG]);
+    expect(q.args).toEqual([ORG,201,0]);
     for (const call of db.calls) expect(call.sql).not.toMatch(/\b(?:INSERT|UPDATE|DELETE|DROP|TRUNCATE)\b/i);
   });
   it("preserves LIVE admin-only recruitment rules, even for workers with people:view", async () => {
@@ -134,7 +134,21 @@ describe("ŠA V3.0 server-side D1 access – TEST only", () => {
     expect((await links.json()).items[0].data.title).toBe("PRIVATE");
     const q=admin.calls.filter(c=>c.sql.includes("FROM sa_recruitment_links"));
     expect(q).toHaveLength(1);
-    expect(q[0].args).toEqual([ORG]);
+    expect(q[0].args).toEqual([ORG,201,0]);
+  });
+
+  it("rejects malformed or out-of-range pagination without touching collection rows", async () => {
+    const bad = mockDb();
+    const make = (query: string) => {
+      const current = context(bad);
+      return {...current, request:new Request("https://example.pages.dev/api/v3/jobs?" + query, {
+        headers:{cookie:"__Host-sa_session=" + TOKEN,"x-organization-id":ORG}
+      })};
+    };
+    for (const query of ["page=0","page=-1","page=501","page=x","page=1&page=2"]) {
+      expect((await readOwnedCollection(make(query),"jobs")).status).toBe(400);
+    }
+    expect(bad.calls.some(call=>call.sql.includes("FROM sa_jobs"))).toBe(false);
   });
 
   it("organization listing is restricted to the session identity", async () => {
