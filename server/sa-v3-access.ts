@@ -24,6 +24,25 @@ const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-
 const SESSION = /^[a-zA-Z0-9_-]{43,86}$/;
 const COOKIE = "__Host-sa_session";
 const PERMISSIONS = new Set(["none", "view", "edit"]);
+const PAGE_SIZE = 200;
+const MAX_PAGE = 500;
+function readPage(request: Request): number | Response {
+  const values = new URL(request.url).searchParams.getAll("page");
+  if (values.length === 0) return 1;
+  if (values.length !== 1 || !/^[1-9][0-9]{0,2}$/.test(values[0])) {
+    return error(400, "PAGE_INVALID");
+  }
+  const page = Number(values[0]);
+  return page <= MAX_PAGE ? page : error(400, "PAGE_INVALID");
+}
+function pageResponse<T>(rows: T[], page: number, transform: (row: T) => unknown): Response {
+  if (page === MAX_PAGE && rows.length > PAGE_SIZE) return error(413, "PAGE_LIMIT_REACHED");
+  const hasMore = rows.length > PAGE_SIZE;
+  return json(200, {
+    ok: true, items: rows.slice(0, PAGE_SIZE).map(transform),
+    page, pageSize: PAGE_SIZE, nextPage: hasMore ? page + 1 : null
+  });
+}
 export function json(status: number, body: Record<string, unknown>): Response {
   return new Response(JSON.stringify(body), { status, headers: {
     "content-type": "application/json; charset=utf-8",
@@ -118,17 +137,21 @@ export async function ownOrganizations(ctx: SAContext): Promise<Response> {
 export async function readOwnedCollection(ctx: SAContext, module: Extract<Module, "addresses" | "jobs">): Promise<Response> {
   const auth = await requireAccess(ctx, module);
   if (isResponse(auth)) return auth;
+  const page = readPage(ctx.request);
+  if (isResponse(page)) return page;
   // Whitelist the table name before interpolation; all user input is D1-bound.
   const table = module === "addresses" ? "sa_addresses" : "sa_jobs";
   try {
     const rows = await ctx.env.SA_DB!.prepare(
       "SELECT id,data_json,status,updated_at,archived_at FROM " + table +
-      " WHERE organization_id=? AND deleted_at IS NULL ORDER BY updated_at DESC LIMIT 200"
-    ).bind(auth.organizationId).all<{id:string;data_json:string;status:string;updated_at:string;archived_at:string|null}>();
-    return json(200, { ok:true, items: rows.results.map(row => ({
+      " WHERE organization_id=? AND deleted_at IS NULL " +
+      "ORDER BY updated_at DESC,id DESC LIMIT ? OFFSET ?"
+    ).bind(auth.organizationId,PAGE_SIZE+1,(page-1)*PAGE_SIZE)
+     .all<{id:string;data_json:string;status:string;updated_at:string;archived_at:string|null}>();
+    return pageResponse(rows.results,page,row => ({
       id: row.id, data: JSON.parse(row.data_json), status: row.status,
       updatedAt: row.updated_at, archivedAt: row.archived_at,
-    })) });
+    }));
   } catch {
     return error(503, "DATA_UNAVAILABLE");
   }
@@ -138,14 +161,18 @@ export async function readOwnedCollection(ctx: SAContext, module: Extract<Module
 export async function readOwnedPeople(ctx: SAContext): Promise<Response> {
   const auth = await requireAccess(ctx,"people");
   if (isResponse(auth)) return auth;
+  const page = readPage(ctx.request);
+  if (isResponse(page)) return page;
   try {
     const rows = await ctx.env.SA_DB!.prepare(
       "SELECT id,data_json,status,updated_at FROM sa_people " +
-      "WHERE organization_id=? AND deleted_at IS NULL ORDER BY updated_at DESC LIMIT 200"
-    ).bind(auth.organizationId).all<{id:string;data_json:string;status:string;updated_at:string}>();
-    return json(200, { ok:true,items: rows.results.map(row=>({
+      "WHERE organization_id=? AND deleted_at IS NULL " +
+      "ORDER BY updated_at DESC,id DESC LIMIT ? OFFSET ?"
+    ).bind(auth.organizationId,PAGE_SIZE+1,(page-1)*PAGE_SIZE)
+     .all<{id:string;data_json:string;status:string;updated_at:string}>();
+    return pageResponse(rows.results,page,row=>({
       id:row.id,data:JSON.parse(row.data_json),status:row.status,updatedAt:row.updated_at,
-    })) });
+    }));
   } catch {
     return error(503,"DATA_UNAVAILABLE");
   }
@@ -155,14 +182,17 @@ export async function readOwnedRecruitmentLinks(ctx: SAContext): Promise<Respons
   const auth = await requireAccess(ctx,"people");
   if (isResponse(auth)) return auth;
   if (auth.role !== "admin") return error(403,"ACCESS_DENIED");
+  const page = readPage(ctx.request);
+  if (isResponse(page)) return page;
   try {
     const rows = await ctx.env.SA_DB!.prepare(
       "SELECT id,data_json,created_at FROM sa_recruitment_links " +
-      "WHERE organization_id=? ORDER BY created_at DESC LIMIT 200"
-    ).bind(auth.organizationId).all<{id:string;data_json:string;created_at:string}>();
-    return json(200, { ok:true,items: rows.results.map(row=>({
+      "WHERE organization_id=? ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?"
+    ).bind(auth.organizationId,PAGE_SIZE+1,(page-1)*PAGE_SIZE)
+     .all<{id:string;data_json:string;created_at:string}>();
+    return pageResponse(rows.results,page,row=>({
       id:row.id,data:JSON.parse(row.data_json),createdAt:row.created_at,
-    })) });
+    }));
   } catch {
     return error(503,"DATA_UNAVAILABLE");
   }
