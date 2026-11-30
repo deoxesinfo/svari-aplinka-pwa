@@ -29,10 +29,12 @@ const MAX_PAGE = 500;
 function readPage(request: Request): number | Response {
   const values = new URL(request.url).searchParams.getAll("page");
   if (values.length === 0) return 1;
-  if (values.length !== 1 || !/^[1-9][0-9]{0,2}$/.test(values[0])) {
+  const rawPage = values[0];
+  if (values.length !== 1 || typeof rawPage !== "string" ||
+      !/^[1-9][0-9]{0,2}$/.test(rawPage)) {
     return error(400, "PAGE_INVALID");
   }
-  const page = Number(values[0]);
+  const page = Number(rawPage);
   return page <= MAX_PAGE ? page : error(400, "PAGE_INVALID");
 }
 function pageResponse<T>(rows: T[], page: number, transform: (row: T) => unknown): Response {
