@@ -55,3 +55,17 @@ test("revoked session, disabled feature, invalid cursor and duplicate query",asy
 test("calendar range validation",()=>{assert.equal(validCalendarRange("2026-11-01","2026-11-30"),true);assert.equal(validCalendarRange("2026-02-30","2026-03-01"),false);assert.equal(validCalendarRange("2026-01-01","2026-12-31"),false);assert.equal(validCalendarRange("2026-11-30","2026-11-01"),false)});
 
 test("worker scope remains closed until assignments migration",async()=>{const f=fixture();try{f.db.exec("UPDATE sa_memberships SET role=\'worker\'");assert.equal((await f.run("collection=jobs")).status,403)}finally{f.db.close()}});
+
+test("scoped worker sees assigned jobs and addresses only",async()=>{const f=fixture();try{
+ f.db.exec(readFileSync(new URL("../../docs/architecture/SA_V3_ASSIGNMENTS_SCHEMA_PROPOSAL.sql",import.meta.url),"utf8"));
+ f.job(1);f.job(2);
+ f.db.prepare("INSERT INTO sa_job_account_assignments(organization_id,job_id,user_id) VALUES(?,?,?)").run(org,uuid(1),user);
+ f.db.exec("UPDATE sa_memberships SET role='worker'");
+ const flags={SA_ASSIGNMENT_SCHEMA_READY:"true"};
+ const jobs=await (await f.run("collection=jobs",org,flags)).json();
+ assert.deepEqual(jobs.items.map(x=>x.id),[uuid(1)]);
+ const addresses=await (await f.run("collection=addresses",org,flags)).json();
+ assert.deepEqual(addresses.items.map(x=>x.id),[address]);
+ const people=await (await f.run("collection=people",org,flags)).json();assert.deepEqual(people.items,[]);
+ assert.equal((await f.run("collection=jobs",foreign,flags)).status,403);
+ }finally{f.db.close()}});
