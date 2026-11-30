@@ -2,7 +2,7 @@
 // No GitHub Actions required, no network and no provider writes.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 
 const read = (file) => readFileSync(new URL("../../" + file, import.meta.url), "utf8");
 const migrations = [
@@ -51,7 +51,8 @@ test("PWA install target uses Cloudflare domain root", () => {
 });
 
 test("Legacy photo Worker stays isolated until approved cutover", () => {
-  const config = read("wrangler.toml");
+  const config = read("cloudflare/legacy-photo-worker/wrangler.toml");
+  assert.equal(existsSync(new URL("../../wrangler.toml", import.meta.url)), false, "Pages Preview must not read the legacy root Worker configuration");
   assert.match(config, /svari-aplinka-photos/);
   assert.match(config, /cloudflare\/photo-worker\.mjs/);
   assert.match(config, /svari-aplinka-foto/);

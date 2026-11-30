@@ -13,7 +13,7 @@ Status: **SOURCE PREPARATION ONLY**. This branch is not deployed to Cloudflare a
 ## Rollout order and hard stops
 1. Branch off immutable LIVE SHA; prepare only migration and Pages-function source, no LIVE change.
 2. Verify GitHub ownership/access after any future organization transfer; never assume transfer preserves old GitHub Pages site URL or ChatGPT app authorization.
-3. Before Cloudflare Pages creation: choose a safe Pages deployment configuration and resolve the conflicting ROOT wrangler.toml, which currently deploys the separate LEGACY photo Worker. Do not overwrite that file on main.
+3. Before Cloudflare Pages creation: root Wrangler conflict is isolated on V3 feature branch. Its unchanged snapshot is in `cloudflare/legacy-photo-worker/wrangler.toml`; the V3 root has no Wrangler file. LIVE main remains untouched. Pages dashboard/DC settings are the source of truth.
 4. Cloudflare Pages Git Preview: build command npm run build, output dist, env VITE_PWA_BASE_PATH=/ (preview only), no custom DNS, no production deployment. Existing site uses TanStack hash history; the V3 branch manifest is set to /; verify Push SW registration scope and auth redirects in a separate Preview change.
 5. Cloudflare D1: create isolated TEST database only after owner-approved DC PLAN -> APPROVE -> EXECUTE -> VERIFY. Apply REVIEWED SQL from db/migrations to TEST, confirm FK and smoke tests before any binding. Separate LIVE DB will be created after tests and its own approval.
 6. Cloudflare Pages Functions: add SA_DB D1 binding and SA_PHOTOS private R2 binding, Preview only. /api/health is infrastructure-only; it is not an authenticated app.

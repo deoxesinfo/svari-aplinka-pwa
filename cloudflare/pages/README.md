@@ -1,6 +1,6 @@
 # ŠA Cloudflare Pages Preview – deployment guard
 
-The current repository root **wrangler.toml** targets the existing `svari-aplinka-photos` Worker and `R2_BUCKET` binding. It must remain unchanged in current production. Treat it as a conflict until an isolated Pages configuration is validated.
+The EXISTING LIVE `main` branch still has its legacy root `wrangler.toml`. This isolated V3 branch has removed the root Worker configuration and retained an IDENTICAL copy at `cloudflare/legacy-photo-worker/wrangler.toml`. This prevents a Git-linked Pages Preview from interpreting the legacy Worker config. Do NOT merge this change into LIVE `main` before the separate approved cutover.
 
 ## Preview-only build target
 - Runtime: Cloudflare Pages + Functions from root-level `functions/`
@@ -14,7 +14,7 @@ The current repository root **wrangler.toml** targets the existing `svari-aplink
 
 IMPORTANT: the V3 feature branch changes the PWA manifest start URL and scope to the new Pages root `/`. The frontend auth/CRUD still calls Supabase. The Push service worker relies on its registration scope, and old Supabase invitation and recovery links reference the former GitHub Pages host. These still require full API/Auth migration and end-to-end testing. A Pages asset upload alone does NOT constitute a Cloudflare-native migration.
 
-Before creating a new Pages project, pick an explicit strategy to isolate the legacy root Wrangler configuration from the Pages project. Do not silently overwrite it or assume Cloudflare ignores it.
+V3 Preview intentionally has NO root Wrangler configuration. Pages settings and D1/R2 bindings must be managed through the exact Cloudflare Pages project dashboard/DC binding tools and checked by provider readback. Do not add a root Pages config unless it mirrors the reviewed project settings. Legacy photo Worker deployment uses the unchanged `main` root Wrangler; it is not automatically deployed from the V3 branch.
 
 Manually run independent static guard tests: `node --test tests/security/sa-v3-foundation.test.mjs`
 
