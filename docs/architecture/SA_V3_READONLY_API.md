@@ -13,7 +13,7 @@ Security contracts:
 1. Uses only SA_DB binding, never public D1 SQL/REST calls.
 2. `__Host-sa_session` must be HttpOnly, Secure, SameSite=Strict, Path=/ and contain a cryptographically random session token (created elsewhere). D1 stores only SHA-256 token hashes, never raw tokens.
 3. Session expiry, revocation, user suspension and deletion checked on each request.
-4. Organizational scope from `x-organization-id` always verified against an active D1 membership. Missing or invalid per-user permission fails closed.
+4. Organizational scope from `x-organization-id` always verified against an active D1 membership AND a matching `sa_account_directory` record (not deleted, not suspended, activation completed or explicitly not required). Missing or invalid per-user permission fails closed. Suspended organization accounts must not appear in `/api/v3/me` either.
 5. Every SQL variable is bound. Table names are fixed server-side, not supplied by clients.
 6. No writes, bootstrap user creation or password auth in this change.
 7. No frontend integration or enabled UI behind these endpoints yet.
