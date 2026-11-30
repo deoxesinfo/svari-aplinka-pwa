@@ -91,6 +91,36 @@ test("valid session reads only own tenant jobs, addresses, people and organizati
     }
   } finally {db.close();}
 });
+test("201+ own-tenant records are available through stable bounded pages", async () => {
+  const {db,ctx}=fixture();
+  try {
+    const insert=db.prepare("INSERT INTO sa_jobs(id,organization_id,address_id,data_json) VALUES (?,?,?,?)");
+    for(let i=0;i<205;i++) {
+      insert.run("bulk-"+String(i).padStart(3,"0"),orgA,"a1",'{"name":"TEST"}');
+    }
+    const first=await readOwnedCollection(ctx(),"jobs");
+    assert.equal(first.status,200);
+    const one=await first.json();
+    assert.equal(one.items.length,200);
+    assert.equal(one.page,1);
+    assert.equal(one.nextPage,2);
+    const page2={...ctx(),request:new Request("https://example.pages.dev/api/v3/jobs?page=2", {
+      headers:{cookie:"__Host-sa_session="+token,"x-organization-id":orgA}
+    })};
+    const second=await readOwnedCollection(page2,"jobs");
+    assert.equal(second.status,200);
+    const two=await second.json();
+    assert.equal(two.items.length,6);
+    assert.equal(two.nextPage,null);
+    const ids=[...one.items,...two.items].map(x=>x.id);
+    assert.equal(ids.length,new Set(ids).size);
+    assert.ok(!ids.includes("j2"),"other tenant job must never be returned");
+    const bad={...page2,request:new Request("https://example.pages.dev/api/v3/jobs?page=501", {
+      headers:{cookie:"__Host-sa_session="+token,"x-organization-id":orgA}
+    })};
+    assert.equal((await readOwnedCollection(bad,"jobs")).status,400);
+  } finally {db.close();}
+});
 test("recruitment links remain strictly admin-only, as in the previous PWA", async () => {
   const {db,ctx}=fixture();
   try {
