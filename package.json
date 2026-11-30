@@ -11,7 +11,10 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "typecheck:server": "tsc --project tsconfig.server.json --noEmit",
+    "test:v3:sqlite": "node --test tests/security/sa-v3-foundation.test.mjs tests/security/sa-v3-sqlite.test.mjs",
+    "test:v3:access": "vitest run src/test/sa-v3-access.test.ts"
   },
   "overrides": {
     "rolldown": "1.2.1"
