@@ -1,3 +1,5 @@
 # V3 session lifecycle — logout increment (not deployed)
 POST /api/v3/auth/logout uses exact HTTPS Origin, checks Fetch Metadata when present, revokes only the current opaque D1 session hash, and clears the host-only cookie. No new data schema or provider dependency. Missing D1 fails closed for a valid cookie. No GET mutation. Existing session read/authorization path reused.
 Test manually: node --experimental-strip-types --test tests/security/sa-v3-session.test.mjs. Fixtures are in-memory only. Full auth still needs password hashing with Cloudflare runtime benchmark, abuse throttling, secure admin enrollment, login, reset, invite and frontend integration. Existing live Supabase app unchanged. No deployment until separate approval.
+
+Write preflight now shares the same exact HTTPS POST Origin gate, checks current active membership and requires `edit` rather than `view` for non-admin writes. Business mutation endpoints are not enabled. Logout rejects a request body. Session tests are included in test:v3:api-integration. Full runtime/build and frontend auth remain pending.

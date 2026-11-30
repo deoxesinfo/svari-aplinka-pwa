@@ -1,15 +1,7 @@
 import { cookieValue, sha256, json, type SAContext } from "./sa-v3-access.ts";
 
-/** All browser mutations must use POST and an exact HTTPS Origin.
- * No Referer fallback, no CORS, and no caller-provided identity.
- */
-export function sameOriginPost(request: Request): boolean {
-  const url = new URL(request.url);
-  const site = request.headers.get("sec-fetch-site");
-  return request.method === "POST" && url.protocol === "https:" &&
-    request.headers.get("origin") === url.origin &&
-    (site === null || site === "same-origin");
-}
+import { sameOriginPost } from "./security/request-origin.ts";
+export { sameOriginPost } from "./security/request-origin.ts";
 
 const CLEAR_COOKIE = "__Host-sa_session=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0";
 type RevocationStatement = { run(): Promise<{ success: boolean }> };
@@ -25,6 +17,7 @@ function loggedOut(): Response {
 export async function logout(ctx: SAContext): Promise<Response> {
   if (ctx.request.method !== "POST") return json(405, { ok: false, code: "METHOD_NOT_ALLOWED" });
   if (!sameOriginPost(ctx.request)) return json(403, { ok: false, code: "ORIGIN_DENIED" });
+  if(ctx.request.body !== null) return json(400, {ok:false,code:"BODY_NOT_ALLOWED"});
   const token = cookieValue(ctx.request);
   if (!token) return loggedOut();
   if (!ctx.env?.SA_DB) return json(503, { ok: false, code: "D1_BINDING_MISSING" });

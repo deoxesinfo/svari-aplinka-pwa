@@ -172,3 +172,16 @@ test("revoked session, expired session and suspended user cannot read", async ()
     assert.equal(status(await sessionUser(ctx())),401);
   } finally {db.close();}
 });
+
+test("write preflight rejects view-only, wrong tenant and cross-origin before business writes",async()=>{
+ const {db,ctx}=fixture();
+ try{
+  const write=(org=orgA,origin="https://example.pages.dev")=>({...ctx(org),request:new Request("https://example.pages.dev/api/v3/jobs",{method:"POST",headers:{origin,cookie:"__Host-sa_session="+token,"x-organization-id":org}})});
+  assert.equal(status(await requireAccess(write(),"jobs","write")),403);
+  db.prepare("UPDATE sa_user_permissions SET access='edit' WHERE organization_id=? AND module='jobs'").run(orgA);
+  assert.equal(status(await requireAccess(write(),"jobs","write")),200);
+  assert.equal(status(await requireAccess(write(orgB),"jobs","write")),403);
+  assert.equal(status(await requireAccess(write(orgA,"https://other.invalid"),"jobs","write")),403);
+  assert.equal(status(await requireAccess(ctx(),"jobs","write")),403);
+ }finally{db.close();}
+});

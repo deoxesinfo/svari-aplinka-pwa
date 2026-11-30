@@ -1,3 +1,4 @@
+import { sameOriginPost } from "./security/request-origin.ts";
 /**
  * ŠA V3.0 D1/Cloudflare Pages read-only access foundation.
  * Deliberately fail-closed: no signup, bootstrap, authentication bypass, mutation, or fallback.
@@ -91,7 +92,9 @@ export async function sessionUser(ctx: SAContext): Promise<SessionUser | Respons
 function isResponse(value: unknown): value is Response {
   return value instanceof Response;
 }
-export async function requireAccess(ctx: SAContext, module: Module): Promise<Access | Response> {
+export async function requireAccess(ctx: SAContext, module: Module, action: "read"|"write" = "read"): Promise<Access | Response> {
+  if (!["addresses","jobs","people"].includes(module) || !["read","write"].includes(action)) return error(403,"ACCESS_DENIED");
+  if (action === "write" && !sameOriginPost(ctx.request)) return error(403,"ORIGIN_DENIED");
   const identity = await sessionUser(ctx);
   if (isResponse(identity)) return identity;
   // A client-supplied org is NEVER trusted by itself: check active membership in D1.
@@ -113,7 +116,7 @@ export async function requireAccess(ctx: SAContext, module: Module): Promise<Acc
       const row = await ctx.env.SA_DB!.prepare(
         "SELECT access FROM sa_user_permissions WHERE organization_id=? AND user_id=? AND module=? LIMIT 1"
       ).bind(org, identity.id, module).first<PermissionRow>();
-      if (!row || !PERMISSIONS.has(row.access) || row.access === "none")
+      if (!row || !PERMISSIONS.has(row.access) || row.access === "none" || (action === "write" && row.access !== "edit"))
         return error(403, "ACCESS_DENIED");
     }
     return { user: identity, organizationId: org, role };

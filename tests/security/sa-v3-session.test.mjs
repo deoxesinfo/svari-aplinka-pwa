@@ -54,3 +54,11 @@ test("same-origin guard refuses non-HTTPS and accepts same-origin clients withou
  assert.equal(sameOriginPost(new Request("http://test.pages.dev",{method:"POST",headers:{origin:"http://test.pages.dev"}})),false);
  assert.equal(sameOriginPost(new Request(url,{method:"POST",headers:{origin:"https://test.pages.dev"}})),true);
 });
+
+test("logout with unexpected body is rejected before any session mutation",async()=>{
+ const {db,ctx}=fixture();try{
+  const c=ctx();const request=new Request(c.request.url,{method:"POST",headers:c.request.headers,body:"unexpected"});
+  assert.equal((await logout({...c,request})).status,400);
+  assert.equal(db.prepare("SELECT count(*) n FROM sa_sessions WHERE revoked_at IS NOT NULL").get().n,0);
+ }finally{db.close();}
+});
