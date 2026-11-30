@@ -14,7 +14,7 @@ function fixture(){
  db.prepare("INSERT INTO sa_users(id,email) VALUES(?,?)").run(user,"worker@example.invalid");
  for(const [id,role,activation] of [[admin,"admin",0],[user,"worker",1]]){
  db.prepare("INSERT INTO sa_memberships(organization_id,user_id,role,active) VALUES(?,?,?,1)").run(org,id,role);
- db.prepare("INSERT INTO sa_account_directory(organization_id,user_id,email,activation_required) VALUES(?,?,?,?)").run(org,id,id+"@example.invalid",activation);
+ db.prepare("INSERT INTO sa_account_directory(organization_id,user_id,email,activation_required) VALUES(?,?,?,?)").run(org,id,(id===admin?"admin":"worker")+"@example.invalid",activation);
  }
  db.prepare("INSERT INTO sa_sessions(id,user_id,session_token_hash,expires_at) VALUES(?,?,?,?)").run("test",admin,hash(session),"2099-12-31T23:59:59.999Z");
  const ctx={request:new Request("https://test.pages.dev/api/v3/auth/invite",{method:"POST",headers:{origin:"https://test.pages.dev",cookie:"__Host-sa_session="+session}}),env:{SA_ACCOUNT_TOKEN_ISSUE_ENABLED:"true",SA_DB:{prepare(sql){return {bind(...args){const stmt=db.prepare(sql);return {first:async()=>stmt.get(...args)??null}}}}}}};
