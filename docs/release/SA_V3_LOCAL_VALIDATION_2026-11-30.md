@@ -39,3 +39,12 @@ These source-controlled commands **still require running on an authorized full c
 3. Only after owner-approved DC Preview and Production gate, prepare three new D1 TEST PLAN/APPROVE/EXECUTE sequences, each with provider-read schema verification.
 4. Cloudflare Pages TEST creation, bindings and deployments require independent approvals; no `pages.dev` site exists yet.
 5. The old GitHub Pages + Supabase + R2 Worker path remains unchanged and is the fallback until a verified LIVE cutover.
+
+
+## Additional parity and pagination gate (same date, later revision)
+- Compared current Supabase cloud-sync implementation with proposed D1 API: recruitment bookmarks are **admin-only** in the existing PWA, not generally readable with `people:view`. Fixed the V3 endpoint to deny workers and managers; updated source-controlled mocked D1 and in-memory SQLite tests.
+- Identified a silent `LIMIT 200` regression for jobs, addresses, people and recruitment bookmarks versus the existing cloud-sync fetch loop. Replaced with validated, tenant-scoped `?page=N` pagination (200 rows/page, bounded to 500 pages; 413 instead of silent truncation beyond max).
+- Local mirrored Node 22 + SQLite tests: original **12 PASS** after the role fix and pagination changes, plus **3 PASS** for a synthetic 206-record two-page query, invalid page rejection and recruitment admin/manager/worker matrix. Total **15 passing local test cases** over two runs. This is NOT a full repository checkout; no npm build / GitHub Actions / Cloudflare runtime was used.
+- TypeScript check of locally mirrored access module: PASS.
+- Changes are only in the `feat/sa-v3-cloudflare-preparation-20261130` GitHub branch; current live `main` unchanged.
+- DC migration guard additionally requires UUID-form D1 database IDs in provider readback; added source-controlled negative test on DC feature branch (full DC suite not executed).
