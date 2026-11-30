@@ -1,0 +1,31 @@
+import { cookieValue, sha256, type SAContext } from "./sa-v3-access.ts";
+import { sameOriginPost } from "./security/request-origin.ts";
+import { newSessionMaterial } from "./security/session-material.ts";
+
+// Internal candidate: no public route, delivery, or activation is registered.
+export type TokenPurpose = "invite" | "reset_password";
+export const ISSUE_ACCOUNT_TOKEN_SQL = "INSERT INTO sa_account_tokens(id,organization_id,user_id,purpose,token_hash,expires_at)\nSELECT ?,m.organization_id,m.user_id,?,?,?\nFROM sa_memberships m\nJOIN sa_users u ON u.id=m.user_id\nJOIN sa_account_directory d ON d.organization_id=m.organization_id AND d.user_id=m.user_id\nWHERE m.organization_id=? AND m.user_id=?\nAND m.active=1 AND u.deleted_at IS NULL AND u.suspended_at IS NULL\nAND d.deleted_at IS NULL AND d.suspended_at IS NULL\nAND ((?='invite' AND d.activation_required=1 AND d.activation_completed_at IS NULL AND u.password_hash IS NULL)\n OR (?='reset_password' AND (d.activation_required=0 OR d.activation_completed_at IS NOT NULL) AND u.password_hash IS NOT NULL))\nAND NOT EXISTS (SELECT 1 FROM sa_account_tokens t WHERE t.user_id=m.user_id\n AND t.purpose=? AND t.used_at IS NULL AND t.expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now'))\nAND EXISTS (SELECT 1 FROM sa_sessions s\n JOIN sa_users a ON a.id=s.user_id\n JOIN sa_memberships am ON am.user_id=a.id AND am.organization_id=m.organization_id\n JOIN sa_account_directory ad ON ad.user_id=a.id AND ad.organization_id=am.organization_id\n WHERE s.session_token_hash=? AND s.revoked_at IS NULL AND s.expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')\n AND a.suspended_at IS NULL AND a.deleted_at IS NULL AND am.active=1 AND am.role='admin'\n AND ad.suspended_at IS NULL AND ad.deleted_at IS NULL\n AND (ad.activation_required=0 OR ad.activation_completed_at IS NOT NULL))\nRETURNING id";
+const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
+type Result = {ok:true;token:string;expiresAt:string;tokenId:string}|{ok:false;code:string};
+export type TokenContext = SAContext & {env:SAContext["env"] & {SA_ACCOUNT_TOKEN_ISSUE_ENABLED?:string}};
+/** Server-only. The recipient address must be read from D1 by a future
+ * delivery adapter; never send raw tokens in an API response or logs.
+ * Only existing same-organization administrators may issue a token.
+ * Existing pending accounts must be created by a separately reviewed flow.
+ */
+export async function issueAccountToken(ctx:TokenContext, organizationId:string, userId:string, purpose:TokenPurpose):Promise<Result>{
+ const denied:Result={ok:false,code:"TOKEN_NOT_ISSUED"};
+ if(!ctx.env?.SA_DB||ctx.env.SA_ACCOUNT_TOKEN_ISSUE_ENABLED!=="true"||!sameOriginPost(ctx.request))return denied;
+ if(!UUID.test(organizationId)||!UUID.test(userId)||!["invite","reset_password"].includes(purpose))return denied;
+ const adminSession=cookieValue(ctx.request);
+ if(!adminSession)return denied;
+ try{
+  const material=await newSessionMaterial();
+  const expiresAt=new Date(Date.now()+(purpose==="invite"?24*60:30)*60*1000).toISOString();
+  const result=await ctx.env.SA_DB.prepare(ISSUE_ACCOUNT_TOKEN_SQL).bind(
+   material.id,purpose,material.tokenHash,expiresAt,organizationId,userId,purpose,purpose,purpose,await sha256(adminSession)
+  ).first<{id:string}>();
+  if(result?.id!==material.id)return denied;
+  return {ok:true,token:material.token,expiresAt,tokenId:material.id};
+ }catch{return {ok:false,code:"TOKEN_ISSUE_UNCONFIRMED"};}
+}
