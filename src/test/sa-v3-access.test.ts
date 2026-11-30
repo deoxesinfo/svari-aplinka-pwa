@@ -1,0 +1,108 @@
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { webcrypto } from "node:crypto";
+import { ownOrganizations, readOwnedCollection, requireAccess, sessionUser, type SAContext } from "../../server/sa-v3-access";
+
+beforeAll(() => vi.stubGlobal("crypto", webcrypto));
+
+const ORG = "11111111-2222-4333-8444-555555555555";
+const TOKEN = "A".repeat(43);
+const validSession = { user_id:"user-1", email:"worker@example.invalid", display_name:"Darbuotojas" };
+function mockDb(overrides: {
+  session?: typeof validSession | null; role?: string | null; access?: string | null;
+  addresses?: unknown[]; jobs?: unknown[]; organizations?: unknown[];
+} = {}) {
+  const calls: { sql: string; args: unknown[] }[] = [];
+  return {
+    calls,
+    prepare(sql: string) {
+      const statement = {
+        bind(...args: unknown[]) {
+          calls.push({ sql, args });
+          return statement;
+        },
+        async first<T>() {
+          if (sql.includes("FROM sa_sessions s")) return (overrides.session === undefined ? validSession : overrides.session) as T | null;
+          if (sql.includes("FROM sa_memberships WHERE")) return (overrides.role === undefined ? { role: "worker" } : overrides.role ? { role: overrides.role } : null) as T | null;
+          if (sql.includes("FROM sa_user_permissions WHERE")) return (overrides.access === undefined ? { access: "view" } : overrides.access ? { access: overrides.access } : null) as T | null;
+          throw new Error("Unrecognized scalar query");
+        },
+        async all<T>() {
+          if (sql.includes("FROM sa_memberships m")) return { results: (overrides.organizations || []) as T[] };
+          if (sql.includes("FROM sa_addresses")) return { results: (overrides.addresses || []) as T[] };
+          if (sql.includes("FROM sa_jobs")) return { results: (overrides.jobs || []) as T[] };
+          throw new Error("Unrecognized list query");
+        }
+      };
+      return statement;
+    }
+  };
+}
+function context(db?: ReturnType<typeof mockDb>, headers: Record<string,string> = {}): SAContext {
+  return {
+    request: new Request("https://example.pages.dev/api/v3/jobs", {
+      headers: { cookie: "__Host-sa_session=" + TOKEN, "x-organization-id": ORG, ...headers }
+    }),
+    env: { SA_DB: db }
+  };
+}
+async function status(value: Promise<Response | unknown>): Promise<number> {
+  const result = await value;
+  return result instanceof Response ? result.status : 200;
+}
+
+describe("ŠA V3.0 server-side D1 access – TEST only", () => {
+  it("fails closed when D1 is missing", async () => {
+    expect(await status(sessionUser(context()))).toBe(503);
+  });
+  it("rejects missing and malformed session cookies", async () => {
+    const db = mockDb();
+    expect(await status(sessionUser(context(db,{cookie:""})))).toBe(401);
+    expect(await status(sessionUser(context(db,{cookie:"__Host-sa_session=short"})))).toBe(401);
+    expect(db.calls).toHaveLength(0);
+  });
+  it("requires nonrevoked nonexpired session and active account in SQL", async () => {
+    const db = mockDb({session:null});
+    expect(await status(sessionUser(context(db)))).toBe(401);
+    const sql = db.calls[0].sql;
+    expect(sql).toContain("s.revoked_at IS NULL");
+    expect(sql).toContain("s.expires_at >");
+    expect(sql).toContain("u.suspended_at IS NULL");
+    expect(sql).toContain("u.deleted_at IS NULL");
+    expect(db.calls[0].args[0]).toMatch(/^[a-f0-9]{64}$/);
+    expect(db.calls[0].args[0]).not.toBe(TOKEN);
+  });
+  it("requires valid organization UUID and active membership", async () => {
+    const db = mockDb();
+    expect(await status(requireAccess(context(db,{"x-organization-id":"not-a-uuid"}),"jobs"))).toBe(400);
+    expect(db.calls.some(x=>x.sql.includes("FROM sa_memberships WHERE"))).toBe(false);
+    expect(await status(requireAccess(context(mockDb({role:null})),"jobs"))).toBe(403);
+  });
+  it("fails closed on absent or denied per-module access", async () => {
+    expect(await status(requireAccess(context(mockDb({access:null})),"jobs"))).toBe(403);
+    expect(await status(requireAccess(context(mockDb({access:"none"})),"jobs"))).toBe(403);
+    expect(await status(requireAccess(context(mockDb({access:"edit"})),"jobs"))).toBe(200);
+  });
+  it("admin can read while worker without permission cannot", async () => {
+    const db = mockDb({role:"admin",access:null});
+    expect(await status(requireAccess(context(db),"jobs"))).toBe(200);
+    expect(db.calls.some(x=>x.sql.includes("FROM sa_user_permissions WHERE"))).toBe(false);
+  });
+  it("only exposes own tenant collection using a bound parameter and no SQL writes", async () => {
+    const db = mockDb({jobs:[{id:"job-1",data_json:'{"name":"Test"}',status:"laukia",updated_at:"2026-11-30T00:00:00Z",archived_at:null}]});
+    const response = await readOwnedCollection(context(db), "jobs");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect((await response.json()).items[0].data.name).toBe("Test");
+    const q = db.calls.find(x=>x.sql.includes("FROM sa_jobs"))!;
+    expect(q.sql).toContain("WHERE organization_id=? AND deleted_at IS NULL");
+    expect(q.args).toEqual([ORG]);
+    for (const call of db.calls) expect(call.sql).not.toMatch(/\b(?:INSERT|UPDATE|DELETE|DROP|TRUNCATE)\b/i);
+  });
+  it("organization listing is restricted to the session identity", async () => {
+    const db = mockDb({organizations:[{id:ORG,name:"Švari Aplinka",role:"worker"}]});
+    const response = await ownOrganizations(context(db));
+    expect(response.status).toBe(200);
+    const q = db.calls.find(x=>x.sql.includes("FROM sa_memberships m"))!;
+    expect(q.args).toEqual(["user-1"]);
+  });
+});
