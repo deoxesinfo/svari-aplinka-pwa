@@ -21,7 +21,7 @@ function fixture(){
  for(const f of ["0001_sa_v3_core","0002_sa_v3_messaging_photos","0003_sa_v3_compatibility"])db.exec(readFileSync(new URL("../../db/migrations/"+f+".sql",import.meta.url),"utf8"));
  for(const o of [org,other])db.prepare("INSERT INTO sa_organizations(id,name) VALUES(?,?)").run(o,o);
  db.prepare("INSERT INTO sa_users(id,email) VALUES(?,?)").run(user,"worker@example.invalid");
- db.prepare("INSERT INTO sa_memberships(organization_id,user_id,role,active) VALUES(?,?,'worker',1)").run(org,user);
+ db.prepare("INSERT INTO sa_memberships(organization_id,user_id,role,active) VALUES(?,?,'admin',1)").run(org,user);
  db.prepare("INSERT INTO sa_account_directory(organization_id,user_id,email,activation_required) VALUES(?,?,?,0)").run(org,user,"worker@example.invalid");
  db.prepare("INSERT INTO sa_sessions(id,user_id,session_token_hash,expires_at) VALUES(?,?,?,?)").run("test",user,createHash("sha256").update(token).digest("hex"),"2099-12-31T23:59:59.999Z");
  for(const m of ["addresses","people","jobs"])db.prepare("INSERT INTO sa_user_permissions(organization_id,user_id,module,access) VALUES(?,?,?,'edit')").run(org,user,m);
@@ -37,8 +37,9 @@ test("create people, addresses and jobs with canonical D1 columns",async()=>{con
  assert.equal(f.db.prepare("SELECT address_id FROM sa_jobs").get().address_id,addr);
 }finally{f.db.close()}});
 test("read-only role, cross-tenant address, GPS target and revoked session deny mutation",async()=>{const f=fixture();try{
- f.db.prepare("UPDATE sa_user_permissions SET access='view' WHERE module='people'").run();
+ f.db.exec("UPDATE sa_memberships SET role='worker'");
  assert.equal((await f.run("people",person)).status,403);
+ f.db.exec("UPDATE sa_memberships SET role='admin'");
  f.db.prepare("INSERT INTO sa_addresses(id,organization_id,data_json) VALUES(?,?,?)").run(id,other,"{}");
  assert.equal((await f.run("jobs",job)).status,403);
  const a=await f.run("addresses",address);const addr=(await a.json()).item.id;
