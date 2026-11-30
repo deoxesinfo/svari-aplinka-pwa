@@ -6,6 +6,8 @@ Endpoints:
 - GET /api/v3/me – only current authenticated user and own active organization memberships.
 - GET /api/v3/addresses – list of own organization addresses, only if member with addresses:view/edit or admin.
 - GET /api/v3/jobs – list of own organization jobs, only if member with jobs:view/edit or admin.
+- GET /api/v3/people – personnel only with people:view/edit or admin.
+- GET /api/v3/recruitment-links – recruitment bookmarks only with people:view/edit or admin.
 
 Security contracts:
 1. Uses only SA_DB binding, never public D1 SQL/REST calls.

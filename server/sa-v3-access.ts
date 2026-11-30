@@ -14,7 +14,7 @@ export interface D1Binding {
 export interface SAEnv { SA_DB?: D1Binding }
 export interface SAContext { request: Request; env: SAEnv }
 export type Role = "admin" | "manager" | "worker";
-export type Module = "addresses" | "jobs";
+export type Module = "addresses" | "jobs" | "people";
 export type SessionUser = { id: string; email: string; displayName: string };
 export type Access = { user: SessionUser; organizationId: string; role: Role };
 type SessionRow = { user_id: string; email: string; display_name: string };
@@ -123,5 +123,38 @@ export async function readOwnedCollection(ctx: SAContext, module: Module): Promi
     })) });
   } catch {
     return error(503, "DATA_UNAVAILABLE");
+  }
+}
+
+/** PWA worker/personnel directory – per-company read scope only. */
+export async function readOwnedPeople(ctx: SAContext): Promise<Response> {
+  const auth = await requireAccess(ctx,"people");
+  if (isResponse(auth)) return auth;
+  try {
+    const rows = await ctx.env.SA_DB!.prepare(
+      "SELECT id,data_json,status,updated_at FROM sa_people " +
+      "WHERE organization_id=? AND deleted_at IS NULL ORDER BY updated_at DESC LIMIT 200"
+    ).bind(auth.organizationId).all<{id:string;data_json:string;status:string;updated_at:string}>();
+    return json(200, { ok:true,items: rows.results.map(row=>({
+      id:row.id,data:JSON.parse(row.data_json),status:row.status,updatedAt:row.updated_at,
+    })) });
+  } catch {
+    return error(503,"DATA_UNAVAILABLE");
+  }
+}
+/** Recruitment links belong to the same 'people' permission, never public. */
+export async function readOwnedRecruitmentLinks(ctx: SAContext): Promise<Response> {
+  const auth = await requireAccess(ctx,"people");
+  if (isResponse(auth)) return auth;
+  try {
+    const rows = await ctx.env.SA_DB!.prepare(
+      "SELECT id,data_json,created_at FROM sa_recruitment_links " +
+      "WHERE organization_id=? ORDER BY created_at DESC LIMIT 200"
+    ).bind(auth.organizationId).all<{id:string;data_json:string;created_at:string}>();
+    return json(200, { ok:true,items: rows.results.map(row=>({
+      id:row.id,data:JSON.parse(row.data_json),createdAt:row.created_at,
+    })) });
+  } catch {
+    return error(503,"DATA_UNAVAILABLE");
   }
 }

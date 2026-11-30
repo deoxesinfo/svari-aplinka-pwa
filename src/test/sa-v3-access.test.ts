@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { webcrypto } from "node:crypto";
-import { ownOrganizations, readOwnedCollection, requireAccess, sessionUser, type SAContext } from "../../server/sa-v3-access";
+import { ownOrganizations, readOwnedCollection, requireAccess, sessionUser, readOwnedPeople, readOwnedRecruitmentLinks, type SAContext } from "../../server/sa-v3-access";
 
 beforeAll(() => vi.stubGlobal("crypto", webcrypto));
 
@@ -9,7 +9,7 @@ const TOKEN = "A".repeat(43);
 const validSession = { user_id:"user-1", email:"worker@example.invalid", display_name:"Darbuotojas" };
 function mockDb(overrides: {
   session?: typeof validSession | null; role?: string | null; access?: string | null;
-  addresses?: unknown[]; jobs?: unknown[]; organizations?: unknown[];
+  addresses?: unknown[]; jobs?: unknown[]; people?: unknown[]; recruitment?: unknown[]; organizations?: unknown[];
 } = {}) {
   const calls: { sql: string; args: unknown[] }[] = [];
   return {
@@ -30,6 +30,8 @@ function mockDb(overrides: {
           if (sql.includes("FROM sa_memberships m")) return { results: (overrides.organizations || []) as T[] };
           if (sql.includes("FROM sa_addresses")) return { results: (overrides.addresses || []) as T[] };
           if (sql.includes("FROM sa_jobs")) return { results: (overrides.jobs || []) as T[] };
+          if (sql.includes("FROM sa_people")) return { results: (overrides.people || []) as T[] };
+          if (sql.includes("FROM sa_recruitment_links")) return { results: (overrides.recruitment || []) as T[] };
           throw new Error("Unrecognized list query");
         }
       };
@@ -98,6 +100,27 @@ describe("ŠA V3.0 server-side D1 access – TEST only", () => {
     expect(q.args).toEqual([ORG]);
     for (const call of db.calls) expect(call.sql).not.toMatch(/\b(?:INSERT|UPDATE|DELETE|DROP|TRUNCATE)\b/i);
   });
+  it("people and recruitment endpoints require people permission and bind org", async () => {
+    const denied = mockDb({access:"none"});
+    expect((await readOwnedPeople(context(denied))).status).toBe(403);
+    expect((await readOwnedRecruitmentLinks(context(denied))).status).toBe(403);
+    expect(denied.calls.some(c=>c.sql.includes("FROM sa_people") || c.sql.includes("FROM sa_recruitment_links"))).toBe(false);
+
+    const allowed = mockDb({
+      people:[{id:"p1",data_json:'{"name":"TEST"}',status:"aktyvus",updated_at:"2026-11-30T00:00:00Z"}],
+      recruitment:[{id:"r1",data_json:'{"title":"TEST"}',created_at:"2026-11-30T00:00:00Z"}]
+    });
+    const persons = await readOwnedPeople(context(allowed));
+    const links = await readOwnedRecruitmentLinks(context(allowed));
+    expect(persons.status).toBe(200);
+    expect(links.status).toBe(200);
+    expect((await persons.json()).items[0].data.name).toBe("TEST");
+    expect((await links.json()).items[0].data.title).toBe("TEST");
+    const q=allowed.calls.filter(c=>c.sql.includes("FROM sa_people")||c.sql.includes("FROM sa_recruitment_links"));
+    expect(q).toHaveLength(2);
+    expect(q.every(c=>c.args.length===1 && c.args[0]===ORG)).toBe(true);
+  });
+
   it("organization listing is restricted to the session identity", async () => {
     const db = mockDb({organizations:[{id:ORG,name:"Švari Aplinka",role:"worker"}]});
     const response = await ownOrganizations(context(db));
