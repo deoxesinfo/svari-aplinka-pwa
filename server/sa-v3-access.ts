@@ -76,7 +76,12 @@ export async function requireAccess(ctx: SAContext, module: Module): Promise<Acc
   if (!UUID.test(org)) return error(400, "ORGANIZATION_REQUIRED");
   try {
     const membership = await ctx.env.SA_DB!.prepare(
-      "SELECT role FROM sa_memberships WHERE organization_id=? AND user_id=? AND active=1 LIMIT 1"
+      "SELECT role FROM sa_memberships WHERE organization_id=? AND user_id=? AND active=1 " +
+      "AND EXISTS (SELECT 1 FROM sa_account_directory d " +
+      "WHERE d.organization_id=sa_memberships.organization_id " +
+      "AND d.user_id=sa_memberships.user_id " +
+      "AND d.suspended_at IS NULL AND d.deleted_at IS NULL " +
+      "AND (d.activation_required=0 OR d.activation_completed_at IS NOT NULL)) LIMIT 1"
     ).bind(org, identity.id).first<MembershipRow>();
     if (!membership || !["admin", "manager", "worker"].includes(membership.role))
       return error(403, "ACCESS_DENIED");
@@ -100,7 +105,10 @@ export async function ownOrganizations(ctx: SAContext): Promise<Response> {
     const rows = await ctx.env.SA_DB!.prepare(
       "SELECT o.id,o.name,m.role FROM sa_memberships m " +
       "JOIN sa_organizations o ON o.id=m.organization_id " +
-      "WHERE m.user_id=? AND m.active=1 ORDER BY o.name ASC LIMIT 20"
+      "JOIN sa_account_directory d ON d.organization_id=m.organization_id AND d.user_id=m.user_id " +
+      "WHERE m.user_id=? AND m.active=1 AND d.suspended_at IS NULL " +
+      "AND d.deleted_at IS NULL AND (d.activation_required=0 OR d.activation_completed_at IS NOT NULL) " +
+      "ORDER BY o.name ASC LIMIT 20"
     ).bind(user.id).all<{id:string;name:string;role:Role}>();
     return json(200, { ok:true, user, organizations: rows.results });
   } catch {
