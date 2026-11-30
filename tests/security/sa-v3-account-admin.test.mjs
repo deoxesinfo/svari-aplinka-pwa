@@ -1,0 +1,29 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {DatabaseSync} from "node:sqlite";
+import {readFileSync} from "node:fs";
+import {createHash} from "node:crypto";
+import {administerAccount} from "../../server/sa-v3-account-admin.ts";
+import {normalizePermissions} from "../../server/security/account-permissions.ts";
+const org="11111111-2222-4333-8444-555555555555",other="22222222-3333-4444-8555-666666666666",admin="33333333-4444-4555-8666-777777777777",token="A".repeat(43);
+function fixture(){
+ const db=new DatabaseSync(":memory:");db.exec("PRAGMA foreign_keys=ON");
+ for(const file of ["0001_sa_v3_core","0002_sa_v3_messaging_photos","0003_sa_v3_compatibility"])db.exec(readFileSync(new URL("../../db/migrations/"+file+".sql",import.meta.url),"utf8"));
+ for(const id of [org,other])db.prepare("INSERT INTO sa_organizations(id,name) VALUES(?,?)").run(id,id);
+ db.prepare("INSERT INTO sa_users(id,email) VALUES(?,?)").run(admin,"admin@example.invalid");
+ db.prepare("INSERT INTO sa_memberships(organization_id,user_id,role,active) VALUES(?,?,'admin',1)").run(org,admin);
+ db.prepare("INSERT INTO sa_account_directory(organization_id,user_id,email,activation_required) VALUES(?,?,?,0)").run(org,admin,"admin@example.invalid");
+ db.prepare("INSERT INTO sa_sessions(id,user_id,session_token_hash,expires_at) VALUES(?,?,?,?)").run("admin-session",admin,createHash("sha256").update(token).digest("hex"),"2099-12-31T23:59:59.999Z");
+ let beforeBatch;
+ const binding={prepare(sql){return {bind(...args){return {sql,args,first:async()=>db.prepare(sql).get(...args)??null,all:async()=>({results:db.prepare(sql).all(...args)})}}}},async batch(stmts){beforeBatch?.();db.exec("BEGIN");try{const result=stmts.map(({sql,args})=>({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}}));db.exec("COMMIT");return result}catch(e){db.exec("ROLLBACK");throw e}}};
+ const ctx={request:new Request("https://test.pages.dev/api/v3/accounts",{method:"POST",headers:{origin:"https://test.pages.dev",cookie:"__Host-sa_session="+token}}),env:{SA_ACCOUNT_ADMIN_ENABLED:"true",SA_DB:binding}};
+ const run=(input,organization=org)=>administerAccount(ctx,organization,input);
+ const create=async()=>{const r=await run({action:"create",email:"worker@example.invalid",displayName:"Worker",role:"worker"});assert.equal(r.status,200);return (await r.json()).userId};
+ return {db,ctx,run,create,beforeBatch(fn){beforeBatch=fn}};
+}
+test("existing permission presets and fail-closed missing modules",()=>{assert.equal(normalizePermissions("worker",undefined,true).filter(x=>x.access==="view").length,4);assert.equal(normalizePermissions("manager",undefined,true).filter(x=>x.access==="view").length,7);assert.throws(()=>normalizePermissions("worker",{jobs:"admin"},false));assert.throws(()=>normalizePermissions("admin",{},true));assert.equal(normalizePermissions("worker",{account:"edit"},false).find(x=>x.module==="account").access,"view")});
+test("create pending account and list safe fields, no actual credential",async()=>{const f=fixture();try{const id=await f.create();const r=await f.run({action:"list"});const accounts=(await r.json()).accounts;const worker=accounts.find(a=>a.userId===id);assert.equal(worker.awaitingPassword,true);assert.equal(worker.confirmed,false);assert.equal(worker.permissions.jobs,"view");assert.equal(worker.permissions.settings,"none");assert.ok(!("password_hash" in worker));assert.equal(f.db.prepare("SELECT password_hash FROM sa_users WHERE id=?").get(id).password_hash,null)}finally{f.db.close()}});
+test("admin only, tenant and self protection, invalid access denied",async()=>{const f=fixture();try{const id=await f.create();assert.equal((await f.run({action:"permissions",userId:admin,permissions:{}})).status,400);assert.equal((await f.run({action:"permissions",userId:id,permissions:{jobs:"admin"}})).status,400);assert.equal((await f.run({action:"list"},other)).status,403);f.db.prepare("UPDATE sa_memberships SET role='worker' WHERE user_id=?").run(admin);assert.equal((await f.run({action:"suspend",userId:id})).status,403)}finally{f.db.close()}});
+test("permission change, suspend and restore do not resurrect sessions",async()=>{const f=fixture();try{const id=await f.create();assert.equal((await f.run({action:"permissions",userId:id,permissions:{jobs:"edit"}})).status,200);f.db.prepare("INSERT INTO sa_sessions(id,user_id,session_token_hash,expires_at) VALUES(?,?,?,?)").run("old",id,"old","2099-01-01");assert.equal((await f.run({action:"suspend",userId:id})).status,200);assert.equal((await f.run({action:"restore",userId:id})).status,200);assert.ok(f.db.prepare("SELECT revoked_at FROM sa_sessions WHERE id='old'").get().revoked_at);assert.equal(f.db.prepare("SELECT access FROM sa_user_permissions WHERE user_id=? AND module='jobs'").get(id).access,"edit")}finally{f.db.close()}});
+test("delete requires email confirmation and preserves FK identity",async()=>{const f=fixture();try{const id=await f.create();assert.notEqual((await f.run({action:"delete",userId:id,confirmation:"wrong@example.invalid"})).status,200);assert.equal((await f.run({action:"delete",userId:id,confirmation:"worker@example.invalid"})).status,200);assert.ok(f.db.prepare("SELECT deleted_at FROM sa_users WHERE id=?").get(id).deleted_at);assert.equal((await f.run({action:"restore",userId:id})).status,403)}finally{f.db.close()}});
+test("admin revoked between preflight and batch cannot create or edit",async()=>{const f=fixture();try{const id=await f.create();f.beforeBatch(()=>f.db.exec("UPDATE sa_sessions SET revoked_at='2026-01-01'"));assert.notEqual((await f.run({action:"permissions",userId:id,permissions:{jobs:"edit"}})).status,200);assert.equal(f.db.prepare("SELECT access FROM sa_user_permissions WHERE user_id=? AND module='jobs'").get(id).access,"view")}finally{f.db.close()}});
