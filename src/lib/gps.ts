@@ -19,7 +19,7 @@ export function gpsResult(input:{
   const passed=accurate&&dist<=input.radius;
   const reason=!accurate?"GPS netikslus – pakartokite matavimą":dist>input.radius?"Esate už patikros atstumo ribos":undefined;
   return {passed,distanceMeters:dist,accuracyMeters:accuracy,
-    checkedAt,targetLatitude:input.targetLatitude,targetLongitude:input.targetLongitude,reason};
+    checkedAt,targetLatitude:input.targetLatitude,targetLongitude:input.targetLongitude,...(reason===undefined?{}:{reason})};
 }
 export function validGpsForCompletion(result:LocationResult|undefined,target:{latitude?:number;longitude?:number},
   now=Date.now()):boolean{
