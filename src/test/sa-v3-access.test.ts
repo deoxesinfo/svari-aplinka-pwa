@@ -22,7 +22,7 @@ function mockDb(overrides: {
         },
         async first<T>() {
           if (sql.includes("FROM sa_sessions s")) return (overrides.session === undefined ? validSession : overrides.session) as T | null;
-          if (sql.includes("FROM sa_memberships WHERE")) return (overrides.role === undefined ? { role: "worker" } : overrides.role ? { role: overrides.role } : null) as T | null;
+          if (sql.includes("FROM sa_memberships WHERE")) return (overrides.role === undefined ? { role: "manager" } : overrides.role ? { role: overrides.role } : null) as T | null;
           if (sql.includes("FROM sa_user_permissions WHERE")) return (overrides.access === undefined ? { access: "view" } : overrides.access ? { access: overrides.access } : null) as T | null;
           throw new Error("Unrecognized scalar query");
         },
@@ -85,7 +85,7 @@ describe("ŠA V3.0 server-side D1 access – TEST only", () => {
     expect(await status(requireAccess(context(mockDb({access:"edit"})),"jobs"))).toBe(200);
   });
   it("requires non-suspended and fully activated account directory membership", async () => {
-    const db = mockDb({role:"worker"});
+    const db = mockDb({role:"manager"});
     expect(await status(requireAccess(context(db),"jobs"))).toBe(200);
     const q = db.calls.find(c=>c.sql.includes("FROM sa_memberships WHERE"))!;
     expect(q.sql).toContain("EXISTS (SELECT 1 FROM sa_account_directory d");
@@ -110,13 +110,13 @@ describe("ŠA V3.0 server-side D1 access – TEST only", () => {
     expect(q.args).toEqual([ORG,201,0]);
     for (const call of db.calls) expect(call.sql).not.toMatch(/\b(?:INSERT|UPDATE|DELETE|DROP|TRUNCATE)\b/i);
   });
-  it("preserves LIVE admin-only recruitment rules, even for workers with people:view", async () => {
+  it("preserves LIVE admin-only recruitment rules, even for managers with people:view", async () => {
     const denied = mockDb({access:"none"});
     expect((await readOwnedPeople(context(denied))).status).toBe(403);
     expect((await readOwnedRecruitmentLinks(context(denied))).status).toBe(403);
     expect(denied.calls.some(c=>c.sql.includes("FROM sa_people") || c.sql.includes("FROM sa_recruitment_links"))).toBe(false);
 
-    const worker = mockDb({
+    const worker = mockDb({role:"manager",
       people:[{id:"p1",data_json:'{"name":"TEST"}',status:"aktyvus",updated_at:"2026-11-30T00:00:00Z"}],
       recruitment:[{id:"r1",data_json:'{"title":"PRIVATE"}',created_at:"2026-11-30T00:00:00Z"}]
     });

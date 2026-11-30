@@ -11,7 +11,7 @@ function fixture(){
  for(const f of ["0001_sa_v3_core","0002_sa_v3_messaging_photos","0003_sa_v3_compatibility"])db.exec(readFileSync(new URL("../../db/migrations/"+f+".sql",import.meta.url),"utf8"));
  for(const o of [org,foreign])db.prepare("INSERT INTO sa_organizations(id,name) VALUES(?,?)").run(o,o);
  db.prepare("INSERT INTO sa_users(id,email) VALUES(?,?)").run(user,"worker@example.invalid");
- db.prepare("INSERT INTO sa_memberships(organization_id,user_id,role,active) VALUES(?,?,'worker',1)").run(org,user);
+ db.prepare("INSERT INTO sa_memberships(organization_id,user_id,role,active) VALUES(?,?,'manager',1)").run(org,user);
  db.prepare("INSERT INTO sa_account_directory(organization_id,user_id,email,activation_required) VALUES(?,?,?,0)").run(org,user,"worker@example.invalid");
  db.prepare("INSERT INTO sa_sessions(id,user_id,session_token_hash,expires_at) VALUES(?,?,?,?)").run("test",user,createHash("sha256").update(token).digest("hex"),"2099-12-31T23:59:59.999Z");
  for(const m of ["addresses","jobs","people","calendar"])db.prepare("INSERT INTO sa_user_permissions(organization_id,user_id,module,access) VALUES(?,?,?,'view')").run(org,user,m);
@@ -53,3 +53,5 @@ test("revoked session, disabled feature, invalid cursor and duplicate query",asy
  assert.equal((await f.run("collection=jobs")).status,403);
 }finally{f.db.close()}});
 test("calendar range validation",()=>{assert.equal(validCalendarRange("2026-11-01","2026-11-30"),true);assert.equal(validCalendarRange("2026-02-30","2026-03-01"),false);assert.equal(validCalendarRange("2026-01-01","2026-12-31"),false);assert.equal(validCalendarRange("2026-11-30","2026-11-01"),false)});
+
+test("worker scope remains closed until assignments migration",async()=>{const f=fixture();try{f.db.exec("UPDATE sa_memberships SET role=\'worker\'");assert.equal((await f.run("collection=jobs")).status,403)}finally{f.db.close()}});

@@ -27,7 +27,7 @@ function fixture() {
   db.prepare("INSERT INTO sa_users(id,email,display_name) VALUES (?,?,?)")
     .run("u1","u1@example.invalid","Worker");
   db.prepare("INSERT INTO sa_memberships(organization_id,user_id,role,active) VALUES (?,?,?,?)")
-    .run(orgA,"u1","worker",1);
+    .run(orgA,"u1","manager",1);
   db.prepare("INSERT INTO sa_account_directory(organization_id,user_id,email,activation_required) VALUES (?,?,?,?)")
     .run(orgA,"u1","u1@example.invalid",0);
   for (const module of ["jobs","addresses","people"])
@@ -185,3 +185,5 @@ test("write preflight rejects view-only, wrong tenant and cross-origin before bu
   assert.equal(status(await requireAccess(ctx(),"jobs","write")),403);
  }finally{db.close();}
 });
+
+test("worker cannot read whole tenant without assignment scope",async()=>{const {db,ctx}=fixture();try{db.exec("UPDATE sa_memberships SET role=\'worker\'");assert.equal((await readOwnedCollection(ctx(),"jobs")).status,403)}finally{db.close()}});
