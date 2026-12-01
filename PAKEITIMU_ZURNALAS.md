@@ -4,6 +4,10 @@
 > **Atnaujinama po kiekvienos patvirtintos funkcijos ar pataisos.**  
 > Pilna chronologija pateikta programėlėje **Meniu → Pakeitimai** ir versijuojama faile [src/lib/changelog.ts](./src/lib/changelog.ts). GitHub komitai yra techninės istorijos šaltinis.
 
+## V4.0.0-P4.1 TAILWIND PEER FIX · 2026-12-01
+
+- Preview efaf3ff3 build sustabdytas npm ERESOLVE: @tailwindcss/vite 4.2.1 deklaruoja Vite 5.2/6/7, o kandidatas naudoja Vite 8.1.5. Visi 11 naujų kontraktų testų praėjo. Oficialaus Tailwind v4.2.2 package.json patvirtina Vite 8 palaikymą; oficialus @vitejs/plugin-react 5.2.0 taip pat palaiko Vite 8. Atnaujinti tik tailwindcss ir @tailwindcss/vite į 4.2.2, nekeisti UI, autentifikacijos, DB ar build saugiklių. Jokio force/legacy-peer-deps. Tikslus npm diegimas ir React build dar nepatvirtinti; reikalingas atskiras Preview leidimas. Ankstesnis sėkmingas Preview nepakeistas.
+
 ## V4.0.0-P4 WORKSPACE PREVIEW INTEGRATION · 2026-12-01
 
 - Kandidato build prijungimas tik patvirtintoje Preview šakoje; išsaugotas login puslapis, pridėta atskira nuoroda /workspace/ ir admin-only D1 GET overview. Papildomas SQLite integracinis testas įtrauktas. npm lock generuojamas tik Preview build, tiesioginės versijos fiksuotos; LIVE privalomas patvirtintas lock. Full React build ir browser QA dar nepatvirtinti. Jokių diegimų ar D1 migracijų.
