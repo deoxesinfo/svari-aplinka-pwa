@@ -4,6 +4,10 @@
 > **Atnaujinama po kiekvienos patvirtintos funkcijos ar pataisos.**  
 > Pilna chronologija pateikta programėlėje **Meniu → Pakeitimai** ir versijuojama faile [src/lib/changelog.ts](./src/lib/changelog.ts). GitHub komitai yra techninės istorijos šaltinis.
 
+## V4.0.0-P4.2 WORKSPACE SYNTAX FIX · 2026-12-01
+
+- P4.1 Preview c7d9371a: 122 pagrindiniai + 11 kontraktų testų PASS, 99 npm paketai įdiegti, Vite/Tailwind konfliktas pašalintas. React build sustabdytas AppShell.tsx:39, kur po Supabase prenumeratos pašalinimo liko dvi seno callback eilutės. Pašalintos tik šios eilutės. Vietinis TypeScript transpileModule atkūrė seno failo sintaksės klaidą ir patvirtino pataisytą visą failą (Git blob 39793579933138b39af6692c6b8216bbcefc057c); 14 navigacijos punktų išliko, seno subscription kodo nebeliko. Pilnas React build bei naršyklės QA dar nepatvirtinti. Jokio deploy, autentifikacijos, DB ar DNS pakeitimo.
+
 ## V4.0.0-P4.1 TAILWIND PEER FIX · 2026-12-01
 
 - Preview efaf3ff3 build sustabdytas npm ERESOLVE: @tailwindcss/vite 4.2.1 deklaruoja Vite 5.2/6/7, o kandidatas naudoja Vite 8.1.5. Visi 11 naujų kontraktų testų praėjo. Oficialaus Tailwind v4.2.2 package.json patvirtina Vite 8 palaikymą; oficialus @vitejs/plugin-react 5.2.0 taip pat palaiko Vite 8. Atnaujinti tik tailwindcss ir @tailwindcss/vite į 4.2.2, nekeisti UI, autentifikacijos, DB ar build saugiklių. Jokio force/legacy-peer-deps. Tikslus npm diegimas ir React build dar nepatvirtinti; reikalingas atskiras Preview leidimas. Ankstesnis sėkmingas Preview nepakeistas.

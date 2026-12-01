@@ -35,8 +35,6 @@ function useActive() {
 function Brand({ compact }: { compact?: boolean }) {
   const {session}=useWorkspace();
   const email=session.user.email==="cloudflare-admin@sa.invalid" ? session.user.displayName : session.user.email;
-  return ()=>{alive=false;subscription.unsubscribe()};
-  },[]);
   return (
     <div className="flex items-center gap-2.5">
       <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
