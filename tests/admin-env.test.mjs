@@ -6,6 +6,7 @@ import {createHash} from 'node:crypto';
 import {dispatch} from '../server/sa-v4-auth.ts';
 import {readOverview} from '../workspace-v4/server/read-overview.ts';
 import {readCoreWorkspace} from '../workspace-v4/server/read-core.ts';
+import {writePerson} from '../workspace-v4/server/write-person.ts';
 import {overviewDate} from '../workspace-v4/server/overview-contract.mjs';
 const origin='https://test.pages.dev',email='admin@example.invalid',hash=s=>createHash('sha256').update(s).digest('hex'),password='Synthetic admin password ž';
 function fixture(){const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');for(const file of readdirSync('db/migrations').filter(x=>x.endsWith('.sql')).sort())db.exec(readFileSync('db/migrations/'+file,'utf8'));const binding={prepare(sql){const stmt={sql,args:[],first:async()=>db.prepare(sql).get()??null,bind(...args){return {sql,args,first:async()=>db.prepare(sql).get(...args)??null,all:async()=>({results:db.prepare(sql).all(...args)}),run:async()=>({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}})}}};return stmt},async batch(stmts){db.exec('BEGIN');try{const out=stmts.map(({sql,args})=>/^\s*SELECT\b/i.test(sql)?{success:true,results:db.prepare(sql).all(...args)}:({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}}));db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}}};const env={SA_DB:binding,SA_V4_ORIGIN:origin,SA_V4_OWNER_EMAIL:email,SA_V4_AUTH_ENABLED:'true',SA_V4_BOOTSTRAP_ENABLED:'true',SA_LOGIN_RATE_SECRET:'ab'.repeat(32),SA_RESEND_API_KEY:'re_synthetic',SA_RESEND_FROM:'sender@example.invalid',SA_RESEND_VERIFIED_SENDER:'sender@example.invalid'};const call=(action,body,headers={},override={},method='POST',query='')=>dispatch({request:new Request(origin+'/api/auth/'+action+query,{method,headers:{'cf-connecting-ip':'192.0.2.1',...(method==='POST'?{origin}:{}),...(body===undefined?{}:{'content-type':'application/json'}),...headers},...(body===undefined?{}:{body:JSON.stringify(body)})}),env:{...env,...override}},action);return{db,env,call};}
@@ -179,4 +180,35 @@ check('staged core snapshot uses authenticated tenant, canonical relations, full
  assert.equal((await req(cookie)).status,503);
  f.db.exec("UPDATE sa_memberships SET role='worker'");assert.equal((await req(cookie)).status,403);
  f.db.exec("UPDATE sa_sessions SET revoked_at='2026-12-01T00:00:00Z'");assert.equal((await req(cookie)).status,401);
+});
+
+check('staged person writes require admin, retain history, enforce revision and audit atomically',async f=>{
+ const req=(cookie,data,host=origin,headers={})=>writePerson({request:new Request(host+'/api/workspace/people',{method:'POST',headers:{origin:host,'content-type':'application/json',...(cookie?{cookie}:{}),...headers},body:JSON.stringify(data)}),env:{...f.env,...envCfg}});
+ const draft={name:'Test Žana',role:'darbuotojas',status:'aktyvus',employeeCode:'0001',showPersonnelGroup:false,startedAt:'2026-01-01'};
+ const command={action:'create',data:draft};
+ assert.equal((await req(undefined,command)).status,401);
+ const login=await attempt(f);assert.equal(login.status,200);const cookie=login.headers.get('set-cookie').split(';')[0];
+ assert.equal((await req(cookie,command,'https://foreign.invalid')).status,403);
+ assert.equal((await req(cookie,command,origin,{'sec-fetch-site':'cross-site'})).status,403);
+ assert.equal((await req(cookie,{...command,data:{...draft,role:'admin'}})).status,400);
+ const added=await req(cookie,command);assert.equal(added.status,201);const p=(await added.json()).person;
+ assert.equal(p.employeeCode,'0001');assert.equal(p.showPersonnelGroup,false);assert.equal(count(f,'sa_people'),1);
+ assert.equal((await req(cookie,command)).status,409);
+ assert.equal((await req(cookie,{action:'update',id:p.id,expectedUpdatedAt:'stale',data:draft})).status,409);
+ const arch=await req(cookie,{action:'archive',id:p.id,expectedUpdatedAt:p.updatedAt,endedAt:'2026-11-01'});
+ assert.equal(arch.status,200);const ended=(await arch.json()).person;
+ assert.equal(ended.id,p.id);assert.equal(ended.status,'nebedirba');assert.equal(ended.employmentPeriods[0].endedAt,'2026-11-01');
+ const reh=await req(cookie,{action:'update',id:p.id,expectedUpdatedAt:ended.updatedAt,data:{...draft,startedAt:'2026-12-01'}});
+ assert.equal(reh.status,200);const back=(await reh.json()).person;
+ assert.equal(back.id,p.id);assert.equal(back.createdAt,p.createdAt);assert.equal(back.employmentPeriods.length,2);
+ assert.equal(f.db.prepare("select count(*) n from sa_activity_log where subject_type='person'").get().n,3);
+ assert.equal(count(f,'sa_people'),1);assert.equal(count(f,'sa_users'),1);
+ const org=f.db.prepare('select id from sa_organizations').get().id;
+ f.db.prepare('insert into sa_addresses(id,organization_id,data_json) values(?,?,?)').run('linked-a',org,'{}');
+ f.db.prepare('insert into sa_address_assignments(id,organization_id,address_id,person_id) values(?,?,?,?)').run('linked-assignment',org,'linked-a',p.id);
+ const linked=await req(cookie,{action:'archive',id:p.id,expectedUpdatedAt:back.updatedAt,endedAt:'2026-12-01'});
+ assert.equal(linked.status,409);
+ assert.equal(f.db.prepare("select count(*) n from sa_activity_log where subject_type='person'").get().n,3);
+ f.db.exec("UPDATE sa_memberships SET role='worker'");assert.equal((await req(cookie,command)).status,403);
+ f.db.exec("UPDATE sa_sessions SET revoked_at='2026-12-01T00:00:00Z'");assert.equal((await req(cookie,command)).status,401);
 });

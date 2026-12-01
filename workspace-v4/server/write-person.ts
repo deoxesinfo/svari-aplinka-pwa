@@ -1,0 +1,60 @@
+import {dispatch} from "../../server/sa-v4-auth.ts";
+import {json,cookieValue,sha256} from "../../server/sa-v3-access.ts";
+import {CURRENT_ACCESS_SQL} from "../../server/sa-v3-current-access.ts";
+import {configuredAuthOrigin,sameOriginPost} from "../../server/security/request-origin.ts";
+import {CORE_QUERIES,CORE_LIMIT,rowOf} from "./core-contract.mjs";
+import {preparePerson} from "./person-contract.mjs";
+// Staged only. No Pages route. Linked profiles are gated until assignment/account lifecycle is ready.
+const authGuard="EXISTS(SELECT 1 FROM ("+CURRENT_ACCESS_SQL+") actor WHERE actor.userId=? AND actor.organizationId=? AND actor.role='admin')";
+const duplicateGuard="NOT EXISTS(SELECT 1 FROM sa_people peer WHERE peer.organization_id=? AND peer.deleted_at IS NULL AND peer.id<>? AND (json_extract(peer.data_json,'$.normalizedName')=? OR lower(trim(json_extract(peer.data_json,'$.name')))=lower(?) OR (?<>'' AND json_extract(peer.data_json,'$.employeeCode')=?)))";
+const linkedGuard=["sa_person_accounts","sa_address_assignments","sa_job_account_assignments","sa_work_schedules","sa_schedule_rules"].map(t=>"NOT EXISTS(SELECT 1 FROM "+t+" rel WHERE rel.organization_id=p.organization_id AND rel.person_id=p.id)").join(" AND ");
+const existingGuard="EXISTS(SELECT 1 FROM sa_people p WHERE p.organization_id=? AND p.id=? AND p.updated_at=? AND p.deleted_at IS NULL AND "+linkedGuard+")";
+const auditInsert="INSERT INTO sa_activity_log(id,organization_id,actor_id,action,subject_type,subject_id,details_json) SELECT ?,?,?,?,'person',?,'{}' WHERE ";
+const auditExists="EXISTS(SELECT 1 FROM sa_activity_log a WHERE a.id=? AND a.organization_id=? AND a.subject_type='person' AND a.subject_id=?)";
+export const PERSON_SQL={
+ createAudit:auditInsert+authGuard+" AND NOT EXISTS(SELECT 1 FROM sa_people WHERE id=?) AND "+duplicateGuard,
+ updateAudit:auditInsert+authGuard+" AND "+existingGuard+" AND "+duplicateGuard,
+ create:"INSERT INTO sa_people(id,organization_id,data_json,status,updated_at) SELECT ?,?,?,?,? WHERE "+auditExists,
+ update:"UPDATE sa_people SET data_json=?,status=?,updated_at=? WHERE organization_id=? AND id=? AND updated_at=? AND deleted_at IS NULL AND "+auditExists,
+ readback:"SELECT id,data_json,status,updated_at,deleted_at FROM sa_people WHERE organization_id=? AND id=? AND updated_at=? AND "+auditExists
+};
+async function readCommand(request){
+ if(request.headers.get("content-type")?.split(";")[0].trim().toLowerCase()!=="application/json"||!request.body)throw Error("PERSON_COMMAND_INVALID");
+ const reader=request.body.getReader(),buffer=new Uint8Array(16384);let offset=0;
+ try{for(;;){const {done,value}=await reader.read();if(done)break;if(offset+value.length>buffer.length){await reader.cancel();throw Error("PERSON_COMMAND_INVALID");}buffer.set(value,offset);offset+=value.length;}
+ return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(buffer.subarray(0,offset)));
+ }catch{throw Error("PERSON_COMMAND_INVALID");}finally{reader.releaseLock();}
+}
+export async function writePerson(ctx){
+ const request=ctx.request,env=ctx.env;
+ if(request.method!=="POST")return json(405,{ok:false,code:"METHOD_NOT_ALLOWED"});
+ if(!configuredAuthOrigin(request,env.SA_V4_ORIGIN)||!sameOriginPost(request))return json(403,{ok:false,code:"ORIGIN_DENIED"});
+ const token=cookieValue(request);if(!token)return json(401,{ok:false,code:"LOGIN_REQUIRED"});
+ const access=await dispatch({...ctx,request:new Request(request.url,{method:"GET",headers:{cookie:request.headers.get("cookie")||""}})},"access");
+ if(access.status!==200)return access;
+ const principal=await access.json();
+ if(principal.ok!==true||principal.role!=="admin"||principal.permissions?.people!=="edit"||typeof principal.organization?.id!=="string"||typeof principal.user?.id!=="string")return json(403,{ok:false,code:"PERSON_ACCESS_DENIED"});
+ let command;
+ try{command=await readCommand(request);}catch{return json(400,{ok:false,code:"PERSON_COMMAND_INVALID"});}
+ const org=principal.organization.id,actor=principal.user.id,db=env.SA_DB;
+ try{
+  const result=await db.prepare(CORE_QUERIES.people).bind(org,CORE_LIMIT+1).all();
+  if(!Array.isArray(result.results)||result.results.length>CORE_LIMIT)throw Error("PERSON_COLLECTION_UNCONFIRMED");
+  const people=result.results.map(r=>rowOf("people",r));
+  let p;
+  try{p=preparePerson(command,people,crypto.randomUUID(),new Date().toISOString());}
+  catch(e){const code=e instanceof Error?e.message:"PERSON_COMMAND_INVALID";return json(["PERSON_CONFLICT","PERSON_DUPLICATE_NAME","PERSON_DUPLICATE_CODE"].includes(code)?409:400,{ok:false,code:code.startsWith("PERSON_")?code:"PERSON_COMMAND_INVALID"});}
+  const auditId=crypto.randomUUID(),creating=p.action==="create",serialized=JSON.stringify(p.data),auth=[await sha256(token),actor,org];
+  const duplicate=[org,p.id,p.data.normalizedName,p.data.name,p.data.employeeCode,p.data.employeeCode],audit=[auditId,org,p.id];
+  const statement=db.prepare(creating?PERSON_SQL.createAudit:PERSON_SQL.updateAudit).bind(auditId,org,actor,"person."+p.action,p.id,...auth,...(creating?[p.id]:[org,p.id,p.expectedUpdatedAt]),...duplicate);
+  const write=creating?db.prepare(PERSON_SQL.create).bind(p.id,org,serialized,p.status,p.updatedAt,...audit):db.prepare(PERSON_SQL.update).bind(serialized,p.status,p.updatedAt,org,p.id,p.expectedUpdatedAt,...audit);
+  const read=db.prepare(PERSON_SQL.readback).bind(org,p.id,p.updatedAt,...audit);
+  // D1 batch is transactional. The audit guard must succeed before any profile row can change.
+  const out=await db.batch([statement,write,read]);
+  if(!Array.isArray(out)||out.length!==3||out.some(r=>r.success!==true))throw Error("PERSON_WRITE_UNCONFIRMED");
+  const a=out[0].meta?.changes,w=out[1].meta?.changes;
+  if(a===0&&w===0)return json(409,{ok:false,code:"PERSON_CONFLICT_OR_LINKED"});
+  if(a!==1||w!==1||!Array.isArray(out[2].results)||out[2].results.length!==1)throw Error("PERSON_WRITE_UNCONFIRMED");
+  return json(creating?201:200,{ok:true,person:rowOf("people",out[2].results[0])});
+ }catch{return json(503,{ok:false,code:"PERSON_WRITE_UNCONFIRMED"});}
+}

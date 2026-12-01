@@ -1,0 +1,59 @@
+// Staged V4.1 personnel command contract. Profile operations never grant account permissions.
+const personFields=["name","role","showPersonnelGroup","position","positionTitle","employeeCode","status","notes","phone","startedAt","endedAt"];
+function object(v){return v!==null&&typeof v==="object"&&!Array.isArray(v);}
+function day(v){if(typeof v!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;const d=new Date(v+"T00:00:00Z");return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===v;}
+function nameKey(v){return v.trim().normalize("NFC").toLocaleLowerCase("lt");}
+function working(s){return s==="aktyvus"||s==="atostogos";}
+function textField(v,max,required=false){if(v==null&&!required)return "";if(typeof v!=="string"||v.trim().length>max||(required&&!v.trim())||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(v))throw Error("PERSON_FIELD_INVALID");return v.trim();}
+function dateField(v){if(v==null||v==="")return undefined;if(!day(v))throw Error("PERSON_DATE_INVALID");return v;}
+export function validatePersonDraft(input,previous){
+ if(!object(input)||Object.keys(input).some(k=>!personFields.includes(k)))throw Error("PERSON_FIELD_INVALID");
+ const name=textField(input.name,150,true),role=input.role,status=input.status;
+ if(!["darbuotojas","vadybininkas","kandidatas"].includes(role)||!["aktyvus","atostogos","nebedirba","kandidatas"].includes(status))throw Error("PERSON_ROLE_STATUS_INVALID");
+ if((role==="kandidatas")!==(status==="kandidatas"))throw Error("PERSON_ROLE_STATUS_INVALID");
+ if(input.showPersonnelGroup!==undefined&&typeof input.showPersonnelGroup!=="boolean")throw Error("PERSON_GROUP_INVALID");
+ const position=input.position??"";
+ if(!["valytojas","kiemsargis","vadybininkas","kita",""].includes(position))throw Error("PERSON_POSITION_INVALID");
+ const employeeCode=textField(input.employeeCode,12),phone=textField(input.phone,22),positionTitle=textField(input.positionTitle,100);
+ if(employeeCode&&!/^[0-9]{1,12}$/.test(employeeCode))throw Error("PERSON_CODE_INVALID");
+ if(phone&&(!/^[+()0-9 .-]{6,22}$/.test(phone)||phone.replace(/\D/g,"").length<6))throw Error("PERSON_PHONE_INVALID");
+ const startedAt=dateField(input.startedAt),endedAt=dateField(input.endedAt);
+ if(working(status)&&(!startedAt||endedAt))throw Error("PERSON_WORK_PERIOD_INVALID");
+ if(status==="nebedirba"&&!endedAt)throw Error("PERSON_END_REQUIRED");
+ if(role==="kandidatas"&&(startedAt||endedAt))throw Error("PERSON_CANDIDATE_DATE_INVALID");
+ if(startedAt&&endedAt&&endedAt<startedAt)throw Error("PERSON_WORK_PERIOD_INVALID");
+ if(previous?.status==="nebedirba"&&working(status)&&previous.endedAt&&startedAt<=previous.endedAt)throw Error("PERSON_REHIRE_DATE_INVALID");
+ return {name,role,status,showPersonnelGroup:input.showPersonnelGroup??true,position,positionTitle,employeeCode,phone,notes:textField(input.notes,5000),...(startedAt?{startedAt}:{}),...(endedAt?{endedAt}:{})};
+}
+export function derivePeriods(previous,input){
+ const periods=previous?.employmentPeriods?.map(p=>({...p}))??(previous?.startedAt?[{startedAt:previous.startedAt,endedAt:previous.endedAt}]:[]);
+ if(input.role==="kandidatas")return periods;
+ const wasWorking=previous?working(previous.status):false,nowWorking=working(input.status),start=input.startedAt||"";
+ if(nowWorking&&!wasWorking){if(start)periods.push({startedAt:start});}
+ else if(nowWorking&&wasWorking){const last=periods.at(-1);if(last&&!last.endedAt&&start)last.startedAt=start;else if(!last&&start)periods.push({startedAt:start});}
+ else if(!nowWorking&&wasWorking){const last=periods.at(-1);if(last&&!last.endedAt)last.endedAt=input.endedAt;else if(!last)periods.push({startedAt:start||undefined,endedAt:input.endedAt});}
+ else if(!nowWorking&&input.endedAt&&periods.length){const last=periods.at(-1);if(last)last.endedAt=input.endedAt;}
+ return periods;
+}
+export function preparePerson(command,people,id,now){
+ if(!object(command)||!Array.isArray(people)||!["create","update","archive"].includes(command.action)||typeof now!=="string"||!Number.isFinite(Date.parse(now)))throw Error("PERSON_COMMAND_INVALID");
+ const creating=command.action==="create",archiving=command.action==="archive";
+ const keys=creating?["action","data"]:archiving?["action","id","expectedUpdatedAt","endedAt"]:["action","id","expectedUpdatedAt","data"];
+ if(Object.keys(command).sort().join(",")!==keys.sort().join(","))throw Error("PERSON_COMMAND_INVALID");
+ if(!creating&&(typeof command.id!=="string"||typeof command.expectedUpdatedAt!=="string"))throw Error("PERSON_COMMAND_INVALID");
+ const previous=creating?null:people.find(p=>p.id===command.id);
+ if(!creating&&(!previous||previous.updatedAt!==command.expectedUpdatedAt))throw Error("PERSON_CONFLICT");
+ if(archiving&&(previous.status==="nebedirba"||previous.status==="kandidatas"||previous.role==="kandidatas"))throw Error("PERSON_ARCHIVE_INVALID");
+ let input=command.data;
+ if(archiving){input=Object.fromEntries(personFields.filter(k=>Object.hasOwn(previous,k)).map(k=>[k,previous[k]]));input={...input,status:"nebedirba",endedAt:command.endedAt};}
+ const draft=validatePersonDraft(input,previous);
+ const normalizedName=nameKey(draft.name);
+ if(people.some(p=>p.id!==previous?.id&&nameKey(p.name)===normalizedName))throw Error("PERSON_DUPLICATE_NAME");
+ if(draft.employeeCode&&people.some(p=>p.id!==previous?.id&&p.employeeCode===draft.employeeCode))throw Error("PERSON_DUPLICATE_CODE");
+ const recordId=creating?id:previous.id;
+ if(typeof recordId!=="string"||!recordId)throw Error("PERSON_ID_INVALID");
+ if(creating&&people.some(p=>p.id===recordId))throw Error("PERSON_ID_INVALID");
+ const updatedAt=new Date(Math.max(Date.parse(now),previous?Date.parse(previous.updatedAt)+1:0)).toISOString();
+ const data={...draft,createdAt:previous?.createdAt??now,employmentPeriods:derivePeriods(previous,draft),normalizedName};
+ return {id:recordId,status:draft.status,updatedAt,expectedUpdatedAt:previous?.updatedAt??null,data,action:command.action};
+}

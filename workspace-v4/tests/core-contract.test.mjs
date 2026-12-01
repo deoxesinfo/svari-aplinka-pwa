@@ -21,3 +21,5 @@ test("impossible date rejected",()=>rejects(()=>rowOf("jobs",{...job,scheduled_d
 test("invalid company travel pass rejected",()=>rejects(()=>rowOf("schedules",{...rule,travel_mode:"self"})));
 test("duplicate schedule day rejected",()=>rejects(()=>rowOf("schedules",{...rule,stair_days:"[1,1]"})));
 test("dangerous recruitment URL rejected",()=>rejects(()=>rowOf("recruitmentLinks",{id:"l1",created_at:stampValue,data_json:JSON.stringify({title:"bad",url:"javascript:alert(1)"})})));
+
+test("recruitment links retain original HTTPS-only rule",()=>rejects(()=>rowOf("recruitmentLinks",{id:"l1",created_at:stampValue,data_json:JSON.stringify({title:"bad",url:"http://example.invalid"})})));

@@ -18,3 +18,9 @@ Baseline: V4.0 P4.2 verified Preview `4c754740fda7237854e9feaa49a3eff407356f95`;
 5. Reproducible dependency lock, local compile/syntax checks and full test suite. Separate explicit PLAN/APPROVE/EXECUTE for Preview. No Production/D1 migration until separate approval.
 
 No existing runtime route changed by P0/P1. No actual user data imported. The read service is not exposed or deployed.
+
+
+## Personnel write candidate (P1)
+- `person-contract.mjs`: validated original personnel form fields, employment periods, archive/rehire, same profile ID, version conflict and duplicate checks. No account role, password or avatar write.
+- `write-person.ts`: candidate POST-only service, strict configured origin, existing session, admin role rechecked within transaction, tenant scoped duplicate checks, guarded activity log + profile change + readback. No active endpoint. Linked profiles fail closed until related schedules, jobs and account lifecycle are coordinated.
+- Direct JS tests: 16 additional assertions. Local synthetic SQLite: 10 scenarios PASS. Full original-schema Node integration test added; not executed. No runtime or deployment change.

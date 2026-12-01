@@ -4,6 +4,10 @@
 > **Atnaujinama po kiekvienos patvirtintos funkcijos ar pataisos.**  
 > Pilna chronologija pateikta programėlėje **Meniu → Pakeitimai** ir versijuojama faile [src/lib/changelog.ts](./src/lib/changelog.ts). GitHub komitai yra techninės istorijos šaltinis.
 
+## V4.1 CORE MODULES – P1 PERSONNEL WRITE CANDIDATE · 2026-12-01
+
+- Staged personnel command validation: create/update/archive/rehire on same profile, employment history, code and Lithuanian name duplicates, optimistic revision, no injected auth role/password/tenant. 16 direct JavaScript assertions passed. Staged transactional D1 mutation service with server session/role recheck, guarded audit entry, duplicate checks, readback and linked-profile fail-closed safety. Ten synthetic SQLite write scenarios passed against a minimal local fixture (not actual D1). Added full-schema auth integration test to existing Node suite, not yet executed. Original recruitment link HTTPS-only rule retained. No public Pages route, active UI, schema or actual D1 write. Linked-profile updates remain blocked until assignment/account lifecycle coordination is implemented.
+
 ## V4.1 CORE MODULES – P0/P1 · 2026-12-01
 
 - V4.0 P4.2 Preview ce042ec4 success: 122+11 tests, React and Worker build. User mobile screenshots confirm shell/navigation and overview; remaining modules inactive.
