@@ -1,11 +1,11 @@
 import { sha256, type D1Binding } from "./sa-v3-access.ts";
 import { ELIGIBLE_TOKEN_SQL } from "./sa-v3-account-redemption.ts";
 import type { TokenPurpose } from "./sa-v3-account-tokens.ts";
-export interface AccountMailConfig { enabled?:string; apiKey?:string; from?:string; appOrigin?:string; verifiedOrigin?:string; verifiedSender?:string }
+export interface AccountMailConfig { enabled?:string; apiKey?:string; from?:string; appOrigin?:string; verifiedOrigin?:string; verifiedSender?:string; linkActivation?:boolean }
 type Delivery = {ok:true;providerId:string;accepted:true}|{ok:false;code:string};
 const EMAIL=/^[^\s@\x00-\x1f\x7f]+@[^\s@\x00-\x1f\x7f]+\.[^\s@\x00-\x1f\x7f]+$/;
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
-/** Trusted configuration only. No raw token in URL, no request-supplied recipient,
+/** Trusted configuration only. No raw token in server-request URL, no request-supplied recipient,
  * no automatic retries. Provider acceptance is not delivery confirmation.
  * Keep disabled until actual sender/domain and environment are separately verified.
  */
@@ -18,8 +18,9 @@ export async function sendAccountTokenEmail(db:D1Binding|undefined,config:Accoun
   if(!row||row.id!==tokenId||typeof row.email!=="string"||row.email.length>254||!EMAIL.test(row.email))return {ok:false,code:"MAIL_TARGET_INVALID"};
   const invite=purpose==="invite";
   const link=origin.origin+(invite?"/account/activate":"/account/reset");
+  const oneClick=invite&&config.linkActivation===true;
   const subject=invite?"Švari Aplinka – paskyros aktyvavimas":"Švari Aplinka – slaptažodžio atkūrimas";
-  const body=(invite?"Gavote kvietimą aktyvuoti Švari Aplinka paskyrą.":"Gavote prašymą atkurti Švari Aplinka slaptažodį.")+"\n\nAtidarykite: "+link+"\nVienkartinis kodas: "+token+"\n\n"+(invite?"Kodas galioja iki 24 valandų.":"Kodas galioja iki 30 minučių.")+" Jei to nesitikėjote, ignoruokite šį laišką. Kodo niekam neperduokite.";
+  const body=(invite?"Gavote kvietimą aktyvuoti Švari Aplinka paskyrą.":"Gavote prašymą atkurti Švari Aplinka slaptažodį.")+"\n\nAtidarykite: "+link+(oneClick?"#token="+token:"\nVienkartinis kodas: "+token)+"\n\n"+(invite?"Kodas galioja iki 24 valandų.":"Kodas galioja iki 30 minučių.")+" Jei to nesitikėjote, ignoruokite šį laišką. Kodo niekam neperduokite.";
   const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{authorization:"Bearer "+config.apiKey,"content-type":"application/json","Idempotency-Key":"sa-v3/account-token/"+tokenId},body:JSON.stringify({from:config.from,to:[row.email],subject,text:body}),redirect:"error",signal:AbortSignal.timeout(10000)});
   if(!response.ok)return {ok:false,code:"MAIL_PROVIDER_NOT_CONFIRMED"};
   const data=await response.json().catch(()=>null);
