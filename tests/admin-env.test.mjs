@@ -1,0 +1,79 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync,readdirSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {dispatch} from '../server/sa-v4-auth.ts';
+const origin='https://test.pages.dev',email='admin@example.invalid',hash=s=>createHash('sha256').update(s).digest('hex'),password='Synthetic admin password ž';
+function fixture(){const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');for(const file of readdirSync('db/migrations').filter(x=>x.endsWith('.sql')).sort())db.exec(readFileSync('db/migrations/'+file,'utf8'));const binding={prepare(sql){const stmt={sql,args:[],first:async()=>db.prepare(sql).get()??null,bind(...args){return {sql,args,first:async()=>db.prepare(sql).get(...args)??null,run:async()=>({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}})}}};return stmt},async batch(stmts){db.exec('BEGIN');try{const out=stmts.map(({sql,args})=>({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}}));db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}}};const env={SA_DB:binding,SA_V4_ORIGIN:origin,SA_V4_OWNER_EMAIL:email,SA_V4_AUTH_ENABLED:'true',SA_V4_BOOTSTRAP_ENABLED:'true',SA_LOGIN_RATE_SECRET:'ab'.repeat(32),SA_RESEND_API_KEY:'re_synthetic',SA_RESEND_FROM:'sender@example.invalid',SA_RESEND_VERIFIED_SENDER:'sender@example.invalid'};const call=(action,body,headers={},override={},method='POST')=>dispatch({request:new Request(origin+'/api/auth/'+action,{method,headers:{'cf-connecting-ip':'192.0.2.1',...(method==='POST'?{origin}:{}),...(body===undefined?{}:{'content-type':'application/json'}),...headers},...(body===undefined?{}:{body:JSON.stringify(body)})}),env:{...env,...override}},action);return{db,env,call};}
+const count=(f,t)=>f.db.prepare('select count(*) n from '+t).get().n;
+
+const username='synthetic-admin',envCfg={SA_V4_ADMIN_MODE:'env',ADMIN_USERNAME:username,ADMIN_PASSWORD:password};
+const attempt=(f,body={username,password},override={},headers={})=>f.call('admin-login',body,headers,{...envCfg,...override});
+const check=(name,fn)=>test(name,async()=>{const f=fixture();try{await fn(f)}finally{f.db.close()}});
+check('environment mode blocks email bootstrap even if old Resend configuration exists',async f=>{
+ assert.deepEqual(await (await f.call('status',undefined,{},envCfg,'GET')).json(),{ok:true,enabled:true,bootstrapAvailable:false});
+ assert.equal((await f.call('bootstrap',undefined,{},envCfg)).status,503);
+ assert.equal((await f.call('login',{email,password},{},envCfg)).status,503);
+ assert.equal((await f.call('admin-login',{username,password})).status,404);
+ assert.equal(count(f,'sa_users'),0);
+});
+check('missing secret, disabled or weak password fail closed',async f=>{
+ for(const cfg of [{ADMIN_PASSWORD:undefined},{ADMIN_USERNAME:undefined},{SA_LOGIN_RATE_SECRET:undefined},{SA_V4_AUTH_ENABLED:'false'},{ADMIN_PASSWORD:'short'}])assert.equal((await attempt(f,undefined,cfg)).status,503);
+ assert.equal(count(f,'sa_users'),0);
+});
+check('exact origin and POST required',async f=>{
+ assert.equal((await attempt(f,undefined,{}, {origin:'https://other.invalid'})).status,403);
+ assert.equal((await f.call('admin-login',undefined,{},envCfg,'GET')).status,403);
+ assert.equal(count(f,'sa_users'),0);
+});
+check('wrong username or password cannot provision',async f=>{
+ assert.equal((await attempt(f,{username:'incorrect',password})).status,401);
+ assert.equal((await attempt(f,{username,password:'wrong'})).status,401);
+ assert.equal(count(f,'sa_users'),0);assert.equal(count(f,'sa_sessions'),0);
+});
+check('first correct login, opaque secure session, D1 access and logout, no mail or DB password',async f=>{
+ const old=globalThis.fetch;globalThis.fetch=()=>{throw Error('network prohibited')};
+ try{
+  const response=await attempt(f);assert.equal(response.status,200);assert.deepEqual(await response.json(),{ok:true});
+  const header=response.headers.get('set-cookie');assert.match(header,/^__Host-sa_session=[A-Za-z0-9_-]{43}; Path=\/; HttpOnly; Secure; SameSite=Strict; Max-Age=43200$/);
+  const cookie=header.split(';')[0];assert.equal(f.db.prepare('select session_token_hash from sa_sessions').get().session_token_hash,hash(cookie.split('=')[1]));
+  assert.equal(count(f,'sa_users'),1);assert.equal(count(f,'sa_account_tokens'),0);
+  assert.deepEqual({...f.db.prepare('select email,password_hash,password_algorithm from sa_users').get()},{email:'cloudflare-admin@sa.invalid',password_hash:null,password_algorithm:null});
+  const me=await f.call('access',undefined,{cookie},envCfg,'GET');assert.equal(me.status,200);assert.equal((await me.json()).role,'admin');
+  assert.equal((await f.call('logout',undefined,{cookie},envCfg)).status,200);assert.equal((await f.call('access',undefined,{cookie},envCfg,'GET')).status,401);
+  assert.equal((await attempt(f)).status,200);assert.equal(count(f,'sa_users'),1);
+  assert.equal((await f.call('login',{email:'cloudflare-admin@sa.invalid',password},{},envCfg)).status,401);
+ }finally{globalThis.fetch=old;}
+});
+check('password rotation affects future logins without changing identity',async f=>{
+ assert.equal((await attempt(f)).status,200);const changed='Another synthetic password 123';
+ assert.equal((await attempt(f,undefined,{ADMIN_PASSWORD:changed})).status,401);
+ assert.equal((await attempt(f,{username,password:changed},{ADMIN_PASSWORD:changed})).status,200);
+ assert.equal(count(f,'sa_users'),1);
+});
+check('nonempty database and incomplete migrations cannot be adopted',async f=>{
+ f.db.prepare('insert into sa_organizations(id,name) values(?,?)').run('existing','Existing');
+ assert.equal((await attempt(f)).status,503);assert.equal(count(f,'sa_organizations'),1);assert.equal(count(f,'sa_users'),0);
+ f.db.exec("DELETE FROM sa_organizations; DELETE FROM sa_schema_versions WHERE version='0007'");
+ assert.equal((await attempt(f)).status,503);assert.equal(count(f,'sa_organizations'),0);
+});
+check('suspended or demoted administrator is denied without creating a replacement',async f=>{
+ assert.equal((await attempt(f)).status,200);f.db.exec("UPDATE sa_memberships SET role='worker'");
+ assert.equal((await attempt(f)).status,503);assert.equal(count(f,'sa_users'),1);assert.equal(count(f,'sa_sessions'),1);
+});
+check('rate limit shared across guessed usernames',async f=>{
+ for(let i=0;i<8;i++)assert.equal((await attempt(f,{username:'guess'+i,password:'wrong'})).status,401);
+ const response=await attempt(f);assert.equal(response.status,429);assert.equal(response.headers.get('retry-after'),'600');assert.equal(count(f,'sa_users'),0);
+});
+check('invalid request fields and oversize inputs denied',async f=>{
+ assert.equal((await attempt(f,{username,password,role:'admin'})).status,400);
+ assert.equal((await attempt(f,{username,password:'x'.repeat(5000)})).status,400);assert.equal(count(f,'sa_users'),0);
+});
+test('existing screen supports username and email without embedding credentials',()=>{
+ const app=readFileSync('site/app.js','utf8'),html=readFileSync('site/index.html','utf8');
+ assert.match(app,/api\('admin-login','POST',\{username:identifier,password\}\)/);
+ assert.match(app,/api\('login','POST',\{email:identifier,password\}\)/);
+ assert.match(html,/id="email" type="text"/);
+ assert.doesNotMatch(app,/ADMIN_PASSWORD|ADMIN_USERNAME|localStorage|sessionStorage|document\.cookie/);
+});

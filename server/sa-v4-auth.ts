@@ -6,6 +6,7 @@ import {redeemAccountToken,ELIGIBLE_TOKEN_SQL} from './sa-v3-account-redemption.
 import {reserveLoginBudget} from './security/login-throttle.ts';
 import {sameOriginPost} from './security/request-origin.ts';
 import {bootstrap,bootstrapAvailable,authValidated} from './sa-v4-bootstrap.ts';
+import {envAdminMode,envAdminConfigured,envAdminExists,envAdminLogin} from './sa-v4-env-admin.ts';
 const fail=(status,code)=>json(status,{ok:false,code});
 const TOKEN=/^[A-Za-z0-9_-]{43}$/;
 const originOK=(r,e)=>{const u=new URL(r.url);return u.protocol==='https:'&&u.origin===e.SA_V4_ORIGIN&&!u.search;};
@@ -20,12 +21,15 @@ async function readRedeem(r){
 export async function dispatch(ctx,action){
  const {request:r,env:e}=ctx;
  if(!originOK(r,e))return fail(403,'ORIGIN_DENIED');
- if(!['bootstrap','status','login','access','logout','redeem'].includes(action))return fail(404,'NOT_FOUND');
- if(action==='bootstrap')return bootstrap(ctx);
+ if(!['bootstrap','status','login','admin-login','access','logout','redeem'].includes(action))return fail(404,'NOT_FOUND');
+ const envMode=envAdminMode(e);
+ if(action==='admin-login')return envMode?envAdminLogin(ctx):fail(404,'NOT_FOUND');
+ if(action==='bootstrap')return envMode?fail(503,'BOOTSTRAP_DISABLED'):bootstrap(ctx);
  let enabled=false;
  try{
-  enabled=await authValidated(e);
-  if(action==='status'&&r.method==='GET')return json(200,{ok:true,enabled,bootstrapAvailable:await bootstrapAvailable(e)});
+  enabled=envMode?envAdminConfigured(e):await authValidated(e);
+  if(action==='status'&&r.method==='GET')return json(200,{ok:true,enabled,bootstrapAvailable:envMode?false:await bootstrapAvailable(e)});
+  if(envMode&&enabled&&['login','redeem'].includes(action)&&!await envAdminExists(e)&&!await authValidated(e))return fail(503,'AUTH_DISABLED');
  }catch{return fail(503,'AUTH_STATUS_UNCONFIRMED');}
  if(!enabled)return fail(503,'AUTH_DISABLED');
  if(action==='status')return fail(405,'METHOD_NOT_ALLOWED');

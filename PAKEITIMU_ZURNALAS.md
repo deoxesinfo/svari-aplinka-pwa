@@ -4,6 +4,10 @@
 > **Atnaujinama po kiekvienos patvirtintos funkcijos ar pataisos.**  
 > Pilna chronologija pateikta programėlėje **Meniu → Pakeitimai** ir versijuojama faile [src/lib/changelog.ts](./src/lib/changelog.ts). GitHub komitai yra techninės istorijos šaltinis.
 
+## V4.0.0-P3 ADMIN LOGIN V2 · 2026-12-01
+
+- Cloudflare ADMIN_USERNAME ir ADMIN_PASSWORD, be Resend pirmojo administratoriaus kvietimo. D1 atominis tuščios schemos bootstrap, ribojimas, serverio sesijos ir esamos rolės. 9 vietiniai tiksliniai testai PASS; pilna Preview integracija, tikri duomenys ir LIVE laukia atskirų patvirtinimų.
+
 ## V4.0.0-P3 SIMPLIFIED ADMIN V1 · 2026-12-01
 
 - Vienas pirmojo administratoriaus kvietimas, KDF patikra prieš tapatybės įrašymą, vienkartinė aktyvavimo nuoroda, slaptažodžio nustatymas ir prisijungimas. Rankinis PROBE pašalintas. Resend, Preview ir realus aktyvavimas dar laukia patvirtinimo.

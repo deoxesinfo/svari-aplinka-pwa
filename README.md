@@ -1,3 +1,11 @@
+# ŠA V4.0.0-P3 – Admin Login V2 (Cloudflare credentials)
+
+- ŠA savininko patvirtintas naujas režimas: serverio ADMIN_USERNAME (3–128 simbolių be tarpų ir @), ADMIN_PASSWORD (Secret, bent 15 simbolių, nekarpomas) ir SA_LOGIN_RATE_SECRET (atskiras 32 baitų / 64 hex Secret). Reikia SA_V4_AUTH_ENABLED=true, SA_V4_ADMIN_MODE=env, tikslaus SA_V4_ORIGIN ir atskiros D1 SA_DB jungties. Preview ir Production konfigūracijos atskiros; naudoti skirtingus TEST duomenis.
+- POST /api/auth/admin-login tik same-origin, bounded JSON, global/IP/fixed-account D1 throttling, constant-time digest comparison. Teisingi duomenys pirmą kartą sukuria vieną admin tik tuščioje 7 migracijų schemoje atominiu batch. Esamos tapatybės neperimamos, duomenys nekeičiami. Fiksuotas vidinis .invalid email nėra siuntėjas ar prisijungimo alternatyva; slaptažodžio DB nėra. Tapatybė turi aktyvią admin rolę ir savo bootstrap audit event. Vėlesni login tikrina esamą tapatybę. Sesijos lieka 12h HttpOnly Secure SameSite=Strict; slaptažodžio rotacija veikia naujus login, senos sesijos baigiasi pagal esamą galiojimo/revokavimo politiką. Darbuotojų login toliau tikrina esamą D1 KDF; jo algoritmas ir rolės nepakeisti. Esamų duomenų migracija, tapatybių susiejimas ir darbuotojų aktyvavimas tik kitu patvirtintu etapu.
+- Kai env režimas pasirinktas arba bent vienas ADMIN kintamasis yra, ankstesnis Resend bootstrap blokuojamas, net jei sena Resend konfigūracija yra. Jokio viešo signup, laiškų, automatinio retry, slaptų reikšmių naršyklėje ar GitHub. 9 tiksliniai Node/SQLite vietiniai testai su atkurta aktualia schema praėjo; visos 7 tikros migracijos ir integracinis build tik po atskiro Preview leidimo. Cloudflare runtime, realus login, Production ir duomenys dar nevaliduoti.
+
+## Ankstesnis atidėtas el. pašto aktyvavimo režimas (istorija; nenaudoti env režime)
+
 # ŠA V4.0.0-P3 – Simplified Admin V1
 Izoliuota Cloudflare-native TEST šaka, D1 schema nepakeista, Node 22.16.0, be išorinių npm priklausomybių.
 ## Vienkartinis pirmojo administratoriaus kvietimas
