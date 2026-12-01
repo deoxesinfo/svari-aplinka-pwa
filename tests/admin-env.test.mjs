@@ -9,9 +9,11 @@ import {readCoreWorkspace} from '../workspace-v4/server/read-core.ts';
 import {writePerson} from '../workspace-v4/server/write-person.ts';
 import {writeCore} from '../workspace-v4/server/write-core.ts';
 import {writeSchedule} from '../workspace-v4/server/write-schedule.ts';
+import {readCorePage} from '../workspace-v4/server/read-core-page.ts';
+import {writeRecruitment} from '../workspace-v4/server/write-recruitment.ts';
 import {overviewDate} from '../workspace-v4/server/overview-contract.mjs';
 const origin='https://test.pages.dev',email='admin@example.invalid',hash=s=>createHash('sha256').update(s).digest('hex'),password='Synthetic admin password ž';
-function fixture(){const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');for(const file of readdirSync('db/migrations').filter(x=>x.endsWith('.sql')).sort())db.exec(readFileSync('db/migrations/'+file,'utf8'));const binding={prepare(sql){const stmt={sql,args:[],first:async()=>db.prepare(sql).get()??null,bind(...args){return {sql,args,first:async()=>db.prepare(sql).get(...args)??null,all:async()=>({results:db.prepare(sql).all(...args)}),run:async()=>({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}})}}};return stmt},async batch(stmts){db.exec('BEGIN');try{const out=stmts.map(({sql,args})=>/^\s*SELECT\b/i.test(sql)?{success:true,results:db.prepare(sql).all(...args)}:({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}}));db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}}};const env={SA_DB:binding,SA_V4_ORIGIN:origin,SA_V4_OWNER_EMAIL:email,SA_V4_AUTH_ENABLED:'true',SA_V4_BOOTSTRAP_ENABLED:'true',SA_LOGIN_RATE_SECRET:'ab'.repeat(32),SA_RESEND_API_KEY:'re_synthetic',SA_RESEND_FROM:'sender@example.invalid',SA_RESEND_VERIFIED_SENDER:'sender@example.invalid'};const call=(action,body,headers={},override={},method='POST',query='')=>dispatch({request:new Request(origin+'/api/auth/'+action+query,{method,headers:{'cf-connecting-ip':'192.0.2.1',...(method==='POST'?{origin}:{}),...(body===undefined?{}:{'content-type':'application/json'}),...headers},...(body===undefined?{}:{body:JSON.stringify(body)})}),env:{...env,...override}},action);return{db,env,call};}
+function fixture(){const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');for(const file of readdirSync('db/migrations').filter(x=>x.endsWith('.sql')).sort())db.exec(readFileSync('db/migrations/'+file,'utf8'));const binding={prepare(sql){const stmt={sql,args:[],first:async()=>db.prepare(sql).get()??null,bind(...args){return {sql,args,first:async()=>db.prepare(sql).get(...args)??null,all:async()=>({success:true,results:db.prepare(sql).all(...args)}),run:async()=>({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}})}}};return stmt},async batch(stmts){db.exec('BEGIN');try{const out=stmts.map(({sql,args})=>/^\s*SELECT\b/i.test(sql)?{success:true,results:db.prepare(sql).all(...args)}:({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}}));db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}}};const env={SA_DB:binding,SA_V4_ORIGIN:origin,SA_V4_OWNER_EMAIL:email,SA_V4_AUTH_ENABLED:'true',SA_V4_BOOTSTRAP_ENABLED:'true',SA_LOGIN_RATE_SECRET:'ab'.repeat(32),SA_RESEND_API_KEY:'re_synthetic',SA_RESEND_FROM:'sender@example.invalid',SA_RESEND_VERIFIED_SENDER:'sender@example.invalid'};const call=(action,body,headers={},override={},method='POST',query='')=>dispatch({request:new Request(origin+'/api/auth/'+action+query,{method,headers:{'cf-connecting-ip':'192.0.2.1',...(method==='POST'?{origin}:{}),...(body===undefined?{}:{'content-type':'application/json'}),...headers},...(body===undefined?{}:{body:JSON.stringify(body)})}),env:{...env,...override}},action);return{db,env,call};}
 const count=(f,t)=>f.db.prepare('select count(*) n from '+t).get().n;
 
 const username='synthetic-admin',envCfg={SA_V4_ADMIN_MODE:'env',ADMIN_USERNAME:username,ADMIN_PASSWORD:password};
@@ -291,4 +293,49 @@ check('staged schedule creates atomic rule, jobs and occurrence relations; repea
  assert.equal(count(f,'sa_address_assignments'),1);
  f.db.exec("UPDATE sa_memberships SET role='worker'");assert.equal((await sch(cookie,command)).status,403);
  f.db.exec("UPDATE sa_sessions SET revoked_at='2026-12-01T00:00:00Z'");assert.equal((await sch(cookie,command)).status,401);
+});
+
+check('keyset collections and targeted writes work beyond 1000 jobs without reading foreign tenant',async f=>{
+ const login=await attempt(f);assert.equal(login.status,200);const cookie=login.headers.get('set-cookie').split(';')[0];
+ const org=f.db.prepare('select id from sa_organizations').get().id;
+ const stamp='2026-12-01T10:00:00.000Z',today=overviewDate();
+ const addressData={street:'Synthetic',city:'Kaunas',type:'abu',entrances:1,createdAt:stamp};
+ f.db.prepare('insert into sa_addresses(id,organization_id,data_json,status) values(?,?,?,?)').run('own-address',org,JSON.stringify(addressData),'aktyvus');
+ f.db.prepare('insert into sa_organizations(id,name) values(?,?)').run('other','Other');
+ f.db.prepare('insert into sa_addresses(id,organization_id,data_json,status) values(?,?,?,?)').run('foreign-address','other',JSON.stringify(addressData),'aktyvus');
+ const j=f.db.prepare('insert into sa_jobs(id,organization_id,address_id,data_json,scheduled_date,status) values(?,?,?,?,?,?)');
+ const jd=JSON.stringify({type:'laiptine',priority:'vidutine',worker:'',createdAt:stamp});
+ f.db.exec('BEGIN');for(let i=0;i<1205;i++)j.run('job-'+String(i).padStart(4,'0'),org,'own-address',jd,today,'laukia');
+ j.run('foreign-job','other','foreign-address',jd,today,'laukia');f.db.exec('COMMIT');
+ const page=(query,c=cookie,host=origin)=>readCorePage({request:new Request(host+'/api/workspace/collection?'+query,{headers:c?{cookie:c}:{}}),env:{...f.env,...envCfg}});
+ assert.equal((await page('collection=jobs','')).status,401);assert.equal((await page('collection=jobs',cookie,'https://foreign.invalid')).status,403);
+ assert.equal((await page('collection=jobs&after=a&after=b')).status,400);
+ assert.equal((await page('collection=jobs&organization=other')).status,400);
+ const ids=[];let cursor=null;
+ do{const result=await page('collection=jobs'+(cursor?'&after='+encodeURIComponent(cursor):''));assert.equal(result.status,200);const v=await result.json();assert.ok(v.items.length<=100);ids.push(...v.items.map(j=>j.id));cursor=v.next;assert.ok(ids.length<=1205);}while(cursor!==null);
+ assert.equal(ids.length,1205);assert.equal(new Set(ids).size,1205);assert.ok(!ids.includes('foreign-job'));
+ const req=(handler,entity,data)=>handler({request:new Request(origin+'/api/workspace/'+entity,{method:'POST',headers:{origin,'content-type':'application/json',cookie},body:JSON.stringify(data)}),env:{...f.env,...envCfg}},entity);
+ const create=await req(writePerson,'people',{action:'create',data:{name:'Synthetic worker',role:'darbuotojas',status:'aktyvus',startedAt:'2026-01-01'}});assert.equal(create.status,201);
+ const person=(await create.json()).person;
+ const job=await req(writeCore,'jobs',{action:'create',data:{addressId:'own-address',assignedPersonId:person.id,type:'laiptine',date:today,priority:'vidutine',status:'laukia'}});assert.equal(job.status,201);
+ assert.equal((await job.json()).item.assignedPersonId,person.id);
+ const command={action:'create',data:{address_id:'own-address',person_id:person.id,recurrence:'once',service_types:['laiptine'],stair_days:[],yard_days:[],single_date:today,start_date:today,start_time:null,travel_mode:'self',company_pass:false,pass_valid_until:null,notes:''}};
+ const schedule=await req(writeSchedule,'schedules',command);assert.equal(schedule.status,201);assert.equal((await schedule.json()).generated,1);
+ f.db.exec("UPDATE sa_memberships SET role='worker'");assert.equal((await page('collection=jobs')).status,403);
+ f.db.exec("UPDATE sa_sessions SET revoked_at='2026-12-01T00:00:00Z'");assert.equal((await page('collection=jobs')).status,401);
+});
+check('recruitment links are tenant-scoped, admin-only, HTTPS and audited',async f=>{
+ const login=await attempt(f);assert.equal(login.status,200);const cookie=login.headers.get('set-cookie').split(';')[0];
+ const req=(data,c=cookie)=>writeRecruitment({request:new Request(origin+'/api/workspace/recruitment',{method:'POST',headers:{origin,'content-type':'application/json',...(c?{cookie:c}:{})},body:JSON.stringify(data)}),env:{...f.env,...envCfg}});
+ const command={action:'create',data:{title:'Synthetic link',url:'https://example.invalid/job',notes:'Test'}};
+ assert.equal((await req(command,'')).status,401);
+ assert.equal((await req({action:'create',data:{...command.data,url:'http://example.invalid'}})).status,400);
+ const added=await req(command);assert.equal(added.status,201);const item=(await added.json()).item;
+ f.db.prepare('insert into sa_organizations(id,name) values(?,?)').run('other','Other');
+ f.db.prepare('insert into sa_recruitment_links(id,organization_id,data_json) values(?,?,?)').run('foreign','other',JSON.stringify(command.data));
+ assert.equal((await req({action:'delete',id:'foreign'})).status,409);
+ assert.equal((await req({action:'delete',id:item.id})).status,200);
+ assert.equal(count(f,'sa_recruitment_links'),1);
+ assert.equal(f.db.prepare("select count(*) n from sa_activity_log where subject_type='recruitment_link'").get().n,2);
+ f.db.exec("UPDATE sa_memberships SET role='worker'");assert.equal((await req(command)).status,403);
 });

@@ -1,0 +1,16 @@
+import test from 'node:test';
+import {acceptPage,collectPages,confirmMutation} from '../src/lib/core-client-contract.mjs';
+const expect=v=>{if(!v)throw Error("assertion failed")};
+const rejects=fn=>{let e;try{fn()}catch(err){e=err}expect(!!e)};
+const rejectsAsync=async fn=>{let e;try{await fn()}catch(err){e=err}expect(!!e)};
+const first={"ok":true,"collection":"people","items":[{"id":"p000"},{"id":"p001"},{"id":"p002"},{"id":"p003"},{"id":"p004"},{"id":"p005"},{"id":"p006"},{"id":"p007"},{"id":"p008"},{"id":"p009"},{"id":"p010"},{"id":"p011"},{"id":"p012"},{"id":"p013"},{"id":"p014"},{"id":"p015"},{"id":"p016"},{"id":"p017"},{"id":"p018"},{"id":"p019"},{"id":"p020"},{"id":"p021"},{"id":"p022"},{"id":"p023"},{"id":"p024"},{"id":"p025"},{"id":"p026"},{"id":"p027"},{"id":"p028"},{"id":"p029"},{"id":"p030"},{"id":"p031"},{"id":"p032"},{"id":"p033"},{"id":"p034"},{"id":"p035"},{"id":"p036"},{"id":"p037"},{"id":"p038"},{"id":"p039"},{"id":"p040"},{"id":"p041"},{"id":"p042"},{"id":"p043"},{"id":"p044"},{"id":"p045"},{"id":"p046"},{"id":"p047"},{"id":"p048"},{"id":"p049"},{"id":"p050"},{"id":"p051"},{"id":"p052"},{"id":"p053"},{"id":"p054"},{"id":"p055"},{"id":"p056"},{"id":"p057"},{"id":"p058"},{"id":"p059"},{"id":"p060"},{"id":"p061"},{"id":"p062"},{"id":"p063"},{"id":"p064"},{"id":"p065"},{"id":"p066"},{"id":"p067"},{"id":"p068"},{"id":"p069"},{"id":"p070"},{"id":"p071"},{"id":"p072"},{"id":"p073"},{"id":"p074"},{"id":"p075"},{"id":"p076"},{"id":"p077"},{"id":"p078"},{"id":"p079"},{"id":"p080"},{"id":"p081"},{"id":"p082"},{"id":"p083"},{"id":"p084"},{"id":"p085"},{"id":"p086"},{"id":"p087"},{"id":"p088"},{"id":"p089"},{"id":"p090"},{"id":"p091"},{"id":"p092"},{"id":"p093"},{"id":"p094"},{"id":"p095"},{"id":"p096"},{"id":"p097"},{"id":"p098"},{"id":"p099"}],"next":"p099"},last={"ok":true,"collection":"people","items":[{"id":"p100"}],"next":null};
+test("collect all pages",async()=>{const r=await collectPages("people",async(k,c)=>c===null?first:last);expect(r.length===101&&r.at(-1).id==="p100")});
+test("failed later page never returns partial data",async()=>rejectsAsync(()=>collectPages("people",async(k,c)=>c===null?first:{ok:false})));
+test("page limit is explicit",async()=>rejectsAsync(()=>collectPages("people",async()=>first,1)));
+test("wrong collection rejected",()=>rejects(()=>acceptPage("jobs",first,null)));
+test("duplicate cursor rejected",()=>rejects(()=>acceptPage("people",first,"p099")));
+test("cursor must identify last returned item",()=>rejects(()=>acceptPage("people",{...first,next:"p098"},null)));
+test("person acknowledgement required",()=>expect(confirmMutation("people",{action:"create"},{ok:true,person:{id:"p1"}}).person.id==="p1"));
+test("job update id must match",()=>rejects(()=>confirmMutation("jobs",{action:"update",id:"j1"},{ok:true,item:{id:"j2"}})));
+test("delete acknowledgement must match",()=>rejects(()=>confirmMutation("recruitmentLinks",{action:"delete",id:"l1"},{ok:true,id:"l2"})));
+test("schedule result must contain verified count",()=>rejects(()=>confirmMutation("schedules",{action:"create"},{ok:true,schedule:{id:"s1"}})));

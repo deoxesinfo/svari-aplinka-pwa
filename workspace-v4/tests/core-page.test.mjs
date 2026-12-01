@@ -1,0 +1,18 @@
+import test from 'node:test';
+import {pageRequest,collectionQuery,pageResponse} from '../server/core-page.mjs';
+const person=id=>({id,status:"aktyvus",updated_at:"2026-12-02T10:00:00.000Z",data_json:JSON.stringify({name:"Test",role:"darbuotojas",createdAt:"2026-12-02T10:00:00.000Z"})});
+const expect=v=>{if(!v)throw Error("assertion failed")};
+const rejects=fn=>{let e;try{fn()}catch(err){e=err}expect(!!e)};
+const entries=[["collection","jobs"]];
+test("strict collection parameter",()=>expect(pageRequest(entries).kind==="jobs"));
+test("duplicate cursor rejected",()=>rejects(()=>pageRequest([...entries,["after","a"],["after","b"]])));
+test("unknown collection rejected",()=>rejects(()=>pageRequest([["collection","sa_users"]])));
+test("tenant parameter rejected",()=>rejects(()=>pageRequest([...entries,["organization","other"]])));
+test("cursor injection rejected",()=>rejects(()=>pageRequest([...entries,["after","' OR 1=1"]])));
+test("job query uses qualified tenant cursor and bound values",()=>{const q=collectionQuery("jobs","org","j1");expect(q.sql.includes("j.organization_id=?")&&q.sql.includes("j.id COLLATE BINARY > ?")&&q.args.join(",")==="org,j1,101");});
+test("first page contains no cursor",()=>expect(collectionQuery("people","org").args.length===2));
+test("next cursor is last returned row not lookahead",()=>{const r=pageResponse("people",{success:true,results:Array.from({length:101},(_,i)=>person("p"+String(i).padStart(3,"0")))});expect(r.items.length===100&&r.next==="p099");});
+test("last page terminates",()=>expect(pageResponse("people",{success:true,results:[person("p100")]},"p099").next===null));
+test("duplicate or unordered id denied",()=>rejects(()=>pageResponse("people",{success:true,results:[person("p1"),person("p1")]})));
+test("failed D1 page denied",()=>rejects(()=>pageResponse("people",{success:false,results:[]})));
+test("oversized result denied",()=>rejects(()=>pageResponse("people",{success:true,results:Array.from({length:102},(_,i)=>person("p"+i))})));

@@ -1,6 +1,7 @@
 export type MigrationChange={date:string;version:string;title:string;details:string[]};
 // V4-only journal. Original V2 changelog remains untouched on main.
 export const V4_CHANGELOG:MigrationChange[]=[
+ {date:"2026-12-02",version:"V4.1-P4",title:"D1 puslapiavimas ir originalus personalo puslapis",details:["100 įrašų puslapiai, tikslinės rašymo užklausos, skelbimų nuorodų kandidatas.","Originali personalo forma laukia serverio patvirtinimo; 35 tiesioginės patikros praėjo.","React build, tikro D1 ir paskyrų integracija dar nepatvirtinti. Puslapis dar neaktyvus."]},
  {date:"2026-12-02",version:"V4.1-P3",title:"Grafikų D1 transakcijos kandidatas",details:["Grafiko taisyklė, darbo įrašai ir occurrence ryšiai planuojami vienoje transakcijoje.","12 naujų kontrakto patikrų ir 27 sintetinės SQLite scenarijai praėjo.","API bei automatinio papildymo ir originalių puslapių integracija dar neaktyvi."]},
  {date:"2026-12-02",version:"V4.1-P2",title:"Adresų, darbų ir grafikų serverio kandidatai",details:["30 adresų ir darbų kontrakto, 12 SQL paketo ir 20 grafikų planavimo patikrų praėjo.","Adresų archyvavimas saugo darbo istoriją, atkūrimas tik pagal archyvavimo žymą.","GPS apsaugotų darbų užbaigimas laukia serverio GPS paslaugos. D1 grafiko įrašymas ir originalūs puslapiai dar neaktyvūs."]},
  {date:"2026-12-01",version:"V4.1-P1",title:"Personalo ir bendro D1 adapterio parengimas",details:["Originalių failų ir tipų išsaugojimas, duomenų skaitymo bei personalo komandų kandidatai.","Susietų profilių redagavimas laukia paskyrų ir priskyrimų koordinavimo."]},

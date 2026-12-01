@@ -2,7 +2,8 @@ import {dispatch} from "../../server/sa-v4-auth.ts";
 import {json,cookieValue,sha256} from "../../server/sa-v3-access.ts";
 import {CURRENT_ACCESS_SQL} from "../../server/sa-v3-current-access.ts";
 import {configuredAuthOrigin,sameOriginPost} from "../../server/security/request-origin.ts";
-import {CORE_MODULES,CORE_QUERIES,CORE_LIMIT,buildCoreSnapshot,rowOf} from "./core-contract.mjs";
+import {rowOf} from "./core-contract.mjs";
+import {loadMutationState} from "./core-target.mjs";
 import {overviewDate} from "./overview-contract.mjs";
 import {prepareAddress,prepareJob} from "./address-job-contract.mjs";
 import {buildWriteBatch,validateWriteResults} from "./core-write-sql.mjs";
@@ -28,8 +29,7 @@ export async function writeCore(ctx,entity){
  try{command=await readCommand(request);}catch{return json(400,{ok:false,code:"CORE_COMMAND_INVALID"});}
  const org=principal.organization.id,actor=principal.user.id,db=env.SA_DB;
  try{
-  const snapshot=await db.batch(CORE_MODULES.map(kind=>db.prepare(CORE_QUERIES[kind]).bind(org,CORE_LIMIT+1)));
-  const state=buildCoreSnapshot(snapshot),now=new Date().toISOString();
+  const state=await loadMutationState(db,org,entity,command),now=new Date().toISOString();
   let plan;
   try{plan=entity==="addresses"?prepareAddress(command,state.addresses,crypto.randomUUID(),now,overviewDate(new Date(now))):prepareJob(command,state,crypto.randomUUID(),now);}
   catch(e){const code=e instanceof Error?e.message:"CORE_COMMAND_INVALID";return json(code==="CORE_CONFLICT"?409:400,{ok:false,code:/^(CORE_|JOB_|ADDRESS_)[A-Z_]+$/.test(code)?code:"CORE_COMMAND_INVALID"});}

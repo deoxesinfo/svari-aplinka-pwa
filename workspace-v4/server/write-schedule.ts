@@ -2,7 +2,8 @@ import {dispatch} from "../../server/sa-v4-auth.ts";
 import {json,cookieValue,sha256} from "../../server/sa-v3-access.ts";
 import {CURRENT_ACCESS_SQL} from "../../server/sa-v3-current-access.ts";
 import {configuredAuthOrigin,sameOriginPost} from "../../server/security/request-origin.ts";
-import {CORE_MODULES,CORE_QUERIES,CORE_LIMIT,buildCoreSnapshot,rowOf} from "./core-contract.mjs";
+import {rowOf} from "./core-contract.mjs";
+import {targetRow} from "./core-target.mjs";
 import {overviewDate} from "./overview-contract.mjs";
 import {pin} from "./address-job-contract.mjs";
 import {validateScheduleDraft,planOccurrences,plusDay} from "./schedule-contract.mjs";
@@ -27,8 +28,11 @@ export async function writeSchedule(ctx){
  try{command=await readCommand(request);if(!command||typeof command!=="object"||Array.isArray(command)||!["create","fill"].includes(command.action)||Object.keys(command).sort().join(",")!==(command.action==="create"?"action,data":"action,expectedUpdatedAt,id"))throw Error("SCHEDULE_COMMAND_INVALID");}catch{return json(400,{ok:false,code:"SCHEDULE_COMMAND_INVALID"});}
  const org=principal.organization.id,actor=principal.user.id,db=env.SA_DB;
  try{
-  const snapshot=await db.batch(CORE_MODULES.map(kind=>db.prepare(CORE_QUERIES[kind]).bind(org,CORE_LIMIT+1)));
-  const state=buildCoreSnapshot(snapshot),now=new Date().toISOString(),today=overviewDate(new Date(now)),creating=command.action==="create";
+  const now=new Date().toISOString(),today=overviewDate(new Date(now)),creating=command.action==="create";
+  const existingRule=creating?null:await targetRow(db,"schedules",org,command.id);
+  const addressId=creating?command.data?.address_id:existingRule?.address_id,personId=creating?command.data?.person_id:existingRule?.person_id;
+  const [targetAddress,targetPerson]=await Promise.all([targetRow(db,"addresses",org,addressId),targetRow(db,"people",org,personId)]);
+  const state={addresses:targetAddress?[targetAddress]:[],people:targetPerson?[targetPerson]:[],schedules:existingRule?[existingRule]:[]};
   let rule,existing=[];
   if(creating){
    try{rule={...validateScheduleDraft(command.data,state,today),id:crypto.randomUUID(),active:true,created_at:now,updated_at:now};}

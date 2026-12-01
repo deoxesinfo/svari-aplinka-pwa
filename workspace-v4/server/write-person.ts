@@ -2,7 +2,8 @@ import {dispatch} from "../../server/sa-v4-auth.ts";
 import {json,cookieValue,sha256} from "../../server/sa-v3-access.ts";
 import {CURRENT_ACCESS_SQL} from "../../server/sa-v3-current-access.ts";
 import {configuredAuthOrigin,sameOriginPost} from "../../server/security/request-origin.ts";
-import {CORE_QUERIES,CORE_LIMIT,rowOf} from "./core-contract.mjs";
+import {rowOf} from "./core-contract.mjs";
+import {targetRow} from "./core-target.mjs";
 import {preparePerson} from "./person-contract.mjs";
 // Staged only. No Pages route. Linked profiles are gated until assignment/account lifecycle is ready.
 const authGuard="EXISTS(SELECT 1 FROM ("+CURRENT_ACCESS_SQL+") actor WHERE actor.userId=? AND actor.organizationId=? AND actor.role='admin')";
@@ -38,9 +39,9 @@ export async function writePerson(ctx){
  try{command=await readCommand(request);}catch{return json(400,{ok:false,code:"PERSON_COMMAND_INVALID"});}
  const org=principal.organization.id,actor=principal.user.id,db=env.SA_DB;
  try{
-  const result=await db.prepare(CORE_QUERIES.people).bind(org,CORE_LIMIT+1).all();
-  if(!Array.isArray(result.results)||result.results.length>CORE_LIMIT)throw Error("PERSON_COLLECTION_UNCONFIRMED");
-  const people=result.results.map(r=>rowOf("people",r));
+  // The transaction duplicate guard checks the entire tenant, not a capped client snapshot.
+  const previous=command?.action!=="create"?await targetRow(db,"people",org,command?.id):null;
+  const people=previous?[previous]:[];
   let p;
   try{p=preparePerson(command,people,crypto.randomUUID(),new Date().toISOString());}
   catch(e){const code=e instanceof Error?e.message:"PERSON_COMMAND_INVALID";return json(["PERSON_CONFLICT","PERSON_DUPLICATE_NAME","PERSON_DUPLICATE_CODE"].includes(code)?409:400,{ok:false,code:code.startsWith("PERSON_")?code:"PERSON_COMMAND_INVALID"});}

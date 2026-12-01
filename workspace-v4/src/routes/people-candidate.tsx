@@ -1,0 +1,288 @@
+import { CoreDataGate, useCoreData, type CorePerson } from "@/lib/core-data";
+import { useMemo, useState, type FormEvent } from "react";
+import { Archive, BriefcaseBusiness, CalendarDays, ExternalLink, History, Pencil, Phone, Plus, RotateCcw, Search, Trash2, Users } from "lucide-react";
+import { toast, Toaster } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { PageHeader, Field, Pill, Confirm, EmptyState, inputCls, textareaCls } from "@/components/app/ui-bits";
+type PersonInput = Omit<Person,"id"|"createdAt"|"employmentPeriods"|"avatarPhotoId">;
+import { todayISO } from "@/lib/dates";
+import { PersonAvatar, PersonAvatarEditor } from "@/components/app/PersonAvatar";
+import { PersonnelDateField } from "@/components/app/PersonnelDateField";
+
+import { formatDays,travelModes } from "@/lib/assignment-labels";
+import { Link } from "@tanstack/react-router";
+import { PERSON_POSITION_LABEL, PERSON_ROLE_LABEL, personPositionLabel, personGroupLabel, type Person, type PersonRole, type PersonStatus, type PersonPosition } from "@/lib/types";
+
+// Original personnel UI, staged on the V4 branch. Not registered in main.tsx yet.
+export function PeopleCandidate(){return <CoreDataGate><PeoplePage/><Toaster richColors/></CoreDataGate>;}
+const ROLES = PERSON_ROLE_LABEL;
+const STATUSES: Record<PersonStatus,string>={
+  aktyvus:"Aktyvus", atostogos:"Atostogauja", nebedirba:"Nebedirba", kandidatas:"Kandidatas"
+};
+type Tab = "personalas" | "archyvas" | "skelbimai";
+const newPerson=():PersonInput=>({
+  name:"",role:"darbuotojas",showPersonnelGroup:true,position:"valytojas",status:"aktyvus",
+  startedAt:todayISO(),endedAt:undefined,notes:"",phone:"",employeeCode:"",positionTitle:""
+});
+function PeoplePage(){
+  const {data:{people,jobs,addresses,recruitmentLinks,schedules:workAssignments},busy,mutate}=useCoreData();
+  const [tab,setTab]=useState<Tab>("personalas");
+  const [search,setSearch]=useState("");
+  const [filter,setFilter]=useState("visi");
+  const [editing,setEditing]=useState<CorePerson|null>(null);
+  const [opened,setOpened]=useState(false);
+  const [archiving,setArchiving]=useState<CorePerson|null>(null);
+  const [archiveDate,setArchiveDate]=useState(todayISO());
+  const [draft,setDraft]=useState<PersonInput>(newPerson);
+  const [adTitle,setAdTitle]=useState("");
+  const [adUrl,setAdUrl]=useState("");
+  const [adNotes,setAdNotes]=useState("");
+  const [removeLinkId,setRemoveLinkId]=useState<string|null>(null);
+
+  const filtered=useMemo(()=>people.filter(p=>{
+    const inTab=tab==="archyvas" ? p.status==="nebedirba" : p.status!=="nebedirba";
+    return inTab && (filter==="visi"||p.role===filter) &&
+      (p.name+" "+(p.employeeCode||"")+" "+p.notes+" "+personPositionLabel(p)).toLocaleLowerCase("lt").includes(search.toLocaleLowerCase("lt"));
+  }),[people,search,filter,tab]);
+  const archived=people.filter(p=>p.status==="nebedirba").length;
+  const active=people.filter(p=>p.status==="aktyvus").length;
+  const totalHires=people.reduce((sum,p)=>sum+(p.employmentPeriods?.length ?? (p.startedAt?1:0)),0);
+  const openForm=(p?:CorePerson)=>{
+    setEditing(p||null);
+    setDraft(p?{
+      name:p.name,role:p.role,showPersonnelGroup:p.showPersonnelGroup!==false,position:p.position??(p.role==="vadybininkas"?"vadybininkas":"kita"),
+      status:p.status,notes:p.notes,phone:p.phone||"",employeeCode:p.employeeCode||"",positionTitle:p.positionTitle||"",startedAt:p.startedAt,endedAt:p.endedAt,
+    }:newPerson());
+    setOpened(true);
+  };
+  const changeRole=(role:PersonRole)=>{
+    setDraft(d=>({
+      ...d,role,showPersonnelGroup:true,
+      position:role==="vadybininkas"?"vadybininkas":d.position==="vadybininkas"?"valytojas":d.position,
+      status:role==="kandidatas"?"kandidatas":d.status==="kandidatas"?"aktyvus":d.status,
+      startedAt:role==="kandidatas"?undefined:d.startedAt||todayISO()
+    }));
+  };
+  const changeStatus=(status:PersonStatus)=>{
+    setDraft(d=>({
+      ...d,status,
+      startedAt:(status==="aktyvus"||status==="atostogos") && editing?.status==="nebedirba" ? todayISO() : d.startedAt,
+      endedAt:(status==="aktyvus"||status==="atostogos")&&editing?.status==="nebedirba"?undefined:d.endedAt,
+    }));
+  };
+  const submit=async(event:FormEvent)=>{
+    event.preventDefault();
+    const name=draft.name.trim();
+    if(!name){toast.error("Įrašykite vardą");return}
+    if(people.some(p=>p.id!==editing?.id&&p.name.toLocaleLowerCase("lt")===name.toLocaleLowerCase("lt"))){
+      toast.error("Toks asmuo jau yra – atidarykite jo ankstesnį profilį ir pasirinkite „Grįžo“.");
+      return;
+    }
+    const working=draft.status==="aktyvus"||draft.status==="atostogos";
+    if(working && !draft.startedAt){toast.error("Nurodykite darbo pradžios datą");return}
+    if(draft.startedAt&&draft.endedAt&&draft.endedAt<draft.startedAt){
+      toast.error("Darbo pabaiga negali būti ankstesnė už pradžią");return;
+    }
+    if(editing?.status==="nebedirba" && working && editing.endedAt && draft.startedAt && draft.startedAt <= editing.endedAt){
+      toast.error("Naujas darbo laikotarpis turi prasidėti po ankstesnio pabaigos");return;
+    }
+    const employeeCode=(draft.employeeCode||"").trim();
+    if(employeeCode && !/^[0-9]{1,12}$/.test(employeeCode)){
+      toast.error("Darbuotojo kodas turi būti iki 12 skaitmenų");return;
+    }
+    if(employeeCode && people.some(p=>p.id!==editing?.id && p.employeeCode===employeeCode)){
+      toast.error("Šis darbuotojo kodas jau naudojamas");return;
+    }
+    const positionTitle=(draft.positionTitle||"").trim();
+    if(positionTitle.length>100){toast.error("Pareigų pavadinimas per ilgas");return;}
+    const phone=(draft.phone||"").trim();
+    if(phone && (!/^[+()0-9 .-]{6,22}$/.test(phone) || phone.replace(/\D/g,"").length<6)){
+      toast.error("Įveskite tinkamą telefono numerį arba palikite lauką tuščią");return;
+    }
+    const input={...draft,name,phone,employeeCode,positionTitle};
+    if(busy)return;
+    try{await mutate("people",editing?{action:"update",id:editing.id,expectedUpdatedAt:editing.updatedAt,data:input}:{action:"create",data:input});
+      toast.success(editing?"Darbuotojo istorija išsaugota":"Asmuo įtrauktas į registrą");setOpened(false);
+    }catch(error){toast.error(error instanceof Error&&error.message.includes("CONFLICT")?"Įrašas pasikeitė arba turi susietų duomenų. Atnaujinkite.":"Išsaugojimas nepatvirtintas. Patikrinkite duomenis.");}
+  };
+  const addAd=async(event:FormEvent)=>{
+    event.preventDefault();
+    let url:URL;
+    try{url=new URL(adUrl.trim())}catch{toast.error("Įveskite pilną HTTPS nuorodą");return}
+    if(url.protocol!=="https:"){toast.error("Naudokite tik HTTPS nuorodas");return}
+    if(!adTitle.trim()){toast.error("Įveskite skelbimo pavadinimą");return}
+    if(busy)return;
+    try{await mutate("recruitmentLinks",{action:"create",data:{title:adTitle.trim(),url:url.href,notes:adNotes.trim()}});
+      setAdTitle("");setAdUrl("");setAdNotes("");toast.success("Skelbimo nuoroda išsaugota D1");
+    }catch{toast.error("Nuorodos išsaugojimas nepatvirtintas.");}
+  };
+  const startRehire=(p:CorePerson)=>{
+    setTab("archyvas");setEditing(p);
+    setDraft({
+      name:p.name,role:p.role,showPersonnelGroup:p.showPersonnelGroup!==false,position:p.position??(p.role==="vadybininkas"?"vadybininkas":"valytojas"),
+      status:"aktyvus",notes:p.notes,phone:p.phone||"",employeeCode:p.employeeCode||"",positionTitle:p.positionTitle||"",startedAt:todayISO(),endedAt:undefined
+    });
+    setOpened(true);
+  };
+
+  return <div>
+    <PageHeader title="Darbuotojai" subtitle="Personalas, priskirti objektai ir darbo laikotarpių istorija"
+      actions={<Button disabled={busy} onClick={()=>openForm()}><Plus/> Pridėti asmenį</Button>}/>
+    <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {[
+        ["Dirbantys",active],["Archyve",archived],["Vadybininkai",people.filter(p=>p.role==="vadybininkas"&&p.status!=="nebedirba").length],["Darbo laikotarpiai",totalHires]
+      ].map(([label,value])=><div className="card-surface p-3" key={label}>
+        <div className="text-xs text-muted-foreground">{label}</div>
+        <div className="mt-1 text-2xl font-bold tabular-nums">{value}</div>
+      </div>)}
+    </div>
+    <div className="mb-4 grid grid-cols-3 gap-1 rounded-lg bg-muted p-1">
+      {([["personalas","Personalas",Users],["archyvas","Archyvas",Archive],["skelbimai","Skelbimai",BriefcaseBusiness]] as const).map(([v,l,Icon])=>
+        <button type="button" key={v} onClick={()=>setTab(v)}
+          className={"flex min-w-0 items-center justify-center gap-1 rounded-md p-3 text-xs font-semibold sm:text-sm "+(tab===v?"bg-card shadow":"text-muted-foreground")}>
+          <Icon className="size-4 shrink-0"/>{l}
+        </button>)}
+    </div>
+    {tab==="skelbimai"?<>
+      <div className="card-surface mb-4 p-4">
+        <h2 className="mb-2 font-semibold">Darbo skelbimų nuorodos</h2>
+        <p className="mb-4 text-sm text-muted-foreground">Įrašykite jau turimą skelbimo nuorodą. Mygtukas „Atidaryti“ vienu paspaudimu nukreips į skelbimo redagavimo ar paskelbimo puslapį. Skelbimai automatiškai nebus talpinami.</p>
+        <form onSubmit={addAd} className="grid gap-3">
+          <Field label="Skelbimo pavadinimas"><input className={inputCls} value={adTitle} onChange={e=>setAdTitle(e.target.value)} placeholder="Pvz., Ieškome valytojo (-os)"/></Field>
+          <Field label="Skelbimo HTTPS nuoroda"><input type="url" className={inputCls} value={adUrl} onChange={e=>setAdUrl(e.target.value)} placeholder="https://..." /></Field>
+          <Field label="Pastabos / prisijungimo svetainė"><textarea className={textareaCls} rows={2} value={adNotes} onChange={e=>setAdNotes(e.target.value)} placeholder="Pastabos apie platformą ar paskelbimo datą (be slaptažodžių)"/></Field>
+          <div><Button type="submit" disabled={busy}><Plus/> Pridėti nuorodą</Button></div>
+        </form>
+      </div>
+      {recruitmentLinks.length ? <div className="space-y-2">
+        {recruitmentLinks.map(link=><article key={link.id} className="card-surface flex flex-wrap items-start gap-3 p-4">
+          <div className="min-w-0 flex-1"><p className="font-semibold">{link.title}</p>
+            <p className="truncate text-xs text-muted-foreground">{link.url}</p>
+            {link.notes&&<p className="mt-1 whitespace-pre-wrap text-sm">{link.notes}</p>}
+          </div>
+          <a className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground" href={link.url} target="_blank" rel="noopener noreferrer"><ExternalLink className="size-4"/> Atidaryti</a>
+          <Button size="icon" variant="ghost" title="Pašalinti nuorodą" onClick={()=>setRemoveLinkId(link.id)}><Trash2 className="size-4"/></Button>
+        </article>)}
+      </div>:<EmptyState icon={<BriefcaseBusiness className="size-8"/>} title="Skelbimų nuorodų dar nėra" text="Pridėkite naudojamos skelbimų platformos nuorodą."/>}
+      <p className="mt-4 text-xs text-muted-foreground">Nuorodos saugomos įmonės D1 duomenų bazėje. Nepateikite slaptažodžių.</p>
+    </>:<>
+      <div className="mb-4 grid gap-2 sm:grid-cols-[2fr_1fr]">
+        <div className="relative"><Search className="absolute left-3 top-3 size-4 text-muted-foreground"/>
+          <input className={inputCls+" pl-10"} placeholder="Ieškoti darbuotojo…" aria-label="Ieškoti darbuotojo" value={search} onChange={e=>setSearch(e.target.value)}/></div>
+        <select className={inputCls} aria-label="Personalo grupė" value={filter} onChange={e=>setFilter(e.target.value)}>
+          <option value="visi">Visas personalas</option>
+          <option value="darbuotojas">Darbuotojai</option>
+          <option value="vadybininkas">Vadybininkai</option>
+          <option value="kandidatas">Kandidatai</option>
+        </select>
+      </div>
+      {tab==="archyvas"&&<p className="mb-3 rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
+        Išėję darbuotojai saugomi archyve su darbo laikotarpiais. Sugrįžus spaudžiama „Grįžo“ – neprarandama ankstesnė istorija.
+      </p>}
+      <div className="space-y-2">{filtered.length?filtered.map(p=>{
+        const workerJobs=jobs.filter(j=>!j.archivedAt&&!j.deletedAt&&p.role==="darbuotojas"&&j.assignedPersonId===p.id);
+        const managerJobs=jobs.filter(j=>!j.archivedAt&&!j.deletedAt&&p.role==="vadybininkas"&&j.managerId===p.id);
+        const assigned=p.role==="darbuotojas"?workerJobs:managerJobs;
+        const buildingCount=new Set(assigned.map(j=>j.addressId).filter(id=>addresses.some(a=>a.id===id))).size;
+        const periods=p.employmentPeriods||[];
+        const permanent=workAssignments.filter(x=>x.person_id===p.id);
+        return <article className="card-surface p-4" key={p.id}>
+          <div className="grid grid-cols-[3rem_minmax(0,1fr)] items-start gap-3 sm:grid-cols-[3rem_minmax(0,1fr)_auto]">
+            <PersonAvatar key={p.avatarPhotoId||"none"} person={p}/>
+            <div className="min-w-0 space-y-1">
+              <p className="break-words text-base font-semibold leading-snug">{p.name}</p>
+              {p.employeeCode&&<p className="text-xs text-muted-foreground">Darbuotojo kodas: {p.employeeCode}</p>}
+              <div className="flex flex-wrap gap-1.5">
+                {personPositionLabel(p)&&<Pill>{personPositionLabel(p)}</Pill>}
+                {personGroupLabel(p)&&<Pill>{personGroupLabel(p)}</Pill>}
+                <Pill tone={p.status==="aktyvus"?"success":p.status==="nebedirba"?"danger":"neutral"}>{STATUSES[p.status]}</Pill>
+              </div>
+              <p className="text-xs leading-relaxed text-muted-foreground">{assigned.length} darbai · {buildingCount} objektai · {permanent.length} priskyrimai</p>
+              {p.phone&&<a href={"tel:"+p.phone.replace(/[^+\d]/g,"")} className="inline-flex items-center gap-1 text-sm font-semibold text-primary underline"><Phone className="size-4"/> {p.phone}</a>}
+              <p className="text-xs leading-relaxed text-muted-foreground">Dirba nuo: {p.startedAt||"Nežinoma"}{p.endedAt&&p.status==="nebedirba"?" · Baigė: "+p.endedAt:""}</p>
+            </div>
+            <div className="col-span-2 grid grid-cols-2 gap-2 pt-1 sm:col-span-1 sm:flex sm:items-start sm:justify-end sm:pt-0">
+              {tab==="archyvas"?<Button variant="outline" size="sm" className="min-h-10 w-full gap-1.5 sm:w-auto" onClick={()=>startRehire(p)}><RotateCcw className="size-4"/> Grįžo</Button>
+                :<Button variant="outline" size="sm" className="min-h-10 w-full gap-1.5 sm:w-auto" onClick={()=>{setArchiving(p);setArchiveDate(todayISO())}}><Archive className="size-4"/> Į archyvą</Button>}
+              <Button variant="outline" size="sm" className="min-h-10 w-full gap-1.5 sm:w-auto" onClick={()=>openForm(p)}><Pencil className="size-4"/> Redaguoti</Button>
+            </div>
+          </div>
+          {permanent.length>0&&<details className="mt-3 rounded-lg border p-3">
+            <summary className="cursor-pointer text-sm font-semibold">Priskirti objektai ({permanent.length})</summary>
+            <div className="mt-2 space-y-2">
+              {permanent.map(item=>{
+                const address=addresses.find(a=>a.id===item.address_id);
+                return <div key={item.id} className="rounded-md bg-muted/40 p-2 text-xs">
+                  {address?<Link to="/adresai/$addressId" params={{addressId:address.id}}
+                    className="font-semibold text-primary underline">{address.street}, {address.city}</Link>:
+                    <strong>Objektas archyve</strong>}
+                  <p className="mt-1">{item.service_types.map(t=>t==="laiptine"?"Laiptinės":"Teritorija").join(" + ")} · {item.recurrence==="once"?item.single_date:"Nuolatinis"}</p>
+                  {item.recurrence==="weekly"&&<p className="mt-1 text-muted-foreground">{item.service_types.includes("laiptine")?"Laiptinės: "+formatDays(item.stair_days)+" · ":""}{item.service_types.includes("teritorija")?"Teritorija: "+formatDays(item.yard_days):""}</p>}
+                  <p className="mt-1 text-muted-foreground">{travelModes[item.travel_mode]}{item.company_pass?" · suteiktas nuolatinis":""}</p>
+                </div>;
+              })}
+            </div>
+          </details>}
+          {p.notes&&<p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">{p.notes}</p>}
+          <details className="mt-3 rounded-lg border p-3">
+            <summary className="cursor-pointer text-sm font-semibold"><History className="mr-2 inline size-4"/>Darbo laikotarpių istorija ({periods.length})</summary>
+            <div className="mt-2 space-y-1 text-sm">
+              {periods.length?periods.map((item,i)=><p key={i} className="flex items-center gap-2"><CalendarDays className="size-4 text-muted-foreground"/>{item.startedAt||"Pradžia nežinoma"} → {item.endedAt||(p.status==="nebedirba"||i<periods.length-1?"Pabaigos data nenurodyta":"Dirba dabar")}</p>)
+                :<p className="text-muted-foreground">Istorinio įdarbinimo pradžios duomenų nėra – įveskite rankiniu būdu, kad jie nebūtų išgalvoti.</p>}
+            </div>
+          </details>
+        </article>;
+      }):<EmptyState icon={<Users className="size-8"/>} title={tab==="archyvas"?"Archyvas tuščias":"Asmenų nerasta"} text="Pabandykite pakeisti paiešką ar filtrą."/>}</div>
+    </>}
+    <Dialog open={opened} onOpenChange={o=>{if(!busy)setOpened(o);}}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader><DialogTitle>{editing?"Redaguoti personalo profilį":"Naujas personalo profilis"}</DialogTitle>
+          <DialogDescription>Darbuotojo profilis saugomas įmonės Cloudflare D1. Personalo įrašas nėra prisijungimo paskyra.</DialogDescription></DialogHeader>
+        <form onSubmit={submit} className="space-y-4">
+          <Field label="Vardas ir pavardė"><input className={inputCls} value={draft.name} onChange={e=>setDraft(d=>({...d,name:e.target.value}))} placeholder="Vardas Pavardė"/></Field>
+          <Field label="Darbuotojo kodas (neprivaloma)"><input className={inputCls} type="text" inputMode="numeric" maxLength={12} value={draft.employeeCode||""} onChange={e=>setDraft(d=>({...d,employeeCode:e.target.value}))} placeholder="Pvz., 005"/></Field>
+          <Field label="Telefono numeris (neprivaloma)"><input type="tel" autoComplete="tel" inputMode="tel" maxLength={22} className={inputCls} value={draft.phone||""} onChange={e=>setDraft(d=>({...d,phone:e.target.value}))} placeholder="+370 6XX XXXXX"/></Field>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Personalo grupė"><select aria-label="Personalo grupė" className={inputCls} value={draft.showPersonnelGroup===false?"":draft.role}
+              onChange={e=>e.target.value===""?setDraft(d=>({...d,showPersonnelGroup:false})):changeRole(e.target.value as PersonRole)}>
+              <option value="">Nepasirinkta</option>
+              {Object.entries(ROLES).map(([value,label])=><option key={value} value={value}>{label}</option>)}
+            </select></Field>
+            <Field label="Pareigos"><select aria-label="Pareigos" className={inputCls} value={draft.position??""} onChange={e=>setDraft(d=>({...d,position:e.target.value as PersonPosition}))}>
+              <option value="">Nepasirinkta</option>
+              {Object.entries(PERSON_POSITION_LABEL).map(([value,label])=><option key={value} value={value}>{label}</option>)}
+            </select></Field>
+          </div>
+          <Field label="Tikslus pareigų pavadinimas (neprivaloma)"><input className={inputCls} maxLength={100} value={draft.positionTitle||""} onChange={e=>setDraft(d=>({...d,positionTitle:e.target.value}))} placeholder="Pvz., Teritorijos tvarkytojas"/></Field>
+          <Field label="Būsena"><select className={inputCls} value={draft.status} onChange={e=>changeStatus(e.target.value as PersonStatus)}>
+            {Object.entries(STATUSES).map(([value,label])=><option key={value} value={value}>{label}</option>)}
+          </select></Field>
+          <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+            <PersonnelDateField
+              label={editing?.status==="nebedirba"&&draft.status==="aktyvus"?"Naujo darbo laikotarpio pradžia":"Dirba nuo (data)"}
+              value={draft.startedAt} onChange={date=>setDraft(d=>({...d,startedAt:date}))}/>
+            <PersonnelDateField label="Darbo pabaigos data"
+              value={draft.endedAt}
+              onChange={date=>setDraft(d=>({...d,endedAt:date}))} clearable/>
+          </div>
+          {editing && <PersonAvatarEditor person={people.find(p=>p.id===editing.id)||editing}/>}
+          {!editing && <p className="text-xs text-muted-foreground">Profilio nuotraukos bus įjungiamos prijungus privačią R2 saugyklą.</p>}
+          {editing&&<p className="text-xs text-muted-foreground">Profilis sukurtas: {editing.createdAt.slice(0,10)}. Šios datos keisti negalima. Ankstesni darbo laikotarpiai lieka istorijoje.</p>}
+          <Field label="Pastabos"><textarea className={textareaCls} rows={3} value={draft.notes} onChange={e=>setDraft(d=>({...d,notes:e.target.value}))} placeholder="Personalo pastabos (be slaptažodžių)"/></Field>
+          <DialogFooter className="flex flex-col-reverse gap-4 sm:flex-row sm:gap-4 sm:space-x-0 [&>button]:min-h-11"><Button type="button" variant="outline" disabled={busy} onClick={()=>setOpened(false)}>Atšaukti</Button><Button type="submit" disabled={busy}>Išsaugoti</Button></DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+    <Confirm open={!!archiving} onOpenChange={o=>!busy&&!o&&setArchiving(null)} title="Perkelti darbuotoją į archyvą?"
+      text="Profilis nebus ištrintas. Išliks darbo laikotarpiai ir ankstesni darbai. Pabaigos data bus šiandienos."
+      confirmLabel="Archyvuoti" busy={busy} onConfirm={async()=>{
+        if(!archiving||busy)return;
+        const date=archiving.startedAt&&archiveDate<archiving.startedAt?archiving.startedAt:archiveDate;
+        try{await mutate("people",{action:"archive",id:archiving.id,expectedUpdatedAt:archiving.updatedAt,endedAt:date});toast.success("Perkelta į archyvą");setArchiving(null);}catch{toast.error("Archyvavimas nepatvirtintas. Patikrinkite susietus duomenis.");}
+      }}/>
+    <Confirm open={!!removeLinkId} onOpenChange={o=>!busy&&!o&&setRemoveLinkId(null)} title="Pašalinti skelbimo nuorodą?"
+      text="Bus pašalinta tik iš įmonės D1 nuorodų sąrašo. Skelbimo svetainėje niekas nebus ištrinta."
+      busy={busy} onConfirm={async()=>{if(!removeLinkId||busy)return;try{await mutate("recruitmentLinks",{action:"delete",id:removeLinkId});setRemoveLinkId(null);toast.success("Nuoroda pašalinta");}catch{toast.error("Pašalinimas nepatvirtintas.");}}}/>
+  </div>;
+}

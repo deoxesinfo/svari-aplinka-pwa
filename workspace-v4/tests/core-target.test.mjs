@@ -1,0 +1,11 @@
+import test from 'node:test';
+import {targetQuery,workerNameQuery,unpackTarget} from '../server/core-target.mjs';
+const expect=v=>{if(!v)throw Error("assertion failed")};
+const rejects=fn=>{let e;try{fn()}catch(err){e=err}expect(!!e)};
+test("job target query preserves tenant qualification",()=>{const q=targetQuery("jobs","org","j1");expect(q.sql.includes("j.organization_id=?")&&q.sql.includes("j.id=?")&&q.args.join(",")==="org,j1");});
+test("unknown target collection denied",()=>rejects(()=>targetQuery("sa_users","org","id")));
+test("target id always bound",()=>{const q=targetQuery("addresses","org","x' OR 1=1");expect(!q.sql.includes("OR 1=1")&&q.args[1]==="x' OR 1=1");});
+test("worker lookup scoped and bounded",()=>{const q=workerNameQuery("org","Žana");expect(q.sql.includes("organization_id=?")&&q.sql.includes("LIMIT 3")&&q.args[1]==="Žana");});
+test("missing row is an empty confirmed result",()=>expect(unpackTarget("people",{success:true,results:[]}).length===0));
+test("failed target read rejected",()=>rejects(()=>unpackTarget("people",{success:false,results:[]})));
+test("multiple rows on single id rejected",()=>rejects(()=>unpackTarget("people",{success:true,results:[{id:"a"},{id:"b"}]})));

@@ -1,3 +1,5 @@
+import {AlertDialog,AlertDialogAction,AlertDialogCancel,AlertDialogContent,AlertDialogDescription,AlertDialogFooter,AlertDialogHeader,AlertDialogTitle} from "@/components/ui/alert-dialog";
+import {buttonVariants} from "@/components/ui/button";
 import type {ReactNode} from "react";
 import {cn} from "@/lib/utils";
 export function PageHeader({ title, subtitle, actions }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode }) {
@@ -56,4 +58,22 @@ export function Stat({ label, value, tone }: { label: string; value: number | st
       </div>
     </div>
   );
+}
+export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
+  return (
+    <label className="flex flex-col gap-1.5 text-sm">
+      <span className="font-medium">{label}</span>
+      {children}
+      {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
+    </label>
+  );
+}
+
+export const inputCls =
+  "h-10 w-full rounded-md border border-input bg-card px-3 text-base sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+export const textareaCls =
+  "min-h-24 w-full rounded-md border border-input bg-card px-3 py-2 text-base sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+export function Confirm({open,onOpenChange,title,text,confirmLabel="Ištrinti",onConfirm,busy=false}:{open:boolean;onOpenChange:(o:boolean)=>void;title:string;text?:string;confirmLabel?:string;onConfirm:()=>void|Promise<void>;busy?:boolean}){
+ return <AlertDialog open={open} onOpenChange={o=>{if(!busy)onOpenChange(o);}}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{title}</AlertDialogTitle>{text&&<AlertDialogDescription>{text}</AlertDialogDescription>}</AlertDialogHeader><AlertDialogFooter><AlertDialogCancel disabled={busy}>Atšaukti</AlertDialogCancel><AlertDialogAction disabled={busy} className={buttonVariants({variant:"destructive"})} onClick={e=>{e.preventDefault();void onConfirm();}}>{busy?"Saugoma…":confirmLabel}</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>;
 }

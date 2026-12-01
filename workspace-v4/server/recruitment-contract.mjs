@@ -1,0 +1,10 @@
+export function validateLinkCommand(c){
+ if(!c||typeof c!=="object"||Array.isArray(c)||!["create","delete"].includes(c.action))throw Error("LINK_COMMAND_INVALID");
+ if(c.action==="delete"){if(Object.keys(c).sort().join(",")!=="action,id"||typeof c.id!=="string"||!/^[A-Za-z0-9_-]{1,128}$/.test(c.id))throw Error("LINK_COMMAND_INVALID");return c;}
+ if(Object.keys(c).sort().join(",")!=="action,data"||!c.data||typeof c.data!=="object"||Array.isArray(c.data)||Object.keys(c.data).some(k=>!["title","url","notes"].includes(k)))throw Error("LINK_COMMAND_INVALID");
+ const {title,url,notes=""}=c.data;
+ if(typeof title!=="string"||!title.trim()||title.trim().length>200||typeof url!=="string"||url.length>2048||typeof notes!=="string"||notes.length>5000)throw Error("LINK_COMMAND_INVALID");
+ // Reject credentials and non-HTTPS; URL normalization happens in the server handler.
+ if(!/^https:\/\/[^/\s?#]+/i.test(url)||/[\u0000-\u0020\\]/.test(url)||/^https:\/\/[^/?#]*@/i.test(url))throw Error("LINK_URL_INVALID");
+ return {action:"create",data:{title:title.trim(),url,notes:notes.trim()}};
+}
