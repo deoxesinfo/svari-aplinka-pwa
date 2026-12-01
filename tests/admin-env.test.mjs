@@ -77,3 +77,10 @@ test('existing screen supports username and email without embedding credentials'
  assert.match(html,/id="email" type="text"/);
  assert.doesNotMatch(app,/ADMIN_PASSWORD|ADMIN_USERNAME|localStorage|sessionStorage|document\.cookie/);
 });
+
+check('disabled environment status exposes only safe readiness code',async f=>{
+ for(const [override,code] of [[{ADMIN_PASSWORD:undefined},'ADMIN_CONFIG_INVALID'],[{SA_LOGIN_RATE_SECRET:'invalid'},'ADMIN_CONFIG_INVALID'],[{SA_V4_AUTH_ENABLED:'false'},'AUTH_DISABLED']]){
+  const r=await f.call('status',undefined,{}, {...envCfg,...override},'GET');assert.equal(r.status,200);assert.deepEqual(await r.json(),{ok:true,enabled:false,bootstrapAvailable:false,code});
+ }
+ assert.equal(count(f,'sa_users'),0);
+});

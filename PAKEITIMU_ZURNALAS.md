@@ -4,6 +4,11 @@
 > **Atnaujinama po kiekvienos patvirtintos funkcijos ar pataisos.**  
 > Pilna chronologija pateikta programėlėje **Meniu → Pakeitimai** ir versijuojama faile [src/lib/changelog.ts](./src/lib/changelog.ts). GitHub komitai yra techninės istorijos šaltinis.
 
+## V4.0.0-P3 LOGIN FORM & RUNTIME DIAGNOSTICS · 2026-12-01
+
+- Prisijungimo laukai atrakinami nepriklausomai nuo parengties; tik siuntimo ir pradinės užklausos metu ribojamas mygtukas. Serverio sesijos, adresų patikra, ribojimas ir D1 išlieka. Atvaizduojami tik leistini klaidų kodai, užklausos turi 8 s ribą, automatinio POST pakartojimo nėra.
+- 9 Chromium scenarijai su imituotais atsakymais ir 7 izoliuoti Node regresiniai testai PASS; kliento failų atitiktis patikrinta pagal Git objektų SHA. Ankstesnis Preview build: 59 PASS. Naujo kandidato pilnas build ir tikras Cloudflare prisijungimas dar nepatvirtinti. Jokių diegimų ar D1 pakeitimų.
+
 ## V4.0.0-P3 ADMIN LOGIN V2 · 2026-12-01
 
 - Cloudflare ADMIN_USERNAME ir ADMIN_PASSWORD, be Resend pirmojo administratoriaus kvietimo. D1 atominis tuščios schemos bootstrap, ribojimas, serverio sesijos ir esamos rolės. 9 vietiniai tiksliniai testai PASS; pilna Preview integracija, tikri duomenys ir LIVE laukia atskirų patvirtinimų.

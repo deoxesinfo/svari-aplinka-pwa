@@ -1,6 +1,6 @@
 const el=id=>document.getElementById(id);
 const fields=[...document.querySelectorAll('fieldset')];
-let ready=false,busy=false,bootstrapReady=false;
+let ready=false,busy=false,bootstrapReady=false,initializing=true;
 const activation=location.pathname.replace(/\/$/,'')==='/account/activate';
 let token='';
 if(activation){
@@ -10,14 +10,44 @@ if(activation){
 }
 function view(name){for(const id of ['login','activate','dashboard'])el(id+'-view').hidden=id!==name;}
 function status(message){el('status').textContent=message;}
-function lock(){for(const f of fields)f.disabled=!ready||busy||(f.closest('#activate-view')&&!token);el('logout').disabled=busy;el('bootstrap').disabled=busy||!bootstrapReady;el('bootstrap-view').hidden=!bootstrapReady||activation;}
-async function api(action,method='GET',body){const opts={method,credentials:action==='bootstrap'?'omit':'same-origin',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'};if(body!==undefined){opts.headers={'content-type':'application/json'};opts.body=JSON.stringify(body);}const r=await fetch('/api/auth/'+action,opts);return {status:r.status,data:await r.json()};}
-async function access(){const r=await api('access');if(r.status===200&&r.data.ok===true&&['admin','manager','worker'].includes(r.data.role)&&typeof r.data.user?.displayName==='string'){el('identity').textContent=r.data.user.displayName;el('profile-email').textContent=r.data.user.email==='cloudflare-admin@sa.invalid'?'':r.data.user.email;el('role').textContent={admin:'Administratorius',manager:'Vadybininkas',worker:'Darbuotojas'}[r.data.role];view('dashboard');status('Prisijungta. Sesija patvirtinta D1.');return true;}if(r.status!==401)throw Error('ACCESS_UNCONFIRMED');view(activation&&token?'activate':'login');return false;}
-async function run(fn,allowed=ready){if(!allowed||busy)return;busy=true;lock();try{await fn();}catch{status('Veiksmo patvirtinti nepavyko. Automatiškai nekartojama.');}finally{busy=false;lock();}}
+function lock(){
+ for(const f of fields)f.disabled=busy||!!(f.closest('#activate-view')&&(!ready||!token));
+ el('login-form').querySelector('button[type="submit"]').disabled=busy||initializing;
+ el('logout').disabled=busy;el('bootstrap').disabled=busy||!bootstrapReady;el('bootstrap-view').hidden=!bootstrapReady||activation;
+}
+function diagnostic(r,fallback){
+ const messages={ORIGIN_DENIED:'Serveris atmetė šį adresą (ORIGIN_DENIED).',AUTH_DISABLED:'Autentifikacija neaktyvi (AUTH_DISABLED).',ADMIN_CONFIG_INVALID:'Administratoriaus konfigūracija neparengta (ADMIN_CONFIG_INVALID).',AUTH_STATUS_UNCONFIRMED:'Autentifikacijos būsenos patikrinti nepavyko (AUTH_STATUS_UNCONFIRMED).',LOGIN_UNAVAILABLE:'Prisijungimo paslauga nepasiekiama (LOGIN_UNAVAILABLE).',LOGIN_DENIED:'Prieiga atmesta (LOGIN_DENIED).',INVALID_LOGIN_INPUT:'Patikrinkite prisijungimo duomenų formatą (INVALID_LOGIN_INPUT).',ACCESS_UNAVAILABLE:'Sesijos patikra nepasiekiama (ACCESS_UNAVAILABLE).'};
+ const code=r?.data?.code;
+ if(typeof code==='string'&&Object.hasOwn(messages,code))return messages[code];
+ return Number.isInteger(r?.status)?fallback+' (HTTP '+r.status+').':fallback+'.';
+}
+async function requestJson(path,opts){
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
+ try{const r=await fetch(path,{...opts,signal:controller.signal});let data;try{data=await r.json();}catch{data=null;}return {status:r.status,data:data&&typeof data==='object'&&!Array.isArray(data)?data:{}};}
+ finally{clearTimeout(timer);}
+}
+async function api(action,method='GET',body){const opts={method,credentials:action==='bootstrap'?'omit':'same-origin',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'};if(body!==undefined){opts.headers={'content-type':'application/json'};opts.body=JSON.stringify(body);}return requestJson('/api/auth/'+action,opts);}
+async function access(){const r=await api('access');if(r.status===200&&r.data.ok===true&&['admin','manager','worker'].includes(r.data.role)&&typeof r.data.user?.displayName==='string'){ready=true;el('identity').textContent=r.data.user.displayName;el('profile-email').textContent=r.data.user.email==='cloudflare-admin@sa.invalid'?'':r.data.user.email;el('role').textContent={admin:'Administratorius',manager:'Vadybininkas',worker:'Darbuotojas'}[r.data.role];view('dashboard');status('Prisijungta. Sesija patvirtinta D1.');return true;}if(r.status!==401)throw Error(diagnostic(r,'Sesijos patikra nepatvirtinta'));view(activation&&token?'activate':'login');return false;}
+async function run(fn,allowed=ready){if(!allowed||busy||initializing)return;busy=true;lock();try{await fn();}catch{status('Veiksmo patvirtinti nepavyko. Automatiškai nekartojama.');}finally{busy=false;lock();}}
 el('bootstrap').addEventListener('click',()=>run(async()=>{bootstrapReady=false;const r=await api('bootstrap','POST');status(r.status===200&&r.data.accepted===true&&r.data.kdf===true?'Kvietimą priėmė laiškų tiekėjas. Patikrinkite administracijos el. paštą.':r.data.code==='KDF_UNAVAILABLE'?'Kriptografijos patikra nepavyko. Paskyra nesukurta.':'Kvietimas nepatvirtintas. Nekartokite, kol administratorius nepatikrino būsenos.');},bootstrapReady));
-el('login-form').addEventListener('submit',e=>{e.preventDefault();run(async()=>{const identifier=el('email').value,password=el('password').value;el('password').value='';const r=identifier.includes('@')?await api('login','POST',{email:identifier,password}):await api('admin-login','POST',{username:identifier,password});if(r.status!==200||r.data.ok!==true){status(r.status===401?'Neteisingi prisijungimo duomenys.':r.status===429?'Per daug bandymų. Pabandykite vėliau.':'Prisijungimas nepatvirtintas.');return;}if(!await access())status('Sesijos patvirtinti nepavyko.');});});
+el('login-form').addEventListener('submit',e=>{e.preventDefault();run(async()=>{const identifier=el('email').value,password=el('password').value;el('password').value='';status('Tikrinami prisijungimo duomenys…');let r;try{r=identifier.includes('@')?await api('login','POST',{email:identifier,password}):await api('admin-login','POST',{username:identifier,password});}catch{status('Prisijungimo ryšys nutrūko arba baigėsi laikas. Automatiškai nekartojama.');return;}if(r.status!==200||r.data.ok!==true){status(r.status===401?'Neteisingi prisijungimo duomenys.':r.status===429?'Per daug bandymų. Pabandykite vėliau.':diagnostic(r,'Prisijungimas nepatvirtintas'));return;}try{if(!await access())status('Sesijos patvirtinti nepavyko.');}catch{status('Prisijungimo atsakymas gautas, tačiau sesijos patikra nepatvirtinta.');}},true);});
 el('activate-form').addEventListener('submit',e=>{e.preventDefault();run(async()=>{if(!token)return;const password=el('new-password').value;if(password!==el('confirm-password').value){status('Slaptažodžiai nesutampa.');return;}el('new-password').value='';el('confirm-password').value='';const r=await api('redeem','POST',{token,password});if(r.status!==200||r.data.ok!==true){status('Aktyvavimas nepatvirtintas. Patikrinkite kvietimą.');return;}token='';history.replaceState(null,'','/');view('login');if(typeof r.data.email==='string'){el('email').value=r.data.email;const login=await api('login','POST',{email:r.data.email,password});if(login.status===200&&login.data.ok===true&&await access())return;}status('Paskyra aktyvuota. Prisijunkite nustatytu slaptažodžiu.');});});
 el('logout').addEventListener('click',()=>run(async()=>{const r=await api('logout','POST');if(r.status!==200||r.data.ok!==true)throw Error('LOGOUT_UNCONFIRMED');if(await access())throw Error('LOGOUT_UNCONFIRMED');el('identity').textContent='';el('profile-email').textContent='';el('role').textContent='';status('Atsijungta.');}));
 view(activation?'activate':'login');lock();
-try{const health=await fetch('/api/health',{cache:'no-store',credentials:'same-origin',redirect:'error'});const h=await health.json();if(!health.ok||h.ok!==true||h.version!=='4.0.0-p3')throw Error('HEALTH_UNCONFIRMED');const r=await api('status');if(r.status!==200||r.data.ok!==true)throw Error('AUTH_STATUS_UNCONFIRMED');bootstrapReady=r.data.bootstrapAvailable===true;ready=r.data.enabled===true;if(activation){status(token&&ready?'Nustatykite savo slaptažodį.':'Kvietimas nepasiekiamas arba negalioja. Atidarykite originalų laišką.');}else if(ready){if(!await access())status('D1 ryšys patvirtintas.');}else status(bootstrapReady?'Parengta pirmojo administratoriaus kvietimui.':'D1 TEST ryšys patvirtintas. Autentifikacija dar neaktyvuota.');}catch{ready=false;bootstrapReady=false;status('TEST parengtis nepatvirtinta.');}lock();
+let stage='D1';
+try{
+ const health=await requestJson('/api/health',{cache:'no-store',credentials:'same-origin',redirect:'error'});
+ if(health.status!==200||health.data.ok!==true||health.data.version!=='4.0.0-p3'){status(diagnostic(health,'D1 parengtis nepatvirtinta'));}
+ else{
+  stage='AUTH';const r=await api('status');
+  if(r.status!==200||r.data.ok!==true){status(diagnostic(r,'Autentifikacijos parengtis nepatvirtinta'));}
+  else{
+   bootstrapReady=r.data.bootstrapAvailable===true;ready=r.data.enabled===true;
+   if(activation){status(token&&ready?'Nustatykite savo slaptažodį.':'Kvietimas nepasiekiamas arba negalioja. Atidarykite originalų laišką.');}
+   else if(ready){stage='SESSION';if(!await access())status('D1 ryšys patvirtintas.');}
+   else status(bootstrapReady?'Parengta pirmojo administratoriaus kvietimui.':diagnostic(r,'Autentifikacija neaktyvi'));
+  }
+ }
+}catch{ready=false;bootstrapReady=false;status('Nepavyko patvirtinti serverio ryšio ('+stage+').');}
+finally{initializing=false;lock();}
 if('serviceWorker' in navigator&&window.isSecureContext){navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(()=>{});}

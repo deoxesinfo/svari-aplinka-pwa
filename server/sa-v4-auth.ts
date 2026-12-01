@@ -28,7 +28,7 @@ export async function dispatch(ctx,action){
  let enabled=false;
  try{
   enabled=envMode?envAdminConfigured(e):await authValidated(e);
-  if(action==='status'&&r.method==='GET')return json(200,{ok:true,enabled,bootstrapAvailable:envMode?false:await bootstrapAvailable(e)});
+  if(action==='status'&&r.method==='GET')return json(200,{ok:true,enabled,bootstrapAvailable:envMode?false:await bootstrapAvailable(e),...(envMode&&!enabled?{code:e.SA_V4_AUTH_ENABLED==='true'?'ADMIN_CONFIG_INVALID':'AUTH_DISABLED'}:{})});
   if(envMode&&enabled&&['login','redeem'].includes(action)&&!await envAdminExists(e)&&!await authValidated(e))return fail(503,'AUTH_DISABLED');
  }catch{return fail(503,'AUTH_STATUS_UNCONFIRMED');}
  if(!enabled)return fail(503,'AUTH_DISABLED');
