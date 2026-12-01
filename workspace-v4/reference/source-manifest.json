@@ -1,0 +1,33 @@
+{
+  "sourceCommit": "7eef35409124faae2892e6b1fe06e0ca137f65e4",
+  "sourceRepository": "deoxesinfo/svari-aplinka-pwa",
+  "reference": {
+    "src/routes/index.tsx": "a0ae717a97b559db5c4723d5065741d9bce3b944",
+    "src/routes/kalendorius.tsx": "5b790657fa57d1b5e99164f1446b6788fbfac7c1",
+    "src/routes/darbai.tsx": "247d12ab4ac3f7aed60a92d3d65a38979fae5cb8",
+    "src/routes/darbai.$jobId.tsx": "842c223617a62d3349f7dacd4e2365acfabc6fe7",
+    "src/routes/adresai.tsx": "0e39f4d99ab83b12d8546fdcd27424b2fc17233f",
+    "src/routes/adresai.$addressId.tsx": "e040eed76f5c657ff7152c03d85459817c02b7b7",
+    "src/routes/darbuotojai.tsx": "55c8823f7feb5a782ee2a91e29de881dd11d27d4",
+    "src/routes/pranesimai.tsx": "55e5327242054d45c64b5c61e1083e8f7a8a5b9f",
+    "src/routes/analitika.tsx": "be76fdc621d2b1ebfb8de28f25a6281ef4143707",
+    "src/routes/nuotraukos.tsx": "0856f3dd23c96eaf9c43467864035625dc94c033",
+    "src/routes/saugykla.tsx": "8aaaee309f604c90f9237209860964f77156f58d",
+    "src/routes/patikrinimai.tsx": "304f8725414fd559520aab8d88fa8dcd8522d7c7",
+    "src/routes/pakeitimai.tsx": "3982b1dd884a11610be88621a8b640eb7c7b6a7e",
+    "src/routes/istorija.tsx": "5e68dbe33dd608c31ba28b22c2684eb24a86f8e5",
+    "src/routes/paskyra.tsx": "8ac44e9033983ea644c1af32729e22a37f75d070",
+    "src/routes/nustatymai.tsx": "15982cac4eed0015f9a58cd96ab5ae6b8e6494de",
+    "src/components/app/AppShell.tsx": "565325cfbd8025b68e1d9ffe8625698d42beaffd",
+    "src/components/app/ui-bits.tsx": "6967cc194224a481a3dbf4e9c43bbdba40b9922d",
+    "src/components/app/JobRow.tsx": "f16eb25720bb3cc2d1e1b4faa7077b510b960b9b"
+  },
+  "exact": {
+    "src/styles.css": "cf97134ec4789fab059a9a463ff5079aa42f3454",
+    "src/lib/sa-access.ts": "d32e7906ce04432178e2dde73c4a308b72dd25a0",
+    "src/lib/utils.ts": "daab5dec6f4b04f71c07a4eb17c04aeb5049a683",
+    "src/lib/navigation-persistence.ts": "d438bb6457b4bff01e3cf456bde7f3a0dc8fc81e",
+    "src/lib/dates.ts": "b093e90c5f8a9531f991de74ccdea911ed4db460",
+    "src/components/ui/button.tsx": "c2a7ff99af28658059be53014a0f75b4e7318bc8"
+  }
+}

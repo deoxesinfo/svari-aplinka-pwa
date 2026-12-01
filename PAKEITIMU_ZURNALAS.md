@@ -4,6 +4,12 @@
 > **Atnaujinama po kiekvienos patvirtintos funkcijos ar pataisos.**  
 > Pilna chronologija pateikta programėlėje **Meniu → Pakeitimai** ir versijuojama faile [src/lib/changelog.ts](./src/lib/changelog.ts). GitHub komitai yra techninės istorijos šaltinis.
 
+## V4.0.0-P4 WORKSPACE FOUNDATION · 2026-12-01
+
+- V4 TEST administratorius ir D1 sesija patvirtinti naudotojo naršyklėje; 121 PASS / 0 FAIL Cloudflare build. Esamas prisijungimas ir deploy nepakeisti.
+- Originalus UI fiksuotas iš main commit 7eef35409124faae2892e6b1fe06e0ca137f65e4. 14 pagrindinių ir 2 detalių maršrutų bei 3 komponentų šaltiniai perkelti kaip neaktyvūs originalūs reference blob. Originalūs stiliai ir 5 pagalbiniai UI failai atkurti; AppShell adaptuotas be Supabase/DEMO priklausomybės. Atskiras D1 sesijos gate ir read-only Apžvalgos kandidatas; 13 modulių dar neaktyvuoti.
+- 11 vietinių kontraktų testų PASS (Node/SQLite), išlaikant tenant scope, rolių ribojimą, nulio rezultatų ir duomenų klaidų atskyrimą. React priklausomybių diegimas, build ir naršyklės testai blokuojami npm DNS prieigos; kandidatas neįjungtas į esamą build, API dar neroutinta. Jokio Preview/LIVE, duomenų ar konfigūracijos pakeitimo.
+
 ## V4.0.0-P3 ORIGIN QUERY FIX · 2026-12-01
 
 - Gyvas Preview atsakymas patvirtino ORIGIN_QUERY_PRESENT ir tikslų konfigūruoto bei užklausos domeno sutapimą. Normali autentifikacija ignoruoja URL parametrus, bet išlaiko tikslų HTTPS domeną, POST Origin, Fetch Metadata, D1 sesijas, slaptažodį ir ribojimą. Bootstrap ir redeem išlaiko ankstesnį parametrų draudimą. 21 vietinis Node adreso testas PASS; papildomas D1 integracinis testas įtrauktas į build. Preview ir realus login dar nepatvirtinti.

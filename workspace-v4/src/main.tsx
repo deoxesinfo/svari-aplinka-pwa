@@ -1,0 +1,12 @@
+import React from "react";
+import {createRoot} from "react-dom/client";
+import {createRootRoute,createRoute,createRouter,createHashHistory,RouterProvider,Outlet,Link} from "@tanstack/react-router";
+import {AppShell,NAV} from "@/components/app/AppShell";
+import {WorkspaceGate} from "@/lib/workspace";
+import {Dashboard} from "@/components/app/Dashboard";
+import {PageHeader,EmptyState} from "@/components/app/ui-bits";
+import "./styles.css";
+const root=createRootRoute({component:()=> <WorkspaceGate><AppShell><Outlet/></AppShell></WorkspaceGate>,notFoundComponent:()=> <main className="p-6">Puslapis nerastas. <Link to="/">Grįžti į apžvalgą</Link></main>});
+const routes=NAV.map(n=>createRoute({getParentRoute:()=>root,path:n.to,component:n.to==="/"?Dashboard:()=> <><PageHeader title={n.label}/><EmptyState title="Modulis dar neaktyvuotas" text="Originalus puslapis ruošiamas Cloudflare D1 / R2. Duomenų peržiūra ir keitimas bus įjungti tik patvirtinus šio modulio migraciją."/></>}));
+const router=createRouter({routeTree:root.addChildren(routes),history:createHashHistory()});
+const el=document.getElementById("root");if(el)createRoot(el).render(<RouterProvider router={router}/>);
