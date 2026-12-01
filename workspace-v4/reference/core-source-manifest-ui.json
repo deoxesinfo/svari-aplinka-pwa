@@ -1,0 +1,15 @@
+{
+  "sourceCommit": "7eef35409124faae2892e6b1fe06e0ca137f65e4",
+  "reference": {
+    "src/components/app/AssignedSchedules.tsx": "487cfd7a743b174ee50f49ee400e1950a94b9514",
+    "src/components/app/WorkAssignmentDialog.tsx": "0a25d4a3fb308a4eaf749f4fee7199fb3d6ec931",
+    "src/components/app/AddressCard.tsx": "21754f3e94c8a5dcf73d125ebd6e5b295da67cb7",
+    "src/components/app/EmployeeSchedulePrint.tsx": "1c947ff53932caa08f585eb70846f0afef3b414c",
+    "src/components/app/PersonAvatar.tsx": "70cd7ab12ddd819ecbcc2f13f602198271f15294",
+    "src/components/app/PersonnelDateField.tsx": "0f9bfe45a9f4e623ca1cf69403e857f0cf0707f7",
+    "src/components/app/JobDetailDialog.tsx": "352b467dee38378f74c1cec7c82c0bfa42e584d4",
+    "src/components/app/MapsLink.tsx": "8f47086aacdf9c15cdc4f8db90839ff9d98a9178",
+    "src/components/app/AddressLocationPicker.tsx": "f4cd3f13af4ecafae983be86fe7b9dd1f5599480",
+    "src/components/ui/dialog.tsx": "5a2f2c962dae7c45c241a609cab93b14a77b45f7"
+  }
+}

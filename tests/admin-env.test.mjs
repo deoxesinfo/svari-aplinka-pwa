@@ -5,9 +5,10 @@ import {readFileSync,readdirSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {dispatch} from '../server/sa-v4-auth.ts';
 import {readOverview} from '../workspace-v4/server/read-overview.ts';
+import {readCoreWorkspace} from '../workspace-v4/server/read-core.ts';
 import {overviewDate} from '../workspace-v4/server/overview-contract.mjs';
 const origin='https://test.pages.dev',email='admin@example.invalid',hash=s=>createHash('sha256').update(s).digest('hex'),password='Synthetic admin password ž';
-function fixture(){const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');for(const file of readdirSync('db/migrations').filter(x=>x.endsWith('.sql')).sort())db.exec(readFileSync('db/migrations/'+file,'utf8'));const binding={prepare(sql){const stmt={sql,args:[],first:async()=>db.prepare(sql).get()??null,bind(...args){return {sql,args,first:async()=>db.prepare(sql).get(...args)??null,all:async()=>({results:db.prepare(sql).all(...args)}),run:async()=>({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}})}}};return stmt},async batch(stmts){db.exec('BEGIN');try{const out=stmts.map(({sql,args})=>({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}}));db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}}};const env={SA_DB:binding,SA_V4_ORIGIN:origin,SA_V4_OWNER_EMAIL:email,SA_V4_AUTH_ENABLED:'true',SA_V4_BOOTSTRAP_ENABLED:'true',SA_LOGIN_RATE_SECRET:'ab'.repeat(32),SA_RESEND_API_KEY:'re_synthetic',SA_RESEND_FROM:'sender@example.invalid',SA_RESEND_VERIFIED_SENDER:'sender@example.invalid'};const call=(action,body,headers={},override={},method='POST',query='')=>dispatch({request:new Request(origin+'/api/auth/'+action+query,{method,headers:{'cf-connecting-ip':'192.0.2.1',...(method==='POST'?{origin}:{}),...(body===undefined?{}:{'content-type':'application/json'}),...headers},...(body===undefined?{}:{body:JSON.stringify(body)})}),env:{...env,...override}},action);return{db,env,call};}
+function fixture(){const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');for(const file of readdirSync('db/migrations').filter(x=>x.endsWith('.sql')).sort())db.exec(readFileSync('db/migrations/'+file,'utf8'));const binding={prepare(sql){const stmt={sql,args:[],first:async()=>db.prepare(sql).get()??null,bind(...args){return {sql,args,first:async()=>db.prepare(sql).get(...args)??null,all:async()=>({results:db.prepare(sql).all(...args)}),run:async()=>({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}})}}};return stmt},async batch(stmts){db.exec('BEGIN');try{const out=stmts.map(({sql,args})=>/^\s*SELECT\b/i.test(sql)?{success:true,results:db.prepare(sql).all(...args)}:({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}}));db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}}};const env={SA_DB:binding,SA_V4_ORIGIN:origin,SA_V4_OWNER_EMAIL:email,SA_V4_AUTH_ENABLED:'true',SA_V4_BOOTSTRAP_ENABLED:'true',SA_LOGIN_RATE_SECRET:'ab'.repeat(32),SA_RESEND_API_KEY:'re_synthetic',SA_RESEND_FROM:'sender@example.invalid',SA_RESEND_VERIFIED_SENDER:'sender@example.invalid'};const call=(action,body,headers={},override={},method='POST',query='')=>dispatch({request:new Request(origin+'/api/auth/'+action+query,{method,headers:{'cf-connecting-ip':'192.0.2.1',...(method==='POST'?{origin}:{}),...(body===undefined?{}:{'content-type':'application/json'}),...headers},...(body===undefined?{}:{body:JSON.stringify(body)})}),env:{...env,...override}},action);return{db,env,call};}
 const count=(f,t)=>f.db.prepare('select count(*) n from '+t).get().n;
 
 const username='synthetic-admin',envCfg={SA_V4_ADMIN_MODE:'env',ADMIN_USERNAME:username,ADMIN_PASSWORD:password};
@@ -140,6 +141,42 @@ check('workspace overview requires existing admin session and isolates organizat
  const job=f.db.prepare('insert into sa_jobs(id,organization_id,address_id,scheduled_date,data_json) values(?,?,?,?,?)');
  for(const [id,tenant,addr] of [['own-job',org,'own-a'],['foreign-job','foreign','foreign-a']])job.run(id,tenant,addr,overviewDate(),JSON.stringify({type:'laiptine',priority:'vidutine',instructions:'private'}));
  const result=await req(cookie);assert.equal(result.status,200);const data=await result.json();assert.deepEqual(data.summary,{all:1,done:0,pending:1,overdue:0});assert.equal(data.jobs[0].street,'Own');assert.equal(data.jobs[0].accessCode,undefined);assert.equal(data.jobs[0].instructions,undefined);assert.ok(!JSON.stringify(data).includes('foreign-job'));
+ f.db.exec("UPDATE sa_memberships SET role='worker'");assert.equal((await req(cookie)).status,403);
+ f.db.exec("UPDATE sa_sessions SET revoked_at='2026-12-01T00:00:00Z'");assert.equal((await req(cookie)).status,401);
+});
+
+check('staged core snapshot uses authenticated tenant, canonical relations, full tombstones and fails closed',async f=>{
+ const req=(cookie,host=origin,method='GET')=>readCoreWorkspace({request:new Request(host+'/api/workspace/core',{method,headers:cookie?{cookie}:{}}),env:{...f.env,...envCfg}});
+ assert.equal((await req()).status,401);
+ assert.equal((await req(undefined,origin,'POST')).status,405);
+ assert.equal((await req(undefined,'https://foreign.invalid')).status,403);
+ const login=await attempt(f);assert.equal(login.status,200);
+ const cookie=login.headers.get('set-cookie').split(';')[0];
+ const empty=await req(cookie);assert.equal(empty.status,200);
+ const initial=await empty.json();
+ for(const key of ['people','addresses','jobs','recruitmentLinks','schedules','workers'])assert.deepEqual(initial[key],[]);
+ assert.equal(initial.photoAvailability,'not_migrated');
+ const org=f.db.prepare('select id from sa_organizations').get().id;
+ f.db.prepare('insert into sa_organizations(id,name) values(?,?)').run('other','Other');
+ const time='2026-12-01T10:00:00.000Z';
+ const pp=f.db.prepare('insert into sa_people(id,organization_id,data_json,status) values(?,?,?,?)');
+ const aa=f.db.prepare('insert into sa_addresses(id,organization_id,data_json,status) values(?,?,?,?)');
+ const jj=f.db.prepare('insert into sa_jobs(id,organization_id,address_id,data_json,scheduled_date,status,deleted_at) values(?,?,?,?,?,?,?)');
+ for(const [id,tenant] of [['own',org],['foreign','other']]){
+  pp.run(id+'-p',tenant,JSON.stringify({name:id,role:'darbuotojas',createdAt:time,employeeCode:'0001'}),'aktyvus');
+  aa.run(id+'-a',tenant,JSON.stringify({street:id,city:'Vilnius',type:'abu',entrances:1,createdAt:time}),'naujas');
+  jj.run(id+'-j',tenant,id+'-a',JSON.stringify({type:'laiptine',priority:'vidutine',worker:id,createdAt:time,assignedPersonId:'forged'}),'2026-12-01','laukia',null);
+  f.db.prepare('insert into sa_job_account_assignments(organization_id,job_id,person_id) values(?,?,?)').run(tenant,id+'-j',id+'-p');
+  f.db.prepare('insert into sa_recruitment_links(id,organization_id,data_json) values(?,?,?)').run(id+'-l',tenant,JSON.stringify({title:id,url:'https://example.invalid'}));
+  f.db.prepare('insert into sa_schedule_rules(id,organization_id,address_id,person_id,recurrence,service_types,stair_days,yard_days,start_date,travel_mode,company_pass) values(?,?,?,?,?,?,?,?,?,?,?)').run(id+'-s',tenant,id+'-a',id+'-p','weekly','["laiptine"]','[1]','[]','2026-12-01','self',0);
+ }
+ jj.run('own-deleted',org,'own-a',JSON.stringify({type:'laiptine',priority:'vidutine',worker:'own',createdAt:time}),'2026-12-01','laukia',time);
+ const result=await req(cookie);assert.equal(result.status,200);
+ const data=await result.json();assert.equal(data.people.length,1);assert.equal(data.addresses.length,1);assert.equal(data.jobs.length,2);assert.equal(data.recruitmentLinks.length,1);assert.equal(data.schedules.length,1);
+ assert.equal(data.jobs.find(j=>j.id==='own-j').assignedPersonId,'own-p');assert.equal(data.jobs.find(j=>j.id==='own-deleted').deletedAt,time);assert.equal(data.people[0].employeeCode,'0001');
+ assert.ok(!JSON.stringify(data).includes('foreign'));assert.ok(!JSON.stringify(data).includes('forged'));
+ f.db.prepare("UPDATE sa_people SET data_json='{}' WHERE id=?").run('own-p');
+ assert.equal((await req(cookie)).status,503);
  f.db.exec("UPDATE sa_memberships SET role='worker'");assert.equal((await req(cookie)).status,403);
  f.db.exec("UPDATE sa_sessions SET revoked_at='2026-12-01T00:00:00Z'");assert.equal((await req(cookie)).status,401);
 });

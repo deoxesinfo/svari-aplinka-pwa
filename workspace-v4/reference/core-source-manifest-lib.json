@@ -1,0 +1,16 @@
+{
+  "sourceCommit": "7eef35409124faae2892e6b1fe06e0ca137f65e4",
+  "reference": {
+    "src/lib/types.ts": "b48ee396aecd4963165d04c43e1f569449e08373",
+    "src/lib/store.ts": "959c2c4b471a0ad52b46d4873cd59c093f346229",
+    "src/lib/cloud-sync.ts": "3ad6fdb993a99d2dc271b5f5638e7ab570ffa5b5",
+    "src/lib/scheduling.ts": "3d34a3f53a17cb1d297560e1b7abf80e3b16787a",
+    "src/lib/employee-calendar.ts": "63192c55bb33135f4f26b65b80236497b9db6260",
+    "src/lib/work-assignments.ts": "fef3fa3e57971456abd696ac88b62dce09e80f8f",
+    "src/lib/address-gps.ts": "81466dd7211f7811c4082e2aea531fdab1310e27",
+    "src/lib/job-address.ts": "5df70e6a5ebdfcce35321b80f32aa790a699c92a",
+    "src/lib/job-followup.ts": "6b5b696255e53451d87d31241bdb4f236bba02ac",
+    "src/lib/gps.ts": "1c3784b62fd26dea2fb8ed87f5dd40c64239058a",
+    "src/components/app/forms.tsx": "6b637d6ed18311899d98df4de26a2cbf00062645"
+  }
+}

@@ -4,6 +4,13 @@
 > **Atnaujinama po kiekvienos patvirtintos funkcijos ar pataisos.**  
 > Pilna chronologija pateikta programėlėje **Meniu → Pakeitimai** ir versijuojama faile [src/lib/changelog.ts](./src/lib/changelog.ts). GitHub komitai yra techninės istorijos šaltinis.
 
+## V4.1 CORE MODULES – P0/P1 · 2026-12-01
+
+- V4.0 P4.2 Preview ce042ec4 success: 122+11 tests, React and Worker build. User mobile screenshots confirm shell/navigation and overview; remaining modules inactive.
+- Original source baseline 7eef35409124faae2892e6b1fe06e0ca137f65e4. Added 21 exact reference files with SHA manifests and 9 unchanged reusable candidate files (types, scheduling, calendar, GPS, address/job logic, printable schedule and personnel date control). Existing V4 auth and runtime remain unchanged.
+- Staged core read contract for personnel, addresses, jobs (including deleted job tombstones), recruitment links and schedule rules, with tenant-filtered queries and authoritative relational assignment IDs, bounded results and fail-closed validation; no public endpoint yet. 16 direct JavaScript contract assertions passed; Node test file added to candidate test suite. No R2 photo count fabricated. Actual D1 batch/runtime tests pending.
+- Remaining: confirmed mutation services, assignment generation, account lifecycle, original route/form wiring, per-role authorization and full integration QA. No Preview request until core package is ready. No schema migration, real data copying, auth changes or deployment.
+
 ## V4.0.0-P4.2 WORKSPACE SYNTAX FIX · 2026-12-01
 
 - P4.1 Preview c7d9371a: 122 pagrindiniai + 11 kontraktų testų PASS, 99 npm paketai įdiegti, Vite/Tailwind konfliktas pašalintas. React build sustabdytas AppShell.tsx:39, kur po Supabase prenumeratos pašalinimo liko dvi seno callback eilutės. Pašalintos tik šios eilutės. Vietinis TypeScript transpileModule atkūrė seno failo sintaksės klaidą ir patvirtino pataisytą visą failą (Git blob 39793579933138b39af6692c6b8216bbcefc057c); 14 navigacijos punktų išliko, seno subscription kodo nebeliko. Pilnas React build bei naršyklės QA dar nepatvirtinti. Jokio deploy, autentifikacijos, DB ar DNS pakeitimo.
