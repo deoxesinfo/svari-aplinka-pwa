@@ -26,3 +26,14 @@ test('unknown errors and network loss never reveal raw errors or retry POST',asy
 test('employee email goes to existing endpoint, no token or public access bypass',async()=>{const f=await fixture({loginResult:response(401,{ok:false})});await f.submit('worker@example.invalid');const post=f.calls.find(c=>c.method==='POST');assert.equal(post.path,'/api/auth/login');assert.deepEqual(JSON.parse(post.body),{email:'worker@example.invalid',password:'synthetic password'});assert.equal(f.activateField.disabled,true);});
 
 test('specific configuration and runtime errors are visible without raw exception content',async()=>{for(const code of ['ADMIN_DB_MISSING','ADMIN_USERNAME_INVALID','ADMIN_PASSWORD_INVALID','ADMIN_RATE_SECRET_INVALID','LOGIN_THROTTLE_UNAVAILABLE','LOGIN_CRYPTO_UNAVAILABLE','LOGIN_SESSION_UNAVAILABLE','LOGIN_D1_LOOKUP_UNAVAILABLE','LOGIN_D1_SESSION_UNAVAILABLE','LOGIN_D1_BOOTSTRAP_UNAVAILABLE','LOGIN_BOOTSTRAP_BLOCKED']){const f=await fixture({loginResult:response(503,{ok:false,code,private:'never show this'})});await f.submit();assert.ok(f.get('status').textContent.includes(code));assert.doesNotMatch(f.get('status').textContent,/never show this/);assert.equal(f.get('dashboard-view').hidden,true);}});
+
+test('password eye is local-only, masks on submit and page hide',()=>{
+ const html=readFileSync('site/index.html','utf8'),js=readFileSync('site/password-visibility.js','utf8');
+ assert.match(html,/id="password" type="password"/);assert.match(html,/id="password-toggle" class="password-toggle" type="button"/);
+ const handlers={},attrs={},password={type:'password',value:'synthetic password'},toggle={hidden:true,setAttribute:(k,v)=>attrs[k]=v,addEventListener:(k,fn)=>handlers[k]=fn},form={addEventListener:(k,fn,capture)=>{assert.equal(capture,true);handlers[k]=fn;}};
+ const document={hidden:false,getElementById:id=>({password,'password-toggle':toggle,'login-form':form}[id]),addEventListener:(k,fn)=>handlers[k]=fn};
+ vm.runInNewContext(js,{document,window:{addEventListener:(k,fn)=>handlers[k]=fn}});
+ assert.equal(toggle.hidden,false);assert.equal(password.type,'password');handlers.click();assert.equal(password.type,'text');assert.equal(attrs['aria-pressed'],'true');assert.equal(password.value,'synthetic password');
+ handlers.submit();assert.equal(password.type,'password');handlers.click();document.hidden=true;handlers.visibilitychange();assert.equal(password.type,'password');handlers.click();handlers.pagehide();assert.equal(password.type,'password');
+ assert.doesNotMatch(js,/fetch\(|localStorage|sessionStorage|document\.cookie|\.value\b/);
+});
