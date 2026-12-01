@@ -4,6 +4,10 @@
 > **Atnaujinama po kiekvienos patvirtintos funkcijos ar pataisos.**  
 > Pilna chronologija pateikta programėlėje **Meniu → Pakeitimai** ir versijuojama faile [src/lib/changelog.ts](./src/lib/changelog.ts). GitHub komitai yra techninės istorijos šaltinis.
 
+## V4.0.0-P3 LOGIN STAGE DIAGNOSTICS · 2026-12-01
+
+- Atskiri konfigūracijos, bandymų ribojimo, kriptografijos, D1 tapatybės, sesijos ir pirmos paskyros klaidų kodai. Tik fiksuoti kodai, be slaptų reikšmių ar vidinių išimčių. Tuščios schemos skaitymo patikra po teisingų duomenų nepakeičia atominės rašymo apsaugos. 14 vietinių konfigūracijos testų PASS; integraciniai testai įtraukti į build, dar nepaleisti. Tikroji Cloudflare klaidos priežastis dar nepatvirtinta.
+
 ## V4.0.0-P3 LOGIN FORM & RUNTIME DIAGNOSTICS · 2026-12-01
 
 - Prisijungimo laukai atrakinami nepriklausomai nuo parengties; tik siuntimo ir pradinės užklausos metu ribojamas mygtukas. Serverio sesijos, adresų patikra, ribojimas ir D1 išlieka. Atvaizduojami tik leistini klaidų kodai, užklausos turi 8 s ribą, automatinio POST pakartojimo nėra.

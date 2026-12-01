@@ -6,7 +6,7 @@ import {redeemAccountToken,ELIGIBLE_TOKEN_SQL} from './sa-v3-account-redemption.
 import {reserveLoginBudget} from './security/login-throttle.ts';
 import {sameOriginPost} from './security/request-origin.ts';
 import {bootstrap,bootstrapAvailable,authValidated} from './sa-v4-bootstrap.ts';
-import {envAdminMode,envAdminConfigured,envAdminExists,envAdminLogin} from './sa-v4-env-admin.ts';
+import {envAdminMode,envAdminConfigured,envAdminExists,envAdminLogin,adminConfigIssue} from './sa-v4-env-admin.ts';
 const fail=(status,code)=>json(status,{ok:false,code});
 const TOKEN=/^[A-Za-z0-9_-]{43}$/;
 const originOK=(r,e)=>{const u=new URL(r.url);return u.protocol==='https:'&&u.origin===e.SA_V4_ORIGIN&&!u.search;};
@@ -28,7 +28,7 @@ export async function dispatch(ctx,action){
  let enabled=false;
  try{
   enabled=envMode?envAdminConfigured(e):await authValidated(e);
-  if(action==='status'&&r.method==='GET')return json(200,{ok:true,enabled,bootstrapAvailable:envMode?false:await bootstrapAvailable(e),...(envMode&&!enabled?{code:e.SA_V4_AUTH_ENABLED==='true'?'ADMIN_CONFIG_INVALID':'AUTH_DISABLED'}:{})});
+  if(action==='status'&&r.method==='GET')return json(200,{ok:true,enabled,bootstrapAvailable:envMode?false:await bootstrapAvailable(e),...(envMode&&!enabled?{code:adminConfigIssue(e)||'ADMIN_CONFIG_INVALID'}:{})});
   if(envMode&&enabled&&['login','redeem'].includes(action)&&!await envAdminExists(e)&&!await authValidated(e))return fail(503,'AUTH_DISABLED');
  }catch{return fail(503,'AUTH_STATUS_UNCONFIRMED');}
  if(!enabled)return fail(503,'AUTH_DISABLED');

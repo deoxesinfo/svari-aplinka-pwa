@@ -79,8 +79,18 @@ test('existing screen supports username and email without embedding credentials'
 });
 
 check('disabled environment status exposes only safe readiness code',async f=>{
- for(const [override,code] of [[{ADMIN_PASSWORD:undefined},'ADMIN_CONFIG_INVALID'],[{SA_LOGIN_RATE_SECRET:'invalid'},'ADMIN_CONFIG_INVALID'],[{SA_V4_AUTH_ENABLED:'false'},'AUTH_DISABLED']]){
+ for(const [override,code] of [[{ADMIN_PASSWORD:undefined},'ADMIN_PASSWORD_INVALID'],[{SA_LOGIN_RATE_SECRET:'invalid'},'ADMIN_RATE_SECRET_INVALID'],[{SA_V4_AUTH_ENABLED:'false'},'AUTH_DISABLED'],[{ADMIN_USERNAME:'invalid name'},'ADMIN_USERNAME_INVALID'],[{SA_DB:undefined},'ADMIN_DB_MISSING']]){
   const r=await f.call('status',undefined,{}, {...envCfg,...override},'GET');assert.equal(r.status,200);assert.deepEqual(await r.json(),{ok:true,enabled:false,bootstrapAvailable:false,code});
  }
  assert.equal(count(f,'sa_users'),0);
+});
+
+check('diagnostic codes distinguish rejected config and unavailable throttle without identity writes',async f=>{
+ const bad=await attempt(f,undefined,{SA_LOGIN_RATE_SECRET:'invalid'});assert.equal(bad.status,503);assert.equal((await bad.json()).code,'ADMIN_RATE_SECRET_INVALID');
+ const blocked=await attempt(f,undefined,{}, {'cf-connecting-ip':''});assert.equal(blocked.status,503);assert.equal((await blocked.json()).code,'LOGIN_THROTTLE_UNAVAILABLE');
+ assert.equal(count(f,'sa_users'),0);assert.equal(count(f,'sa_sessions'),0);
+});
+check('nonempty bootstrap is distinguished and never replaces an existing organization',async f=>{
+ f.db.prepare('insert into sa_organizations(id,name) values(?,?)').run('existing','Existing');
+ const r=await attempt(f);assert.equal(r.status,503);assert.equal((await r.json()).code,'LOGIN_BOOTSTRAP_BLOCKED');assert.equal(count(f,'sa_organizations'),1);assert.equal(count(f,'sa_users'),0);
 });
