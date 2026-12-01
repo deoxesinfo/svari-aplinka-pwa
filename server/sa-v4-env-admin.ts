@@ -2,7 +2,7 @@ import {timingSafeEqual} from 'node:crypto';
 import {adminConfigIssue,adminNameValid,adminPasswordValid} from './security/env-admin-config.ts';
 export {adminConfigIssue};
 import {json,sha256} from './sa-v3-access.ts';
-import {sameOriginPost} from './security/request-origin.ts';
+import {sameOriginPost,configuredAuthOrigin} from './security/request-origin.ts';
 import {reserveLoginBudget} from './security/login-throttle.ts';
 import {newSessionMaterial,sessionCookie} from './security/session-material.ts';
 const fail=(status,code)=>json(status,{ok:false,code});
@@ -29,7 +29,7 @@ async function readInput(r){
 }
 function success(s){const r=json(200,{ok:true});r.headers.set('set-cookie',sessionCookie(s.token));return r;}
 export async function envAdminLogin({request:r,env:e}){
- if(!sameOriginPost(r)||new URL(r.url).origin!==e.SA_V4_ORIGIN||new URL(r.url).search)return fail(403,'ORIGIN_DENIED');
+ if(!sameOriginPost(r)||!configuredAuthOrigin(r,e.SA_V4_ORIGIN))return fail(403,'ORIGIN_DENIED');
  const issue=adminConfigIssue(e);if(!envAdminMode(e)||issue)return fail(503,issue||'AUTH_DISABLED');
  const input=await readInput(r);if(!input)return fail(400,'INVALID_LOGIN_INPUT');
  const db=e.SA_DB;

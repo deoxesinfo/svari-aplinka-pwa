@@ -5,12 +5,13 @@ import {logout} from './sa-v3-session.ts';
 import {currentAccess} from './sa-v3-current-access.ts';
 import {redeemAccountToken,ELIGIBLE_TOKEN_SQL} from './sa-v3-account-redemption.ts';
 import {reserveLoginBudget} from './security/login-throttle.ts';
-import {sameOriginPost} from './security/request-origin.ts';
+import {sameOriginPost,configuredAuthOrigin} from './security/request-origin.ts';
 import {bootstrap,bootstrapAvailable,authValidated} from './sa-v4-bootstrap.ts';
 import {envAdminMode,envAdminConfigured,envAdminExists,envAdminLogin,adminConfigIssue} from './sa-v4-env-admin.ts';
 const fail=(status,code)=>json(status,{ok:false,code});
 const TOKEN=/^[A-Za-z0-9_-]{43}$/;
-const originOK=(r,e)=>{const u=new URL(r.url);return u.protocol==='https:'&&u.origin===e.SA_V4_ORIGIN&&!u.search;};
+// Query parameters are ignored for normal authentication; invitation/bootstrap stays strict.
+const originOK=(r,e,action)=>configuredAuthOrigin(r,e.SA_V4_ORIGIN)&&(!['bootstrap','redeem'].includes(action)||!new URL(r.url).search);
 async function readRedeem(r){
  if(r.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase()!=='application/json'||!r.body)return null;
  const reader=r.body.getReader(),buffer=new Uint8Array(4096);let offset=0;
@@ -21,7 +22,7 @@ async function readRedeem(r){
 }
 export async function dispatch(ctx,action){
  const {request:r,env:e}=ctx;
- if(!originOK(r,e))return action==='status'&&r.method==='GET'?json(403,{ok:false,code:'ORIGIN_DENIED',originDiagnostic:originDiagnostic(r,e)}):fail(403,'ORIGIN_DENIED');
+ if(!originOK(r,e,action))return action==='status'&&r.method==='GET'?json(403,{ok:false,code:'ORIGIN_DENIED',originDiagnostic:originDiagnostic(r,e)}):fail(403,'ORIGIN_DENIED');
  if(!['bootstrap','status','login','admin-login','access','logout','redeem'].includes(action))return fail(404,'NOT_FOUND');
  const envMode=envAdminMode(e);
  if(action==='admin-login')return envMode?envAdminLogin(ctx):fail(404,'NOT_FOUND');

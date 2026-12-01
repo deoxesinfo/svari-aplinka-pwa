@@ -4,6 +4,10 @@
 > **Atnaujinama po kiekvienos patvirtintos funkcijos ar pataisos.**  
 > Pilna chronologija pateikta programėlėje **Meniu → Pakeitimai** ir versijuojama faile [src/lib/changelog.ts](./src/lib/changelog.ts). GitHub komitai yra techninės istorijos šaltinis.
 
+## V4.0.0-P3 ORIGIN QUERY FIX · 2026-12-01
+
+- Gyvas Preview atsakymas patvirtino ORIGIN_QUERY_PRESENT ir tikslų konfigūruoto bei užklausos domeno sutapimą. Normali autentifikacija ignoruoja URL parametrus, bet išlaiko tikslų HTTPS domeną, POST Origin, Fetch Metadata, D1 sesijas, slaptažodį ir ribojimą. Bootstrap ir redeem išlaiko ankstesnį parametrų draudimą. 21 vietinis Node adreso testas PASS; papildomas D1 integracinis testas įtrauktas į build. Preview ir realus login dar nepatvirtinti.
+
 ## V4.0.0-P3 ORIGIN CHECK V1 · 2026-12-01
 
 - Griežta HTTPS ir tiksliai sutampančio origin patikra nepakeista. Atmestas tik skaitymo GET status grąžina fiksuotą adreso neatitikimo priežastį, projekto viešą adresą arba OTHER, dvi sutapimo žymes ir diagnostikos versiją. Jokių slaptų reikšmių ar autentifikacijos apėjimo. 13 vietinių Node testų PASS; integracinis build dar nepatvirtintas. Kartu parengta slaptažodžio akytė. Tikroji Cloudflare klaidos priežastis dar nenustatyta.

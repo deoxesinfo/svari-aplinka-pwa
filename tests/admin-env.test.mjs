@@ -5,7 +5,7 @@ import {readFileSync,readdirSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {dispatch} from '../server/sa-v4-auth.ts';
 const origin='https://test.pages.dev',email='admin@example.invalid',hash=s=>createHash('sha256').update(s).digest('hex'),password='Synthetic admin password ž';
-function fixture(){const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');for(const file of readdirSync('db/migrations').filter(x=>x.endsWith('.sql')).sort())db.exec(readFileSync('db/migrations/'+file,'utf8'));const binding={prepare(sql){const stmt={sql,args:[],first:async()=>db.prepare(sql).get()??null,bind(...args){return {sql,args,first:async()=>db.prepare(sql).get(...args)??null,run:async()=>({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}})}}};return stmt},async batch(stmts){db.exec('BEGIN');try{const out=stmts.map(({sql,args})=>({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}}));db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}}};const env={SA_DB:binding,SA_V4_ORIGIN:origin,SA_V4_OWNER_EMAIL:email,SA_V4_AUTH_ENABLED:'true',SA_V4_BOOTSTRAP_ENABLED:'true',SA_LOGIN_RATE_SECRET:'ab'.repeat(32),SA_RESEND_API_KEY:'re_synthetic',SA_RESEND_FROM:'sender@example.invalid',SA_RESEND_VERIFIED_SENDER:'sender@example.invalid'};const call=(action,body,headers={},override={},method='POST')=>dispatch({request:new Request(origin+'/api/auth/'+action,{method,headers:{'cf-connecting-ip':'192.0.2.1',...(method==='POST'?{origin}:{}),...(body===undefined?{}:{'content-type':'application/json'}),...headers},...(body===undefined?{}:{body:JSON.stringify(body)})}),env:{...env,...override}},action);return{db,env,call};}
+function fixture(){const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');for(const file of readdirSync('db/migrations').filter(x=>x.endsWith('.sql')).sort())db.exec(readFileSync('db/migrations/'+file,'utf8'));const binding={prepare(sql){const stmt={sql,args:[],first:async()=>db.prepare(sql).get()??null,bind(...args){return {sql,args,first:async()=>db.prepare(sql).get(...args)??null,run:async()=>({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}})}}};return stmt},async batch(stmts){db.exec('BEGIN');try{const out=stmts.map(({sql,args})=>({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}}));db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}}};const env={SA_DB:binding,SA_V4_ORIGIN:origin,SA_V4_OWNER_EMAIL:email,SA_V4_AUTH_ENABLED:'true',SA_V4_BOOTSTRAP_ENABLED:'true',SA_LOGIN_RATE_SECRET:'ab'.repeat(32),SA_RESEND_API_KEY:'re_synthetic',SA_RESEND_FROM:'sender@example.invalid',SA_RESEND_VERIFIED_SENDER:'sender@example.invalid'};const call=(action,body,headers={},override={},method='POST',query='')=>dispatch({request:new Request(origin+'/api/auth/'+action+query,{method,headers:{'cf-connecting-ip':'192.0.2.1',...(method==='POST'?{origin}:{}),...(body===undefined?{}:{'content-type':'application/json'}),...headers},...(body===undefined?{}:{body:JSON.stringify(body)})}),env:{...env,...override}},action);return{db,env,call};}
 const count=(f,t)=>f.db.prepare('select count(*) n from '+t).get().n;
 
 const username='synthetic-admin',envCfg={SA_V4_ADMIN_MODE:'env',ADMIN_USERNAME:username,ADMIN_PASSWORD:password};
@@ -101,6 +101,24 @@ check('nonempty bootstrap is distinguished and never replaces an existing organi
 
 check('denied GET status supplies bounded origin diagnostics; POST remains denied without details',async f=>{
  const configured='https://private-config.example.invalid';
- const r=await f.call('status',undefined,{}, {...envCfg,SA_V4_ORIGIN:configured},'GET');assert.equal(r.status,403);const d=await r.json();assert.equal(d.code,'ORIGIN_DENIED');assert.equal(d.originDiagnostic.revision,'origin-check-v1');assert.equal(d.originDiagnostic.reason,'ORIGIN_HOST_MISMATCH');assert.ok(!JSON.stringify(d).includes(configured));
+ const r=await f.call('status',undefined,{}, {...envCfg,SA_V4_ORIGIN:configured},'GET');assert.equal(r.status,403);const d=await r.json();assert.equal(d.code,'ORIGIN_DENIED');assert.equal(d.originDiagnostic.revision,'origin-check-v2');assert.equal(d.originDiagnostic.reason,'ORIGIN_HOST_MISMATCH');assert.ok(!JSON.stringify(d).includes(configured));
  const denied=await attempt(f,undefined,{SA_V4_ORIGIN:configured});assert.equal(denied.status,403);assert.deepEqual(await denied.json(),{ok:false,code:'ORIGIN_DENIED'});assert.equal(count(f,'sa_users'),0);assert.equal(count(f,'sa_sessions'),0);
+});
+
+check('query parameters do not block normal admin login or change identity or role',async f=>{
+ const q='?role=worker&username=other&token=synthetic&origin=https%3A%2F%2Fforeign.invalid';
+ const call=(action,body,headers={},method='POST',override={})=>f.call(action,body,headers,{...envCfg,...override},method,q);
+ const status=await call('status',undefined,{},'GET');assert.equal(status.status,200);assert.deepEqual(await status.json(),{ok:true,enabled:true,bootstrapAvailable:false});
+ const unauth=await call('access',undefined,{},'GET');assert.equal(unauth.status,401);
+ const wrong=await call('admin-login',{username,password:'wrong'});assert.equal(wrong.status,401);assert.equal(count(f,'sa_users'),0);
+ for(const headers of [{origin:'https://foreign.invalid'},{'sec-fetch-site':'cross-site'}])assert.equal((await call('admin-login',{username,password},headers)).status,403);
+ assert.equal((await call('admin-login',{username,password},{},'POST',{SA_V4_ORIGIN:'https://foreign.invalid'})).status,403);
+ assert.equal((await call('admin-login',undefined,{},'GET')).status,403);
+ assert.equal(count(f,'sa_sessions'),0);
+ const login=await call('admin-login',{username,password});assert.equal(login.status,200);const cookie=login.headers.get('set-cookie').split(';')[0];
+ const me=await call('access',undefined,{cookie},'GET');assert.equal(me.status,200);assert.equal((await me.json()).role,'admin');assert.equal(count(f,'sa_users'),1);
+ assert.equal((await call('logout',undefined,{cookie,origin:'https://foreign.invalid'})).status,403);
+ assert.equal((await call('logout',undefined,{cookie})).status,200);
+ assert.equal((await call('access',undefined,{cookie},'GET')).status,401);
+ for(const action of ['bootstrap','redeem'])assert.equal((await call(action)).status,403);
 });

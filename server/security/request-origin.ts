@@ -9,3 +9,8 @@ export function sameOriginPost(request: Request): boolean {
     (site === null || site === "same-origin");
 }
 
+/** URL query parameters are not part of an origin or credentials. */
+export function configuredAuthOrigin(request: Request, configured: unknown): boolean {
+  const url = new URL(request.url);
+  return url.protocol === "https:" && url.origin === configured;
+}
