@@ -1,0 +1,19 @@
+{
+  "name": "Švari aplinka",
+  "short_name": "ŠA",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#eff5f0",
+  "theme_color": "#17603b",
+  "lang": "lt",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

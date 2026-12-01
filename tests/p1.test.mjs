@@ -1,0 +1,13 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+import {onRequest} from "../functions/api/health.js";
+const req=method=>({method});
+const db=row=>({prepare:sql=>{assert.match(sql,/^SELECT /);assert.match(sql,/sa_schema_versions/);return {first:async()=>row};}});
+test("health verifies 7 versions without write",async()=>{const r=await onRequest({request:req("GET"),env:{SA_DB:db({total:7,matched:7})}});assert.equal(r.status,200);assert.deepEqual(await r.json(),{ok:true,version:"4.0.0-p1",authEnabled:false});assert.equal(r.headers.get("cache-control"),"no-store");});
+test("no D1 binding fails closed",async()=>assert.equal((await onRequest({request:req("GET"),env:{}})).status,503));
+test("missing or extra schema markers fail",async()=>{for(const row of [{total:6,matched:6},{total:8,matched:7},{total:7,matched:6}])assert.equal((await onRequest({request:req("GET"),env:{SA_DB:db(row)}})).status,503);});
+test("POST blocked",async()=>assert.equal((await onRequest({request:req("POST"),env:{SA_DB:{prepare(){throw Error("unexpected query");}}}})).status,405));
+test("database error not exposed",async()=>{const r=await onRequest({request:req("GET"),env:{SA_DB:{prepare(){throw Error("private error");}}}});assert.equal(r.status,503);assert.equal((await r.text()).includes("private error"),false);});
+test("shell disables credentials and has no signup",async()=>{const html=await readFile("site/index.html","utf8");assert.match(html,/<fieldset disabled>/);assert.doesNotMatch(html,/<form\b|signup|register/i);const js=await readFile("site/app.js","utf8");assert.doesNotMatch(js,/supabase|https?:\/\//i);});
+test("manifest and routes scoped to this origin",async()=>{const m=JSON.parse(await readFile("site/manifest.webmanifest","utf8"));assert.equal(m.scope,"/");assert.equal(m.start_url,"/");assert.equal(m.icons[0].src,"/icon.svg");assert.deepEqual(JSON.parse(await readFile("site/_routes.json","utf8")),{version:1,include:["/api/*"],exclude:[]});});

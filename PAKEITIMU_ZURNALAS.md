@@ -4,6 +4,10 @@
 > **Atnaujinama po kiekvienos patvirtintos funkcijos ar pataisos.**  
 > Pilna chronologija pateikta programėlėje **Meniu → Pakeitimai** ir versijuojama faile [src/lib/changelog.ts](./src/lib/changelog.ts). GitHub komitai yra techninės istorijos šaltinis.
 
+## V4.0.0-P1 · 2026-12-01
+
+- Nauja izoliuota Cloudflare-native PWA šaka; minimalus prisijungimo ekranas, ekologinio namo SVG, D1 TEST sveikatos API. Autentifikacija dar neaktyvi. Be npm priklausomybių. Preview ir paskyros tik po atskiro patvirtinimo.
+
 ## Chronologija
 | Data | Versija | Esmė | GitHub |
 |---|---|---|---|

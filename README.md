@@ -1,0 +1,2 @@
+# ŠA V4.0.0-P1
+Atskira Cloudflare-native Preview šaka. Nėra išorinių npm priklausomybių. npm run build paleidžia 7 Node testus ir sukuria dist; Cloudflare Pages Functions lieka functions/ kataloge. D1 binding SA_DB; tik SELECT schema markers. Prisijungimo laukai neaktyvūs. Nėra registracijos, paskyrų, rašymo API, R2 ar Resend. Senos funkcijos išsaugotos ankstesnėse Git šakose. GPS, Push, tikros iOS/Android ikonos bei naršyklės testai vėliau. P1 neįrodo runtime; Preview tik po atskiro patvirtinimo.

@@ -8,6 +8,7 @@ export type ChangeEntry = {
 export type PlannedEntry = { title: string; summary: string; status: "Laukia" | "Vėlesnis etapas"; stage: string };
 
 export const CHANGELOG: ChangeEntry[] = [
+  {date:"2026-12-01",version:"V4.0.0-P1",category:"infrastruktūra",title:"Cloudflare Native PWA pagrindas",details:["Atskira V4 šaka be npm priklausomybių ir Supabase.","PWA prisijungimo ekranas su ekologinio namo simboliu; autentifikacija dar neaktyvi.","Tik skaitymo D1 sveikatos patikra; jokių duomenų pakeitimų. Preview ir paskyros tik po atskiro patvirtinimo."]},
   {date:"2026-10-29",version:"V2.3.26",category:"taisymas",
    title:"Nepasirinkta personalo grupė ir pareigos, be nereikalingų etikečių",
    details:[
