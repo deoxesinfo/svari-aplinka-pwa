@@ -4,6 +4,10 @@
 > **Atnaujinama po kiekvienos patvirtintos funkcijos ar pataisos.**  
 > Pilna chronologija pateikta programėlėje **Meniu → Pakeitimai** ir versijuojama faile [src/lib/changelog.ts](./src/lib/changelog.ts). GitHub komitai yra techninės istorijos šaltinis.
 
+## V4.0.0-P3.2.2 · 2026-12-01
+
+- Laikinas HTTPS Preview kriptografijos diagnostikos puslapis. Tik esamas PROBE endpoint, trumpalaikis kodas, jokių cookies, body, saugojimo naršyklėje ar automatinio pakartojimo. 8 izoliuoti kliento kodo scenarijai PASS, 6 Node testai įtraukti į build. Serverio KDF ir autentifikacija nepakeisti, runtime dar nepatvirtintas. Preview, konfigūracija ir leidimai tik po atskiro patvirtinimo.
+
 ## V4.0.0-P3 · 2026-12-01
 
 - D1 autentifikacijos, sesijų, savininko vienkartinio provision ir kvietimo kandidatas. 46 vietiniai testai, 0 klaidų; build PASS. Autentifikacija ir kvietimų siuntimas pagal numatymą išjungti. Cloudflare KDF/HTTP ir Resend parengtis dar nepatvirtinta. Jokių realių paskyrų ar laiškų.

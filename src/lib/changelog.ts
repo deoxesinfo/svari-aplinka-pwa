@@ -8,6 +8,7 @@ export type ChangeEntry = {
 export type PlannedEntry = { title: string; summary: string; status: "Laukia" | "Vėlesnis etapas"; stage: string };
 
 export const CHANGELOG: ChangeEntry[] = [
+  {date:"2026-12-01",version:"V4.0.0-P3.2.2",category:"funkcija",title:"Apsaugotas Preview kriptografijos runtime testas",details:["Laikinas HTTPS diagnostikos puslapis naudojasi tik esamu PROBE endpointu. Kodas nesaugomas, nėra cookies ir automatinių pakartojimų.","8 izoliuoti kliento kodo scenarijai PASS. 6 Node testai įtraukti į build, kuris dar nepaleistas.","KDF algoritmas ir autentifikacija nepakeisti; realus Cloudflare runtime, Preview ir trumpalaikis leidimas dar laukia."]},
   {date:"2026-12-01",version:"V4.0.0-P3",category:"funkcija",title:"D1 autentifikacijos ir pirmojo administratoriaus kandidatas",details:["46 vietiniai testai ir build PASS. Paskyra kuriama tik su atskiru savininko leidimu, aktyvuojama kvietimo kodu.","Viešos registracijos nėra, saugoma tik slaptažodžio bei sesijos kodų maiša, teisės tikrinamos D1.","Cloudflare KDF runtime ir Resend ryšys dar nepatvirtinti. Jokių tikrų paskyrų ar laiškų."]},
   {date:"2026-12-01",version:"V4.0.0-P1",category:"infrastruktūra",title:"Cloudflare Native PWA pagrindas",details:["Atskira V4 šaka be npm priklausomybių ir Supabase.","PWA prisijungimo ekranas su ekologinio namo simboliu; autentifikacija dar neaktyvi.","Tik skaitymo D1 sveikatos patikra; jokių duomenų pakeitimų. Preview ir paskyros tik po atskiro patvirtinimo."]},
   {date:"2026-10-29",version:"V2.3.26",category:"taisymas",
