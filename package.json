@@ -1,10 +1,13 @@
 {
   "name": "svari-aplinka-v4",
-  "version": "4.0.0-p1",
+  "version": "4.0.0-p3",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22.16.0"
+  },
   "scripts": {
-    "test": "node --test tests/p1.test.mjs",
+    "test": "node --experimental-strip-types --test tests/p1.test.mjs tests/p3.test.mjs tests/security/sa-v3-password-kdf.test.mjs tests/security/sa-v3-login-foundation.test.mjs tests/security/sa-v3-login-integration.test.mjs tests/security/sa-v3-login-throttle.test.mjs tests/security/sa-v3-session.test.mjs tests/security/sa-v3-account-redemption.test.mjs tests/security/sa-v3-account-tokens.test.mjs",
     "build": "npm test && node scripts/build.mjs"
   }
 }

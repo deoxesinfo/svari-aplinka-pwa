@@ -1,4 +1,4 @@
-const version="4.0.0-p1";
+const version="4.0.0-p3";
 const json=(data,status)=>new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
 export async function onRequest({request,env}) {
   if(request.method!=="GET")return json({ok:false,version},405);
@@ -6,6 +6,6 @@ export async function onRequest({request,env}) {
   try{
     const row=await env.SA_DB.prepare("SELECT COUNT(*) AS total, SUM(CASE WHEN version IN ('0001','0002','0003','0004','0005','0006','0007') THEN 1 ELSE 0 END) AS matched FROM sa_schema_versions").first();
     const ok=row?.total===7&&row?.matched===7;
-    return json({ok,version,authEnabled:false},ok?200:503);
+    return json({ok,version,authConfigured:env.SA_V4_AUTH_ENABLED==='true'},ok?200:503);
   }catch{return json({ok:false,version},503);}
 }

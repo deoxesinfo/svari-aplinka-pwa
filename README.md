@@ -1,2 +1,12 @@
-# ŠA V4.0.0-P1
-Atskira Cloudflare-native Preview šaka. Nėra išorinių npm priklausomybių. npm run build paleidžia 7 Node testus ir sukuria dist; Cloudflare Pages Functions lieka functions/ kataloge. D1 binding SA_DB; tik SELECT schema markers. Prisijungimo laukai neaktyvūs. Nėra registracijos, paskyrų, rašymo API, R2 ar Resend. Senos funkcijos išsaugotos ankstesnėse Git šakose. GPS, Push, tikros iOS/Android ikonos bei naršyklės testai vėliau. P1 neįrodo runtime; Preview tik po atskiro patvirtinimo.
+# ŠA V4.0.0-P3
+Cloudflare-native izoliuota TEST šaka, 0 išorinių npm priklausomybių. Node 22.16.0, npm run build vykdo 46 Node testus ir sukuria dist. Esama 7 migracijų/33 lentelių schema nepakeista.
+P3: D1 prisijungimas, 12 val. HttpOnly sesijos, HMAC ribojimas, vienkartinis kvietimas, pradinis admin, serverio nustatytos teisės. Jokios viešos registracijos. Visos auth funkcijos pagal numatymą išjungtos. Noindex Preview. Nėra tikrų paskyrų, slaptų raktų ar siuntimo konfigūracijos kode.
+## Atskiri privalomi etapai
+1. Preview-only nodejs_compat ir naujas build. SA_DB jau prijungta tik TEST. Nekeisti Production.
+2. Patvirtinti stabilų HTTPS Preview originą, nustatyti SA_V4_ORIGIN. KDF runtime testas su atskiru, trumpalaikiu PROBE leidimu; PBKDF2-SHA256 600000 iteracijų nemažinti. Cloudflare Free CPU/KDF suderinamumas nepatvirtintas.
+3. Tik po sėkmingo runtime testo ir savininko patvirtinimo nustatyti SA_V4_AUTH_ENABLED bei serverio SA_LOGIN_RATE_SECRET (64 hex). Jokios automatinės aktyvacijos.
+4. Atskirai patvirtinti savininko el. paštą SA_V4_OWNER_EMAIL ir vienkartinį PROVISION leidimą (SHA256 iš 256 bitų atsitiktinio base64url kodo, galiojimas iki 15 min). Tik serverio POST /api/auth/provision su Authorization Bearer, be body ir cookie. Transakcinė tuščios tapatybės schemos patikra; paskyra lieka neaktyvuota, slaptažodžio nėra.
+5. Atskirai patvirtinti ŠA siuntėją, Resend raktą, siuntimą ir MAIL leidimą. POST /api/auth/invite tik fiksuotam gavėjui, be body ir cookie. Nėra automatinio pakartojimo, net jei teikėjo rezultatas neaiškus. Siuntimo priėmimas nėra pristatymas.
+6. Gavėjas /account/activate įveda gautą kodą ir slaptažodį. Kodo digestas, galiojimas 24 h, transakcinis vienkartinis panaudojimas, senų sesijų atšaukimas. Prisijungimas ir atsijungimas su serverio patvirtintu access.
+Leidimai: SA_V4_{PROBE,PROVISION,MAIL}_ENABLED, _GRANT_HASH, _GRANT_EXPIRES. Jie atskiri, neįjungti. SA_RESEND_API_KEY, SA_RESEND_FROM, SA_RESEND_VERIFIED_SENDER tik projekto patvirtinta konfigūracija. Neperduoti paslapčių GitHub, žurnalams ar naršyklei.
+Ribojimai: vykdymo aplinkos KDF/HTTP, naršyklės ir tikro laiško testai dar neatlikti; ŠA Resend ryšio nepatvirtinta; patvirtintam backend POST dar reikalingas saugus vykdymo kanalas. Paskyrų valdymas, atkūrimo kvietimai ir verslo moduliai kituose etapuose. Nepavykus kvietimui automatiškai nekartoti. Jokių Supabase, DNS, main, LIVE ar realių duomenų pakeitimų.
