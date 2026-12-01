@@ -8,6 +8,7 @@ export type ChangeEntry = {
 export type PlannedEntry = { title: string; summary: string; status: "Laukia" | "Vėlesnis etapas"; stage: string };
 
 export const CHANGELOG: ChangeEntry[] = [
+  {date:"2026-12-01",version:"V4.0.0-P3 ORIGIN CHECK V1",category:"taisymas",title:"Saugus Preview adreso neatitikimo auditas",details:["Griežta origin patikra nepakeista; atmestas GET status pateikia tik ribotą diagnostiką.","13 vietinių Node testų PASS. Kartu slaptažodžio akytė; Preview runtime dar nepatvirtintas."]},
   {date:"2026-12-01",version:"V4.0.0-P3 PASSWORD VISIBILITY",category:"taisymas",title:"Prisijungimo slaptažodžio rodymo akytė",details:["Rodyti ir paslėpti slaptažodį, maskuoti siunčiant formą ar paliekant puslapį.","6 izoliuoti Chromium scenarijai PASS; Preview dar nepublikuota, serverio autentifikacija nepakeista."]},
   {date:"2026-12-01",version:"V4.0.0-P3 DIAGNOSTICS TEST FIX",category:"taisymas",title:"Viešų klaidų kodų statinio testo pataisa",details:["83 PASS ir 1 FAIL Cloudflare build. Atkartotas statinio testo konfliktas su diagnostikos kodais, tikslinė išimtis ir 7 neleistini pavyzdžiai.","Serverio autentifikacija ir D1 nepakeisti; naujo build ir runtime patikros dar laukia."]},
   {date:"2026-12-01",version:"V4.0.0-P3 LOGIN STAGE DIAGNOSTICS",category:"taisymas",title:"Tiksli prisijungimo etapų diagnostika",details:["Fiksuoti konfigūracijos, ribojimo, kriptografijos ir D1 klaidų kodai; jokių slaptų reikšmių. Tuščios schemos apsauga išlaikyta.","14 vietinių konfigūracijos testų PASS; pilnas build ir Cloudflare runtime dar nepatvirtinti."]},

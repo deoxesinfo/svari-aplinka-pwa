@@ -98,3 +98,9 @@ check('nonempty bootstrap is distinguished and never replaces an existing organi
  f.db.prepare('insert into sa_organizations(id,name) values(?,?)').run('existing','Existing');
  const r=await attempt(f);assert.equal(r.status,503);assert.equal((await r.json()).code,'LOGIN_BOOTSTRAP_BLOCKED');assert.equal(count(f,'sa_organizations'),1);assert.equal(count(f,'sa_users'),0);
 });
+
+check('denied GET status supplies bounded origin diagnostics; POST remains denied without details',async f=>{
+ const configured='https://private-config.example.invalid';
+ const r=await f.call('status',undefined,{}, {...envCfg,SA_V4_ORIGIN:configured},'GET');assert.equal(r.status,403);const d=await r.json();assert.equal(d.code,'ORIGIN_DENIED');assert.equal(d.originDiagnostic.revision,'origin-check-v1');assert.equal(d.originDiagnostic.reason,'ORIGIN_HOST_MISMATCH');assert.ok(!JSON.stringify(d).includes(configured));
+ const denied=await attempt(f,undefined,{SA_V4_ORIGIN:configured});assert.equal(denied.status,403);assert.deepEqual(await denied.json(),{ok:false,code:'ORIGIN_DENIED'});assert.equal(count(f,'sa_users'),0);assert.equal(count(f,'sa_sessions'),0);
+});

@@ -1,4 +1,5 @@
 import {json,sha256} from './sa-v3-access.ts';
+import {originDiagnostic} from './security/origin-diagnostic.ts';
 import {login} from './sa-v3-login.ts';
 import {logout} from './sa-v3-session.ts';
 import {currentAccess} from './sa-v3-current-access.ts';
@@ -20,7 +21,7 @@ async function readRedeem(r){
 }
 export async function dispatch(ctx,action){
  const {request:r,env:e}=ctx;
- if(!originOK(r,e))return fail(403,'ORIGIN_DENIED');
+ if(!originOK(r,e))return action==='status'&&r.method==='GET'?json(403,{ok:false,code:'ORIGIN_DENIED',originDiagnostic:originDiagnostic(r,e)}):fail(403,'ORIGIN_DENIED');
  if(!['bootstrap','status','login','admin-login','access','logout','redeem'].includes(action))return fail(404,'NOT_FOUND');
  const envMode=envAdminMode(e);
  if(action==='admin-login')return envMode?envAdminLogin(ctx):fail(404,'NOT_FOUND');

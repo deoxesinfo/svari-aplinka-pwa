@@ -4,6 +4,10 @@
 > **Atnaujinama po kiekvienos patvirtintos funkcijos ar pataisos.**  
 > Pilna chronologija pateikta programėlėje **Meniu → Pakeitimai** ir versijuojama faile [src/lib/changelog.ts](./src/lib/changelog.ts). GitHub komitai yra techninės istorijos šaltinis.
 
+## V4.0.0-P3 ORIGIN CHECK V1 · 2026-12-01
+
+- Griežta HTTPS ir tiksliai sutampančio origin patikra nepakeista. Atmestas tik skaitymo GET status grąžina fiksuotą adreso neatitikimo priežastį, projekto viešą adresą arba OTHER, dvi sutapimo žymes ir diagnostikos versiją. Jokių slaptų reikšmių ar autentifikacijos apėjimo. 13 vietinių Node testų PASS; integracinis build dar nepatvirtintas. Kartu parengta slaptažodžio akytė. Tikroji Cloudflare klaidos priežastis dar nenustatyta.
+
 ## V4.0.0-P3 PASSWORD VISIBILITY · 2026-12-01
 
 - Prisijungimo slaptažodžio akytė, 48 px jutiklinis mygtukas, klaviatūros prieiga, pradinis maskavimas, automatinis maskavimas siunčiant formą ir paslepiant puslapį. 6 vietiniai Chromium scenarijai PASS su sintetiniu slaptažodžiu ir imituota forma. Nėra slaptažodžio saugojimo, serverio autentifikacijos pakeitimų ar diegimo. HTTP 503 priežastis dar nepatvirtinta.
