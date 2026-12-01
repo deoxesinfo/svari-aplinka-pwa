@@ -4,6 +4,11 @@
 > **Atnaujinama po kiekvienos patvirtintos funkcijos ar pataisos.**  
 > Pilna chronologija pateikta programėlėje **Meniu → Pakeitimai** ir versijuojama faile [src/lib/changelog.ts](./src/lib/changelog.ts). GitHub komitai yra techninės istorijos šaltinis.
 
+## V4.1 CORE MODULES – P3 SCHEDULE WRITE CANDIDATE · 2026-12-02
+
+- Kandidatinis grafiko sukūrimo/papildymo serveris: vienas izoliuotas D1 batch iki 7 sakinių (sesijos/versijų/audito apsauga, taisyklė, objekto priskyrimas, darbai, unikalūs occurrence ryšiai, darbuotojų priskyrimai, readback). Iki 56 darbų vienam grafikui per 28 dienas. Pakartotinis generavimas nekuria ištrintų darbų ir nepraranda originalių ID. 12 tiesioginių SQL plano/rezultatų patikrų PASS. Vietinėje sintetinėje SQLite schemoje įvykdyti 16 adresų/darbų ir 11 grafikų SQL scenarijų (SQL sakiniai atkartoti iš kandidatų); visi PASS. Pridėti 2 pilnos migracijų schemos integraciniai testai, dar nepaleisti.
+- D1 duomenų adapterio 1000 įrašų kiekvienai kolekcijai riba – prieš aktyvavimą būtinas puslapiavimo/užklausų apimties planas, ypač didėjant darbų skaičiui. Automatinis grafiko papildymas turi būti prijungtas prie originalaus valdymo srauto; nėra CRON ar išorinių paslaugų pakeitimų. Originalių UI modulių, paskyrų susiejimo, GPS įrodymų ir visos prieigos kontrolės integracija dar neužbaigta. Be Preview/Production/D1 migracijų, tik izoliuotas kodas.
+
 ## V4.1 CORE MODULES – P2 ADDRESS/JOB/SCHEDULE CANDIDATES · 2026-12-02
 
 - Peržiūrėtas originalus main: šaltinio commit 7eef35409124faae2892e6b1fe06e0ca137f65e4 nepasikeitęs. Išlaikyti adresų laukai, aptarnavimo datos, GPS vietos patvirtinimo nuoroda, darbuotojų ir vadybininkų priskyrimai pagal ID, darbų istorija, komentarai, užbaigimas ir atkūrimas tuo pačiu ID. 30 tiesioginių JavaScript komandų kontrakto patikrų PASS. GPS apsaugoto darbo užbaigimas ir apsaugos išjungimas užblokuoti iki V4.2 serverio įrodymo paslaugos.

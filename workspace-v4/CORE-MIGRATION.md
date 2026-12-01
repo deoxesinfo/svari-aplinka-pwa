@@ -32,3 +32,9 @@ No existing runtime route changed by P0/P1. No actual user data imported. The re
 - `schedule-contract.mjs`: 20 direct assertions passed. Rule validation and rolling 28 calendar days (today inclusive) with unique schedule/date/service keys, existing occurrences including soft-deleted jobs not recreated. Old UI called RPC with horizon 28; underlying original SQL not found. The chosen inclusive boundary and vacation-worker rule need end-to-end verification. No D1 schedule mutation or automatic filler yet.
 - Restore original personnel date semantics (active end date allowed, missing end date allowed when editing former personnel; explicit archive still requires date). Two extra tests added, not yet run.
 - Remaining: full schema test for address/job mutations, real recurring schedule writes with unique occurrence transaction, account linking, UI adapters and role scope. Original React component wiring not yet active. No Preview request.
+
+
+## P3 schedule write candidate
+- `schedule-write-sql.mjs` + `write-schedule.ts`: 12 direct contract assertions passed. Candidate bounded transactional create/fill, duplicate active rule guard, tenant/revision/active role checks, deterministic occurrence key uniqueness, address/person relation, job/occurrence/account assignment counts and readback. No active endpoint or automatic filler yet.
+- Local synthetic SQLite test scenarios mirrored the staged SQL statements: address/job 16/16, schedule 11/11. Added two original migration schema integration tests in `tests/admin-env.test.mjs`, not executed. No live D1 writes or verified Cloudflare runtime.
+- Scale blocker: current read snapshot has 1000-row per collection cap; add bounded pagination and separate range-based job queries before activating core UI. Preserve fail-closed behavior and no silent truncation. Full role/account lifecycle, original UI wiring, recurring fill trigger and GPS evidence remain pending.

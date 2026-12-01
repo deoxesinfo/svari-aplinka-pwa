@@ -1,0 +1,56 @@
+import {dispatch} from "../../server/sa-v4-auth.ts";
+import {json,cookieValue,sha256} from "../../server/sa-v3-access.ts";
+import {CURRENT_ACCESS_SQL} from "../../server/sa-v3-current-access.ts";
+import {configuredAuthOrigin,sameOriginPost} from "../../server/security/request-origin.ts";
+import {CORE_MODULES,CORE_QUERIES,CORE_LIMIT,buildCoreSnapshot,rowOf} from "./core-contract.mjs";
+import {overviewDate} from "./overview-contract.mjs";
+import {pin} from "./address-job-contract.mjs";
+import {validateScheduleDraft,planOccurrences,plusDay} from "./schedule-contract.mjs";
+import {scheduleBatch,confirmScheduleBatch} from "./schedule-write-sql.mjs";
+async function readCommand(request){
+ if(request.headers.get("content-type")?.split(";")[0].trim().toLowerCase()!=="application/json"||!request.body)throw Error("SCHEDULE_COMMAND_INVALID");
+ const reader=request.body.getReader(),buffer=new Uint8Array(16384);let offset=0;
+ try{for(;;){const {done,value}=await reader.read();if(done)break;if(offset+value.length>buffer.length){await reader.cancel();throw Error("SCHEDULE_COMMAND_INVALID");}buffer.set(value,offset);offset+=value.length;}
+ return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(buffer.subarray(0,offset)));
+ }catch{throw Error("SCHEDULE_COMMAND_INVALID");}finally{reader.releaseLock();}
+}
+export async function writeSchedule(ctx){
+ const request=ctx.request,env=ctx.env;
+ if(request.method!=="POST")return json(405,{ok:false,code:"METHOD_NOT_ALLOWED"});
+ if(!configuredAuthOrigin(request,env.SA_V4_ORIGIN)||!sameOriginPost(request))return json(403,{ok:false,code:"ORIGIN_DENIED"});
+ const token=cookieValue(request);if(!token)return json(401,{ok:false,code:"LOGIN_REQUIRED"});
+ const access=await dispatch({...ctx,request:new Request(request.url,{method:"GET",headers:{cookie:request.headers.get("cookie")||""}})},"access");
+ if(access.status!==200)return access;
+ const principal=await access.json();
+ if(principal.ok!==true||principal.role!=="admin"||!["people","addresses","jobs","calendar"].every(k=>principal.permissions?.[k]==="edit")||typeof principal.organization?.id!=="string"||typeof principal.user?.id!=="string")return json(403,{ok:false,code:"SCHEDULE_ACCESS_DENIED"});
+ let command;
+ try{command=await readCommand(request);if(!command||typeof command!=="object"||Array.isArray(command)||!["create","fill"].includes(command.action)||Object.keys(command).sort().join(",")!==(command.action==="create"?"action,data":"action,expectedUpdatedAt,id"))throw Error("SCHEDULE_COMMAND_INVALID");}catch{return json(400,{ok:false,code:"SCHEDULE_COMMAND_INVALID"});}
+ const org=principal.organization.id,actor=principal.user.id,db=env.SA_DB;
+ try{
+  const snapshot=await db.batch(CORE_MODULES.map(kind=>db.prepare(CORE_QUERIES[kind]).bind(org,CORE_LIMIT+1)));
+  const state=buildCoreSnapshot(snapshot),now=new Date().toISOString(),today=overviewDate(new Date(now)),creating=command.action==="create";
+  let rule,existing=[];
+  if(creating){
+   try{rule={...validateScheduleDraft(command.data,state,today),id:crypto.randomUUID(),active:true,created_at:now,updated_at:now};}
+   catch(e){return json(400,{ok:false,code:e instanceof Error&&/^SCHEDULE_[A-Z_]+$/.test(e.message)?e.message:"SCHEDULE_COMMAND_INVALID"});}
+  }else{
+   rule=state.schedules.find(s=>s.id===command.id);
+   if(!rule||typeof command.expectedUpdatedAt!=="string"||rule.updated_at!==command.expectedUpdatedAt)return json(409,{ok:false,code:"SCHEDULE_CONFLICT"});
+   const read=await db.prepare("SELECT schedule_id,work_date,service,job_id FROM sa_schedule_occurrences WHERE organization_id=? AND schedule_id=? AND work_date>=? AND work_date<=? LIMIT 57").bind(org,rule.id,today,plusDay(today,27)).all();
+   if(!Array.isArray(read.results)||read.results.length>56)throw Error("SCHEDULE_OCCURRENCES_UNCONFIRMED");
+   existing=read.results;
+  }
+  const address=state.addresses.find(a=>a.id===rule.address_id);
+  if(address?.gpsProtectionEnabled&&!pin(address))return json(409,{ok:false,code:"SCHEDULE_GPS_PIN_REQUIRED"});
+  let occurrences;
+  try{occurrences=planOccurrences(rule,state,existing,today).map(o=>({...o,id:crypto.randomUUID()}));}
+  catch(e){return json(409,{ok:false,code:e instanceof Error&&/^SCHEDULE_[A-Z_]+$/.test(e.message)?e.message:"SCHEDULE_PLAN_INVALID"});}
+  // An existing rule with no new eligible dates causes no write; no fake generated count.
+  if(!creating&&!occurrences.length)return json(200,{ok:true,schedule:rule,generated:0});
+  const batch=scheduleBatch({rule,creating,occurrences,now,addressAssignmentId:crypto.randomUUID()},{org,actor,sessionHash:await sha256(token),auditId:crypto.randomUUID(),state},CURRENT_ACCESS_SQL);
+  const out=await db.batch(batch.map(s=>db.prepare(s.sql).bind(...s.args)));
+  const confirmed=confirmScheduleBatch(batch,out);
+  if(confirmed.conflict)return json(409,{ok:false,code:"SCHEDULE_CONFLICT"});
+  return json(creating?201:200,{ok:true,schedule:rowOf("schedules",confirmed.row),generated:confirmed.generated});
+ }catch{return json(503,{ok:false,code:"SCHEDULE_WRITE_UNCONFIRMED"});}
+}
