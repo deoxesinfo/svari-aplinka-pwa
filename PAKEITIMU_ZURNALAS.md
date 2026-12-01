@@ -4,6 +4,10 @@
 > **Atnaujinama po kiekvienos patvirtintos funkcijos ar pataisos.**  
 > Pilna chronologija pateikta programėlėje **Meniu → Pakeitimai** ir versijuojama faile [src/lib/changelog.ts](./src/lib/changelog.ts). GitHub komitai yra techninės istorijos šaltinis.
 
+## V4.0.0-P3 DIAGNOSTICS TEST FIX · 2026-12-01
+
+- Cloudflare build: 83 PASS, 1 FAIL. Atkartotas statinio testo konfliktas su tiksliais viešais diagnostikos kodais; išimtis tik dviem pilniems kodams, 7 neleistinų pavyzdžių patikros. Autentifikacijos kodas, D1 ir konfigūracija nekeisti. Pilnas naujas build dar nepatvirtintas; tiekėjo žurnalas nerodo konkretaus nepraėjusio testo.
+
 ## V4.0.0-P3 LOGIN STAGE DIAGNOSTICS · 2026-12-01
 
 - Atskiri konfigūracijos, bandymų ribojimo, kriptografijos, D1 tapatybės, sesijos ir pirmos paskyros klaidų kodai. Tik fiksuoti kodai, be slaptų reikšmių ar vidinių išimčių. Tuščios schemos skaitymo patikra po teisingų duomenų nepakeičia atominės rašymo apsaugos. 14 vietinių konfigūracijos testų PASS; integraciniai testai įtraukti į build, dar nepaleisti. Tikroji Cloudflare klaidos priežastis dar nepatvirtinta.

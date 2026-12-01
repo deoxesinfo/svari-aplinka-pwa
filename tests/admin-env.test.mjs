@@ -75,7 +75,11 @@ test('existing screen supports username and email without embedding credentials'
  assert.match(app,/api\('admin-login','POST',\{username:identifier,password\}\)/);
  assert.match(app,/api\('login','POST',\{email:identifier,password\}\)/);
  assert.match(html,/id="email" type="text"/);
- assert.doesNotMatch(app,/ADMIN_PASSWORD|ADMIN_USERNAME|localStorage|sessionStorage|document\.cookie/);
+ // Only exact, public diagnostic codes may occur in browser source.
+ const publicCodesOnly=value=>value.replace(/\b(?:ADMIN_USERNAME_INVALID|ADMIN_PASSWORD_INVALID)\b/g,'');
+ const forbidden=/ADMIN_PASSWORD|ADMIN_USERNAME|localStorage|sessionStorage|document\.cookie/;
+ assert.doesNotMatch(publicCodesOnly(app),forbidden);
+ for(const sample of ['ADMIN_PASSWORD','env.ADMIN_USERNAME','localStorage','sessionStorage','document.cookie','ADMIN_PASSWORD_INVALID_BYPASS','ADMIN_USERNAME_INVALID = env.ADMIN_USERNAME'])assert.match(publicCodesOnly(sample),forbidden);
 });
 
 check('disabled environment status exposes only safe readiness code',async f=>{
