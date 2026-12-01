@@ -4,6 +4,10 @@
 > **Atnaujinama po kiekvienos patvirtintos funkcijos ar pataisos.**  
 > Pilna chronologija pateikta programėlėje **Meniu → Pakeitimai** ir versijuojama faile [src/lib/changelog.ts](./src/lib/changelog.ts). GitHub komitai yra techninės istorijos šaltinis.
 
+## V4.0.0-P4 WORKSPACE PREVIEW INTEGRATION · 2026-12-01
+
+- Kandidato build prijungimas tik patvirtintoje Preview šakoje; išsaugotas login puslapis, pridėta atskira nuoroda /workspace/ ir admin-only D1 GET overview. Papildomas SQLite integracinis testas įtrauktas. npm lock generuojamas tik Preview build, tiesioginės versijos fiksuotos; LIVE privalomas patvirtintas lock. Full React build ir browser QA dar nepatvirtinti. Jokių diegimų ar D1 migracijų.
+
 ## V4.0.0-P4 WORKSPACE FOUNDATION · 2026-12-01
 
 - V4 TEST administratorius ir D1 sesija patvirtinti naudotojo naršyklėje; 121 PASS / 0 FAIL Cloudflare build. Esamas prisijungimas ir deploy nepakeisti.

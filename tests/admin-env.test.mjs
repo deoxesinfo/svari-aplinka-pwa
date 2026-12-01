@@ -4,8 +4,10 @@ import {DatabaseSync} from 'node:sqlite';
 import {readFileSync,readdirSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {dispatch} from '../server/sa-v4-auth.ts';
+import {readOverview} from '../workspace-v4/server/read-overview.ts';
+import {overviewDate} from '../workspace-v4/server/overview-contract.mjs';
 const origin='https://test.pages.dev',email='admin@example.invalid',hash=s=>createHash('sha256').update(s).digest('hex'),password='Synthetic admin password ž';
-function fixture(){const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');for(const file of readdirSync('db/migrations').filter(x=>x.endsWith('.sql')).sort())db.exec(readFileSync('db/migrations/'+file,'utf8'));const binding={prepare(sql){const stmt={sql,args:[],first:async()=>db.prepare(sql).get()??null,bind(...args){return {sql,args,first:async()=>db.prepare(sql).get(...args)??null,run:async()=>({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}})}}};return stmt},async batch(stmts){db.exec('BEGIN');try{const out=stmts.map(({sql,args})=>({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}}));db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}}};const env={SA_DB:binding,SA_V4_ORIGIN:origin,SA_V4_OWNER_EMAIL:email,SA_V4_AUTH_ENABLED:'true',SA_V4_BOOTSTRAP_ENABLED:'true',SA_LOGIN_RATE_SECRET:'ab'.repeat(32),SA_RESEND_API_KEY:'re_synthetic',SA_RESEND_FROM:'sender@example.invalid',SA_RESEND_VERIFIED_SENDER:'sender@example.invalid'};const call=(action,body,headers={},override={},method='POST',query='')=>dispatch({request:new Request(origin+'/api/auth/'+action+query,{method,headers:{'cf-connecting-ip':'192.0.2.1',...(method==='POST'?{origin}:{}),...(body===undefined?{}:{'content-type':'application/json'}),...headers},...(body===undefined?{}:{body:JSON.stringify(body)})}),env:{...env,...override}},action);return{db,env,call};}
+function fixture(){const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');for(const file of readdirSync('db/migrations').filter(x=>x.endsWith('.sql')).sort())db.exec(readFileSync('db/migrations/'+file,'utf8'));const binding={prepare(sql){const stmt={sql,args:[],first:async()=>db.prepare(sql).get()??null,bind(...args){return {sql,args,first:async()=>db.prepare(sql).get(...args)??null,all:async()=>({results:db.prepare(sql).all(...args)}),run:async()=>({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}})}}};return stmt},async batch(stmts){db.exec('BEGIN');try{const out=stmts.map(({sql,args})=>({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}}));db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}}};const env={SA_DB:binding,SA_V4_ORIGIN:origin,SA_V4_OWNER_EMAIL:email,SA_V4_AUTH_ENABLED:'true',SA_V4_BOOTSTRAP_ENABLED:'true',SA_LOGIN_RATE_SECRET:'ab'.repeat(32),SA_RESEND_API_KEY:'re_synthetic',SA_RESEND_FROM:'sender@example.invalid',SA_RESEND_VERIFIED_SENDER:'sender@example.invalid'};const call=(action,body,headers={},override={},method='POST',query='')=>dispatch({request:new Request(origin+'/api/auth/'+action+query,{method,headers:{'cf-connecting-ip':'192.0.2.1',...(method==='POST'?{origin}:{}),...(body===undefined?{}:{'content-type':'application/json'}),...headers},...(body===undefined?{}:{body:JSON.stringify(body)})}),env:{...env,...override}},action);return{db,env,call};}
 const count=(f,t)=>f.db.prepare('select count(*) n from '+t).get().n;
 
 const username='synthetic-admin',envCfg={SA_V4_ADMIN_MODE:'env',ADMIN_USERNAME:username,ADMIN_PASSWORD:password};
@@ -121,4 +123,23 @@ check('query parameters do not block normal admin login or change identity or ro
  assert.equal((await call('logout',undefined,{cookie})).status,200);
  assert.equal((await call('access',undefined,{cookie},'GET')).status,401);
  for(const action of ['bootstrap','redeem'])assert.equal((await call(action)).status,403);
+});
+
+check('workspace overview requires existing admin session and isolates organization data',async f=>{
+ const req=(cookie,method='GET',host=origin)=>readOverview({request:new Request(host+'/api/workspace/overview',{method,headers:cookie?{cookie}:{}}),env:{...f.env,...envCfg}});
+ assert.equal((await req()).status,401);
+ assert.equal((await req(undefined,'POST')).status,405);
+ assert.equal((await req(undefined,'GET','https://foreign.invalid')).status,403);
+ const login=await attempt(f);assert.equal(login.status,200);
+ const cookie=login.headers.get('set-cookie').split(';')[0];
+ const empty=await req(cookie);assert.equal(empty.status,200);assert.deepEqual((await empty.json()).summary,{all:0,done:0,pending:0,overdue:0});
+ const org=f.db.prepare('select id from sa_organizations').get().id;
+ f.db.prepare('insert into sa_organizations(id,name) values(?,?)').run('foreign','Other');
+ const address=f.db.prepare('insert into sa_addresses(id,organization_id,data_json) values(?,?,?)');
+ address.run('own-a',org,JSON.stringify({street:'Own',accessCode:'private'}));address.run('foreign-a','foreign',JSON.stringify({street:'Other'}));
+ const job=f.db.prepare('insert into sa_jobs(id,organization_id,address_id,scheduled_date,data_json) values(?,?,?,?,?)');
+ for(const [id,tenant,addr] of [['own-job',org,'own-a'],['foreign-job','foreign','foreign-a']])job.run(id,tenant,addr,overviewDate(),JSON.stringify({type:'laiptine',priority:'vidutine',instructions:'private'}));
+ const result=await req(cookie);assert.equal(result.status,200);const data=await result.json();assert.deepEqual(data.summary,{all:1,done:0,pending:1,overdue:0});assert.equal(data.jobs[0].street,'Own');assert.equal(data.jobs[0].accessCode,undefined);assert.equal(data.jobs[0].instructions,undefined);assert.ok(!JSON.stringify(data).includes('foreign-job'));
+ f.db.exec("UPDATE sa_memberships SET role='worker'");assert.equal((await req(cookie)).status,403);
+ f.db.exec("UPDATE sa_sessions SET revoked_at='2026-12-01T00:00:00Z'");assert.equal((await req(cookie)).status,401);
 });
