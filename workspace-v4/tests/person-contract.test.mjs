@@ -20,3 +20,6 @@ test("duplicate Lithuanian name rejected",()=>fails(()=>preparePerson({action:"c
 test("duplicate personnel code rejected",()=>fails(()=>preparePerson({action:"create",data:{...draft,name:"Kita"}},[old],"new-id",now),"PERSON_DUPLICATE_CODE"));
 test("candidate no invented hire date",()=>{const p=create({name:"Kandidatas",role:"kandidatas",status:"kandidatas"});expect(p.data.employmentPeriods.length===0&&!Object.hasOwn(p.data,"startedAt"));});
 test("hard delete not supported",()=>fails(()=>preparePerson({action:"delete",id:"p1"},[old],"unused",now),"PERSON_COMMAND_INVALID"));
+
+test("active personnel may retain an end date without status change",()=>{const p=create({...draft,endedAt:"2026-12-31"});expect(p.status==="aktyvus"&&p.data.endedAt==="2026-12-31");});
+test("editing former personnel may clear unknown end date",()=>{const p=preparePerson({action:"update",id:"p1",expectedUpdatedAt:now,data:{...draft,status:"nebedirba"}},[archived],"unused",now);expect(p.status==="nebedirba"&&!Object.hasOwn(p.data,"endedAt"));});

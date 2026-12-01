@@ -18,8 +18,8 @@ export function validatePersonDraft(input,previous){
  if(employeeCode&&!/^[0-9]{1,12}$/.test(employeeCode))throw Error("PERSON_CODE_INVALID");
  if(phone&&(!/^[+()0-9 .-]{6,22}$/.test(phone)||phone.replace(/\D/g,"").length<6))throw Error("PERSON_PHONE_INVALID");
  const startedAt=dateField(input.startedAt),endedAt=dateField(input.endedAt);
- if(working(status)&&(!startedAt||endedAt))throw Error("PERSON_WORK_PERIOD_INVALID");
- if(status==="nebedirba"&&!endedAt)throw Error("PERSON_END_REQUIRED");
+ if(working(status)&&!startedAt)throw Error("PERSON_WORK_PERIOD_INVALID");
+ // Original personnel form allows an unknown end date and active personnel may have a recorded end date.
  if(role==="kandidatas"&&(startedAt||endedAt))throw Error("PERSON_CANDIDATE_DATE_INVALID");
  if(startedAt&&endedAt&&endedAt<startedAt)throw Error("PERSON_WORK_PERIOD_INVALID");
  if(previous?.status==="nebedirba"&&working(status)&&previous.endedAt&&startedAt<=previous.endedAt)throw Error("PERSON_REHIRE_DATE_INVALID");
@@ -32,7 +32,7 @@ export function derivePeriods(previous,input){
  if(nowWorking&&!wasWorking){if(start)periods.push({startedAt:start});}
  else if(nowWorking&&wasWorking){const last=periods.at(-1);if(last&&!last.endedAt&&start)last.startedAt=start;else if(!last&&start)periods.push({startedAt:start});}
  else if(!nowWorking&&wasWorking){const last=periods.at(-1);if(last&&!last.endedAt)last.endedAt=input.endedAt;else if(!last)periods.push({startedAt:start||undefined,endedAt:input.endedAt});}
- else if(!nowWorking&&input.endedAt&&periods.length){const last=periods.at(-1);if(last)last.endedAt=input.endedAt;}
+ else if(!nowWorking&&periods.length){const last=periods.at(-1);if(last){if(input.endedAt)last.endedAt=input.endedAt;else delete last.endedAt;}}
  return periods;
 }
 export function preparePerson(command,people,id,now){
@@ -44,6 +44,7 @@ export function preparePerson(command,people,id,now){
  const previous=creating?null:people.find(p=>p.id===command.id);
  if(!creating&&(!previous||previous.updatedAt!==command.expectedUpdatedAt))throw Error("PERSON_CONFLICT");
  if(archiving&&(previous.status==="nebedirba"||previous.status==="kandidatas"||previous.role==="kandidatas"))throw Error("PERSON_ARCHIVE_INVALID");
+ if(archiving&&!day(command.endedAt))throw Error("PERSON_END_REQUIRED");
  let input=command.data;
  if(archiving){input=Object.fromEntries(personFields.filter(k=>Object.hasOwn(previous,k)).map(k=>[k,previous[k]]));input={...input,status:"nebedirba",endedAt:command.endedAt};}
  const draft=validatePersonDraft(input,previous);

@@ -1,0 +1,147 @@
+// V4.1 address/job commands. Candidate, never accepts tenant or authentication data from the caller.
+const addressesFields=["street","city","type","entrances","status","isPriority","stairwellVisitsPerWeek","territoryVisitsPerWeek","instructions","accessCode","notes","serviceStartedAt","serviceEndedAt","latitude","longitude","gpsLocationConfirmed","gpsReference","gpsProtectionEnabled"],jobFields=["addressId","type","worker","assignedPersonId","managerId","date","priority","instructions","status","notes","gpsRequired","gpsRadiusMeters"];
+function obj(v){return v!==null&&typeof v==="object"&&!Array.isArray(v);}
+function day(v){if(typeof v!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;const d=new Date(v+"T00:00:00Z");return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===v;}
+function dateOpt(v){if(v==null||v==="")return undefined;if(!day(v))throw Error("CORE_DATE_INVALID");return v;}
+function txt(v,max,required=false){if(v==null&&!required)return "";if(typeof v!=="string"||v.trim().length>max||(required&&!v.trim())||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(v))throw Error("CORE_FIELD_INVALID");return v.trim();}
+function optBool(v){if(v===undefined)return false;if(typeof v!=="boolean")throw Error("CORE_FIELD_INVALID");return v;}
+function integer(v,min,max){if(!Number.isInteger(v)||v<min||v>max)throw Error("CORE_FIELD_INVALID");return v;}
+function only(v,fields){if(!obj(v)||Object.keys(v).some(k=>!fields.includes(k)))throw Error("CORE_FIELD_INVALID");}
+function one(v,choices){if(!choices.includes(v))throw Error("CORE_FIELD_INVALID");return v;}
+function ref(street,city){return [street,city].map(v=>v.trim().toLocaleLowerCase("lt-LT").replace(/\s+/g," ")).join("|");}
+function pin(a){return !!a?.gpsLocationConfirmed&&!!a.street&&!!a.city&&a.gpsReference===ref(a.street,a.city)&&Number.isFinite(a.latitude)&&Number.isFinite(a.longitude)&&Math.abs(a.latitude)<=90&&Math.abs(a.longitude)<=180;}
+function available(a){return !!a&&!a.archivedAt&&!a.deletedAt;}
+function statusActive(a){return available(a)&&a.status!=="sustabdytas"&&a.status!=="nebeaptarnaujamas";}
+function checkRevision(previous,cmd){if(!previous||typeof cmd.expectedUpdatedAt!=="string"||previous.updatedAt!==cmd.expectedUpdatedAt)throw Error("CORE_CONFLICT");}
+function timeOf(now,previous){if(typeof now!=="string"||!Number.isFinite(Date.parse(now)))throw Error("CORE_TIMESTAMP_INVALID");if(previous&&!Number.isFinite(Date.parse(previous.updatedAt)))throw Error("CORE_TIMESTAMP_INVALID");return new Date(Math.max(Date.parse(now),previous?Date.parse(previous.updatedAt)+1:0)).toISOString();}
+function assertCommand(cmd,actions){
+ if(!obj(cmd)||!actions.includes(cmd.action))throw Error("CORE_COMMAND_INVALID");
+ const keys=cmd.action==="create"?["action","data"]:cmd.action==="update"?["action","id","expectedUpdatedAt","data"]:cmd.action==="status"?["action","id","expectedUpdatedAt","status"]:cmd.action==="comment"?["action","id","expectedUpdatedAt","text"]:["action","id","expectedUpdatedAt"];
+ if(Object.keys(cmd).sort().join(",")!==keys.sort().join(",")||cmd.action!=="create"&&(typeof cmd.id!=="string"||!cmd.id))throw Error("CORE_COMMAND_INVALID");
+}
+function history(job,at,text){
+ if(!Array.isArray(job.history)||job.history.length>=2000)throw Error("CORE_HISTORY_LIMIT");
+ return {...job,history:[...job.history,{at,text}]};
+}
+function addressDraft(input){
+ only(input,addressesFields);
+ const street=txt(input.street,250,true),city=txt(input.city,100,true),type=one(input.type,["laiptine","teritorija","abu"]),status=one(input.status??"aktyvus",["aktyvus","naujas","sustabdytas","nebeaptarnaujamas"]);
+ const serviceStartedAt=dateOpt(input.serviceStartedAt),serviceEndedAt=dateOpt(input.serviceEndedAt);
+ if(status==="nebeaptarnaujamas"&&!serviceEndedAt||serviceStartedAt&&serviceEndedAt&&serviceEndedAt<serviceStartedAt)throw Error("ADDRESS_SERVICE_DATES_INVALID");
+ const a={street,city,type,status,entrances:integer(input.entrances,0,10000),isPriority:optBool(input.isPriority),instructions:txt(input.instructions,8000),accessCode:txt(input.accessCode,250),notes:txt(input.notes,8000),gpsLocationConfirmed:optBool(input.gpsLocationConfirmed),gpsProtectionEnabled:optBool(input.gpsProtectionEnabled)};
+ if(serviceStartedAt)a.serviceStartedAt=serviceStartedAt;if(serviceEndedAt)a.serviceEndedAt=serviceEndedAt;
+ for(const [k,allowed] of [["stairwellVisitsPerWeek",type!=="teritorija"],["territoryVisitsPerWeek",type!=="laiptine"]])if(allowed&&input[k]!=null)a[k]=integer(input[k],1,7);
+ if(input.latitude!=null||input.longitude!=null){
+  if(!Number.isFinite(input.latitude)||!Number.isFinite(input.longitude)||Math.abs(input.latitude)>90||Math.abs(input.longitude)>180)throw Error("ADDRESS_COORDINATES_INVALID");
+  a.latitude=input.latitude;a.longitude=input.longitude;
+ }
+ if(a.gpsLocationConfirmed){a.gpsReference=txt(input.gpsReference,400,true);if(!pin(a))throw Error("ADDRESS_PIN_INVALID");}
+ if(a.gpsProtectionEnabled&&!pin(a))throw Error("ADDRESS_PIN_INVALID");
+ return a;
+}
+function personById(people,id,role,oldId){
+ if(id===undefined||id===null||id==="")return undefined;
+ if(typeof id!=="string")throw Error("JOB_ASSIGNEE_INVALID");
+ const p=people.find(p=>p.id===id);
+ if(!p||p.role!==role||(!["aktyvus","atostogos"].includes(p.status)&&id!==oldId))throw Error("JOB_ASSIGNEE_INVALID");
+ return p;
+}
+function jobDraft(input,previous,addresses,people){
+ only(input,jobFields);
+ const address=addresses.find(a=>a.id===input.addressId);
+ if(!available(address))throw Error("JOB_ADDRESS_UNAVAILABLE");
+ const type=one(input.type,["laiptine","teritorija","patikrinimas"]),priority=one(input.priority,["zema","vidutine","auksta"]);
+ const status=one(input.status,["laukia","atlikta"]),date=dateOpt(input.date);
+ if(!date)throw Error("CORE_DATE_INVALID");
+ const worker=txt(input.worker,150);
+ let person;
+ if(input.assignedPersonId)person=personById(people,input.assignedPersonId,"darbuotojas",previous?.assignedPersonId);
+ else if(worker){
+  const matches=people.filter(p=>p.name===worker&&p.role==="darbuotojas"&&(["aktyvus","atostogos"].includes(p.status)||p.id===previous?.assignedPersonId));
+  if(matches.length!==1)throw Error("JOB_ASSIGNEE_INVALID");
+  person=matches[0];
+ }
+ const manager=personById(people,input.managerId,"vadybininkas",previous?.managerId);
+ const gpsRequired=Boolean(optBool(input.gpsRequired)||address.gpsProtectionEnabled),gpsRadiusMeters=one(input.gpsRadiusMeters??50,[30,50,100]);
+ if(gpsRequired&&!pin(address))throw Error("ADDRESS_PIN_INVALID");
+ // Protected jobs cannot be completed, or have required protection removed, until real proof service exists.
+ if(previous?.gpsRequired&&!gpsRequired)throw Error("JOB_GPS_CHANGE_NOT_READY");
+ let nextStatus=status;
+ if(previous?.status==="atlikta"&&previous.priority!=="auksta"&&priority==="auksta")nextStatus="laukia";
+ if(gpsRequired&&nextStatus==="atlikta"&&(!previous||previous.status!=="atlikta"||previous.addressId!==address.id||previous.gpsRadiusMeters!==gpsRadiusMeters||!previous.gpsRequired))throw Error("JOB_GPS_PROOF_REQUIRED");
+ return {addressId:address.id,type,worker:person?.name||"",assignedPersonId:person?.id,managerId:manager?.id,date,priority,instructions:txt(input.instructions,8000)||address.instructions||"",status:nextStatus,notes:txt(input.notes,8000),gpsRequired,gpsRadiusMeters};
+}
+export function prepareAddress(cmd,addresses,id,now,today){
+ assertCommand(cmd,["create","update","archive","restore","delete"]);
+ if(!Array.isArray(addresses)||!day(today))throw Error("CORE_STATE_INVALID");
+ const create=cmd.action==="create",previous=create?null:addresses.find(a=>a.id===cmd.id);
+ if(!create)checkRevision(previous,cmd);
+ if(!create&&previous.deletedAt)throw Error("ADDRESS_DELETED");
+ const updatedAt=timeOf(now,previous);
+ let a,cascade=null;
+ if(create||cmd.action==="update"){
+  a={...addressDraft(cmd.data),id:create?id:previous.id,createdAt:previous?.createdAt??now};
+  if(previous?.archivedAt)a={...a,status:"sustabdytas",archivedAt:previous.archivedAt,preArchiveStatus:previous.preArchiveStatus};
+ }else if(cmd.action==="archive"){
+  if(previous.archivedAt)throw Error("ADDRESS_STATE_INVALID");
+  a={...previous,status:"sustabdytas",archivedAt:updatedAt,preArchiveStatus:previous.status||"aktyvus"};
+  cascade={mode:"suspend",at:updatedAt,today};
+ }else if(cmd.action==="restore"){
+  if(!previous.archivedAt)throw Error("ADDRESS_STATE_INVALID");
+  a={...previous,status:previous.preArchiveStatus||"aktyvus",archivedAt:undefined,preArchiveStatus:undefined};
+  cascade={mode:"restore",at:updatedAt,archiveAt:previous.archivedAt,today};
+ }else{
+  a={...previous,status:"sustabdytas",deletedAt:updatedAt};
+  cascade={mode:"suspend",at:updatedAt,today};
+ }
+ if(typeof a.id!=="string"||!a.id||create&&addresses.some(x=>x.id===a.id))throw Error("CORE_ID_INVALID");
+ return {entity:"addresses",action:cmd.action,expectedUpdatedAt:previous?.updatedAt??null,record:{...a,updatedAt},cascade};
+}
+export function prepareJob(cmd,state,id,now){
+ assertCommand(cmd,["create","update","archive","restore","delete","restoreDeleted","status","comment"]);
+ if(!obj(state)||!Array.isArray(state.jobs)||!Array.isArray(state.addresses)||!Array.isArray(state.people))throw Error("CORE_STATE_INVALID");
+ const create=cmd.action==="create",previous=create?null:state.jobs.find(j=>j.id===cmd.id);
+ if(!create)checkRevision(previous,cmd);
+ if(previous?.deletedAt&&cmd.action!=="restoreDeleted"||previous?.archivedAt&&!["restore","delete","restoreDeleted"].includes(cmd.action))throw Error("JOB_STATE_INVALID");
+ const updatedAt=timeOf(now,previous);
+ let j;
+ if(create||cmd.action==="update"){
+  const draft=jobDraft(cmd.data,previous,state.addresses,state.people);
+  if(create)j=history({...draft,id,createdAt:now,inspection:null,comments:[],history:[],completedAt:draft.status==="atlikta"?updatedAt:undefined},updatedAt,"Darbas sukurtas");
+  else{
+   j={...previous,...draft};
+   if(draft.status!==previous.status){
+    j.completedAt=draft.status==="atlikta"?updatedAt:undefined;
+    if(draft.status==="laukia")j.inspection=null;
+   }
+   j=history(j,updatedAt,previous.status==="atlikta"&&j.status==="laukia"?"Darbas atidarytas iš naujo":"Redaguota");
+  }
+ }else{
+  j={...previous};
+  const address=state.addresses.find(a=>a.id===j.addressId);
+  if(cmd.action==="archive")j=history({...j,archivedAt:updatedAt,archivedByAddressAt:undefined},updatedAt,"Darbas perkeltas į archyvą");
+  else if(cmd.action==="delete")j=history({...j,deletedAt:updatedAt},updatedAt,"Administratoriaus sprendimu darbas pašalintas iš aktyvių įrašų");
+  else if(cmd.action==="restore"){
+   if(!j.archivedAt||!available(address))throw Error("JOB_ADDRESS_UNAVAILABLE");
+   j=history({...j,archivedAt:undefined,archivedByAddressAt:undefined},updatedAt,"Darbas grąžintas iš archyvo");
+  }else if(cmd.action==="restoreDeleted"){
+   if(!j.deletedAt||!available(address))throw Error("JOB_ADDRESS_UNAVAILABLE");
+   j=history({...j,deletedAt:undefined},updatedAt,"Administratoriaus sprendimu darbas atkurtas iš pašalintų");
+  }else if(cmd.action==="status"){
+   const status=one(cmd.status,["laukia","atlikta"]);
+   if(status===j.status)throw Error("JOB_STATE_INVALID");
+   if(status==="atlikta"&&(j.gpsRequired||address?.gpsProtectionEnabled))throw Error("JOB_GPS_PROOF_REQUIRED");
+   if(status==="atlikta"&&!available(address))throw Error("JOB_ADDRESS_UNAVAILABLE");
+   j=history({...j,status,completedAt:status==="atlikta"?updatedAt:undefined,inspection:status==="laukia"?null:j.inspection},updatedAt,status==="atlikta"?"Darbas užbaigtas":"Darbas atidarytas iš naujo");
+  }else if(cmd.action==="comment"){
+   const text=txt(cmd.text,4000,true);
+   if(!Array.isArray(j.comments)||j.comments.length>=1000)throw Error("CORE_COMMENT_LIMIT");
+   j={...j,comments:[...j.comments,{id,at:updatedAt,text}]};
+  }
+ }
+ if(typeof j.id!=="string"||!j.id||create&&state.jobs.some(x=>x.id===j.id))throw Error("CORE_ID_INVALID");
+ // Proof fields can only come from the future dedicated GPS API, not this client command.
+ delete j.gpsVerification;delete j.gpsOverride;
+ return {entity:"jobs",action:cmd.action,expectedUpdatedAt:previous?.updatedAt??null,record:{...j,updatedAt}};
+}
+export {day,ref,pin,available,statusActive};

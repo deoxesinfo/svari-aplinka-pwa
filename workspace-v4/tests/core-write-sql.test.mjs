@@ -1,0 +1,18 @@
+import test from 'node:test';
+import {buildWriteBatch,validateWriteResults} from '../server/core-write-sql.mjs';
+const ctx={"org":"o","actor":"u","sessionHash":"h","auditId":"audit","state":{"addresses":[{"id":"a","updatedAt":"a-rev"}],"people":[{"id":"p","updatedAt":"p-rev"},{"id":"m","updatedAt":"m-rev"}]}},auth="SELECT ? AS token,'u' AS userId,'o' AS organizationId,'admin' AS role",now="2026-12-02T10:00:00.000Z",address={"entity":"addresses","action":"create","expectedUpdatedAt":null,"record":{"id":"a","updatedAt":"2026-12-02T10:00:00.000Z","status":"aktyvus","street":"Test","city":"Kaunas"}},job={"entity":"jobs","action":"create","expectedUpdatedAt":null,"record":{"id":"j","updatedAt":"2026-12-02T10:00:00.000Z","status":"laukia","addressId":"a","date":"2026-12-02","assignedPersonId":"p","managerId":"m","type":"laiptine"}};
+function expect(v){if(!v)throw Error("assertion failed");}
+function fails(fn){let e;try{fn()}catch(err){e=err;}expect(!!e);}
+const batch=(p)=>buildWriteBatch(p,ctx,auth),success=(s)=>s.map(x=>x.kind==="readback"?{success:true,results:[{id:"x"}]}:{success:true,meta:{changes:x.kind==="cascade"?3:1}});
+test("address creation has audit, write, readback",()=>expect(batch(address).map(s=>s.kind).join(",")==="audit,write,readback"));
+test("job creation has atomic relational assignment",()=>{const s=batch(job);expect(s.map(x=>x.kind).join(",")==="audit,write,assignment,readback"&&s[0].args.includes("a-rev")&&s[0].args.includes("p-rev")&&s[0].args.includes("m-rev")&&s[2].sql.includes("sa_person_accounts"));});
+test("address archive updates only future pending visible work",()=>{const s=batch({...address,action:"archive",expectedUpdatedAt:"old",record:{...address.record,archivedAt:now,status:"sustabdytas"},cascade:{mode:"suspend",at:now,today:"2026-12-02"}});expect(s[2].sql.includes("status='laukia' AND scheduled_date>=?")&&s[2].sql.includes("deleted_at IS NULL AND archived_at IS NULL")&&s[2].sql.includes("archivedByAddressAt")&&validateWriteResults(s,success(s)).affectedJobs===3);});
+test("address restore selects only its matching archive marker",()=>{const s=batch({...address,action:"restore",expectedUpdatedAt:"old",cascade:{mode:"restore",at:now,archiveAt:"earlier"}});expect(s[2].sql.includes("archived_at=? AND json_extract")&&s[2].args.filter(v=>v==="earlier").length===2);});
+test("stale job and address revisions must gate writes",()=>{const s=batch({...job,action:"update",expectedUpdatedAt:"job-rev"});expect(s[0].args.includes("job-rev")&&s[0].args.includes("a-rev")&&s[1].sql.includes("updated_at=?"));});
+test("delete is update not destructive SQL",()=>expect(batch({...job,action:"delete",expectedUpdatedAt:"old",record:{...job.record,deletedAt:now}}).every(s=>!/^DELETE/.test(s.sql))));
+test("status changes preserve existing relation",()=>expect(!batch({...job,action:"status",expectedUpdatedAt:"old",record:{...job.record,status:"atlikta"}}).some(s=>s.kind==="assignment")));
+test("zero authorized audit and writes is conflict",()=>{const s=batch(job);expect(validateWriteResults(s,s.map(x=>x.kind==="readback"?{success:true,results:[]}:{success:true,meta:{changes:0}})).conflict);});
+test("unconfirmed assignment is failure",()=>{const s=batch(job),r=success(s);r[2].meta.changes=0;fails(()=>validateWriteResults(s,r));});
+test("unconfirmed readback is failure",()=>{const s=batch(address),r=success(s);r.at(-1).results=[];fails(()=>validateWriteResults(s,r));});
+test("partial write failure never claims success",()=>{const s=batch(address),r=success(s);r[1].success=false;fails(()=>validateWriteResults(s,r));});
+test("unknown entity rejected",()=>fails(()=>batch({...job,entity:"sa_users"})));
