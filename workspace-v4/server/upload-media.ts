@@ -2,8 +2,7 @@ import {dispatch} from "../../server/sa-v4-auth.ts";
 import {json,cookieValue,sha256} from "../../server/sa-v3-access.ts";
 import {CURRENT_ACCESS_SQL} from "../../server/sa-v3-current-access.ts";
 import {sameOriginPost} from "../../server/security/request-origin.ts";
-import {corePreviewAllowed} from "./core-preview-guard.ts";
-import {staffPreviewEnabled} from "./staff-preview-guard.ts";
+import {resolveMediaContext,mediaSchemaReady} from "./media-environment.mjs";
 import {verifyImagePair,limits} from "../src/lib/photo-format.mjs";
 import {checkPosition} from "./photo-gps-contract.mjs";
 import {objectKeys,targetQuery,reserveQuery,receiptQuery,commitBatch,confirmCommit} from "./media-write-sql.mjs";
@@ -31,21 +30,22 @@ async function readUpload(request:Request){
 function receipt(row:any){
  return {id:row.id,addressId:row.address_id,jobId:row.job_id,tag:row.tag,mimeType:row.mime_type,thumbMimeType:row.thumb_mime_type,byteSize:row.byte_size,thumbByteSize:row.thumb_byte_size,width:row.width,height:row.height,createdAt:row.created_at,state:"committed"};
 }
-// Candidate only. No Pages route, no automatic binding setup, no original upload fallback.
-// The only possible R2 destination is the explicitly bound, separately approved private media bucket.
+// Disabled unless separately approved environment, exact origin, private binding and migration marker are ready.
 export async function uploadMedia(ctx:any){
  const request=ctx.request,env=ctx.env;
  if(request.method!=="POST")return json(405,{ok:false,code:"METHOD_NOT_ALLOWED"});
- if(!corePreviewAllowed(request,env)||env.SA_V4_MEDIA_PREVIEW_ENABLED!=="true"||!env.SA_MEDIA||!env.SA_DB)return json(403,{ok:false,code:"MEDIA_PREVIEW_DISABLED"});
+ const media=resolveMediaContext(request,env);
+ if(!media)return json(403,{ok:false,code:"MEDIA_DISABLED"});
  if(!sameOriginPost(request)||new URL(request.url).search)return json(403,{ok:false,code:"ORIGIN_DENIED"});
  const token=cookieValue(request);if(!token)return json(401,{ok:false,code:"LOGIN_REQUIRED"});
  const access=await dispatch({...ctx,request:new Request(request.url,{method:"GET",headers:{cookie:request.headers.get("cookie")||""}})},"access");
  if(access.status!==200)return access;
  const principal=await access.json();
- if(principal.ok!==true||!["admin","worker","manager"].includes(principal.role)||!uuid(principal.user?.id)||!uuid(principal.organization?.id)||principal.role!=="admin"&&(!staffPreviewEnabled(ctx)||principal.permissions?.jobs!=="edit"||principal.permissions?.photos!=="edit"))return json(403,{ok:false,code:"MEDIA_ACCESS_DENIED"});
+ if(principal.ok!==true||!["admin","worker","manager"].includes(principal.role)||!uuid(principal.user?.id)||!uuid(principal.organization?.id)||principal.role!=="admin"&&(!media.staffEnabled||principal.permissions?.jobs!=="edit"||principal.permissions?.photos!=="edit"))return json(403,{ok:false,code:"MEDIA_ACCESS_DENIED"});
+ if(!await mediaSchemaReady(media.db))return json(503,{ok:false,code:"MEDIA_SCHEMA_NOT_READY"});
  let input;try{input=await readUpload(request);}catch{return json(400,{ok:false,code:"MEDIA_COMMAND_INVALID"});}
- const {meta,full,thumb,pair}=input,db=env.SA_DB;
- const scope={org:principal.organization.id,userId:principal.user.id,role:principal.role,sessionHash:await sha256(token),addressId:meta.addressId,jobId:meta.jobId};
+ const {meta,full,thumb,pair}=input,db=media.db;
+ const scope={mediaMode:media.mode,org:principal.organization.id,userId:principal.user.id,role:principal.role,sessionHash:await sha256(token),addressId:meta.addressId,jobId:meta.jobId};
  try{
   const q=targetQuery(scope,CURRENT_ACCESS_SQL),target=await db.prepare(q.sql).bind(...q.args).first();
   if(!target)return json(404,{ok:false,code:"NOT_FOUND"});
@@ -59,7 +59,7 @@ export async function uploadMedia(ctx:any){
   let reserved=await load();
   if(!reserved){const reserve=reserveQuery(scope,plan,CURRENT_ACCESS_SQL),r=await db.prepare(reserve.sql).bind(...reserve.args).run();if(r.success!==true||![0,1].includes(r.meta?.changes))throw Error("MEDIA_RESERVATION_UNCONFIRMED");reserved=await load();}
   if(!reserved)return json(409,{ok:false,code:"MEDIA_RESERVATION_CONFLICT"});
-  const result=await storeReservedPair({bucket:env.SA_MEDIA,ctx:scope,plan,full,thumb,sha:hashBytes,keysFor:objectKeys,repository:{load,commit:async(id:string)=>{
+  const result=await storeReservedPair({bucket:media.bucket,ctx:scope,plan,full,thumb,sha:hashBytes,keysFor:objectKeys,repository:{load,commit:async(id:string)=>{
     const statements=commitBatch(scope,{...plan,id},CURRENT_ACCESS_SQL);
     const out=await db.batch(statements.map(s=>db.prepare(s.sql).bind(...s.args)));
     const confirmed=confirmCommit(out);
