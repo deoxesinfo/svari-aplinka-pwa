@@ -1,6 +1,6 @@
 import {CoreDataGate,useCoreData,type CoreJob} from "@/lib/core-data";
 import {parseSession,workspaceAllowed} from "@/lib/session-contract.mjs";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Plus, Printer, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -16,13 +16,26 @@ import { calendarRange,employeeJobs,jobsWithinRange,shiftCalendarMonth,type Cale
 
 export function CalendarCandidate(){return <CoreDataGate><CalendarView/></CoreDataGate>;}
 function CalendarView(){
- const {data:{jobs,people,addresses}}=useCoreData();
+ const {data:{jobs,people,addresses,schedules},busy,fillSchedules}=useCoreData();
  const today=todayISO();
  const [day,setDay]=useState(today);
  const [mode,setMode]=useState<CalendarMode>("savaite");
  const [create,setCreate]=useState(false);
  const [personId,setPersonId]=useState("");
  const [printing,setPrinting]=useState(false);
+ const [fillMessage,setFillMessage]=useState(""),[nextOffset,setNextOffset]=useState<number|null>(null);
+ const autoAttempted=useRef(false);
+ const refreshSchedules=async(offset=0)=>{
+   try{const result=await fillSchedules(today,offset);setNextOffset(result.nextOffset);setFillMessage("Patikrinta grafikų: "+result.processed+". Sukurta darbų: "+result.generated+(result.remaining?". Liko patikrinti: "+result.remaining:"."));}
+   catch{setFillMessage("Grafikų papildymas nepatvirtintas. Atnaujinkite duomenis.");}
+ };
+ useEffect(()=>{
+   if(autoAttempted.current||busy||!schedules.some(s=>s.active))return;
+   autoAttempted.current=true;
+   // An authenticated calendar open fills the rolling window, without CRON or background services.
+   void refreshSchedules();
+ },[busy,schedules,today]);
+
  const workers=useMemo(()=>people.filter(p=>p.role==="darbuotojas").sort((a,b)=>a.name.localeCompare(b.name,"lt")),[people]);
  const chosen=workers.find(p=>p.id===personId);
  const filteredJobs=useMemo(()=>{
@@ -65,6 +78,7 @@ function CalendarView(){
  },[printing]);
  return <div>
    <PageHeader title="Kalendorius" subtitle="Dienos, savaitės ir mėnesio valymo grafikas" actions={<Button onClick={()=>setCreate(true)}><Plus/> Pridėti darbą</Button>}/>
+   <div className="mb-3 flex flex-wrap items-center gap-2"><Button variant="outline" disabled={busy} onClick={()=>void refreshSchedules(nextOffset??0)}>{busy?"Tikrinama…":nextOffset!==null?"Tęsti grafikų papildymą":"Atnaujinti grafikus"}</Button>{fillMessage&&<p role="status" className="text-xs text-muted-foreground">{fillMessage}</p>}</div>
    <div className="card-surface mb-4 space-y-3 p-4">
      <label className="block text-sm font-semibold" htmlFor="schedule-worker"><Users className="mr-2 inline size-4"/>Darbuotojo grafikas</label>
      <select id="schedule-worker" className="w-full rounded-lg border bg-background p-3 text-sm" value={personId}

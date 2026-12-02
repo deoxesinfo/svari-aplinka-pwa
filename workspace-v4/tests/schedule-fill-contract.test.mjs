@@ -1,0 +1,12 @@
+import test from 'node:test';
+import {fillPlan,runFill} from '../src/lib/schedule-fill-contract.mjs';
+const today="2026-12-02",a={"id":"a","status":"aktyvus"},p={"id":"p","role":"darbuotojas","status":"aktyvus"},r={"id":"r","active":true,"address_id":"a","person_id":"p","recurrence":"weekly","updated_at":"rev"};
+const expect=v=>{if(!v)throw Error("assertion failed")},rejects=async fn=>{let e;try{await fn()}catch(err){e=err}expect(!!e)};
+test("active weekly rule selected",()=>expect(fillPlan([r],[a],[p],today)[0].expectedUpdatedAt==="rev"));
+test("inactive and expired once rules excluded",()=>expect(fillPlan([{...r,active:false},{...r,recurrence:"once",single_date:"2026-12-01"}],[a],[p],today).length===0));
+test("archived or suspended address excluded",()=>expect(fillPlan([r],[{...a,archivedAt:today}],[p],today).length===0&&fillPlan([r],[{...a,status:"sustabdytas"}],[p],today).length===0));
+test("inactive worker excluded",()=>expect(fillPlan([r],[a],[{...p,status:"atostogos"}],today).length===0));
+test("expired service excluded",()=>expect(fillPlan([r],[{...a,serviceEndedAt:"2026-12-01"}],[p],today).length===0));
+test("bounded batch reports remaining rules",async()=>{const c=Array.from({length:21},(_,i)=>({id:"r"+i}));const o=await runFill(c,async x=>({ok:true,schedule:{id:x.id},generated:2}),{aborted:false});expect(o.processed===20&&o.generated===40&&o.remaining===1);});
+test("unconfirmed fill does not return success",async()=>rejects(()=>runFill([{id:"r"}],async()=>({ok:true,schedule:{id:"other"},generated:1}),{aborted:false})));
+test("interrupted fill does not send requests",async()=>{let sent=0;await rejects(()=>runFill([{id:"r"}],async()=>{sent++},{aborted:true}));expect(sent===0);});

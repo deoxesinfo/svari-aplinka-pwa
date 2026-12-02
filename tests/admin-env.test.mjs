@@ -11,6 +11,7 @@ import {writeCore} from '../workspace-v4/server/write-core.ts';
 import {writeSchedule} from '../workspace-v4/server/write-schedule.ts';
 import {readCorePage} from '../workspace-v4/server/read-core-page.ts';
 import {writeRecruitment} from '../workspace-v4/server/write-recruitment.ts';
+import {CORE_PREVIEW_ORIGIN,corePreviewAllowed,previewOnly} from '../workspace-v4/server/core-preview-guard.ts';
 import {overviewDate} from '../workspace-v4/server/overview-contract.mjs';
 const origin='https://test.pages.dev',email='admin@example.invalid',hash=s=>createHash('sha256').update(s).digest('hex'),password='Synthetic admin password ž';
 function fixture(){const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');for(const file of readdirSync('db/migrations').filter(x=>x.endsWith('.sql')).sort())db.exec(readFileSync('db/migrations/'+file,'utf8'));const binding={prepare(sql){const stmt={sql,args:[],first:async()=>db.prepare(sql).get()??null,bind(...args){return {sql,args,first:async()=>db.prepare(sql).get(...args)??null,all:async()=>({success:true,results:db.prepare(sql).all(...args)}),run:async()=>({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}})}}};return stmt},async batch(stmts){db.exec('BEGIN');try{const out=stmts.map(({sql,args})=>/^\s*SELECT\b/i.test(sql)?{success:true,results:db.prepare(sql).all(...args)}:({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}}));db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}}};const env={SA_DB:binding,SA_V4_ORIGIN:origin,SA_V4_OWNER_EMAIL:email,SA_V4_AUTH_ENABLED:'true',SA_V4_BOOTSTRAP_ENABLED:'true',SA_LOGIN_RATE_SECRET:'ab'.repeat(32),SA_RESEND_API_KEY:'re_synthetic',SA_RESEND_FROM:'sender@example.invalid',SA_RESEND_VERIFIED_SENDER:'sender@example.invalid'};const call=(action,body,headers={},override={},method='POST',query='')=>dispatch({request:new Request(origin+'/api/auth/'+action+query,{method,headers:{'cf-connecting-ip':'192.0.2.1',...(method==='POST'?{origin}:{}),...(body===undefined?{}:{'content-type':'application/json'}),...headers},...(body===undefined?{}:{body:JSON.stringify(body)})}),env:{...env,...override}},action);return{db,env,call};}
@@ -338,4 +339,21 @@ check('recruitment links are tenant-scoped, admin-only, HTTPS and audited',async
  assert.equal(count(f,'sa_recruitment_links'),1);
  assert.equal(f.db.prepare("select count(*) n from sa_activity_log where subject_type='recruitment_link'").get().n,2);
  f.db.exec("UPDATE sa_memberships SET role='worker'");assert.equal((await req(command)).status,403);
+});
+
+test('core preview gate cannot be used on production or alternate origins',async()=>{
+ const env={SA_V4_AUTH_ENABLED:'true',SA_V4_ORIGIN:CORE_PREVIEW_ORIGIN};
+ const req=origin=>new Request(origin+'/api/workspace/collection?collection=jobs');
+ assert.equal(corePreviewAllowed(req(CORE_PREVIEW_ORIGIN),env),true);
+ assert.equal(corePreviewAllowed(req('https://svari-aplinka-pwa.pages.dev'),env),false);
+ assert.equal(corePreviewAllowed(req('https://hash.svari-aplinka-pwa.pages.dev'),env),false);
+ assert.equal(corePreviewAllowed(req(CORE_PREVIEW_ORIGIN),{...env,SA_V4_ORIGIN:'https://svari-aplinka-pwa.pages.dev'}),false);
+ assert.equal(corePreviewAllowed(req(CORE_PREVIEW_ORIGIN),{...env,SA_V4_AUTH_ENABLED:'false'}),false);
+ assert.equal(corePreviewAllowed(req(CORE_PREVIEW_ORIGIN),undefined),false);
+ let calls=0;
+ const route=previewOnly(async()=>{calls++;return new Response('synthetic handler')});
+ assert.equal((await route({request:req('https://svari-aplinka-pwa.pages.dev'),env})).status,403);
+ assert.equal(calls,0);
+ assert.equal((await route({request:req(CORE_PREVIEW_ORIGIN),env})).status,200);
+ assert.equal(calls,1);
 });

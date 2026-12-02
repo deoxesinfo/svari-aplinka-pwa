@@ -1,7 +1,7 @@
 import { CoreDataGate, useCoreData, type CorePerson } from "@/lib/core-data";
 import { useMemo, useState, type FormEvent } from "react";
 import { Archive, BriefcaseBusiness, CalendarDays, ExternalLink, History, Pencil, Phone, Plus, RotateCcw, Search, Trash2, Users } from "lucide-react";
-import { toast, Toaster } from "sonner";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { PageHeader, Field, Pill, Confirm, EmptyState, inputCls, textareaCls } from "@/components/app/ui-bits";
@@ -14,8 +14,8 @@ import { formatDays,travelModes } from "@/lib/assignment-labels";
 import { Link } from "@tanstack/react-router";
 import { PERSON_POSITION_LABEL, PERSON_ROLE_LABEL, personPositionLabel, personGroupLabel, type Person, type PersonRole, type PersonStatus, type PersonPosition } from "@/lib/types";
 
-// Original personnel UI, staged on the V4 branch. Not registered in main.tsx yet.
-export function PeopleCandidate(){return <CoreDataGate><PeoplePage/><Toaster richColors/></CoreDataGate>;}
+// Original personnel UI, staged on the V4 branch. Registered in isolated V4.1 Preview candidate.
+export function PeopleCandidate(){return <CoreDataGate><PeoplePage/></CoreDataGate>;}
 const ROLES = PERSON_ROLE_LABEL;
 const STATUSES: Record<PersonStatus,string>={
   aktyvus:"Aktyvus", atostogos:"Atostogauja", nebedirba:"Nebedirba", kandidatas:"Kandidatas"
@@ -61,7 +61,7 @@ function PeoplePage(){
       ...d,role,showPersonnelGroup:true,
       position:role==="vadybininkas"?"vadybininkas":d.position==="vadybininkas"?"valytojas":d.position,
       status:role==="kandidatas"?"kandidatas":d.status==="kandidatas"?"aktyvus":d.status,
-      startedAt:role==="kandidatas"?undefined:d.startedAt||todayISO()
+      startedAt:role==="kandidatas"?undefined:d.startedAt||todayISO(),endedAt:role==="kandidatas"?undefined:d.endedAt
     }));
   };
   const changeStatus=(status:PersonStatus)=>{
