@@ -22,7 +22,16 @@ export function WorkspaceGate({children}:{children:ReactNode}){
    const value=parseSession(await r.json());
    if(!alive||current!==epoch.current)return;
    if(!value)throw Error("ACCESS_INVALID");
-   if(!workspaceAllowed(value)){setStatus("Šiuo migracijos etapu panelė prieinama tik administratoriui.");return;}
+   if(!workspaceAllowed(value)){
+    if(!["worker","manager"].includes(value.role)){setStatus("Prieiga nesuteikta.");return;}
+    const staff=await request("/api/workspace/staff-access");
+    if(!alive||current!==epoch.current)return;
+    if(staff.status===401){location.replace("/");return;}
+    if(!staff.ok){setStatus("Darbuotojų panelė dar neaktyvuota arba prieiga nesuteikta.");return;}
+    const eligibility=await staff.json();
+    if(!alive||current!==epoch.current)return;
+    if(eligibility?.ok!==true||eligibility.readOnly!==true||eligibility.role!==value.role)throw Error("STAFF_ACCESS_INVALID");
+   }
    setSAAccess(value.role,value.permissions as SAPermissionMap);setSession(value);
   }catch{if(alive&&current===epoch.current)setStatus("D1 sesijos patvirtinti nepavyko.");}})();
   return()=>{alive=false;clearSAAccess();};

@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import {useCoreData} from "@/lib/core-data";
 import { SA_MODULES, type SAAccess, type SAPermissionMap } from "@/lib/sa-access";
 import { accountDeletionConfirmed } from "@/lib/account-lifecycle";
+import {activationReadiness} from "@/lib/staff-release-contract.mjs";
 
 
 type ManagedAccount = {
@@ -122,6 +123,7 @@ export function AccountManagementCandidate(){
           </button>
           {expanded===a.userId&&<div className="space-y-3 border-t p-3">
             {a.role==="admin"?<p className="text-sm">Administratoriaus teisės pilnos ir čia nekeičiamos.</p>:a.state==="deleted"?<p className="text-sm">Prisijungimas pašalintas, istoriniai ryšiai išsaugoti. Šiame etape paskyros atkurti negalima.</p>:<>
+              {a.state==="pending"&&<p className="text-xs text-muted-foreground">{activationReadiness(a,people.find(p=>p.id===a.personId)).eligible?"Paskyra tinkama kvietimui. Kvietimų pristatymas dar neįjungtas.":"Aktyvavimui trūksta tinkamo personalo ryšio."}</p>}
               <div className="space-y-2">
                 {SA_MODULES.filter(m=>m.key!=="account").map(m=><div key={m.key} className="grid grid-cols-[1fr_minmax(130px,180px)] items-center gap-3 rounded-md border-b py-2">
                   <label htmlFor={a.userId+"-"+m.key} className="text-sm font-medium">{m.name}</label>

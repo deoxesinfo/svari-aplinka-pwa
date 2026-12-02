@@ -13,6 +13,7 @@ import {readCorePage} from '../workspace-v4/server/read-core-page.ts';
 import {writeRecruitment} from '../workspace-v4/server/write-recruitment.ts';
 import {accountAdmin} from '../workspace-v4/server/account-admin.ts';
 import {readScopedCore} from '../workspace-v4/server/read-scoped-core.ts';
+import {staffEligibility,staffPreviewOnly} from '../workspace-v4/server/staff-preview-guard.ts';
 import {CORE_PREVIEW_ORIGIN,corePreviewAllowed,previewOnly} from '../workspace-v4/server/core-preview-guard.ts';
 import {overviewDate} from '../workspace-v4/server/overview-contract.mjs';
 const origin='https://test.pages.dev',email='admin@example.invalid',hash=s=>createHash('sha256').update(s).digest('hex'),password='Synthetic admin password ž';
@@ -418,6 +419,17 @@ check('staged non-admin scoped reads enforce current session, module, assignment
   return {u,cookie};
  }
  const w=account(4,people[0].id,'worker'),other=account(5,people[1].id,'worker'),manager=account(6,people[2].id,'manager');
+ const staffRequest=(cookie,flag,host=CORE_PREVIEW_ORIGIN)=>staffEligibility({request:new Request(host+'/api/workspace/staff-access',{headers:{cookie}}),env:{...f.env,...envCfg,SA_V4_ORIGIN:CORE_PREVIEW_ORIGIN,SA_V4_STAFF_PREVIEW_ENABLED:flag}});
+ assert.equal((await staffRequest(w.cookie,undefined)).status,403);
+ assert.equal((await staffRequest(w.cookie,'false')).status,403);
+ assert.equal((await staffRequest(w.cookie,'true','https://foreign.invalid')).status,403);
+ const eligibility=await staffRequest(w.cookie,'true');assert.equal(eligibility.status,200);assert.deepEqual(await eligibility.json(),{ok:true,readOnly:true,role:'worker'});
+ assert.equal((await staffRequest(manager.cookie,'true')).status,200);
+ assert.equal((await staffRequest('','true')).status,401);
+ let handlerCalls=0;const guarded=staffPreviewOnly(async()=>{handlerCalls++;return new Response('synthetic')});
+ assert.equal((await guarded({request:new Request(CORE_PREVIEW_ORIGIN+'/api/workspace/scoped'),env:{SA_V4_AUTH_ENABLED:'true',SA_V4_ORIGIN:CORE_PREVIEW_ORIGIN}})).status,403);
+ assert.equal(handlerCalls,0);
+
  const address=(name,o=org)=>f.db.prepare('INSERT INTO sa_addresses(id,organization_id,data_json,status) VALUES(?,?,?,?)').run(name,o,JSON.stringify({street:'Test',city:'Kaunas',type:'abu',entrances:1,createdAt:stamp,accessCode:'private-code',notes:'private-note'}),'aktyvus');
  address('own-a');address('other-a');address('arch-a');
  f.db.prepare('UPDATE sa_addresses SET archived_at=? WHERE id=?').run(stamp,'arch-a');
@@ -455,6 +467,7 @@ check('staged non-admin scoped reads enforce current session, module, assignment
  assert.deepEqual(await ids('collection=jobs&module=calendar'),['j-own']);
  assert.equal((await read('collection=schedules&module=calendar',manager.cookie)).status,403);
  f.db.prepare("UPDATE sa_people SET status='nebedirba' WHERE id=?").run(people[0].id);
+ assert.equal((await staffRequest(w.cookie,'true')).status,403);
  assert.deepEqual(await ids('collection=jobs&module=calendar'),[]);
  f.db.prepare("UPDATE sa_sessions SET revoked_at=? WHERE user_id=?").run(stamp,w.u);
  assert.equal((await read('collection=jobs&module=calendar')).status,401);

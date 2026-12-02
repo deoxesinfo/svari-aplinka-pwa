@@ -39,6 +39,11 @@ async function readAll(signal:AbortSignal):Promise<Data>{
 const writePath:Record<string,string>={people:"people",addresses:"addresses",jobs:"jobs",recruitmentLinks:"recruitment",schedules:"schedules"};
 export function CoreDataGate({children}:{children:ReactNode}){
  const {session}=useWorkspace();
+ if(session.role!=="admin")return <section className="card-surface p-5" role="alert">Administratoriaus duomenys neprieinami.</section>;
+ return <AdminCoreDataGate key={session.organization.id+":"+session.user.id}>{children}</AdminCoreDataGate>;
+}
+function AdminCoreDataGate({children}:{children:ReactNode}){
+ const {session}=useWorkspace();
  const [data,setData]=useState<Data|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(""),[retry,setRetry]=useState(0);
  const epoch=useRef(0),lock=useRef(false),controller=useRef<AbortController|null>(null);
  useEffect(()=>{

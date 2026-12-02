@@ -6,6 +6,7 @@ import {
   PanelLeftClose, PanelLeftOpen, Menu, Sparkles, X, History, UserCircle, ScrollText, HardDrive, MessageSquare,
 } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
+import {staffReadPlan} from "@/lib/staff-scope.mjs";
 import { canView,canEdit,moduleForPath,useSAAccess,SA_MODULES } from "@/lib/sa-access";
 import { cn } from "@/lib/utils";
 import {Button} from "@/components/ui/button";
@@ -54,7 +55,8 @@ function Brand({ compact }: { compact?: boolean }) {
 function NavList({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
   const isActive = useActive();
   useSAAccess();
-  const allowed=new Set(SA_MODULES.filter(m=>canView(m.key)).map(m=>m.path));
+  const {session}=useWorkspace();
+  const allowed=new Set(SA_MODULES.filter(m=>canView(m.key)&&(session.role==="admin"||m.key==="account"||staffReadPlan(session,m.path))).map(m=>m.path));
   return (
     <nav className="flex flex-col gap-1" aria-label="Pagrindinė navigacija">
       {NAV.filter(n=>allowed.has(n.to)).map((n) => (
@@ -80,7 +82,7 @@ function NavList({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate?: 
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const {logout}=useWorkspace();
+  const {logout,session}=useWorkspace();
   const [collapsed, setCollapsed] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const isActive = useActive();
@@ -89,7 +91,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const module=moduleForPath(path);
   const blocked=Boolean(module && !canView(module));
   const readOnly=Boolean(module && canView(module) && !canEdit(module));
-  const firstAllowed=SA_MODULES.find(m=>canView(m.key));
+  const firstAllowed=SA_MODULES.find(m=>canView(m.key)&&(session.role==="admin"||m.key==="account"||staffReadPlan(session,m.path)));
   useEffect(() => setDrawer(false), [path]);
   useEffect(()=>{
     try{
@@ -167,7 +169,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         {/* Mobile bottom nav */}
         <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t bg-card/95 backdrop-blur lg:hidden" aria-label="Apatinė navigacija">
           <div className="grid grid-cols-5">
-            {NAV.filter(n => ["/","/kalendorius","/darbai","/adresai","/nuotraukos"].includes(n.to) && canView(moduleForPath(n.to) || "overview")).map((n) => (
+            {NAV.filter(n => ["/","/kalendorius","/darbai","/adresai","/nuotraukos"].includes(n.to) && canView(moduleForPath(n.to) || "overview") && (session.role==="admin"||staffReadPlan(session,n.to))).map((n) => (
               <Link
                 key={n.to}
                 to={n.to}
