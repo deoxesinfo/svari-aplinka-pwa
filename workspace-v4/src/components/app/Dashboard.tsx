@@ -11,10 +11,10 @@ type Job={id:string;date:string;type:"laiptine"|"teritorija"|"patikrinimas";stat
 type Data={ok:true;date:string;jobs:Job[];summary:{all:number;done:number;pending:number;overdue:number}};
 export function Dashboard(){
  const [tab,setTab]=useState<(typeof TABS)[number]["k"]>("all"),[data,setData]=useState<Data|null>(null),[error,setError]=useState(false),[revision,setRevision]=useState(0);
- useEffect(()=>{let alive=true;setError(false);setData(null);void getOverview().then(v=>{
+ useEffect(()=>{let alive=true;setError(false);void getOverview().then(v=>{
   if(!v||v.ok!==true||typeof v.date!=="string"||!Array.isArray(v.jobs)||!v.summary||!["all","done","pending","overdue"].every(k=>Number.isSafeInteger(v.summary[k])&&v.summary[k]>=0))throw Error("DATA_INVALID");
   if(alive)setData(v);
- }).catch(()=>{if(alive)setError(true);});return()=>{alive=false};},[revision]);
+ }).catch(()=>{if(alive){setData(null);setError(true);}});return()=>{alive=false};},[revision]);
  const s=data?.summary,pct=s?.all?Math.round(s.done/s.all*100):0;
  const jobs=data?.jobs.filter(j=>tab==="all"||j.type===tab)||[];
  return <div><PageHeader title="Apžvalga" subtitle={data?fmtLong(data.date):undefined} actions={<Button variant="outline" onClick={()=>setRevision(n=>n+1)}>Atnaujinti</Button>}/>

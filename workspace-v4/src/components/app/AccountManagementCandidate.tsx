@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, useRef, type FormEvent } from "react";
 import { Check, ChevronDown, ChevronUp, MailPlus, RefreshCcw, ShieldCheck, UserRound, Lock, Unlock, Trash2, Copy, ExternalLink } from "lucide-react";
 import {useRouteToast} from "@/lib/route-toast";
+import {LoadingIndicator} from "@/components/app/LoadingIndicator";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {useCoreData} from "@/lib/core-data";
@@ -107,7 +108,7 @@ export function AccountManagementCandidate(){
         </Button>
       </div>
       <p className="text-sm text-muted-foreground">Leidimus galite bet kada papildyti arba sumažinti. „Nėra prieigos“ visiškai paslepia funkciją. Paskyrą galima laikinai sustabdyti arba pažymėti pašalinta, išsaugant istoriją. Darbų archyvavimas ir trynimas lieka administratoriui.</p>
-      {loading?<p className="text-muted-foreground">Kraunamos paskyros…</p>:error?<p role="alert" className="text-destructive">{error}</p>:accounts.length===0?
+      {loading?<LoadingIndicator compact/>:error?<p role="alert" className="text-destructive">{error}</p>:accounts.length===0?
         <p className="text-muted-foreground">Paskyrų nerasta.</p>:
         <div className="space-y-3">{accounts.map(a=><div key={a.userId} className="rounded-lg border">
           <button type="button" onClick={()=>setExpanded(v=>v===a.userId?"":a.userId)}

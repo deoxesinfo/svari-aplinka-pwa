@@ -10,12 +10,12 @@ export function photoPreparationMessage(code){
 }
 export async function withDecodedPhoto(file,decoders,process){
  if(!imageInputAllowed(file))throw Error("PHOTO_INPUT_INVALID");
- let decoded=false,last;
+ let decoded=false,lastProcess;
  for(const decode of decoders){
   let src;try{src=await decode(file);if(!src)continue;decoded=true;return await process(src);}
-  catch(e){last=e;}finally{try{src?.close?.()}catch{}}
+  catch(e){if(src)lastProcess=e;}finally{try{src?.close?.()}catch{}}
  }
- throw Error(decoded?(last?.message==="PHOTO_DIMENSIONS_INVALID"?"PHOTO_DIMENSIONS_INVALID":"PHOTO_ENCODE_FAILED"):"PHOTO_DECODE_FAILED");
+ throw Error(decoded?(lastProcess?.message==="PHOTO_DIMENSIONS_INVALID"?"PHOTO_DIMENSIONS_INVALID":"PHOTO_ENCODE_FAILED"):"PHOTO_DECODE_FAILED");
 }
 async function fromBlob(canvas,mime,quality){
  if(typeof canvas.toBlob!=="function")return null;

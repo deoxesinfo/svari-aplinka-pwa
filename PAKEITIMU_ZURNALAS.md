@@ -4,6 +4,14 @@
 > **Atnaujinama po kiekvienos patvirtintos funkcijos ar pataisos.**  
 > Pilna chronologija pateikta programėlėje **Meniu → Pakeitimai** ir versijuojama faile [src/lib/changelog.ts](./src/lib/changelog.ts). GitHub komitai yra techninės istorijos šaltinis.
 
+## V4.2-P6 MOBILE PHOTO & UX FIX · 2026-12-02
+
+- Kodo auditas: workspace CSP neleido vietinio `blob:` paveikslėlio atsarginio dekodavimo; Sonner dinamiškai įterpiamus stilius riboja `style-src self`. Leidžiami tik vietiniai vaizdai; išorinis CSS importas, jokių inline script leidimų.
+- Native Image / ImageBitmap alternatyvos, patikrintas WebP pirmumas ir JPEG fallback, sumažinta raiška iki 1200/800 tik jei nepavyksta 1600; iki 2000 px, 400 px miniatiūra, neįkeliami originalai. GPS, kvota, schemos ir API nepakeisti. HEIC priklauso nuo įrenginio dekoderio.
+- Pranešimai susieti su pradiniu komponentu ir maršrutu, trukmė 3 s; vienas Toaster su CSS. Administratoriaus patvirtintas snapshot tik sesijos atmintyje, atnaujinimas po įrašymo ir įėjus į kitą skiltį, kai senesnis nei 15 s. Nepavykus patvirtinti duomenų jie nerodomi.
+- Po serverio patvirtintos sesijos tiesioginis `/workspace/` atidarymas; darbuotojų prieiga vis dar tikrinama workspace guard. TEST indikatorius tik tiksliame Preview hoste; Production aktyvavimas atskirai.
+- Kandidatas, jokio diegimo ar infrastruktūros pakeitimo; mobilusis fotografavimas ir pilnas build tikrintini naujame Preview.
+
 ## V4.2 MEDIA – P4 D1 0008 PARUOŠIMAS · 2026-12-02
 
 - Parengta tikslinė papildanti 0008 nuotraukų schema: 34 lentelės, 29 indeksai, 12 triggerių; išsaugotos 0001–0007 struktūros, sesijos ir esami įrašai.

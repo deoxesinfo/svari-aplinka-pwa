@@ -17,6 +17,7 @@ export function JobPhotoCaptureCandidate({address,job,role,enabled,remaining,dis
  const [ready,setReady]=useState(false),[busy,setBusy]=useState(false),[help,setHelp]=useState<string|null>(null),[message,setMessage]=useState(""),[tag,setTag]=useState<UploadInput["tag"]>("po"),[hasPending,setHasPending]=useState(false);
  const file=useRef<HTMLInputElement>(null),lock=useRef(false),epoch=useRef(0),preparedAt=useRef(0),pending=useRef<Pending|null>(null);
  useEffect(()=>{epoch.current++;preparedAt.current=0;setReady(false);setHelp(null);setBusy(false);lock.current=false;pending.current=null;setHasPending(false);setMessage("");return()=>{epoch.current++;pending.current=null}},[address.id,address.updatedAt,job.id,job.updatedAt,enabled]);
+ useEffect(()=>{if(message!=="Nuotrauka išsaugota.")return;const timer=setTimeout(()=>setMessage(""),3000);return()=>clearTimeout(timer)},[message]);
  const locate=()=>locationForObject(address,currentLocation,p=>checkPosition(address,job,role,p,undefined,new Date().toISOString(),"verify"));
  async function prepare(){
   if(!enabled||disabled||lock.current||hasPending||remaining===0)return;const e=epoch.current;lock.current=true;setBusy(true);setHelp(null);setMessage("");

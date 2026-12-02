@@ -145,7 +145,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex items-center justify-between gap-3 bg-primary/10 px-4 py-1.5 text-xs font-semibold text-primary"><span>{previewIndicator(location.hostname)?"TEST":""}</span><Button variant="ghost" size="sm" onClick={()=>void logout()}>Atsijungti</Button></div>
+        <div className="flex items-center justify-end gap-3 bg-primary/10 px-4 py-1.5 text-xs font-semibold text-primary">{previewIndicator(location.hostname)&&<span className="mr-auto">TEST</span>}<Button variant="ghost" size="sm" onClick={()=>void logout()}>Atsijungti</Button></div>
         <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b bg-card/90 px-4 backdrop-blur lg:hidden">
           <button onClick={() => setDrawer(true)} className="-ml-2 rounded-md p-2" aria-label="Atidaryti meniu">
             <Menu className="size-5" />

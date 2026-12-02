@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from "react";
 import {Button} from "@/components/ui/button";
 import {Dialog,DialogContent,DialogTitle,DialogDescription} from "@/components/ui/dialog";
 import {Confirm} from "@/components/app/ui-bits";
+import {LoadingIndicator} from "@/components/app/LoadingIndicator";
 import {RefreshCw,Trash2,RotateCcw} from "lucide-react";
 import {useWorkspace} from "@/lib/workspace";
 import {JobPhotoCaptureCandidate,type UploadInput} from "./JobPhotoCaptureCandidate";
@@ -35,13 +36,14 @@ function GalleryBody({jobId,addressId,allowCapture,initialTrash}:{jobId:string;a
   void api(photoListPath(jobId,addressId),c.signal).then(v=>parsePhotoList(v,jobId,addressId,session.role)).then(v=>{if(alive&&!c.signal.aborted)setData(v)}).catch(e=>{if(alive&&!c.signal.aborted){setData(null);setError(e.message==="MEDIA_DISABLED"||e.message==="MEDIA_SCHEMA_NOT_READY"?"Nuotraukų saugykla dar neaktyvuota.":"Nuotraukų sąrašo patvirtinti nepavyko. Atnaujinkite.")}}).finally(()=>{if(alive&&!c.signal.aborted)setLoading(false)});
   return()=>{alive=false;c.abort()};
  },[jobId,addressId,session.role,reload]);
+ useEffect(()=>{if(!["Nuotrauka perkelta į šiukšliadėžę.","Nuotrauka atkurta."].includes(notice))return;const timer=setTimeout(()=>setNotice(""),3000);return()=>clearTimeout(timer)},[notice]);
  function refresh(){setReload(n=>n+1)}
  async function upload(input:UploadInput){
   const c=lifecycle.current;if(!c||c.signal.aborted||lock.current)throw Error("MEDIA_BUSY");
   lock.current=true;setBusy(true);setNotice("");
   try{
    confirmUpload(await api("/api/workspace/photos/upload",c.signal,uploadForm(input,jobId,addressId)),input,jobId,addressId);
-   if(!c.signal.aborted){setNotice("Nuotraukos įkėlimas patvirtintas. Atnaujinamas sąrašas.");refresh();}
+   if(!c.signal.aborted)refresh();
   }finally{lock.current=false;if(!c.signal.aborted)setBusy(false)}
  }
  async function change(){
@@ -56,7 +58,7 @@ function GalleryBody({jobId,addressId,allowCapture,initialTrash}:{jobId:string;a
  const photos:Photo[]=data?.photos??[],visible=newestPhotosFirst(photos.filter(p=>trash?Boolean(p.trashedAt):!p.trashedAt));
  return <div className="space-y-3">
  <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-sm text-muted-foreground">{data?photos.filter(p=>!p.trashedAt).length+" nuotraukų":""}</span><Button variant="outline" size="sm" disabled={busy||loading} onClick={refresh}><RefreshCw/> Atnaujinti</Button></div>
- {loading&&<p role="status" className="text-xs text-muted-foreground">Tikrinama nuotraukų saugykla…</p>}
+ {loading&&<LoadingIndicator compact/>}
  {error&&<p role="alert" className="text-sm text-muted-foreground">{error}</p>}
  {notice&&<p role="status" className="text-sm">{notice}</p>}
  {data&&<>{allowCapture&&data.capture&&<div hidden={trash}><JobPhotoCaptureCandidate address={data.capture.address} job={data.capture.job} role={session.role} enabled remaining={data.capture.remaining} disabled={busy||loading||trash} onUpload={upload}/></div>}
@@ -74,5 +76,5 @@ function GalleryBody({jobId,addressId,allowCapture,initialTrash}:{jobId:string;a
 export function PhotoStorageSummary(){
  const [summary,setSummary]=useState<ReturnType<typeof parseStorageSummary>|null>(null),[error,setError]=useState(""),[reload,setReload]=useState(0);
  useEffect(()=>{let alive=true;const c=new AbortController();setSummary(null);setError("");void api("/api/workspace/photos/storage",c.signal).then(parseStorageSummary).then(v=>{if(alive)setSummary(v)}).catch(()=>{if(alive)setError("Saugyklos statistikos patvirtinti nepavyko.")});return()=>{alive=false;c.abort()}},[reload]);
- return <section className="card-surface space-y-3 p-4"><div className="flex items-center justify-between"><h2 className="font-semibold">Nuotraukų saugykla</h2><Button size="sm" variant="outline" onClick={()=>setReload(n=>n+1)}><RefreshCw/> Atnaujinti</Button></div>{summary?<div className="grid grid-cols-2 gap-3"><div>Aktyvios: <strong>{summary.active}</strong></div><div>Šiukšliadėžėje: <strong>{summary.trashed}</strong></div><div>Įrašyta: <strong>{((summary.recordedFullBytes+summary.recordedThumbBytes)/1048576).toFixed(2)} MiB</strong></div><div>Fizinis trynimas: <strong>Išjungtas</strong></div></div>:<p role={error?"alert":"status"} className="text-sm">{error||"Tikrinama…"}</p>}<p className="text-xs text-muted-foreground">Rodomi D1 užregistruotų nuotraukų dydžiai, ne visos Cloudflare paskyros naudojimas.</p></section>;
+ return <section className="card-surface space-y-3 p-4"><div className="flex items-center justify-between"><h2 className="font-semibold">Nuotraukų saugykla</h2><Button size="sm" variant="outline" onClick={()=>setReload(n=>n+1)}><RefreshCw/> Atnaujinti</Button></div>{summary?<div className="grid grid-cols-2 gap-3"><div>Aktyvios: <strong>{summary.active}</strong></div><div>Šiukšliadėžėje: <strong>{summary.trashed}</strong></div><div>Įrašyta: <strong>{((summary.recordedFullBytes+summary.recordedThumbBytes)/1048576).toFixed(2)} MiB</strong></div><div>Fizinis trynimas: <strong>Išjungtas</strong></div></div>:error?<p role="alert" className="text-sm">{error}</p>:<LoadingIndicator compact/>}<p className="text-xs text-muted-foreground">Rodomi D1 užregistruotų nuotraukų dydžiai, ne visos Cloudflare paskyros naudojimas.</p></section>;
 }
