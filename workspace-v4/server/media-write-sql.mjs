@@ -1,7 +1,8 @@
 // Candidate D1 reservation/commit SQL. No DB operation performed here.
+import {mediaObjectKeys} from './media-environment.mjs';
 function id(v){return typeof v==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(v);}
 function hash(v){return typeof v==="string"&&/^[0-9a-f]{64}$/.test(v);}
-export function objectKeys(org,photoId){if(!id(org)||!id(photoId))throw Error("MEDIA_ID_INVALID");return {full:"sa-v4/"+org+"/"+photoId+"/full",thumb:"sa-v4/"+org+"/"+photoId+"/thumb"};}
+export function objectKeys(org,photoId,mode){return mediaObjectKeys(mode,org,photoId);}
 export function targetQuery(ctx,accessSQL,mode="write"){
  const {role,userId,org,sessionHash,jobId,addressId}=ctx;
  if(![userId,org,jobId,addressId].every(id)||!hash(sessionHash)||!["admin","worker","manager"].includes(role)||!["read","write"].includes(mode)||!accessSQL)throw Error("MEDIA_ID_INVALID");
@@ -12,7 +13,7 @@ export function targetQuery(ctx,accessSQL,mode="write"){
  return {sql:actor+"SELECT j.id AS job_id,j.data_json AS job_json,j.updated_at AS job_revision,j.status AS job_status,d.id AS address_id,d.data_json AS address_json,d.updated_at AS address_revision,d.status AS address_status FROM actor JOIN sa_jobs j ON j.organization_id=actor.org JOIN sa_addresses d ON d.organization_id=j.organization_id AND d.id=j.address_id WHERE j.id=? AND d.id=? AND j.deleted_at IS NULL AND j.archived_at IS NULL AND d.deleted_at IS NULL AND d.archived_at IS NULL AND d.status NOT IN('sustabdytas','nebeaptarnaujamas') AND "+scope+" LIMIT 1",args:[sessionHash,userId,org,role,jobId,addressId]};
 }
 export function reserveQuery(ctx,p,accessSQL){
- const t=targetQuery(ctx,accessSQL),keys=objectKeys(ctx.org,p.id);
+ const t=targetQuery(ctx,accessSQL),keys=objectKeys(ctx.org,p.id,ctx.mediaMode);
  if(!id(p.requestId)||!hash(p.sha256)||!hash(p.thumbSha256)||!["pries","po","problema"].includes(p.tag)||typeof p.addressRevision!=="string"||typeof p.jobRevision!=="string"||!Number.isFinite(Date.parse(p.now)))throw Error("MEDIA_PLAN_INVALID");
  const fields=[p.id,ctx.org,p.requestId,ctx.addressId,ctx.jobId,ctx.userId,p.addressRevision,p.jobRevision,p.sha256,p.thumbSha256,p.mimeType,p.thumbMimeType,p.byteSize,p.thumbByteSize,p.width,p.height,p.thumbWidth,p.thumbHeight,p.tag,JSON.stringify(p.proof),p.now];
  if(fields.some(v=>v===undefined))throw Error("MEDIA_PLAN_INVALID");
@@ -26,7 +27,7 @@ export function receiptQuery(ctx,requestId,accessSQL){
  return {sql:"SELECT i.* FROM sa_v4_media_uploads i WHERE i.organization_id=? AND i.user_id=? AND i.request_id=? AND i.job_id=? AND i.address_id=? AND EXISTS(SELECT 1 FROM ("+t.sql+") t WHERE t.job_revision=i.job_revision AND t.address_revision=i.address_revision) AND (i.state='pending' OR EXISTS(SELECT 1 FROM sa_photo_metadata m WHERE m.id=i.id AND m.organization_id=i.organization_id AND m.trashed_at IS NULL AND m.purged_at IS NULL)) LIMIT 1",args:[ctx.org,ctx.userId,requestId,ctx.jobId,ctx.addressId,...t.args]};
 }
 export function commitBatch(ctx,p,accessSQL){
- const t=targetQuery(ctx,accessSQL),keys=objectKeys(ctx.org,p.id);
+ const t=targetQuery(ctx,accessSQL),keys=objectKeys(ctx.org,p.id,ctx.mediaMode);
  const guard="EXISTS(SELECT 1 FROM ("+t.sql+") target WHERE target.address_revision=i.address_revision AND target.job_revision=i.job_revision)";
  const identity="i.id=? AND i.organization_id=? AND i.user_id=? AND i.request_id=? AND i.job_id=? AND i.address_id=? AND i.state='pending'";
  const args=[p.id,ctx.org,ctx.userId,p.requestId,ctx.jobId,ctx.addressId];
