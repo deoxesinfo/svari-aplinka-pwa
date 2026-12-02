@@ -1,0 +1,17 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {imageInputAllowed,withDecodedPhoto,encodeCanvas,photoPreparationMessage} from '../src/lib/photo-browser-codec.mjs';
+function webp(w=10,h=10){const b=new Uint8Array(30),v=new DataView(b.buffer);for(const [i,s] of [[0,"RIFF"],[8,"WEBP"],[12,"VP8L"]])for(let n=0;n<s.length;n++)b[i+n]=s.charCodeAt(n);v.setUint32(4,22,true);v.setUint32(16,10,true);b[20]=47;v.setUint32(21,(w-1)|((h-1)<<14),true);return new Blob([b],{type:"image/webp"});}
+function jpeg(){return new Blob([new Uint8Array([255,216,255,192,0,11,8,0,10,0,10,1,1,17,0,255,218,0,8,1,1,0,0,63,0,42,255,217])],{type:"image/jpeg"});}
+const file={size:200,type:"image/heic",name:"IMG.HEIC"};
+const data=async b=>"data:"+b.type+";base64,"+Buffer.from(await b.arrayBuffer()).toString("base64");
+test("native HEIC and iPhone camera MIME variants allowed, oversized inputs denied",()=>{assert.equal(imageInputAllowed(file),true);assert.equal(imageInputAllowed({...file,type:"application/octet-stream"}),true);assert.equal(imageInputAllowed({...file,type:"application/octet-stream",name:"x.exe"}),false);assert.equal(imageInputAllowed({...file,size:31457281}),false);});
+test("decode failure falls back to another browser decoder",async()=>{let closed=0;assert.equal(await withDecodedPhoto(file,[async()=>{throw Error("native failed")},async()=>({close:()=>closed++})],async()=>123),123);assert.equal(closed,1);});
+test("render failure retries alternate decoder and closes both resources",async()=>{let closed=0;const decoders=[1,2].map(n=>async()=>({n,close:()=>closed++}));assert.equal(await withDecodedPhoto(file,decoders,async s=>{if(s.n===1)throw Error("render failed");return s.n}),2);assert.equal(closed,2);});
+test("specific decode and encode errors do not claim upload",async()=>{await assert.rejects(withDecodedPhoto(file,[async()=>{throw Error("private")}],async()=>0),/PHOTO_DECODE_FAILED/);await assert.rejects(withDecodedPhoto(file,[async()=>({})],async()=>{throw Error("private")}),/PHOTO_ENCODE_FAILED/);assert.doesNotMatch(photoPreparationMessage("private"),/private/);});
+test("WebP preferred over JPEG",async()=>{const c={width:10,height:10,toBlob:(cb,m)=>cb(m==="image/webp"?webp():jpeg())};assert.equal((await encodeCanvas(c,[.8],"full")).type,"image/webp");});
+test("iOS null toBlob can use verified WebP data URL",async()=>{const url=await data(webp());const c={width:10,height:10,toBlob:cb=>cb(null),toDataURL:()=>url};assert.equal((await encodeCanvas(c,[.8],"full")).type,"image/webp");});
+test("unsupported WebP encoder falls back only to verified JPEG",async()=>{const c={width:10,height:10,toBlob:(cb,m)=>cb(m==="image/webp"?new Blob(["png"],{type:"image/png"}):jpeg()),toDataURL:()=>"data:image/png;base64,AAAA"};assert.equal((await encodeCanvas(c,[.8],"full")).type,"image/jpeg");});
+test("wrong dimensions and original unverified bytes are rejected",async()=>{const c={width:11,height:10,toBlob:cb=>cb(webp()),toDataURL:()=>"data:image/png;base64,AAAA"};await assert.rejects(encodeCanvas(c,[.8],"full"),/PHOTO_ENCODE_FAILED/);});
+test("blob image decoding permitted only inside workspace; script CSP stays strict",()=>{const h=readFileSync(new URL("../../site/_headers",import.meta.url),"utf8");const [root,workspace]=h.split("/workspace/*");assert.doesNotMatch(root,/blob:/);assert.match(workspace,/img-src 'self' blob: data:/);assert.match(workspace,/script-src 'self'; style-src 'self';/);assert.doesNotMatch(workspace,/script-src[^;]*blob:/);});

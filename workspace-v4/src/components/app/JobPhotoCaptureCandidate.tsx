@@ -6,6 +6,7 @@ import {currentLocation,type LocationFix} from "@/lib/location-permission";
 import {locationForObject,gpsHelpCode} from "@/lib/object-gps-flow.mjs";
 import {checkPosition} from "../../../server/photo-gps-contract.mjs";
 import {processImage} from "@/lib/process-image";
+import {photoPreparationMessage} from "@/lib/photo-browser-codec.mjs";
 import type {CoreAddress,CoreJob} from "@/lib/core-data";
 type CaptureAddress=Pick<CoreAddress,"id"|"updatedAt"|"gpsProtectionEnabled">&Partial<CoreAddress>;
 type CaptureJob=Pick<CoreJob,"id"|"updatedAt"|"addressId"|"status">&Partial<CoreJob>;
@@ -39,7 +40,7 @@ export function JobPhotoCaptureCandidate({address,job,role,enabled,remaining,dis
   if(e!==epoch.current)return;
   const code=err instanceof Error?err.message:"";
   if(code.startsWith("GPS_"))setHelp(gpsHelpCode(code));
-  setMessage(pending.current?"Įkėlimas nepatvirtintas. Bandykite dar kartą su ta pačia nuotrauka; nauja kopija nekuriama.":"Nepavyko paruošti nuotraukos. Pasirinkite tinkamą vaizdo failą.");
+  setMessage(pending.current?"Įkėlimas nepatvirtintas. Bandykite dar kartą su ta pačia nuotrauka; nauja kopija nekuriama.":photoPreparationMessage(code));
  }
  async function selected(f:File){
   if(!enabled||disabled||lock.current||pending.current||remaining===0)return;const e=epoch.current;lock.current=true;setBusy(true);setReady(false);setMessage("");

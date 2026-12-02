@@ -1,30 +1,24 @@
 import {choosePhotoVariant,type EncodedVariant} from "./photo-quality";
-import {limits,fitImage,inspectImage,verifyImagePair} from "./photo-format.mjs";
+import {limits,fitImage,verifyImagePair} from "./photo-format.mjs";
+import {withDecodedPhoto,encodeCanvas} from "./photo-browser-codec.mjs";
 type Source = { el: CanvasImageSource; w: number; h: number; close?: () => void };
 
-async function loadSource(file: File): Promise<Source> {
-  if (typeof createImageBitmap === "function") {
-    try {
-      const bmp = await createImageBitmap(file, { imageOrientation: "from-image" } as ImageBitmapOptions);
-      return { el: bmp, w: bmp.width, h: bmp.height, close: () => bmp.close() };
-    } catch {
-      // iOS WebKit can reject imageOrientation even when native image decoding works.
-      try {
-        const bmp = await createImageBitmap(file);
-        return { el: bmp, w: bmp.width, h: bmp.height, close: () => bmp.close() };
-      } catch {
-        /* fall through to the HTMLImageElement decoder */
-      }
-    }
-  }
-  const url = URL.createObjectURL(file);
-  const img = new Image();
-  try{await new Promise<void>((res, rej) => {
-    img.onload = () => res();
-    img.onerror = () => rej(new Error("Nepavyko nuskaityti nuotraukos"));
-    img.src = url;
-  });}catch(e){URL.revokeObjectURL(url);throw e;}
-  return { el: img, w: img.naturalWidth, h: img.naturalHeight, close: () => URL.revokeObjectURL(url) };
+// Prefer native HTML image decoding (including formats supported by iOS).
+async function loadElement(file:File):Promise<Source>{
+ const url=URL.createObjectURL(file),img=new Image();
+ try{
+  await new Promise<void>((resolve,reject)=>{
+   const timer=setTimeout(()=>reject(Error("PHOTO_DECODE_FAILED")),15000);
+   img.onload=()=>{clearTimeout(timer);resolve()};img.onerror=()=>{clearTimeout(timer);reject(Error("PHOTO_DECODE_FAILED"))};img.src=url;
+  });
+  if(!img.naturalWidth||!img.naturalHeight)throw Error("PHOTO_DECODE_FAILED");
+  return {el:img,w:img.naturalWidth,h:img.naturalHeight,close:()=>{img.onload=null;img.onerror=null;img.removeAttribute("src");URL.revokeObjectURL(url)}};
+ }catch(e){img.onload=null;img.onerror=null;img.removeAttribute("src");URL.revokeObjectURL(url);throw e;}
+}
+async function loadBitmap(file:File):Promise<Source>{
+ if(typeof createImageBitmap!=="function")throw Error("PHOTO_DECODE_FAILED");
+ let bmp:ImageBitmap;try{bmp=await createImageBitmap(file,{imageOrientation:"from-image"} as ImageBitmapOptions)}catch{bmp=await createImageBitmap(file)}
+ return {el:bmp,w:bmp.width,h:bmp.height,close:()=>bmp.close()};
 }
 
 function render(src:Source,max:number){
@@ -33,33 +27,18 @@ function render(src:Source,max:number){
  const ctx=c.getContext("2d");if(!ctx)throw Error("PHOTO_CANVAS_UNAVAILABLE");
  ctx.fillStyle="#fff";ctx.fillRect(0,0,width,height);ctx.drawImage(src.el,0,0,width,height);return c;
 }
-function canvasBlob(c: HTMLCanvasElement, type: string, q: number) {
-  return new Promise<Blob | null>((r) => c.toBlob(r, type, q));
-}
-
-async function encode(c:HTMLCanvasElement,qualities:number[],kind:"full"|"thumb"){
- for(const mime of ["image/webp","image/jpeg"]){
-  for(const q of qualities){
-   const b=await canvasBlob(c,mime,q);
-   if(!b||b.type!==mime||!b.size||b.size>limits[kind])continue;
-   try{const actual=inspectImage(new Uint8Array(await b.arrayBuffer()),mime,kind);if(actual.width===c.width&&actual.height===c.height)return b;}catch{}
-  }
- }
- throw Error("Nepavyko užkoduoti nuotraukos kaip WebP/JPEG arba ji per didelė.");
-}
 // No original upload, IndexedDB, Supabase or uncompressed fallback.
 export async function processImage(file:File){
- if(!file||!file.size||file.size>limits.input||file.type&&!file.type.startsWith("image/"))throw Error("Nuotraukos failas netinkamas arba per didelis.");
- let src:Source|undefined;
- try{
-  src=await loadSource(file);
+ return withDecodedPhoto(file,[loadElement,loadBitmap],async(src:Source)=>{
   fitImage(src.w,src.h,limits.edge);
   const variant=async(max:number,qs:number[]):Promise<EncodedVariant>=>{
    const c=render(src!,max);
-   try{return {blob:await encode(c,qs,"full"),width:c.width,height:c.height,maxEdge:Math.max(c.width,c.height)};}
+   try{return {blob:await encodeCanvas(c,qs,"full"),width:c.width,height:c.height,maxEdge:Math.max(c.width,c.height)};}
    finally{c.width=0;c.height=0;}
   };
-  const baseline=await variant(1600,[0.84,0.70,0.56]);
+  let baseline:EncodedVariant|undefined;
+  for(const size of [1600,1200,800]){try{baseline=await variant(size,[0.84,0.70,0.56]);break}catch{}}
+  if(!baseline)throw Error("PHOTO_ENCODE_FAILED");
   let selected=baseline;
   if(Math.max(src.w,src.h)>1600){
    let hi:EncodedVariant|undefined,mid:EncodedVariant|undefined;
@@ -69,9 +48,12 @@ export async function processImage(file:File){
    if(baseline.blob.type==="image/webp"){if(hi?.blob.type!=="image/webp")hi=undefined;if(mid?.blob.type!=="image/webp")mid=undefined;}
    selected=choosePhotoVariant(baseline,hi,mid);
   }
-  const tc=render(src,limits.thumbEdge);
-  let thumb:Blob;try{thumb=await encode(tc,[0.70,0.50],"thumb");}finally{tc.width=0;tc.height=0;}
+  // Use the chosen full image ratio for extreme aspect ratios, not the original size.
+  const thumbSize=fitImage(selected.width,selected.height,limits.thumbEdge);
+  const tc=document.createElement("canvas");tc.width=thumbSize.width;tc.height=thumbSize.height;
+  const context=tc.getContext("2d");if(!context)throw Error("PHOTO_ENCODE_FAILED");context.fillStyle="#fff";context.fillRect(0,0,tc.width,tc.height);context.drawImage(src.el,0,0,tc.width,tc.height);
+  let thumb:Blob;try{thumb=await encodeCanvas(tc,[0.70,0.50],"thumb");}finally{tc.width=0;tc.height=0;}
   verifyImagePair({bytes:new Uint8Array(await selected.blob.arrayBuffer()),type:selected.blob.type},{bytes:new Uint8Array(await thumb.arrayBuffer()),type:thumb.type},{width:selected.width,height:selected.height});
   return {full:selected.blob,thumb,width:selected.width,height:selected.height,format:selected.blob.type==="image/webp"?"WebP":"JPEG (suderinamumo režimas)",originalBytes:file.size,savedBytes:selected.blob.size+thumb.size};
- }finally{src?.close?.();}
+ });
 }
