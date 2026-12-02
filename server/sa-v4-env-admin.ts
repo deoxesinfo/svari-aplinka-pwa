@@ -11,8 +11,8 @@ export const ENV_ADMIN_EMAIL='cloudflare-admin@sa.invalid';
 export const ENV_ADMIN_EVENT='admin_env_bootstrap_v1';
 export const envAdminMode=e=>e.SA_V4_ADMIN_MODE==='env'||e.ADMIN_USERNAME!==undefined||e.ADMIN_PASSWORD!==undefined;
 export const envAdminConfigured=e=>envAdminMode(e)&&adminConfigIssue(e)===null;
-const EMPTY="(SELECT count(*) FROM sa_schema_versions)=7 AND (SELECT count(*) FROM sa_schema_versions WHERE version IN ('0001','0002','0003','0004','0005','0006','0007'))=7 AND NOT EXISTS(SELECT 1 FROM sa_organizations) AND NOT EXISTS(SELECT 1 FROM sa_users) AND NOT EXISTS(SELECT 1 FROM sa_memberships) AND NOT EXISTS(SELECT 1 FROM sa_sessions) AND NOT EXISTS(SELECT 1 FROM sa_account_tokens) AND NOT EXISTS(SELECT 1 FROM sa_account_directory) AND NOT EXISTS(SELECT 1 FROM sa_account_lifecycle_events)";
-const EMPTY_GUARD='INSERT INTO sa_organizations(id,name) SELECT CASE WHEN '+EMPTY+' THEN ? ELSE NULL END,?';
+import {emptyBootstrapPredicate} from './security/empty-bootstrap-schema.mjs';
+
 const ELIGIBLE=" FROM sa_users u JOIN sa_memberships m ON m.user_id=u.id JOIN sa_account_directory d ON d.organization_id=m.organization_id AND d.user_id=u.id JOIN sa_account_lifecycle_events a ON a.organization_id=m.organization_id AND a.subject_user_id=u.id AND a.actor_user_id=u.id WHERE u.email=? COLLATE NOCASE AND d.email=u.email COLLATE NOCASE AND u.password_hash IS NULL AND u.password_algorithm IS NULL AND u.suspended_at IS NULL AND u.deleted_at IS NULL AND m.role='admin' AND m.active=1 AND d.suspended_at IS NULL AND d.deleted_at IS NULL AND d.activation_required=0 AND (SELECT count(*) FROM sa_memberships WHERE user_id=u.id)=1 AND a.event_type=? AND (SELECT count(*) FROM sa_account_lifecycle_events WHERE event_type=?)=1";
 const LOOKUP='SELECT u.id'+ELIGIBLE+' LIMIT 1';
 const SESSION='INSERT INTO sa_sessions(id,user_id,session_token_hash,expires_at) SELECT ?,u.id,?,?'+ELIGIBLE+' RETURNING id';
@@ -52,6 +52,8 @@ export async function envAdminLogin({request:r,env:e}){
  // New installations only. Existing identities are never adopted or overwritten.
  // D1 batch is atomic; a concurrent bootstrap or a nonempty schema rolls back.
  stage='LOGIN_D1_BOOTSTRAP_UNAVAILABLE';
+ const EMPTY=await emptyBootstrapPredicate(db);
+ const EMPTY_GUARD='INSERT INTO sa_organizations(id,name) SELECT CASE WHEN '+EMPTY+' THEN ? ELSE NULL END,?';
  const guard=await db.prepare('SELECT CASE WHEN '+EMPTY+' THEN 1 ELSE 0 END AS allowed').first();
  if(guard?.allowed!==1)return fail(503,'LOGIN_BOOTSTRAP_BLOCKED');
  const org=crypto.randomUUID(),user=crypto.randomUUID();
