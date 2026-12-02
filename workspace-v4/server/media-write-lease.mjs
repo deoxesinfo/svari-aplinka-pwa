@@ -1,9 +1,10 @@
 // Explicit schema gate; physical deletion is disabled on 0008 and older deployments.
 import {mediaId} from "./media-environment.mjs";
 export async function mediaPurgeReady(db){
- const row=await db.prepare("SELECT version FROM sa_schema_versions WHERE version='0009' AND EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='sa_v4_media_write_leases') LIMIT 1").first();
+ const row=await db.prepare("SELECT version FROM sa_schema_versions WHERE version='0009' AND EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='sa_v4_media_write_leases') AND EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='sa_v4_media_lease_scope' AND tbl_name='sa_v4_media_write_leases') LIMIT 1").first();
  return row?.version==="0009";
 }
+export async function irreversiblePurgeEnabled(db,env,bucket){return env?.SA_V4_MEDIA_PURGE_ENABLED==="true"&&typeof bucket?.delete==="function"&&typeof bucket?.head==="function"&&await mediaPurgeReady(db);}
 export function leaseQueries(scope,photoId,leaseId,accessSQL){
  if(![scope.org,scope.userId,photoId,leaseId].every(mediaId)||!(/^[a-f0-9]{64}$/).test(scope.sessionHash)||!["admin","manager","worker"].includes(scope.role)||!accessSQL)throw Error("MEDIA_LEASE_INVALID");
  const a="EXISTS(SELECT 1 FROM ("+accessSQL+") a WHERE a.userId=? AND a.organizationId=? AND a.role=?)";

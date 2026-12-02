@@ -5,7 +5,7 @@ import {sameOriginPost} from "../../server/security/request-origin.ts";
 import {resolveMediaContext,mediaSchemaReady,mediaId} from "./media-environment.mjs";
 import {mediaReadQuery,mediaSummaryQuery,mediaTrashQuery,mediaListQuery,mediaCaptureQuery} from "./media-read-sql.mjs";
 import {targetQuery} from "./media-write-sql.mjs";
-import {mediaPurgeReady} from "./media-write-lease.mjs";
+import {irreversiblePurgeEnabled} from "./media-write-lease.mjs";
 import {purgeLockQuery,purgeFinalizeQueries,purgeVerifiedPair} from "./media-purge.mjs";
 import {readVerifiedMedia} from "./media-read-r2.mjs";
 const fail=(status:number,code:string)=>json(status,{ok:false,code});
@@ -53,11 +53,11 @@ export async function manageMediaStorage(ctx:any){
   if(request.method==="GET"){
    const q=mediaSummaryQuery(scope,CURRENT_ACCESS_SQL),row=await media.db.prepare(q.sql).bind(...q.args).first();
    if(!row)return fail(403,"MEDIA_ACCESS_DENIED");
-   return json(200,{ok:true,summary:row,recordedBytesOnly:true,physicalDeletionEnabled:await mediaPurgeReady(media.db)});
+   return json(200,{ok:true,summary:row,recordedBytesOnly:true,physicalDeletionEnabled:await irreversiblePurgeEnabled(media.db,ctx.env,media.bucket)});
   }
   let command;try{command=await readTrashCommand(request);}catch{return fail(400,"MEDIA_COMMAND_INVALID");}
   if(command.action==="purge"){
-   if(!await mediaPurgeReady(media.db))return fail(503,"MEDIA_PURGE_DISABLED");
+   if(!await irreversiblePurgeEnabled(media.db,ctx.env,media.bucket))return fail(503,"MEDIA_PURGE_DISABLED");
    const q=purgeLockQuery(scope,command.id,CURRENT_ACCESS_SQL);
    await purgeVerifiedPair({bucket:media.bucket,keys:q.keys,lock:()=>media.db.prepare(q.sql).bind(...q.args).first(),finalize:()=>media.db.batch(purgeFinalizeQueries(scope,command.id,CURRENT_ACCESS_SQL).map(s=>media.db.prepare(s.sql).bind(...s.args)))});
    return json(200,{ok:true,id:command.id,physicalDeletion:true});
@@ -91,6 +91,6 @@ export async function listMedia(ctx:any){
     job:{id:target.job_id,addressId:target.address_id,status:target.job_status,updatedAt:target.job_revision},
     remaining:Math.max(0,15-target.usedSlots)};
   }
-  return json(200,{ok:true,jobId:scope.jobId,addressId:scope.addressId,photos:out.results,capture,canManage:scope.role==="admin",canPurge:scope.role==="admin"&&await mediaPurgeReady(media.db),maxPhotos:15});
+  return json(200,{ok:true,jobId:scope.jobId,addressId:scope.addressId,photos:out.results,capture,canManage:scope.role==="admin",canPurge:scope.role==="admin"&&await irreversiblePurgeEnabled(media.db,ctx.env,media.bucket),maxPhotos:15});
  }catch{return fail(503,"MEDIA_READ_UNCONFIRMED");}
 }

@@ -58,6 +58,7 @@ function JobDialogContent({ jobId, onClose }: { jobId: string; onClose: () => vo
     if(busy||!draft.trim())return;
     try{await mutate("jobs",{action:"comment",id:job.id,expectedUpdatedAt:job.updatedAt,text:draft.trim()});setDraft("");toast.success("Pastaba išsaugota");}catch{toast.error("Pastabos išsaugojimas nepatvirtintas.");}
   };
+  const inspect=async(inspection:"patikrinta"|"taisyti")=>{if(busy||!done||job.inspection===inspection)return;try{await mutate("jobs",{action:"inspection",id:job.id,expectedUpdatedAt:job.updatedAt,inspection});toast.success(inspection==="patikrinta"?"Darbas patikrintas":"Pažymėta: reikia taisyti");}catch{toast.error("Patikrinimo rezultatas nepatvirtintas.");}};
   const changeStatus=async(status:"laukia"|"atlikta")=>{
     if(busy)return;
     if(status==="atlikta"&&(address?.gpsProtectionEnabled===true)){toast.error("GPS patikra bus aktyvuota V4.2.");return;}
@@ -141,14 +142,14 @@ function JobDialogContent({ jobId, onClose }: { jobId: string; onClose: () => vo
         <section className="card-surface space-y-3 p-4 sm:p-5">
           <h3 className="text-base font-bold">Patikrinimas ir istorija</h3>
           {!employee&&<div className="flex flex-wrap gap-2">
-            <Button variant="outline" disabled>
+            <Button variant={job.inspection==="patikrinta"?"default":"outline"} disabled={busy||!done||job.inspection==="patikrinta"} onClick={()=>inspect("patikrinta")}>
               <ShieldCheck /> Patikrinta
             </Button>
-            <Button variant="outline" disabled>
+            <Button variant={job.inspection==="taisyti"?"destructive":"outline"} disabled={busy||!done||job.inspection==="taisyti"} onClick={()=>inspect("taisyti")}>
               <AlertCircle /> Reikia taisyti
             </Button>
           </div>}
-          <p className="text-xs text-muted-foreground">Patikrinimo ir taisymo veiksmai dar nepasiekiami.</p>
+          {!done&&<p className="text-xs text-muted-foreground">Patikrinti galima užbaigtą darbą.</p>}
           {[...job.history].reverse().map((h, i) =>
             <div className="border-l-2 border-primary/20 pl-3 text-sm" key={i}>
               <p className="text-xs text-muted-foreground">{fmtDateTime(h.at)}</p>{h.text}

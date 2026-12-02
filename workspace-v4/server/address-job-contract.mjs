@@ -16,7 +16,7 @@ function checkRevision(previous,cmd){if(!previous||typeof cmd.expectedUpdatedAt!
 function timeOf(now,previous){if(typeof now!=="string"||!Number.isFinite(Date.parse(now)))throw Error("CORE_TIMESTAMP_INVALID");if(previous&&!Number.isFinite(Date.parse(previous.updatedAt)))throw Error("CORE_TIMESTAMP_INVALID");return new Date(Math.max(Date.parse(now),previous?Date.parse(previous.updatedAt)+1:0)).toISOString();}
 function assertCommand(cmd,actions){
  if(!obj(cmd)||!actions.includes(cmd.action))throw Error("CORE_COMMAND_INVALID");
- const keys=cmd.action==="create"?["action","data"]:cmd.action==="update"?["action","id","expectedUpdatedAt","data"]:cmd.action==="status"?["action","id","expectedUpdatedAt","status"]:cmd.action==="comment"?["action","id","expectedUpdatedAt","text"]:["action","id","expectedUpdatedAt"];
+ const keys=cmd.action==="create"?["action","data"]:cmd.action==="update"?["action","id","expectedUpdatedAt","data"]:cmd.action==="status"?["action","id","expectedUpdatedAt","status"]:cmd.action==="comment"?["action","id","expectedUpdatedAt","text"]:cmd.action==="inspection"?["action","id","expectedUpdatedAt","inspection"]:["action","id","expectedUpdatedAt"];
  if(Object.keys(cmd).sort().join(",")!==keys.sort().join(",")||cmd.action!=="create"&&(typeof cmd.id!=="string"||!cmd.id))throw Error("CORE_COMMAND_INVALID");
 }
 function history(job,at,text){
@@ -97,7 +97,7 @@ export function prepareAddress(cmd,addresses,id,now,today){
  return {entity:"addresses",action:cmd.action,expectedUpdatedAt:previous?.updatedAt??null,record:{...a,updatedAt},cascade};
 }
 export function prepareJob(cmd,state,id,now,author=null){
- assertCommand(cmd,["create","update","archive","restore","delete","restoreDeleted","status","comment"]);
+ assertCommand(cmd,["create","update","archive","restore","delete","restoreDeleted","status","comment","inspection"]);
  if(!obj(state)||!Array.isArray(state.jobs)||!Array.isArray(state.addresses)||!Array.isArray(state.people))throw Error("CORE_STATE_INVALID");
  const create=cmd.action==="create",previous=create?null:state.jobs.find(j=>j.id===cmd.id);
  if(!create)checkRevision(previous,cmd);
@@ -132,6 +132,10 @@ export function prepareJob(cmd,state,id,now,author=null){
    if(status==="atlikta"&&address?.gpsProtectionEnabled===true)throw Error("JOB_GPS_PROOF_REQUIRED");
    if(status==="atlikta"&&!available(address))throw Error("JOB_ADDRESS_UNAVAILABLE");
    j=history({...j,status,completedAt:status==="atlikta"?updatedAt:undefined,inspection:status==="laukia"?null:j.inspection},updatedAt,status==="atlikta"?"Darbas užbaigtas":"Darbas atidarytas iš naujo");
+  }else if(cmd.action==="inspection"){
+   const inspection=one(cmd.inspection,["patikrinta","taisyti"]);
+   if(j.status!=="atlikta"||!statusActive(address)||j.inspection===inspection)throw Error("JOB_STATE_INVALID");
+   j=history({...j,inspection},updatedAt,inspection==="patikrinta"?"Darbas patikrintas":"Reikia taisyti");
   }else if(cmd.action==="comment"){
    const text=txt(cmd.text,4000,true);
    if(!Array.isArray(j.comments)||j.comments.length>=1000)throw Error("CORE_COMMENT_LIMIT");
@@ -141,7 +145,7 @@ export function prepareJob(cmd,state,id,now,author=null){
  }
  if(typeof j.id!=="string"||!j.id||create&&state.jobs.some(x=>x.id===j.id))throw Error("CORE_ID_INVALID");
  // Proof fields can only come from the future dedicated GPS API, not this client command.
- delete j.gpsVerification;delete j.gpsOverride;delete j.gpsRequired;delete j.gpsRadiusMeters;
+ if(!["comment","inspection"].includes(cmd.action)){delete j.gpsVerification;delete j.gpsOverride;delete j.gpsRequired;delete j.gpsRadiusMeters;}
  return {entity:"jobs",action:cmd.action,expectedUpdatedAt:previous?.updatedAt??null,record:{...j,updatedAt}};
 }
 // Author is server-supplied, never a client command field.
