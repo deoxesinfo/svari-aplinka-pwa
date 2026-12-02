@@ -20,7 +20,7 @@ export function jobsForDay(jobs: Job[], day: string, today: string): Job[] {
 const PRIO: Record<Priority, number> = { auksta: 0, vidutine: 1, zema: 2 };
 
 /** Overdue first (oldest first), then pending by priority, completed at the bottom. */
-export function sortJobs(jobs: Job[], today: string): Job[] {
+export function sortJobs<T extends Job>(jobs: T[], today: string): T[] {
   return jobs.filter(j=>!j.archivedAt&&!j.deletedAt).sort((a, b) => {
     const ra = a.status === "atlikta" ? 2 : isOverdue(a, today) ? 0 : 1;
     const rb = b.status === "atlikta" ? 2 : isOverdue(b, today) ? 0 : 1;

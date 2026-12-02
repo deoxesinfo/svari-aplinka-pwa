@@ -20,7 +20,7 @@ export function JobPhotoCaptureCandidate({address,job,role,enabled,remaining,dis
  useEffect(()=>{if(message!=="Nuotrauka išsaugota.")return;const timer=setTimeout(()=>setMessage(""),3000);return()=>clearTimeout(timer)},[message]);
  const locate=()=>locationForObject(address,currentLocation,p=>checkPosition(address,job,role,p,undefined,new Date().toISOString(),"verify"));
  async function prepare(){
-  if(!enabled||disabled||lock.current||hasPending||remaining===0)return;const e=epoch.current;lock.current=true;setBusy(true);setHelp(null);setMessage("");
+  if(!enabled||disabled||lock.current||hasPending||remaining===0)return;const e=epoch.current;lock.current=true;setBusy(true);setHelp(null);setMessage("");setPhase("Tikrinama GPS vieta…");
   try{await locate();if(e===epoch.current){preparedAt.current=Date.now();setReady(true)}}
   catch(err){if(e===epoch.current){setReady(false);setHelp(gpsHelpCode(err))}}
   finally{if(e===epoch.current){lock.current=false;setBusy(false)}}

@@ -57,13 +57,15 @@ export async function manageMediaStorage(ctx:any){
    if(result.success!==true||!Array.isArray(result.results)||result.results.length!==1)return fail(403,"MEDIA_ACCESS_DENIED");
    const row=result.results[0],prefix=(media.mode==="production"?"sa-v3-prod/":"sa-v3-test/")+scope.org+"/";
    const r2=await scopedR2Usage(media.bucket,prefix);
-   return json(200,{ok:true,summary:row,recordedBytesOnly:true,physicalDeletionEnabled:await irreversiblePurgeEnabled(media.db,ctx.env,media.bucket),usage:{d1Bytes:databaseSize(result.meta),r2OrganizationBytes:r2?.bytes??null,r2OrganizationObjects:r2?.objects??null,measuredAt:new Date().toISOString()}});
+   // Historical deletions were not retained; only verified V4.4 audit events are counted.
+   let purgeStats=null;try{const p=await media.db.prepare("SELECT count(*) AS records,coalesce(sum(json_extract(l.details_json,'$.recordedFullBytes')+json_extract(l.details_json,'$.recordedThumbBytes')),0) AS bytes FROM ("+CURRENT_ACCESS_SQL+") a JOIN sa_activity_log l ON l.organization_id=a.organizationId WHERE a.role='admin' AND l.action='photo.purge' AND l.subject_type='photo' AND json_extract(l.details_json,'$.verifiedAbsent')=1").bind(scope.sessionHash).first();if(Number.isSafeInteger(p?.records)&&p.records>=0&&Number.isSafeInteger(p?.bytes)&&p.bytes>=0)purgeStats={records:p.records,recordedBytes:p.bytes};}catch{/* Unknown, not zero. */}
+   return json(200,{ok:true,summary:row,recordedBytesOnly:true,physicalDeletionEnabled:await irreversiblePurgeEnabled(media.db,ctx.env,media.bucket),usage:{d1Bytes:databaseSize(result.meta),r2OrganizationBytes:r2?.bytes??null,r2OrganizationObjects:r2?.objects??null,purgeStats,measuredAt:new Date().toISOString()}});
   }
   let command;try{command=await readTrashCommand(request);}catch{return fail(400,"MEDIA_COMMAND_INVALID");}
   if(command.action==="purge"){
    if(!await irreversiblePurgeEnabled(media.db,ctx.env,media.bucket))return fail(503,"MEDIA_PURGE_DISABLED");
-   const q=purgeLockQuery(scope,command.id,CURRENT_ACCESS_SQL);
-   await purgeVerifiedPair({bucket:media.bucket,keys:q.keys,lock:()=>media.db.prepare(q.sql).bind(...q.args).first(),finalize:()=>media.db.batch(purgeFinalizeQueries(scope,command.id,CURRENT_ACCESS_SQL).map(s=>media.db.prepare(s.sql).bind(...s.args)))});
+   const q=purgeLockQuery(scope,command.id,CURRENT_ACCESS_SQL,true);
+   await purgeVerifiedPair({bucket:media.bucket,keys:q.keys,requireAudit:true,lock:()=>media.db.prepare(q.sql).bind(...q.args).first(),finalize:row=>media.db.batch(purgeFinalizeQueries(scope,command.id,CURRENT_ACCESS_SQL,row).map(s=>media.db.prepare(s.sql).bind(...s.args)))});
    return json(200,{ok:true,id:command.id,physicalDeletion:true});
   }
   const q=mediaTrashQuery(scope,command.id,command.action,command.confirmed,CURRENT_ACCESS_SQL);
