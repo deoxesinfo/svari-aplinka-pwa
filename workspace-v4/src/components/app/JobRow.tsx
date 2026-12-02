@@ -9,7 +9,7 @@ import { isOverdue } from "@/lib/scheduling";
 import { fmtShort, overdueLabel, todayISO } from "@/lib/dates";
 import { JOB_TYPE_LABEL, type Job } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { MapsLink } from "./MapsLink";
+import { MapsLink,MapPinLink } from "./MapsLink";
 import { hasConfirmedPin } from "@/lib/address-gps";
 
 export function JobRow({ job, showDate }: { job: CoreJob; showDate?: boolean }) {
@@ -111,6 +111,7 @@ export function JobRow({ job, showDate }: { job: CoreJob; showDate?: boolean }) 
           <ChevronRight aria-hidden="true" className="mt-2 size-5 shrink-0 text-muted-foreground"/>
         </button>
         {address&&<div className="relative flex items-center justify-end gap-2 border-t border-border/70 px-3 py-2.5 sm:px-4" data-testid="job-card-footer">
+          <MapPinLink street={address.street} city={address.city} latitude={address.latitude} longitude={address.longitude} confirmed={hasConfirmedPin(address)}/>
           <MapsLink street={address.street} city={address.city}
             {...(address.latitude===undefined?{}:{latitude:address.latitude})}
             {...(address.longitude===undefined?{}:{longitude:address.longitude})}

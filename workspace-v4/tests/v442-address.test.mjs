@@ -1,0 +1,3 @@
+import test from "node:test";import assert from "node:assert/strict";import {splitStreet,joinStreet,cityFields,joinCity} from "../src/lib/address-fields.mjs";
+test("separate address inputs retain existing combined GPS identity",()=>{for(const s of ["Partizanu g 166","Partizanų g. 166A","Kovo 11-osios g. 12B","Gatvė 15–17","Neaiškus adresas"]){const p=splitStreet(s);assert.equal(joinStreet(p.street,p.number),s);}assert.equal(splitStreet("Kovo 11-osios g. 12B").number,"12B");});
+test("city choice roundtrips existing values",()=>{for(const s of ["Kaunas","Vilnius","Kauno rajonas","Garliava, Kauno rajonas","Klaipėda"]){const p=cityFields(s);assert.equal(joinCity(p.choice,p.custom),s);}});

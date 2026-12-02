@@ -11,7 +11,7 @@ import type { Address, Job, Person } from "@/lib/types";
 const colors={primary:"#376d50",secondary:"#d9a14c",compare:"#5366c5",muted:"#9fb0a6",danger:"#c96b57"};
 type Metric="work"|"cleaning"|"buildings"|"personnel";
 function Tile({label,value,icon:Icon,description}:{label:string,value:number|string,icon:typeof Building2,description?:string}){
- return <div className="card-surface p-4"><div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground"><Icon className="size-4 text-primary"/>{label}</div>
+ return <div className="card-surface min-w-0 p-3"><div className="flex items-start gap-2 text-xs font-semibold text-muted-foreground"><Icon className="size-4 shrink-0 text-primary"/><span className="min-w-0 break-words">{label}</span></div>
    <div className="mt-2 text-2xl font-bold tabular-nums">{value}</div>
    {description&&<p className="mt-1 text-xs text-muted-foreground">{description}</p>}</div>;
 }
@@ -93,8 +93,9 @@ function AnalyticsPage(){
  })).sort((a,b)=>b.completed-a.completed),[people,filtered,period]);
  const currentObjects=addresses.filter(a=>!a.deletedAt&&!a.archivedAt&&activeObject(a));
  return <div>
-  <PageHeader title="Analitika" subtitle="Pasirinktiniai laikotarpiai, darbo statistika ir palyginimai · D1"/>
-  <section className="card-surface mb-5 space-y-3 p-4">
+  <PageHeader title="Analitika" subtitle="Veiklos ir rezultatų apžvalga"/>
+  <section className="mb-4 rounded-xl bg-primary p-3 text-primary-foreground"><h2 className="mb-2 text-sm font-semibold">Svarbiausia šiandien</h2><div className="grid grid-cols-3 gap-2">{[["Suplanuota",filtered.filter(j=>!j.archivedAt&&j.date===today).length],["Liko atlikti",filtered.filter(j=>!j.archivedAt&&j.status==="laukia"&&j.date<=today).length],["Užbaigta",filtered.filter(j=>!j.archivedAt&&j.completedAt?.slice(0,10)===today).length]].map(([label,value])=><div key={label} className="min-w-0"><div className="text-2xl font-bold tabular-nums">{value}</div><div className="text-xs">{label}</div></div>)}</div></section>
+  <section className="card-surface mb-4 space-y-3 p-3">
     <h2 className="font-semibold">Pagrindinės suvestinės laikotarpis</h2>
     <div className="grid gap-3 sm:grid-cols-[2fr_1fr]">
       <Dates label="Statistikos datos" span={period} onChange={setPeriod}/>
@@ -107,28 +108,28 @@ function AnalyticsPage(){
     </div>
     <p className="text-xs text-muted-foreground">Žemiau kiekviena diagrama turi savo kalendorių ir palyginimo pasirinkimą.</p>
   </section>
-  <h2 className="mb-3 text-lg font-bold">Objektų suvestinė</h2>
-  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-    <Tile icon={Building2} label="Šiuo metu aktyvūs namai" value={currentObjects.length} description="Dabartinė būsena, nepriklauso nuo datų"/>
-    <Tile icon={Building2} label="Laiptinių objektai" value={currentObjects.filter(a=>a.type!=="teritorija").length} description="Dabartinis objektų skaičius"/>
-    <Tile icon={Building2} label="Teritorijų objektai" value={currentObjects.filter(a=>a.type!=="laiptine").length} description="Dabartinis objektų skaičius"/>
-    <Tile icon={Users} label="Šiuo metu dirba" value={people.filter(p=>p.status==="aktyvus").length} description="Dabartinė personalo būsena"/>
+  <h2 className="mb-2 text-lg font-bold">Objektų suvestinė</h2><p className="mb-2 text-xs text-muted-foreground">Dabartinė būsena ir pasirinkto laikotarpio pokyčiai.</p>
+  <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+    <Tile icon={Building2} label="Šiuo metu aktyvūs namai" value={currentObjects.length} description="Dabar"/>
+    <Tile icon={Building2} label="Laiptinių objektai" value={currentObjects.filter(a=>a.type!=="teritorija").length} description="Dabar"/>
+    <Tile icon={Building2} label="Teritorijų objektai" value={currentObjects.filter(a=>a.type!=="laiptine").length} description="Dabar"/>
+    <Tile icon={Users} label="Šiuo metu dirba" value={people.filter(p=>p.status==="aktyvus").length} description="Dabar"/>
   </div>
   {!valid?<p className="my-4 rounded-lg border p-3 text-sm text-destructive">Pasirinkite galiojantį laikotarpį.</p>:<>
-    <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4">
       <Tile icon={TrendingUp} label="Nauji objektai" value={stats?.newObjects??0} description="Pagal aptarnavimo arba įrašymo datą"/>
       <Tile icon={TrendingDown} label="Nebeteikiamos paslaugos" value={stats?.lostObjects??0} description="Pagal pabaigos datą"/>
       <Tile icon={ClipboardCheck} label="Aptarnauti unikalūs namai" value={stats?.uniqueBuildings??0} description="Turėjo užbaigtų darbų"/>
       <Tile icon={ClockAlert} label="Išėjo darbuotojai" value={stats?.leaves??0} description="Pagal darbo laikotarpius"/>
     </div>
     <h2 className="mb-3 mt-7 text-lg font-bold">Darbai per pasirinktą laikotarpį</h2>
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
       <Tile icon={BarChart3} label="Suplanuota" value={stats?.planned??0}/>
       <Tile icon={ClipboardCheck} label="Užbaigta" value={stats?.completed??0}/>
       <Tile icon={ClipboardCheck} label="Laiptinės" value={stats?.stairwell??0}/>
       <Tile icon={ClipboardCheck} label="Teritorijos" value={stats?.territory??0}/>
     </div>
-    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+    <div className="mt-3 grid grid-cols-2 gap-2">
       <Tile icon={ClipboardCheck} label="Atlikti patikrinimai" value={stats?.inspections??0}/>
       <Tile icon={Users} label="Pradėjo dirbti" value={stats?.hires??0}/>
     </div>

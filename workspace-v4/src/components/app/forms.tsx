@@ -11,8 +11,9 @@ import { Field, inputCls, textareaCls } from "./ui-bits";
 import { AddressLocationPicker } from "./AddressLocationPicker";
 import { hasConfirmedPin } from "@/lib/address-gps";
 import { isAvailableJobAddress, selectDefaultJobAddressId } from "@/lib/job-address";
+import {splitStreet,joinStreet,cityFields,joinCity} from "@/lib/address-fields.mjs";
 
-const emptyAddress: AddressInput = { street: "", city: "", gpsProtectionEnabled:false, type: "abu", status: "aktyvus", isPriority: false, entrances: 1, stairwellVisitsPerWeek: 1, territoryVisitsPerWeek: 1, instructions: "", accessCode: "", notes: "" };
+const emptyAddress: AddressInput = { street: "", city: "Kaunas", gpsProtectionEnabled:false, type: "abu", status: "aktyvus", isPriority: false, entrances: 1, stairwellVisitsPerWeek: 1, territoryVisitsPerWeek: 1, instructions: "", accessCode: "", notes: "" };
 
 export function AddressFormDialog({
   open, onOpenChange, address, onSaved,
@@ -20,18 +21,19 @@ export function AddressFormDialog({
  const toast=useRouteToast();
   const {busy,mutate}=useCoreData();
   const [v, setV] = useState<AddressInput>(emptyAddress);
+  const [parts,setParts]=useState(()=>splitStreet("")),[city,setCity]=useState(()=>cityFields("Kaunas"));
   useEffect(() => {
-    if (open) setV(address ? { ...address } : emptyAddress);
+    if (open){const initial=address?{...address}:{...emptyAddress};setV(initial);setParts(splitStreet(initial.street));setCity(cityFields(initial.city));}
   }, [open, address]);
   const up = <K extends keyof AddressInput>(k: K, val: AddressInput[K]) => setV((s) => ({
     ...s,[k]:val,
-    ...(k==="street"||k==="city"?{latitude:undefined,longitude:undefined,gpsLocationConfirmed:false,gpsReference:undefined}:{}),
+    ...((k==="street"||k==="city")&&s[k]!==val?{latitude:undefined,longitude:undefined,gpsLocationConfirmed:false,gpsReference:undefined}:{}),
   }));
   const patchGps=(patch:Partial<AddressInput>)=>setV(s=>({...s,...patch}));
 
   const submit = async(e: FormEvent) => {
     e.preventDefault();
-    if (!v.street.trim() || !v.city.trim()) return toast.error("Įveskite gatvę ir miestą");
+    if (!parts.street.trim() || !v.street.trim() || !v.city.trim() || (city.choice==="Kauno rajonas"&&!city.custom.trim()&&(!address||address.city!==v.city))) return toast.error("Įveskite gatvę ir miestą");
     if(v.gpsProtectionEnabled&&!hasConfirmedPin(v))return toast.error("GPS apsaugai patvirtinkite tikslią objekto vietą žemėlapyje");
     const saved: AddressInput = { ...v,
       stairwellVisitsPerWeek: v.type === "teritorija" ? undefined : v.stairwellVisitsPerWeek,
@@ -49,20 +51,22 @@ export function AddressFormDialog({
       <DialogContent className="max-h-[90dvh] w-[calc(100vw-1.25rem)] max-w-lg min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6 sm:p-6">
         <DialogHeader>
           <DialogTitle>{address ? "Redaguoti adresą" : "Naujas adresas"}</DialogTitle>
-          <DialogDescription>Adresai išsaugomi prisijungusios įmonės Cloudflare D1 duomenų bazėje.</DialogDescription>
+          <DialogDescription className="sr-only">Objekto adreso ir aptarnavimo duomenys.</DialogDescription>
         </DialogHeader>
-        <form onSubmit={submit} className="grid gap-4">
-          <div className="grid gap-4 sm:grid-cols-[2fr_1fr]">
-            <Field label="Gatvė, namo nr."><input className={inputCls} value={v.street} onChange={(e) => up("street", e.target.value)} placeholder="Pavyzdžio g. 12" autoFocus /></Field>
-            <Field label="Miestas"><input className={inputCls} value={v.city} onChange={(e) => up("city", e.target.value)} placeholder="Kaunas" /></Field>
+        <form onSubmit={submit} className="grid min-w-0 grid-cols-1 gap-3 [&_input]:min-w-0 [&_input]:max-w-full [&_select]:min-w-0">
+          <div className="grid min-w-0 grid-cols-[minmax(0,7fr)_minmax(0,3fr)] gap-2">
+            <Field label="Gatvė"><input className={inputCls} value={parts.street} onChange={e=>{const p={...parts,street:e.target.value};setParts(p);up("street",joinStreet(p.street,p.number));}} placeholder="Pavyzdžio g." autoFocus /></Field>
+            <Field label="Namo nr."><input className={inputCls} value={parts.number} onChange={e=>{const p={...parts,number:e.target.value};setParts(p);up("street",joinStreet(p.street,p.number));}} placeholder="12A"/></Field>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Miestas"><select className={inputCls} value={city.choice} onChange={e=>{const p={choice:e.target.value,custom:""};setCity(p);up("city",joinCity(p.choice,p.custom));}}>{["Kaunas","Kauno rajonas","Vilnius","Kitas"].map(c=><option key={c}>{c}</option>)}</select></Field>
+          {(city.choice==="Kitas"||city.choice==="Kauno rajonas")&&<Field label={city.choice==="Kitas"?"Miestas arba gyvenvietė":"Gyvenvietė"}><input className={inputCls} value={city.custom} onChange={e=>{const p={...city,custom:e.target.value};setCity(p);up("city",joinCity(p.choice,p.custom));}} placeholder="Įveskite pavadinimą"/></Field>}
+          <div className="grid gap-3">
             <Field label="Valymo tipas">
               <select className={inputCls} value={v.type} onChange={(e) => up("type", e.target.value as AddressInput["type"])}>
                 {Object.entries(ADDRESS_TYPE_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
               </select>
             </Field>
-            <Field label="Laiptinių skaičius"><input type="number" min={0} className={inputCls} value={v.entrances} onChange={(e) => up("entrances", Math.max(0, Number(e.target.value)))} /></Field>
+            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2"><Field label="Laiptinių skaičius"><input type="number" min={0} className={inputCls} value={v.entrances} onChange={(e) => up("entrances", Math.max(0, Number(e.target.value)))} /></Field><Field label="Laiptinės kodas"><input className={inputCls} value={v.accessCode} onChange={e=>up("accessCode",e.target.value)} autoComplete="off"/></Field></div>
           </div>
           <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-amber-300 bg-amber-50/60 p-3">
             <input type="checkbox" className="mt-1 size-5 accent-amber-600" checked={Boolean(v.isPriority)} onChange={e=>up("isPriority",e.target.checked)}/>
@@ -96,9 +100,6 @@ export function AddressFormDialog({
 </div>
           <AddressLocationPicker value={v} onChange={patchGps}/>
           <Field label="Valymo instrukcijos"><textarea className={textareaCls} value={v.instructions} onChange={(e) => up("instructions", e.target.value)} /></Field>
-          <Field label="Patekimo kodas" hint="Neskelbkite prieigos kodų neįgaliotiems darbuotojams.">
-            <input className={inputCls} value={v.accessCode} onChange={(e) => up("accessCode", e.target.value)} />
-          </Field>
           <Field label="Pastabos"><textarea className={textareaCls} value={v.notes} onChange={(e) => up("notes", e.target.value)} /></Field>
           <DialogFooter className="mt-3 flex flex-col-reverse gap-4 border-t pt-5 pb-[max(1rem,env(safe-area-inset-bottom))] sm:flex-row sm:gap-4 sm:space-x-0 [&>button]:min-h-11">
             <Button type="button" variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>Atšaukti</Button>

@@ -10,6 +10,7 @@ import {staffReadPlan} from "@/lib/staff-scope.mjs";
 import { canView,canEdit,moduleForPath,useSAAccess,SA_MODULES } from "@/lib/sa-access";
 import { cn } from "@/lib/utils";
 import {previewIndicator} from "@/lib/ux-contract.mjs";
+import {SA_RELEASE_VERSION} from "@/lib/release-version";
 
 export const NAV = [
   { to: "/", label: "Apžvalga", icon: LayoutDashboard },
@@ -122,9 +123,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         >
           {collapsed ? <PanelLeftOpen className="size-4" /> : <><PanelLeftClose className="size-4" /> Suskleisti</>}
         </button>
-        <button type="button" onClick={()=>void logout()} className="mt-1 flex shrink-0 items-center justify-center gap-2 rounded-lg px-3 py-3 text-sm text-sidebar-foreground hover:bg-sidebar-accent/60" aria-label="Atsijungti"><LogOut className="size-4"/>{!collapsed&&"Atsijungti"}</button>
-        {!collapsed&&previewIndicator(location.hostname)&&<p className="mt-1 shrink-0 text-center text-[10px] text-sidebar-foreground/50" title="Publikuotos PWA versijos identifikatorius">
-          Versija {"V4.4.1"}
+        <button type="button" onClick={()=>void logout()} className="mt-1 flex shrink-0 items-center justify-center gap-2 rounded-lg px-3 py-3 text-sm text-sidebar-foreground hover:bg-sidebar-accent/60" aria-label={"Atsijungti · "+SA_RELEASE_VERSION}><LogOut className="size-4"/>{!collapsed&&"Atsijungti"}</button>
+        {!collapsed&&<p className="mt-1 shrink-0 text-center text-[10px] text-sidebar-foreground/50" title="Publikuotos PWA versijos identifikatorius">
+          Versija {SA_RELEASE_VERSION}{previewIndicator(location.hostname)?" · TEST":""}
         </p>}
       </aside>
 
@@ -141,6 +142,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-6"><NavList onNavigate={() => setDrawer(false)} /></div>
             <button type="button" onClick={()=>void logout()} className="mb-[env(safe-area-inset-bottom)] flex shrink-0 items-center gap-3 border-t border-sidebar-border px-3 py-4 text-sm font-medium text-sidebar-foreground"><LogOut className="size-5"/> Atsijungti</button>
+            <p className="shrink-0 pb-[max(.5rem,env(safe-area-inset-bottom))] text-center text-xs text-sidebar-foreground/60">Švari Aplinka · {SA_RELEASE_VERSION}{previewIndicator(location.hostname)?" · TEST":""}</p>
           </div>
         </div>
       )}
