@@ -1,0 +1,61 @@
+import {dispatch} from "../../server/sa-v4-auth.ts";
+import {json,cookieValue,sha256} from "../../server/sa-v3-access.ts";
+import {CURRENT_ACCESS_SQL} from "../../server/sa-v3-current-access.ts";
+import {sameOriginPost} from "../../server/security/request-origin.ts";
+import {resolveMediaContext,mediaSchemaReady,mediaId} from "./media-environment.mjs";
+import {mediaReadQuery,mediaSummaryQuery,mediaTrashQuery} from "./media-read-sql.mjs";
+import {readVerifiedMedia} from "./media-read-r2.mjs";
+const fail=(status:number,code:string)=>json(status,{ok:false,code});
+const hashBytes=async(b:Uint8Array)=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",b))).map(n=>n.toString(16).padStart(2,"0")).join("");
+async function authorized(ctx:any,adminOnly=false){
+ const media=resolveMediaContext(ctx.request,ctx.env);
+ if(!media)return fail(403,"MEDIA_DISABLED");
+ const token=cookieValue(ctx.request);if(!token)return fail(401,"LOGIN_REQUIRED");
+ const access=await dispatch({...ctx,request:new Request(ctx.request.url,{method:"GET",headers:{cookie:ctx.request.headers.get("cookie")||""}})},"access");
+ if(access.status!==200)return access;
+ const p=await access.json();
+ if(p.ok!==true||!mediaId(p.user?.id)||!mediaId(p.organization?.id)||!["admin","worker","manager"].includes(p.role)||
+    p.role!=="admin"&&(adminOnly||!media.staffEnabled||!["view","edit"].includes(p.permissions?.jobs)||!["view","edit"].includes(p.permissions?.photos)))return fail(403,"MEDIA_ACCESS_DENIED");
+ if(!await mediaSchemaReady(media.db))return fail(503,"MEDIA_SCHEMA_NOT_READY");
+ return {media,scope:{mediaMode:media.mode,org:p.organization.id,userId:p.user.id,role:p.role,sessionHash:await sha256(token)}};
+}
+export async function readMedia(ctx:any){
+ if(ctx.request.method!=="GET")return fail(405,"METHOD_NOT_ALLOWED");
+ const p=new URL(ctx.request.url).searchParams;
+ if([...p.keys()].sort().join(",")!=="addressId,id,jobId,kind"||![p.get("addressId"),p.get("jobId"),p.get("id")].every(mediaId)||!["full","thumb"].includes(p.get("kind")||""))return fail(400,"MEDIA_QUERY_INVALID");
+ try{
+  const a=await authorized(ctx);if(a instanceof Response)return a;
+  const {media,scope}=a,id=p.get("id")!,kind=p.get("kind")!;
+  const q=mediaReadQuery({...scope,addressId:p.get("addressId"),jobId:p.get("jobId")},id,CURRENT_ACCESS_SQL);
+  const object=await readVerifiedMedia({bucket:media.bucket,mode:media.mode,org:scope.org,id,kind,sha:hashBytes,load:()=>media.db.prepare(q.sql).bind(...q.args).first()});
+  if(!object)return fail(404,"NOT_FOUND");
+  return new Response(object.bytes,{headers:{"content-type":object.mime,"cache-control":"private, no-store","x-content-type-options":"nosniff","cross-origin-resource-policy":"same-origin","referrer-policy":"no-referrer","content-security-policy":"default-src 'none'; frame-ancestors 'none'"}});
+ }catch{return fail(503,"MEDIA_READ_UNCONFIRMED");}
+}
+async function readTrashCommand(request:Request){
+ if(request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase()!=="application/json"||!request.body)throw Error("MEDIA_COMMAND_INVALID");
+ const reader=request.body.getReader(),buffer=new Uint8Array(1024);let n=0;
+ try{for(;;){const {done,value}=await reader.read();if(done)break;if(n+value.length>buffer.length){await reader.cancel();throw Error("MEDIA_COMMAND_INVALID");}buffer.set(value,n);n+=value.length;}}finally{reader.releaseLock();}
+ const d=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(buffer.subarray(0,n)));
+ if(!d||typeof d!=="object"||Array.isArray(d)||Object.keys(d).sort().join(",")!=="action,confirmed,id"||!mediaId(d.id)||!["trash","restore"].includes(d.action)||d.confirmed!==true)throw Error("MEDIA_COMMAND_INVALID");
+ return d;
+}
+export async function manageMediaStorage(ctx:any){
+ const request=ctx.request;
+ if(!["GET","POST"].includes(request.method))return fail(405,"METHOD_NOT_ALLOWED");
+ if(new URL(request.url).search||request.method==="POST"&&!sameOriginPost(request))return fail(403,"ORIGIN_DENIED");
+ try{
+  const a=await authorized(ctx,true);if(a instanceof Response)return a;
+  const {media,scope}=a;
+  if(request.method==="GET"){
+   const q=mediaSummaryQuery(scope,CURRENT_ACCESS_SQL),row=await media.db.prepare(q.sql).bind(...q.args).first();
+   if(!row)return fail(403,"MEDIA_ACCESS_DENIED");
+   return json(200,{ok:true,summary:row,recordedBytesOnly:true,physicalDeletionEnabled:false});
+  }
+  let command;try{command=await readTrashCommand(request);}catch{return fail(400,"MEDIA_COMMAND_INVALID");}
+  const q=mediaTrashQuery(scope,command.id,command.action,command.confirmed,CURRENT_ACCESS_SQL);
+  const row=await media.db.prepare(q.sql).bind(...q.args).first();
+  if(!row||row.id!==command.id)return fail(409,"MEDIA_STATE_CONFLICT");
+  return json(200,{ok:true,id:row.id,trashedAt:row.trashed_at,physicalDeletion:false});
+ }catch{return fail(503,"MEDIA_STORAGE_UNCONFIRMED");}
+}
