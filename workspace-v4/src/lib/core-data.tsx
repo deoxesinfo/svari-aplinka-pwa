@@ -1,5 +1,7 @@
 import {createContext,useContext,useEffect,useRef,useState,type ReactNode} from "react";
 import {Button} from "@/components/ui/button";
+import {LoadingIndicator} from "@/components/app/LoadingIndicator";
+import {shouldRefreshCore} from "./ux-contract.mjs";
 import {useWorkspace} from "./workspace";
 import {COLLECTIONS,collectPages,confirmMutation} from "./core-client-contract.mjs";
 import type {Person,Address,Job,RecruitmentLink} from "./types";
@@ -12,8 +14,9 @@ export type CoreSchedule={id:string;address_id:string;person_id:string;recurrenc
 type Data={people:CorePerson[];addresses:CoreAddress[];jobs:CoreJob[];recruitmentLinks:RecruitmentLink[];schedules:CoreSchedule[]};
 type Command={action:string;id?:string;expectedUpdatedAt?:string;data?:unknown;[key:string]:unknown};
 type State={data:Data;busy:boolean;mutate:(kind:string,command:Command)=>Promise<any>;fillSchedules:(today:string,offset?:number)=>Promise<{processed:number;generated:number;remaining:number;nextOffset:number|null}>};
-const Ctx=createContext<State|null>(null);
-export function useCoreData(){const ctx=useContext(Ctx);if(!ctx)throw Error("CORE_DATA_REQUIRED");return ctx;}
+type ProviderState=Omit<State,"data">&{data:Data|null;error:string;retry:()=>void;refreshIfStale:()=>void};
+const Ctx=createContext<ProviderState|null>(null);
+export function useCoreData():State{const ctx=useContext(Ctx);if(!ctx?.data)throw Error("CORE_DATA_REQUIRED");return {...ctx,data:ctx.data};}
 class ApiError extends Error{constructor(public status:number,public code:string){super(code);}}
 async function api(path:string,signal:AbortSignal,command?:Command){
  const controller=new AbortController(),abort=()=>controller.abort();
@@ -38,17 +41,25 @@ async function readAll(signal:AbortSignal):Promise<Data>{
 }
 const writePath:Record<string,string>={people:"people",addresses:"addresses",jobs:"jobs",recruitmentLinks:"recruitment",schedules:"schedules"};
 export function CoreDataGate({children}:{children:ReactNode}){
- const {session}=useWorkspace();
- if(session.role!=="admin")return <section className="card-surface p-5" role="alert">Administratoriaus duomenys neprieinami.</section>;
- return <AdminCoreDataGate key={session.organization.id+":"+session.user.id}>{children}</AdminCoreDataGate>;
+ const {session}=useWorkspace(),ctx=useContext(Ctx);
+ // Keep one verified in-memory admin snapshot across routes, not across sessions.
+ useEffect(()=>{ctx?.refreshIfStale();},[]);
+ if(session.role!=="admin"||!ctx)return <section className="card-surface p-5" role="alert">Administratoriaus duomenys neprieinami.</section>;
+ if(!ctx.data)return ctx.error?<section className="card-surface p-5 space-y-3"><p role="alert">{ctx.error}</p><Button variant="outline" onClick={ctx.retry}>Atnaujinti</Button></section>:<LoadingIndicator/>;
+ return <>{children}</>;
 }
-function AdminCoreDataGate({children}:{children:ReactNode}){
+export function CoreDataProvider({children}:{children:ReactNode}){
+ const {session}=useWorkspace();
+ if(session.role!=="admin")return <>{children}</>;
+ return <AdminCoreDataProvider key={session.organization.id+":"+session.user.id}>{children}</AdminCoreDataProvider>;
+}
+function AdminCoreDataProvider({children}:{children:ReactNode}){
  const {session}=useWorkspace();
  const [data,setData]=useState<Data|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(""),[retry,setRetry]=useState(0);
- const epoch=useRef(0),lock=useRef(false),controller=useRef<AbortController|null>(null);
+ const epoch=useRef(0),lock=useRef(false),controller=useRef<AbortController|null>(null),loadedAt=useRef(0);
  useEffect(()=>{
-  const current=++epoch.current,c=new AbortController();controller.current=c;lock.current=false;setBusy(false);setData(null);setError("");
-  void readAll(c.signal).then(d=>{if(current===epoch.current&&!c.signal.aborted)setData(d);}).catch(()=>{if(current===epoch.current&&!c.signal.aborted)setError("Nepavyko patvirtinti visų D1 duomenų. Daliniai duomenys nerodomi.");});
+  const current=++epoch.current,c=new AbortController();controller.current=c;lock.current=true;setBusy(true);setError("");
+  void readAll(c.signal).then(d=>{if(current===epoch.current&&!c.signal.aborted){loadedAt.current=Date.now();setData(d);}}).catch(()=>{if(current===epoch.current&&!c.signal.aborted){setData(null);setError("Nepavyko įkelti duomenų. Atnaujinkite.");}}).finally(()=>{if(current===epoch.current){lock.current=false;setBusy(false);}});
   return()=>{++epoch.current;c.abort();controller.current?.abort();lock.current=false;};
  },[session.organization.id,session.user.id,retry]);
  async function mutate(kind:string,command:Command){
@@ -57,7 +68,7 @@ function AdminCoreDataGate({children}:{children:ReactNode}){
   let acknowledged=false;
   try{
    const result=confirmMutation(kind,command,await api("/api/workspace/"+writePath[kind],c.signal,command));acknowledged=true;
-   try{const updated=await readAll(c.signal);if(current===epoch.current&&!c.signal.aborted)setData(updated);}
+   try{const updated=await readAll(c.signal);if(current===epoch.current&&!c.signal.aborted){loadedAt.current=Date.now();setData(updated);}}
    catch{if(current===epoch.current&&!c.signal.aborted){setData(null);setError("Pakeitimas išsaugotas, bet naujausių D1 duomenų patvirtinti nepavyko. Atnaujinkite. Nekartokite įrašymo.");}}
    return result;
   }catch(e){
@@ -72,11 +83,12 @@ function AdminCoreDataGate({children}:{children:ReactNode}){
   try{
    const result=await runFill(commands.slice(offset),command=>api("/api/workspace/schedules",c.signal,command),c.signal);
    const updated=await readAll(c.signal);
-   if(current===epoch.current&&!c.signal.aborted)setData(updated);
+   if(current===epoch.current&&!c.signal.aborted){loadedAt.current=Date.now();setData(updated);}
    return {...result,nextOffset:result.remaining?offset+result.processed:null};
   }catch(e){if(current===epoch.current&&!c.signal.aborted){setData(null);setError("Grafikų papildymas nevisiškai patvirtintas. Dalis darbų galėjo būti sukurta. Atnaujinkite duomenis; pakartojus esami darbai nedubliuojami.");}throw e;}
   finally{if(current===epoch.current){lock.current=false;setBusy(false);}}
  }
- if(!data)return <section className="card-surface p-5 space-y-3"><p role={error?"alert":"status"}>{error||"Kraunami D1 duomenys…"}</p>{error&&<Button variant="outline" onClick={()=>setRetry(n=>n+1)}>Atnaujinti</Button>}</section>;
- return <Ctx.Provider value={{data,busy,mutate,fillSchedules}}>{children}</Ctx.Provider>;
+ const retryLoad=()=>{if(!lock.current){lock.current=true;setRetry(n=>n+1);}};
+ const refreshIfStale=()=>{if(shouldRefreshCore(loadedAt.current,Date.now(),lock.current,!!data))retryLoad();};
+ return <Ctx.Provider value={{data,busy,mutate,fillSchedules,error,retry:retryLoad,refreshIfStale}}>{children}</Ctx.Provider>;
 }
