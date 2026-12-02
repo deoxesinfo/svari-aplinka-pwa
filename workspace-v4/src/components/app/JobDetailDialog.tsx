@@ -12,6 +12,8 @@ import { AccessCode, Confirm, Pill, textareaCls } from "@/components/app/ui-bits
 
 import { MapsLink } from "./MapsLink";
 import {JobPhotoGallery} from "./JobPhotoGallery";
+import {usePendingPhotos} from "@/lib/photo-pending";
+import {pendingPhotos} from "@/lib/pwa-update-contract.mjs";
 import {useCoreData} from "@/lib/core-data";
 import { JOB_TYPE_LABEL, type Job } from "@/lib/types";
 
@@ -23,9 +25,9 @@ type Props = { jobId: string; open: boolean; onOpenChange: (open: boolean) => vo
 // normal browser tab, iOS Safari/Chrome, Android, and when installed as a PWA.
 export function JobDetailDialog({ jobId, open, onOpenChange }: Props) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={o=>{if(o||!pendingPhotos())onOpenChange(o);}}>
       <DialogContent className="flex h-screen h-[100dvh] w-screen max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 p-0 sm:h-[min(92dvh,920px)] sm:max-w-4xl sm:rounded-2xl sm:border">
-        <JobDialogContent jobId={jobId} onClose={() => onOpenChange(false)} />
+        <JobDialogContent jobId={jobId} onClose={() => {if(!pendingPhotos())onOpenChange(false);}} />
       </DialogContent>
     </Dialog>
   );
@@ -33,7 +35,7 @@ export function JobDetailDialog({ jobId, open, onOpenChange }: Props) {
 
 function JobDialogContent({ jobId, onClose }: { jobId: string; onClose: () => void }) {
  const toast=useRouteToast();
-  const {data:{jobs,addresses,people},busy,mutate}=useCoreData();
+  const {data:{jobs,addresses,people},busy:coreBusy,mutate}=useCoreData();const busy=coreBusy||usePendingPhotos()>0;
   const job = jobs.find(j => j.id === jobId);
   const address = addresses.find(a => a.id === job?.addressId);
   const [draft, setDraft] = useState("");

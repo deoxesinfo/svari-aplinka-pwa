@@ -4,3 +4,8 @@ export function holdUpdate(){const id=Symbol();holds.add(id);return ()=>holds.de
 export function updateHeld(){return holds.size>0;}
 export function validBuildId(v){return typeof v==="string"&&/^[a-f0-9]{64}$/.test(v);}
 export function mayAutoReload({current,remote,visible,held,dirty,dialog,busy}){return validBuildId(current)&&validBuildId(remote)&&current!==remote&&visible===true&&!held&&!dirty&&!dialog&&!busy;}
+
+const photos=new Set(),listeners=new Set();
+export function holdPhoto(){const token=Symbol(),release=holdUpdate();photos.add(token);for(const cb of listeners)cb();return ()=>{if(photos.delete(token)){release();for(const cb of listeners)cb();}};}
+export function pendingPhotos(){return photos.size;}
+export function subscribePhotos(cb){listeners.add(cb);return ()=>listeners.delete(cb);}
