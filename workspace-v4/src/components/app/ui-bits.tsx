@@ -1,3 +1,5 @@
+import {useState} from "react";
+import {Eye,EyeOff} from "lucide-react";
 import {AlertDialog,AlertDialogAction,AlertDialogCancel,AlertDialogContent,AlertDialogDescription,AlertDialogFooter,AlertDialogHeader,AlertDialogTitle} from "@/components/ui/alert-dialog";
 import {buttonVariants} from "@/components/ui/button";
 import type {ReactNode} from "react";
@@ -76,4 +78,9 @@ export const textareaCls =
 
 export function Confirm({open,onOpenChange,title,text,confirmLabel="Ištrinti",onConfirm,busy=false}:{open:boolean;onOpenChange:(o:boolean)=>void;title:string;text?:string;confirmLabel?:string;onConfirm:()=>void|Promise<void>;busy?:boolean}){
  return <AlertDialog open={open} onOpenChange={o=>{if(!busy)onOpenChange(o);}}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{title}</AlertDialogTitle>{text&&<AlertDialogDescription>{text}</AlertDialogDescription>}</AlertDialogHeader><AlertDialogFooter><AlertDialogCancel disabled={busy}>Atšaukti</AlertDialogCancel><AlertDialogAction disabled={busy} className={buttonVariants({variant:"destructive"})} onClick={e=>{e.preventDefault();void onConfirm();}}>{busy?"Saugoma…":confirmLabel}</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>;
+}
+
+export function AccessCode({code}:{code:string}){
+ const [show,setShow]=useState(false);
+ return <div className="flex items-center gap-2"><code className="rounded-md bg-muted px-2.5 py-1 font-mono text-sm tracking-wider">{show?code||"—":"••••••••"}</code><button type="button" onClick={()=>setShow(x=>!x)} className="rounded-md p-1.5 text-muted-foreground hover:bg-muted" aria-label={show?"Slėpti kodą":"Rodyti kodą"}>{show?<EyeOff className="size-4"/>:<Eye className="size-4"/>}</button></div>;
 }

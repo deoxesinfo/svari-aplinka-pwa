@@ -4,6 +4,11 @@
 > **Atnaujinama po kiekvienos patvirtintos funkcijos ar pataisos.**  
 > Pilna chronologija pateikta programėlėje **Meniu → Pakeitimai** ir versijuojama faile [src/lib/changelog.ts](./src/lib/changelog.ts). GitHub komitai yra techninės istorijos šaltinis.
 
+## V4.1 CORE MODULES – P5 ORIGINAL ADDRESS/JOB/CALENDAR UI CANDIDATES · 2026-12-02
+
+- Originalios adresų/darbų formos, adresų kortelės su swipe veiksmais, darbų kortelės, darbo detalių modalas, adresų detalės, priskyrimų formos ir kalendoriaus dienos/savaitės/mėnesio vaizdai adaptuoti prie CoreDataGate/mutate. Išsaugojimo rezultatas rodomas tik po serverio patvirtinimo; ID/revizijos perduodamos serveriui. Darbuotojo pasirinkimas pagal ID, formos payload išsaugo tik leistinus laukus (4 tiesioginės JS patikros PASS). Originalūs MapsLink, geocode ir Leaflet 1.9.4 žemėlapio komponentai perkelti. Atkurtas administratoriaus durų kodo rodymas ir kalendoriaus A4 spausdinimo sesijos patikra.
+- R2 nuotraukų įkėlimas/skaičiai aiškiai neaktyvūs, GPS apsaugoto darbo užbaigimas neleidžiamas. Patikrinimo/taisymo veiksmai darbo detalių lange kol kas išjungti. Darbo užbaigimui su neišsaugota pastaba pirmiausia reikia išsaugoti pastabą; neapsimetama atominiu komentaras+užbaigimas. Darbo detalės per tiesioginį URL naudos tą patį originalų adaptuotą modalą. 18 UI ir pagalbinių failų statinė importų patikra: nėra trūkstamų vidinių failų ar senų Supabase/store importų. Pilnas React/TypeScript build, CSS/CSP (žemėlapis ir A4), pilnos schemos integraciniai testai dar nepaleisti. Puslapiai neįregistruoti main.tsx, API keliai neaktyvūs. Jokių diegimų ar D1 schemos/duomenų pakeitimų.
+
 ## V4.1 CORE MODULES – P4 PAGINATION & PERSONNEL UI CANDIDATE · 2026-12-02
 
 - Naujas administratoriaus kolekcijų skaitymo API kandidatas: 100 įrašų viename puslapyje, ID keyset puslapiavimas, griežtas kolekcijos/cursor validavimas ir serverio tenant. 12 tiesioginių puslapiavimo patikrų PASS (minimalus rowOf stub); realaus rowOf Node testai įrašyti, dar nepaleisti.
