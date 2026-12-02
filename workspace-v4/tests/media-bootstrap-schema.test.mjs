@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync,readdirSync} from 'node:fs';
+import {emptyBootstrapPredicate,EMPTY_BOOTSTRAP_7,EMPTY_BOOTSTRAP_8} from '../../server/security/empty-bootstrap-schema.mjs';
+const dir=new URL('../../db/migrations/',import.meta.url),files=readdirSync(dir).filter(x=>/^000[1-8]_.*\.sql$/.test(x)).sort();
+function fixture(n){const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');for(const file of files.slice(0,n))db.exec(readFileSync(new URL(file,dir),'utf8'));return {db,binding:{prepare:sql=>({first:async()=>db.prepare(sql).get()})}};}
+const allowed=(db,p)=>db.prepare('SELECT CASE WHEN '+p+' THEN 1 ELSE 0 END AS allowed').get().allowed;
+for(const n of [7,8])test('clean-start bootstrap accepts complete '+n+' only once',async()=>{const {db,binding}=fixture(n);try{const p=await emptyBootstrapPredicate(binding);assert.equal(p,n===7?EMPTY_BOOTSTRAP_7:EMPTY_BOOTSTRAP_8);assert.equal(allowed(db,p),1);const insert=db.prepare('INSERT INTO sa_organizations(id,name) SELECT CASE WHEN '+p+' THEN ? ELSE NULL END,?');insert.run('synthetic','Test');assert.equal(allowed(db,p),0);assert.throws(()=>insert.run('second','Second'));}finally{db.close();}});
+test('partial 0008 schema and missing marker are rejected',async()=>{const {db,binding}=fixture(8);try{db.exec("DELETE FROM sa_schema_versions WHERE version='0008'");assert.equal(allowed(db,await emptyBootstrapPredicate(binding)),0);db.exec("DROP TRIGGER sa_v4_media_job_move");await assert.rejects(emptyBootstrapPredicate(binding),/BOOTSTRAP_SCHEMA_INCOMPLETE/);}finally{db.close();}});
+test('forged marker and incomplete original schema are rejected',async()=>{const {db,binding}=fixture(7);try{db.exec("INSERT INTO sa_schema_versions(version) VALUES('0008')");assert.equal(allowed(db,await emptyBootstrapPredicate(binding)),0);db.exec("DELETE FROM sa_schema_versions WHERE version IN('0007','0008')");assert.equal(allowed(db,await emptyBootstrapPredicate(binding)),0);}finally{db.close();}});
+test('concurrent 0008 migration invalidates previously selected 0007 guard',async()=>{const {db,binding}=fixture(7);try{const p=await emptyBootstrapPredicate(binding);db.exec(readFileSync(new URL(files[7],dir),'utf8'));assert.equal(allowed(db,p),0);assert.equal(allowed(db,await emptyBootstrapPredicate(binding)),1);}finally{db.close();}});
