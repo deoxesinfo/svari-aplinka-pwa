@@ -60,5 +60,8 @@ export function confirmPurge(v,photoId){
 export function parseStorageSummary(v){
  const s=v?.summary;
  if(v?.ok!==true||v.recordedBytesOnly!==true||typeof v.physicalDeletionEnabled!=="boolean"||!object(s)||!["records","active","trashed","recordedFullBytes","recordedThumbBytes"].every(k=>Number.isSafeInteger(s[k])&&s[k]>=0)||s.active+s.trashed!==s.records)throw Error("MEDIA_RESPONSE_INVALID");
- return {records:s.records,active:s.active,trashed:s.trashed,recordedFullBytes:s.recordedFullBytes,recordedThumbBytes:s.recordedThumbBytes,physicalDeletionEnabled:v.physicalDeletionEnabled};
+ const u=v.usage,nullable=n=>n===null||Number.isSafeInteger(n)&&n>=0;
+ let usage=null;if(u!==undefined){if(!object(u)||![u.d1Bytes,u.r2OrganizationBytes,u.r2OrganizationObjects].every(nullable)||!date(u.measuredAt)||(u.r2OrganizationBytes===null)!==(u.r2OrganizationObjects===null))throw Error("MEDIA_RESPONSE_INVALID");usage={d1Bytes:u.d1Bytes,r2OrganizationBytes:u.r2OrganizationBytes,r2OrganizationObjects:u.r2OrganizationObjects,measuredAt:u.measuredAt};}
+ const trashedBytes=s.trashedBytes===undefined?null:s.trashedBytes;if(!nullable(trashedBytes)||trashedBytes!==null&&trashedBytes>s.recordedFullBytes+s.recordedThumbBytes)throw Error("MEDIA_RESPONSE_INVALID");
+ return {records:s.records,active:s.active,trashed:s.trashed,recordedFullBytes:s.recordedFullBytes,recordedThumbBytes:s.recordedThumbBytes,physicalDeletionEnabled:v.physicalDeletionEnabled,usage,trashedBytes};
 }

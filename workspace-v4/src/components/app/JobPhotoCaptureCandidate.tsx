@@ -14,9 +14,9 @@ export type UploadInput={image:Awaited<ReturnType<typeof processImage>>;position
 type Pending=Omit<UploadInput,"position">;
 // Keep exact bytes and request ID on a retry while mounted. No automatic replay.
 export function JobPhotoCaptureCandidate({address,job,role,enabled,remaining,disabled=false,onUpload}:{address:CaptureAddress;job:CaptureJob;role:"admin"|"worker"|"manager";enabled:boolean;remaining:number;disabled?:boolean;onUpload:(data:UploadInput)=>Promise<void>}){
- const [ready,setReady]=useState(false),[busy,setBusy]=useState(false),[help,setHelp]=useState<string|null>(null),[message,setMessage]=useState(""),[tag,setTag]=useState<UploadInput["tag"]>("po"),[hasPending,setHasPending]=useState(false);
+ const [ready,setReady]=useState(false),[busy,setBusy]=useState(false),[help,setHelp]=useState<string|null>(null),[message,setMessage]=useState(""),[tag,setTag]=useState<UploadInput["tag"]>("po"),[hasPending,setHasPending]=useState(false),[phase,setPhase]=useState("");
  const file=useRef<HTMLInputElement>(null),lock=useRef(false),epoch=useRef(0),preparedAt=useRef(0),pending=useRef<Pending|null>(null);
- useEffect(()=>{epoch.current++;preparedAt.current=0;setReady(false);setHelp(null);setBusy(false);lock.current=false;pending.current=null;setHasPending(false);setMessage("");return()=>{epoch.current++;pending.current=null}},[address.id,address.updatedAt,job.id,job.updatedAt,enabled]);
+ useEffect(()=>{epoch.current++;preparedAt.current=0;setReady(false);setHelp(null);setBusy(false);lock.current=false;pending.current=null;setHasPending(false);setMessage("");setPhase("");return()=>{epoch.current++;pending.current=null}},[address.id,address.updatedAt,job.id,job.updatedAt,enabled]);
  useEffect(()=>{if(message!=="Nuotrauka išsaugota.")return;const timer=setTimeout(()=>setMessage(""),3000);return()=>clearTimeout(timer)},[message]);
  const locate=()=>locationForObject(address,currentLocation,p=>checkPosition(address,job,role,p,undefined,new Date().toISOString(),"verify"));
  async function prepare(){
@@ -32,8 +32,10 @@ export function JobPhotoCaptureCandidate({address,job,role,enabled,remaining,dis
  }
  async function send(e:number){
   const p=pending.current;if(!p)return;
+  setPhase(address.gpsProtectionEnabled===true?"Tikrinama GPS vieta…":"Ruošiama siųsti…");
   let position:LocationFix|null;try{position=await locate()}catch(err){if(e===epoch.current)setHelp(gpsHelpCode(err));return;}
   if(e!==epoch.current)return;
+  setPhase("Siunčiama į saugyklą ir tikrinamas įrašas…");
   await onUpload({...p,position});
   if(e===epoch.current){pending.current=null;setHasPending(false);setMessage("Nuotrauka išsaugota.")}
  }
@@ -46,6 +48,7 @@ export function JobPhotoCaptureCandidate({address,job,role,enabled,remaining,dis
  async function selected(f:File){
   if(!enabled||disabled||lock.current||pending.current||remaining===0)return;const e=epoch.current;lock.current=true;setBusy(true);setReady(false);setMessage("");
   try{
+   setPhase("Nuotrauka optimizuojama į WebP…");
    const image=await processImage(f);if(e!==epoch.current)return;
    pending.current={image,requestId:crypto.randomUUID(),tag};setHasPending(true);
    await send(e);
@@ -65,6 +68,7 @@ export function JobPhotoCaptureCandidate({address,job,role,enabled,remaining,dis
  <p className="text-xs text-muted-foreground">Liko vietų: {remaining} iš 15. Į limitą įskaičiuojamos rezervuotos ir šiukšliadėžėje esančios nuotraukos.</p>
  {ready&&address.gpsProtectionEnabled===true&&<p className="text-xs text-primary">GPS patikrintas. Paspauskite „Fotografuoti“.</p>}
  {hasPending&&<p className="text-xs text-muted-foreground">Kol įkėlimas nepatvirtintas, neuždarykite darbo lango. Uždarius nepatvirtintas įrašas gali likti rezervuotas.</p>}
- {message&&<p role="status" className="text-sm">{message}</p>}
+ {busy&&phase&&<p role="status" aria-live="polite" className="text-sm text-primary">{phase}</p>}
+ {!busy&&message&&<p role="status" className="text-sm">{message}</p>}
  <GpsHelpDialog code={help} busy={busy} onClose={()=>setHelp(null)} onRetry={()=>void(hasPending?retry():prepare())}/></div>;
 }

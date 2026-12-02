@@ -85,13 +85,13 @@ async function accepted(blob,mime,canvas,kind){
   return actual.width===canvas.width&&actual.height===canvas.height?(clean===raw?blob:new Blob([clean],{type:mime})):null;
  }catch{return null}
 }
-export async function encodeCanvas(canvas,qualities,kind,{webpOnly=false,wasmEncode}={}){
+export async function encodeCanvas(canvas,qualities,kind,{webpOnly=false,wasmEncode,preferWasm=false}={}){
+ const tryWasm=async()=>{if(webpOnly&&typeof wasmEncode==="function")for(const quality of qualities){try{const b=await accepted(await wasmEncode(canvas,quality),"image/webp",canvas,kind);if(b)return b;}catch{}}return null;};
+ if(preferWasm&&webpOnly){const b=await tryWasm();if(b)return b;}
  for(const mime of webpOnly?["image/webp"]:["image/webp","image/jpeg"])for(const quality of qualities){
   const native=await accepted(await fromBlob(canvas,mime,quality),mime,canvas,kind);if(native)return native;
   const fallback=await accepted(fromDataURL(canvas,mime,quality,limits[kind]),mime,canvas,kind);if(fallback)return fallback;
  }
- if(webpOnly&&typeof wasmEncode==="function")for(const quality of qualities){
-  try{const b=await accepted(await wasmEncode(canvas,quality),"image/webp",canvas,kind);if(b)return b;}catch{}
- }
+ if(!preferWasm&&webpOnly){const b=await tryWasm();if(b)return b;}
  throw Error("PHOTO_ENCODE_FAILED");
 }

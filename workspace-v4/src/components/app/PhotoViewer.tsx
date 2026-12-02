@@ -21,8 +21,8 @@ export function PhotoViewer({photos,selected,onSelect,onClose,thumbnail,fullUrl,
  const currentId=selected.id,thumb=thumbnail(currentId);
  const navigate=(dir:number)=>{const p=photos[index+dir];if(p)onSelect(p)};
  return <Dialog open onOpenChange={v=>{if(!v)onClose()}}>
-  <DialogContent className="flex flex-col gap-3 overflow-hidden rounded-xl p-3 sm:p-5" style={{width:fullScreen?"100vw":"96vw",maxWidth:fullScreen?"none":"980px",height:fullScreen?"100dvh":undefined,maxHeight:fullScreen?"100dvh":"95dvh",borderRadius:fullScreen?0:undefined}} onKeyDown={e=>{if((e.target as HTMLElement).tagName==="INPUT")return;if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();navigate(e.key==="ArrowLeft"?-1:1);}}}>
-   <div className="space-y-1 pr-9"><DialogTitle>Nuotrauka · {PHOTO_TAG_LABEL[selected.tag]}</DialogTitle><DialogDescription>{fmtDateTime(selected.createdAt)} · {photoInfo(selected)}</DialogDescription></div>
+  <DialogContent className={"flex flex-col overflow-hidden "+(fullScreen?"gap-2 border-0 bg-black text-white":"gap-3 rounded-xl p-3 sm:p-5")} style={fullScreen?{position:"fixed",inset:0,translate:"none",transform:"none",animation:"none",width:"100vw",maxWidth:"none",height:"100dvh",maxHeight:"100dvh",borderRadius:0,padding:"max(10px, env(safe-area-inset-top)) 0 max(8px, env(safe-area-inset-bottom))"}:{width:"96vw",maxWidth:"980px",maxHeight:"95dvh"}} onKeyDown={e=>{if((e.target as HTMLElement).tagName==="INPUT")return;if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();navigate(e.key==="ArrowLeft"?-1:1);}}}>
+   <div className={"shrink-0 space-y-1 pr-12 "+(fullScreen?"pl-3":"")}><DialogTitle>Nuotrauka · {PHOTO_TAG_LABEL[selected.tag]}</DialogTitle><DialogDescription className={fullScreen?"text-white/75":undefined}>{fmtDateTime(selected.createdAt)} · {photoInfo(selected)}</DialogDescription></div>
    <PhotoStage key={currentId} photo={selected} fullUrl={fullUrl} thumb={thumb} failed={failed} fullScreen={fullScreen} toggleFull={()=>setFullScreen(v=>!v)} index={index} total={photos.length} navigate={navigate}/>
   </DialogContent>
  </Dialog>;
@@ -73,19 +73,19 @@ function PhotoStage({photo,fullUrl,thumb,failed,fullScreen,toggleFull,index,tota
  const source=ready?undefined:thumb||photoReadPath(photo.jobId,photo.addressId,photo.id,"thumb",Boolean(photo.trashedAt));
  const imageStyle={transform:"translate("+view.x+"px,"+view.y+"px) scale("+view.zoom+")",transformOrigin:"center",width:"100%",height:"100%",objectFit:"contain" as const};
  return <>
- <div ref={stage} className="relative min-h-0 overflow-hidden rounded-xl bg-black/90" style={{height:fullScreen?undefined:"min(56dvh,620px)",flex:fullScreen?"1 1 0%":undefined,touchAction:"none",cursor:view.zoom>1?"grab":"default"}} onPointerDown={start} onPointerMove={move} onPointerUp={e=>finish(e)} onPointerCancel={e=>finish(e,true)} onLostPointerCapture={e=>finish(e,true)}>
+ <div ref={stage} className={"relative min-h-0 overflow-hidden bg-black "+(fullScreen?"rounded-none":"rounded-xl")} style={{height:fullScreen?undefined:"min(56dvh,620px)",flex:fullScreen?"1 1 0%":undefined,touchAction:"none",cursor:view.zoom>1?"grab":"default"}} onPointerDown={start} onPointerMove={move} onPointerUp={e=>finish(e)} onPointerCancel={e=>finish(e,true)} onLostPointerCapture={e=>finish(e,true)}>
   {!ready&&<img draggable={false} src={source} alt={PHOTO_TAG_LABEL[photo.tag]} className="pointer-events-none absolute inset-0 select-none" style={{...imageStyle,opacity:ready?0:1}} referrerPolicy="no-referrer"/>}
   {fullUrl&&<img draggable={false} src={fullUrl} alt={PHOTO_TAG_LABEL[photo.tag]} className="pointer-events-none absolute inset-0 select-none" style={{...imageStyle,opacity:ready?1:0}} onError={()=>setDecodeFailed(fullUrl)}/>}
   {!ready&&<span className="pointer-events-none absolute bottom-2 left-2 rounded-full bg-black/70 px-3 py-1 text-xs text-white" role="status">{failed||!!fullUrl&&decodeFailed===fullUrl?"Pilnos kokybės nuotrauka nepasiekiama":"Kraunama nuotrauka…"}</span>}
  </div>
- <div className="flex items-center justify-between gap-2">
+ <div className={"flex shrink-0 items-center justify-between gap-2 "+(fullScreen?"px-3":"")}>
   <Button size="sm" variant="outline" aria-label="Ankstesnė nuotrauka" disabled={index<=0} onClick={()=>navigate(-1)}><ChevronLeft/></Button>
-  <span className="text-sm text-muted-foreground tabular-nums">{index+1} / {total}</span>
+  <span className={"text-sm tabular-nums "+(fullScreen?"text-white/80":"text-muted-foreground")}>{index+1} / {total}</span>
   <Button size="sm" variant="outline" aria-label="Kita nuotrauka" disabled={index>=total-1} onClick={()=>navigate(1)}><ChevronRight/></Button>
  </div>
- <div className="space-y-2 border-t pt-2">
+ <div className={"shrink-0 space-y-2 border-t pt-2 "+(fullScreen?"px-3 border-white/20":"")}>
   <div className="flex items-center gap-2"><Button size="sm" variant="outline" aria-label="Sumažinti" disabled={!ready||view.zoom<=1} onClick={()=>zoomTo(view.zoom-.25)}><Minus/></Button><input aria-label="Nuotraukos didinimas" type="range" disabled={!ready} min={100} max={500} step={25} value={Math.round(view.zoom*100)} onChange={e=>zoomTo(Number(e.target.value)/100)} className="min-w-0 flex-1 accent-primary"/><Button size="sm" variant="outline" aria-label="Padidinti" disabled={!ready||view.zoom>=5} onClick={()=>zoomTo(view.zoom+.25)}><Plus/></Button><span className="min-w-[48px] text-right text-sm font-semibold tabular-nums">{Math.round(view.zoom*100)}%</span></div>
-  <div className="flex justify-between gap-2"><Button variant="ghost" size="sm" onClick={()=>apply(1,0,0)}><RotateCcw/> 100 %</Button><Button size="sm" variant="ghost" onClick={toggleFull}>{fullScreen?<Minimize2/>:<Maximize2/>}{fullScreen?"Įprasta peržiūra":"Visas ekranas"}</Button></div>
+  <div className="flex justify-between gap-2"><Button variant="ghost" className={fullScreen?"text-white":undefined} size="sm" onClick={()=>apply(1,0,0)}><RotateCcw/> 100 %</Button><Button size="sm" variant="ghost" className={fullScreen?"text-white":undefined} onClick={toggleFull}>{fullScreen?<Minimize2/>:<Maximize2/>}{fullScreen?"Įprasta peržiūra":"Visas ekranas"}</Button></div>
  </div>
  </>;
 }

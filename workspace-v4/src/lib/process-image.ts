@@ -3,6 +3,13 @@ import {limits,fitImage,verifyImagePair} from "./photo-format.mjs";
 import {withDecodedPhoto,encodeCanvas} from "./photo-browser-codec.mjs";
 import {encodeWebpWasm} from "./webp-wasm";
 const webpPolicy={webpOnly:true,wasmEncode:encodeWebpWasm};
+// Probe a tiny canvas once. A browser without native WebP starts with local WASM;
+// the codec still retries the native path if WASM fails.
+let preferWasm:boolean|undefined;
+function browserWebpPolicy(){
+ if(preferWasm===undefined){try{const c=document.createElement("canvas");c.width=2;c.height=2;preferWasm=!c.toDataURL("image/webp",.8).startsWith("data:image/webp;base64,");c.width=0;c.height=0;}catch{preferWasm=false;}}
+ return {...webpPolicy,preferWasm};
+}
 type Source = { el: CanvasImageSource; w: number; h: number; close?: () => void };
 
 // Prefer native HTML image decoding (including formats supported by iOS).
@@ -33,9 +40,10 @@ function render(src:Source,max:number){
 export async function processImage(file:File){
  return withDecodedPhoto(file,[loadElement,loadBitmap],async(src:Source)=>{
   fitImage(src.w,src.h,limits.edge);
+  const policy=browserWebpPolicy();
   const variant=async(max:number,qs:number[]):Promise<EncodedVariant>=>{
    const c=render(src!,max);
-   try{return {blob:await encodeCanvas(c,qs,"full",webpPolicy),width:c.width,height:c.height,maxEdge:Math.max(c.width,c.height)};}
+   try{return {blob:await encodeCanvas(c,qs,"full",policy),width:c.width,height:c.height,maxEdge:Math.max(c.width,c.height)};}
    finally{c.width=0;c.height=0;}
   };
   let baseline:EncodedVariant|undefined;
@@ -54,7 +62,7 @@ export async function processImage(file:File){
   const thumbSize=fitImage(selected.width,selected.height,limits.thumbEdge);
   const tc=document.createElement("canvas");tc.width=thumbSize.width;tc.height=thumbSize.height;
   const context=tc.getContext("2d");if(!context)throw Error("PHOTO_ENCODE_FAILED");context.fillStyle="#fff";context.fillRect(0,0,tc.width,tc.height);context.drawImage(src.el,0,0,tc.width,tc.height);
-  let thumb:Blob;try{thumb=await encodeCanvas(tc,[0.78,0.60],"thumb",webpPolicy);}finally{tc.width=0;tc.height=0;}
+  let thumb:Blob;try{thumb=await encodeCanvas(tc,[0.78,0.60],"thumb",policy);}finally{tc.width=0;tc.height=0;}
   verifyImagePair({bytes:new Uint8Array(await selected.blob.arrayBuffer()),type:selected.blob.type},{bytes:new Uint8Array(await thumb.arrayBuffer()),type:thumb.type},{width:selected.width,height:selected.height});
   return {full:selected.blob,thumb,width:selected.width,height:selected.height,format:"WebP",originalBytes:file.size,savedBytes:selected.blob.size+thumb.size};
  });

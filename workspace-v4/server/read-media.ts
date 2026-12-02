@@ -8,6 +8,7 @@ import {targetQuery} from "./media-write-sql.mjs";
 import {irreversiblePurgeEnabled} from "./media-write-lease.mjs";
 import {purgeLockQuery,purgeFinalizeQueries,purgeVerifiedPair} from "./media-purge.mjs";
 import {readVerifiedMedia} from "./media-read-r2.mjs";
+import {databaseSize,scopedR2Usage} from "./storage-usage.mjs";
 const fail=(status:number,code:string)=>json(status,{ok:false,code});
 const hashBytes=async(b:Uint8Array)=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",b))).map(n=>n.toString(16).padStart(2,"0")).join("");
 async function authorized(ctx:any,adminOnly=false){
@@ -52,9 +53,11 @@ export async function manageMediaStorage(ctx:any){
   const a=await authorized(ctx,true);if(a instanceof Response)return a;
   const {media,scope}=a;
   if(request.method==="GET"){
-   const q=mediaSummaryQuery(scope,CURRENT_ACCESS_SQL),row=await media.db.prepare(q.sql).bind(...q.args).first();
-   if(!row)return fail(403,"MEDIA_ACCESS_DENIED");
-   return json(200,{ok:true,summary:row,recordedBytesOnly:true,physicalDeletionEnabled:await irreversiblePurgeEnabled(media.db,ctx.env,media.bucket)});
+   const q=mediaSummaryQuery(scope,CURRENT_ACCESS_SQL),result=await media.db.prepare(q.sql).bind(...q.args).all();
+   if(result.success!==true||!Array.isArray(result.results)||result.results.length!==1)return fail(403,"MEDIA_ACCESS_DENIED");
+   const row=result.results[0],prefix=(media.mode==="production"?"sa-v3-prod/":"sa-v3-test/")+scope.org+"/";
+   const r2=await scopedR2Usage(media.bucket,prefix);
+   return json(200,{ok:true,summary:row,recordedBytesOnly:true,physicalDeletionEnabled:await irreversiblePurgeEnabled(media.db,ctx.env,media.bucket),usage:{d1Bytes:databaseSize(result.meta),r2OrganizationBytes:r2?.bytes??null,r2OrganizationObjects:r2?.objects??null,measuredAt:new Date().toISOString()}});
   }
   let command;try{command=await readTrashCommand(request);}catch{return fail(400,"MEDIA_COMMAND_INVALID");}
   if(command.action==="purge"){
