@@ -8,9 +8,9 @@ const fail=(status,code)=>json(status,{ok:false,code});
 const EMAIL=/^[^\s@\x00-\x1f\x7f]+@[^\s@\x00-\x1f\x7f]+\.[^\s@\x00-\x1f\x7f]+$/;
 const HEX=/^[a-f0-9]{64}$/;
 export const KDF_EVENT='admin_bootstrap_kdf_passed';
-const EMPTY="(SELECT count(*) FROM sa_schema_versions)=7 AND (SELECT count(*) FROM sa_schema_versions WHERE version IN ('0001','0002','0003','0004','0005','0006','0007'))=7 AND NOT EXISTS(SELECT 1 FROM sa_organizations) AND NOT EXISTS(SELECT 1 FROM sa_users) AND NOT EXISTS(SELECT 1 FROM sa_memberships) AND NOT EXISTS(SELECT 1 FROM sa_sessions) AND NOT EXISTS(SELECT 1 FROM sa_account_tokens) AND NOT EXISTS(SELECT 1 FROM sa_account_directory) AND NOT EXISTS(SELECT 1 FROM sa_account_lifecycle_events)";
-export const EMPTY_SQL='SELECT CASE WHEN '+EMPTY+' THEN 1 ELSE 0 END AS empty';
-const EMPTY_GUARD='INSERT INTO sa_organizations(id,name) SELECT CASE WHEN '+EMPTY+' THEN ? ELSE NULL END,?';
+import {emptyBootstrapPredicate,EMPTY_BOOTSTRAP_7} from './security/empty-bootstrap-schema.mjs';
+export const EMPTY_SQL='SELECT CASE WHEN '+EMPTY_BOOTSTRAP_7+' THEN 1 ELSE 0 END AS empty';
+
 const validEmail=x=>typeof x==='string'&&x.length<=254&&x===x.trim().toLowerCase()&&EMAIL.test(x);
 export const authConfigured=e=>e.SA_V4_AUTH_ENABLED==='true'&&!!e.SA_DB&&HEX.test(e.SA_LOGIN_RATE_SECRET||'');
 export function bootstrapConfigured(e){
@@ -22,7 +22,9 @@ export async function authValidated(e){
  return row?.n===1;
 }
 export async function bootstrapAvailable(e){
- return bootstrapConfigured(e)&&(await e.SA_DB.prepare(EMPTY_SQL).first())?.empty===1;
+ if(!bootstrapConfigured(e))return false;
+ const empty=await emptyBootstrapPredicate(e.SA_DB);
+ return (await e.SA_DB.prepare('SELECT CASE WHEN '+empty+' THEN 1 ELSE 0 END AS empty').first())?.empty===1;
 }
 // Only the fixed, separately approved owner receives the single invitation.
 // No caller-controlled email, token or password. No account is usable until email
@@ -36,6 +38,7 @@ export async function bootstrap({request:r,env:e}){
   if(!budget.allowed)return fail(budget.status,'TRY_LATER');
   try{const p='SA synthetic runtime check 2026',v=await hashNewPassword(p);if(!await verifyPassword(p,v.algorithm,v.hash))return fail(503,'KDF_UNAVAILABLE');}catch{return fail(503,'KDF_UNAVAILABLE');}
   const db=e.SA_DB,org=crypto.randomUUID(),user=crypto.randomUUID(),email=e.SA_V4_OWNER_EMAIL,t=await newSessionMaterial(),expires=new Date(Date.now()+86400000).toISOString();
+  const EMPTY_GUARD='INSERT INTO sa_organizations(id,name) SELECT CASE WHEN '+await emptyBootstrapPredicate(db)+' THEN ? ELSE NULL END,?';
   const statements=[
    db.prepare(EMPTY_GUARD).bind(org,'Švari aplinka'),
    db.prepare('INSERT INTO sa_users(id,email,display_name) VALUES(?,?,?)').bind(user,email,'Administratorius'),
