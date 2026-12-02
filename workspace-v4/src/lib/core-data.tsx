@@ -1,5 +1,5 @@
 import {createContext,useContext,useEffect,useRef,useState,type ReactNode} from "react";
-import {holdUpdate,updateHeld} from "@/lib/pwa-update-contract.mjs";
+import {holdUpdate,updateHeld,pendingPhotos} from "@/lib/pwa-update-contract.mjs";
 import {todayISO} from "./dates";
 import {scheduleFillKey,runAllFill} from "./schedule-auto-contract.mjs";
 import {Button} from "@/components/ui/button";
@@ -67,7 +67,7 @@ function AdminCoreDataProvider({children}:{children:ReactNode}){
   return()=>{++epoch.current;c.abort();controller.current?.abort();lock.current=false;};
  },[session.organization.id,session.user.id,retry]);
  async function mutate(kind:string,command:Command){
-  if(lock.current||!data||!Object.hasOwn(writePath,kind))throw Error("CORE_BUSY");
+  if(lock.current||pendingPhotos()||!data||!Object.hasOwn(writePath,kind))throw Error("CORE_BUSY");
   const current=epoch.current,c=new AbortController();controller.current=c;lock.current=true;setBusy(true);
   const release=holdUpdate();let acknowledged=false;
   try{
@@ -87,15 +87,15 @@ function AdminCoreDataProvider({children}:{children:ReactNode}){
   try{
    const result=await runAllFill(commands.slice(offset),command=>api("/api/workspace/schedules",c.signal,command),c.signal,runFill);
    const updated=await readAll(c.signal);
-   if(current===epoch.current&&!c.signal.aborted){loadedAt.current=Date.now();setData(updated);}
+   if(current===epoch.current&&!c.signal.aborted){loadedAt.current=Date.now();autoKey.current=scheduleFillKey(today,fillPlan(updated.schedules,updated.addresses,updated.people,today));setData(updated);}
    return {...result,nextOffset:result.remaining?offset+result.processed:null};
-  }catch(e){if(current===epoch.current&&!c.signal.aborted){setData(null);setError("Grafikų papildymas nevisiškai patvirtintas. Dalis darbų galėjo būti sukurta. Atnaujinkite duomenis; pakartojus esami darbai nedubliuojami.");}throw e;}
+  }catch(e){if(current===epoch.current&&!c.signal.aborted){setData(null);autoKey.current="";setError("Grafikų papildymas nevisiškai patvirtintas. Dalis darbų galėjo būti sukurta. Atnaujinkite duomenis; pakartojus esami darbai nedubliuojami.");}throw e;}
   finally{release();if(current===epoch.current){lock.current=false;setBusy(false);}}
  }
- const retryLoad=()=>{if(!lock.current){lock.current=true;setRetry(n=>n+1);}};
+ const retryLoad=()=>{if(!lock.current&&!pendingPhotos()){lock.current=true;setRetry(n=>n+1);}};
  // A foreground admin session maintains rolling schedules; no new background services.
  useEffect(()=>{const wake=()=>{if(document.visibilityState!=="visible")return;if(Date.now()-lastWake.current>=60000&&!lock.current&&!updateHeld()&&!document.querySelector('[role="dialog"],[aria-modal="true"]')){lastWake.current=Date.now();if(loadedAt.current&&Date.now()-loadedAt.current>=60000)retryLoad();}setTick(n=>n+1);};const timer=setInterval(()=>{if(document.visibilityState==="visible")setTick(n=>n+1);},30000);window.addEventListener("focus",wake);document.addEventListener("visibilitychange",wake);return()=>{clearInterval(timer);window.removeEventListener("focus",wake);document.removeEventListener("visibilitychange",wake);};},[]);
  useEffect(()=>{if(!data||busy||lock.current||autoRunning.current||updateHeld()||document.visibilityState!=="visible"||document.querySelector('[role="dialog"],[aria-modal="true"]'))return;const today=todayISO(),commands=fillPlan(data.schedules,data.addresses,data.people,today),key=scheduleFillKey(today,commands);if(autoKey.current===key)return;autoKey.current=key;if(!commands.length)return;autoRunning.current=true;void fillSchedules(today).catch(()=>{/* CoreDataGate reports an unconfirmed result, not a false success. */}).finally(()=>{autoRunning.current=false;});},[data,busy,tick]);
- const refreshIfStale=()=>{if(shouldRefreshCore(loadedAt.current,Date.now(),lock.current,!!data))retryLoad();};
+ const refreshIfStale=()=>{if(!updateHeld()&&shouldRefreshCore(loadedAt.current,Date.now(),lock.current,!!data))retryLoad();};
  return <Ctx.Provider value={{data,busy,refresh:retryLoad,mutate,fillSchedules,error,retry:retryLoad,refreshIfStale}}>{children}</Ctx.Provider>;
 }

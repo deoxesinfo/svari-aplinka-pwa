@@ -35,7 +35,7 @@ export function JobDetailDialog({ jobId, open, onOpenChange }: Props) {
 
 function JobDialogContent({ jobId, onClose }: { jobId: string; onClose: () => void }) {
  const toast=useRouteToast();
-  const {data:{jobs,addresses,people},busy:coreBusy,mutate}=useCoreData();const busy=coreBusy||usePendingPhotos()>0;
+  const {data:{jobs,addresses,people},busy:coreBusy,mutate}=useCoreData();const pending=usePendingPhotos();const busy=coreBusy||pending>0;
   const job = jobs.find(j => j.id === jobId);
   const address = addresses.find(a => a.id === job?.addressId);
   const [draft, setDraft] = useState("");
@@ -163,10 +163,10 @@ function JobDialogContent({ jobId, onClose }: { jobId: string; onClose: () => vo
         <h3 className="text-base font-bold">Darbo valdymas</h3>
         <p className="text-sm text-muted-foreground">Šie veiksmai skirti tik šiam darbui: {JOB_TYPE_LABEL[job.type]} · {address?.street || "Nežinomas adresas"}, {address?.city || ""}. Adresas ir kiti jo darbai nebus pašalinti.</p>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <Button className="min-h-11 w-full" onClick={() => setEditOpen(true)}>
+          <Button className="min-h-11 w-full" disabled={busy} onClick={() => setEditOpen(true)}>
             <Pencil className="size-4"/> Redaguoti šį darbą
           </Button>
-          <Button variant="destructive" className="min-h-11 w-full" onClick={() => setDeleteOpen(true)}>
+          <Button variant="destructive" className="min-h-11 w-full" disabled={busy} onClick={() => setDeleteOpen(true)}>
             <Trash2 className="size-4"/> Pašalinti šį darbą
           </Button>
         </div>
@@ -179,7 +179,7 @@ function JobDialogContent({ jobId, onClose }: { jobId: string; onClose: () => vo
         Vien lango uždarymas neužbaigia darbo.
       </p>
       <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
-        {!employee?<Button variant="outline" className="min-h-11" onClick={save}><Save /> Išsaugoti</Button>:<div className="text-xs text-muted-foreground">Nuotrauka → Užbaigti</div>}
+        {!employee?<Button variant="outline" className="min-h-11" disabled={busy} onClick={save}><Save /> Išsaugoti</Button>:<div className="text-xs text-muted-foreground">Nuotrauka → Užbaigti</div>}
         {done
           ? <Button variant="outline" className="min-h-11" disabled={busy} onClick={()=>void changeStatus("laukia")}>
               <RotateCcw /> Atidaryti iš naujo

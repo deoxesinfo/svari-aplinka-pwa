@@ -125,8 +125,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           {collapsed ? <PanelLeftOpen className="size-4" /> : <><PanelLeftClose className="size-4" /> Suskleisti</>}
         </button>
         <button type="button" onClick={()=>{if(!pendingPhotos())void logout();}} className="mt-1 flex shrink-0 items-center justify-center gap-2 rounded-lg px-3 py-3 text-sm text-sidebar-foreground hover:bg-sidebar-accent/60" aria-label={"Atsijungti · "+SA_RELEASE_VERSION}><LogOut className="size-4"/>{!collapsed&&"Atsijungti"}</button>
-        {!collapsed&&<p className="mt-1 shrink-0 text-center text-[10px] text-sidebar-foreground/50" title="Publikuotos PWA versijos identifikatorius">
-          Versija {SA_RELEASE_VERSION}{previewIndicator(location.hostname)?" · TEST":""}
+        {<p className="mt-1 shrink-0 text-center text-[10px] text-sidebar-foreground/50" title="Publikuotos PWA versijos identifikatorius">
+          {!collapsed?"Versija ":""}{SA_RELEASE_VERSION}{previewIndicator(location.hostname)?" · TEST":""}
         </p>}
       </aside>
 

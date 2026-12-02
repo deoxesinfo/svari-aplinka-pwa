@@ -1,6 +1,6 @@
 import {CoreDataGate,useCoreData,type CoreJob} from "@/lib/core-data";
 import {parseSession,workspaceAllowed} from "@/lib/session-contract.mjs";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, Plus, Printer, Users } from "lucide-react";
 import {useRouteToast} from "@/lib/route-toast";
 import { Button } from "@/components/ui/button";

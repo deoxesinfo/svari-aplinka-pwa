@@ -3,7 +3,7 @@ import { BarChart3, Building2, CalendarDays, ClipboardCheck, ClockAlert, GitComp
 import { AnalyticsSvg } from "@/components/app/AnalyticsSvg";
 import { PageHeader } from "@/components/app/ui-bits";
 import { CoreDataGate,useCoreData } from "@/lib/core-data";
-import { todayISO } from "@/lib/dates";
+import { todayISO,toISO } from "@/lib/dates";
 import { activeObject } from "@/lib/analytics";
 import { compareBuckets, periodBuckets, periodSummary, todayMinusDays, validPeriod, type Period, type PeriodSummary } from "@/lib/analytics-periods";
 import type { Address, Job, Person } from "@/lib/types";
@@ -94,7 +94,7 @@ function AnalyticsPage(){
  const currentObjects=addresses.filter(a=>!a.deletedAt&&!a.archivedAt&&activeObject(a));
  return <div>
   <PageHeader title="Analitika" subtitle="Veiklos ir rezultatų apžvalga"/>
-  <section className="mb-4 rounded-xl bg-primary p-3 text-primary-foreground"><h2 className="mb-2 text-sm font-semibold">Svarbiausia šiandien</h2><div className="grid grid-cols-3 gap-2">{[["Suplanuota",filtered.filter(j=>!j.archivedAt&&j.date===today).length],["Liko atlikti",filtered.filter(j=>!j.archivedAt&&j.status==="laukia"&&j.date<=today).length],["Užbaigta",filtered.filter(j=>!j.archivedAt&&j.completedAt?.slice(0,10)===today).length]].map(([label,value])=><div key={label} className="min-w-0"><div className="text-2xl font-bold tabular-nums">{value}</div><div className="text-xs">{label}</div></div>)}</div></section>
+  <section className="mb-4 rounded-xl bg-primary p-3 text-primary-foreground"><h2 className="mb-2 text-sm font-semibold">Svarbiausia šiandien</h2><div className="grid grid-cols-3 gap-2">{[["Suplanuota",filtered.filter(j=>!j.archivedAt&&j.date===today).length],["Liko atlikti",filtered.filter(j=>!j.archivedAt&&j.status==="laukia"&&j.date<=today).length],["Užbaigta",filtered.filter(j=>!j.archivedAt&&j.completedAt&&Number.isFinite(Date.parse(j.completedAt))&&toISO(new Date(j.completedAt))===today).length]].map(([label,value])=><div key={label} className="min-w-0"><div className="text-2xl font-bold tabular-nums">{value}</div><div className="text-xs">{label}</div></div>)}</div></section>
   <section className="card-surface mb-4 space-y-3 p-3">
     <h2 className="font-semibold">Pagrindinės suvestinės laikotarpis</h2>
     <div className="grid gap-3 sm:grid-cols-[2fr_1fr]">
@@ -108,6 +108,7 @@ function AnalyticsPage(){
     </div>
     <p className="text-xs text-muted-foreground">Žemiau kiekviena diagrama turi savo kalendorių ir palyginimo pasirinkimą.</p>
   </section>
+  <div className="mb-4"><PeriodChart mode="work" today={today} source={{addresses,jobs:filtered,people}}/></div>
   <h2 className="mb-2 text-lg font-bold">Objektų suvestinė</h2><p className="mb-2 text-xs text-muted-foreground">Dabartinė būsena ir pasirinkto laikotarpio pokyčiai.</p>
   <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
     <Tile icon={Building2} label="Šiuo metu aktyvūs namai" value={currentObjects.length} description="Dabar"/>
@@ -136,7 +137,6 @@ function AnalyticsPage(){
   </>}
   <h2 className="mb-3 mt-7 flex items-center gap-2 text-lg font-bold"><CalendarDays className="size-5"/> Diagramos pagal datas</h2>
   <div className="grid gap-4 xl:grid-cols-2">
-    <PeriodChart mode="work" today={today} source={{addresses,jobs:filtered,people}}/>
     <PeriodChart mode="cleaning" today={today} source={{addresses,jobs:filtered,people}}/>
     <PeriodChart mode="buildings" today={today} source={{addresses,jobs:filtered,people}}/>
     <PeriodChart mode="personnel" today={today} source={{addresses,jobs:filtered,people}}/>

@@ -42,7 +42,7 @@ function GalleryBody({jobId,addressId,allowCapture,initialTrash,showTitle}:{jobI
   return()=>{alive=false;c.abort()};
  },[jobId,addressId,session.role,reload]);
  useEffect(()=>{if(!["Nuotrauka perkelta į šiukšliadėžę.","Nuotrauka atkurta.","Nuotrauka ištrinta visam laikui.","Šiukšliadėžė ištuštinta."].includes(notice))return;const timer=setTimeout(()=>setNotice(""),3000);return()=>clearTimeout(timer)},[notice]);
- function refresh(){setReload(n=>n+1)}
+ function refresh(){if(!lock.current)setReload(n=>n+1)}
  useEffect(()=>{const wake=()=>{if(document.visibilityState==="visible"&&!lock.current&&!updateHeld()&&!draft&&!loading&&!selected&&!action&&Date.now()-lastRefresh.current>=15000)refresh();};window.addEventListener("focus",wake);document.addEventListener("visibilitychange",wake);return()=>{window.removeEventListener("focus",wake);document.removeEventListener("visibilitychange",wake)}},[draft,loading,selected,action]);
  async function upload(input:UploadInput){
   const c=lifecycle.current;if(!c||c.signal.aborted||lock.current)throw Error("MEDIA_BUSY");

@@ -1,5 +1,5 @@
 import {CoreDataGate,useCoreData,type CoreAddress} from "@/lib/core-data";
-import { useMemo,useState } from "react";
+import { useMemo,useState,type ComponentProps } from "react";
 import { Building2,Plus,Search } from "lucide-react";
 import {useRouteToast} from "@/lib/route-toast";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,7 @@ import {usePhotoCount} from "@/lib/photo-counts";
 import { Confirm,EmptyState,PageHeader,inputCls } from "@/components/app/ui-bits";
 
 import type { Address } from "@/lib/types";
-function CountedAddressCard(props:Omit<React.ComponentProps<typeof AddressCard>,"photoCount">){const photoCount=usePhotoCount("addresses",props.address.id);return <AddressCard {...props} photoCount={photoCount}/>;}
+function CountedAddressCard(props:Omit<ComponentProps<typeof AddressCard>,"photoCount">){const photoCount=usePhotoCount("addresses",props.address.id);return <AddressCard {...props} photoCount={photoCount}/>;}
 export function AddressesCandidate(){return <CoreDataGate><Addresses/></CoreDataGate>;}
 function Addresses(){
  const toast=useRouteToast();
