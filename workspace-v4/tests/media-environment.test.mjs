@@ -61,3 +61,18 @@ function image(){const b=new Uint8Array(30),v=new DataView(b.buffer);for(const [
 test("private read verifies bytes, exact namespace and reauthorization after object access",async()=>{
  const f=fixture(),bytes=image(),hash=await sha(bytes);try{f.db.prepare("UPDATE sa_v4_media_uploads SET sha256=?,thumb_sha256=?").run(hash,hash);const q=mediaReadQuery(f.ctx,photo,access),calls=[];const b={get:async key=>{calls.push(key);return {size:bytes.length,httpMetadata:{contentType:"image/webp"},arrayBuffer:async()=>bytes.buffer};}};const options={bucket:b,mode:"production",org,id:photo,kind:"full",load:async()=>f.get(q),sha};assert.equal((await readVerifiedMedia(options)).mime,"image/webp");assert.deepEqual(calls,[mediaObjectKeys("production",org,photo).full]);await assert.rejects(readVerifiedMedia({...options,mode:"test"}),/MEDIA_KEY_MISMATCH/);assert.equal(calls.length,1);let n=0;assert.equal(await readVerifiedMedia({...options,load:async()=>++n===1?f.get(q):null}),null);await assert.rejects(readVerifiedMedia({...options,bucket:{get:async()=>({size:30,httpMetadata:{contentType:"image/webp"},arrayBuffer:async()=>new Uint8Array(30).buffer})}}),/MEDIA_R2_MISMATCH/);}finally{f.db.close();}
 });
+
+test("trash preview is explicit, admin-only, tenant-scoped and excludes pending purge",()=>{
+ const f=fixture();try{
+  const read=ctx=>f.get(mediaReadQuery(ctx,photo,access)),trash={...f.ctx,trashView:true};
+  assert.equal(read(trash),undefined);assert.equal(read(f.ctx).id,photo);
+  f.get(mediaTrashQuery(f.ctx,photo,"trash",true,access));
+  assert.equal(read(f.ctx),undefined);assert.equal(read(trash).id,photo);
+  assert.throws(()=>read({...trash,role:"worker"}));assert.throws(()=>read({...trash,role:"manager"}));
+  assert.equal(read({...trash,org:other}),undefined);assert.equal(read({...trash,mediaMode:"test"}),undefined);
+  f.db.exec("UPDATE sa_photo_metadata SET purged_at='P7_DELETE_PENDING'");
+  assert.equal(read(trash),undefined);
+  f.db.exec("UPDATE sa_photo_metadata SET purged_at=NULL; UPDATE test_access SET active=0");
+  assert.equal(read(trash),undefined);
+ }finally{f.db.close();}
+});

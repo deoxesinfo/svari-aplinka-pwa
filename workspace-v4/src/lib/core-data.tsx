@@ -13,7 +13,7 @@ export type CoreJob=Revisioned<Job>&{assignedPersonId?:string;startTime?:string}
 export type CoreSchedule={id:string;address_id:string;person_id:string;recurrence:"once"|"weekly";service_types:("laiptine"|"teritorija")[];stair_days:number[];yard_days:number[];single_date:string|null;start_date:string;start_time:string|null;travel_mode:"self"|"public"|"company";company_pass:boolean;pass_valid_until:string|null;notes:string;active:boolean;updated_at:string;created_at:string};
 type Data={people:CorePerson[];addresses:CoreAddress[];jobs:CoreJob[];recruitmentLinks:RecruitmentLink[];schedules:CoreSchedule[]};
 type Command={action:string;id?:string;expectedUpdatedAt?:string;data?:unknown;[key:string]:unknown};
-type State={data:Data;busy:boolean;mutate:(kind:string,command:Command)=>Promise<any>;fillSchedules:(today:string,offset?:number)=>Promise<{processed:number;generated:number;remaining:number;nextOffset:number|null}>};
+type State={data:Data;busy:boolean;refresh:()=>void;mutate:(kind:string,command:Command)=>Promise<any>;fillSchedules:(today:string,offset?:number)=>Promise<{processed:number;generated:number;remaining:number;nextOffset:number|null}>};
 type ProviderState=Omit<State,"data">&{data:Data|null;error:string;retry:()=>void;refreshIfStale:()=>void};
 const Ctx=createContext<ProviderState|null>(null);
 export function useCoreData():State{const ctx=useContext(Ctx);if(!ctx?.data)throw Error("CORE_DATA_REQUIRED");return {...ctx,data:ctx.data};}
@@ -90,5 +90,5 @@ function AdminCoreDataProvider({children}:{children:ReactNode}){
  }
  const retryLoad=()=>{if(!lock.current){lock.current=true;setRetry(n=>n+1);}};
  const refreshIfStale=()=>{if(shouldRefreshCore(loadedAt.current,Date.now(),lock.current,!!data))retryLoad();};
- return <Ctx.Provider value={{data,busy,mutate,fillSchedules,error,retry:retryLoad,refreshIfStale}}>{children}</Ctx.Provider>;
+ return <Ctx.Provider value={{data,busy,refresh:retryLoad,mutate,fillSchedules,error,retry:retryLoad,refreshIfStale}}>{children}</Ctx.Provider>;
 }

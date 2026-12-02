@@ -2,9 +2,9 @@ import {cp,access,readdir,readFile} from "node:fs/promises";
 import {resolve} from "node:path";
 import {execFileSync} from "node:child_process";
 import {inspectWorkspaceLock,lockDigest} from "./workspace-lock.mjs";
-// Build only from a reviewed, committed lockfile; preserve the existing Preview branch gate.
-const branch="feat/sa-v4-photo-ui";
-if(process.env.CF_PAGES_BRANCH!==branch&&!(process.env.CF_PAGES_BRANCH===undefined&&process.env.SA_WORKSPACE_LOCAL_BUILD==="1"))throw Error("WORKSPACE_PREVIEW_BRANCH_REQUIRED");
+// Build only from a reviewed, committed lockfile; allow only the existing Preview and explicitly deployed Production branches.
+const branches=new Set(["feat/sa-v4-photo-ui","main"]);
+if(!branches.has(process.env.CF_PAGES_BRANCH)&&!(process.env.CF_PAGES_BRANCH===undefined&&process.env.SA_WORKSPACE_LOCAL_BUILD==="1"))throw Error("WORKSPACE_PREVIEW_BRANCH_REQUIRED");
 const dir=resolve("workspace-v4"),lockPath=resolve(dir,"package-lock.json");
 const manifest=JSON.parse(await readFile(resolve(dir,"package.json"),"utf8"));
 const npm=args=>execFileSync("npm",["--prefix",dir,...args],{stdio:"inherit",env:{...process.env}});

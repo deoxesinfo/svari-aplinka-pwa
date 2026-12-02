@@ -9,10 +9,11 @@ function actor(ctx,accessSQL){
 }
 const join=" JOIN sa_v4_media_uploads i ON i.id=m.id AND i.organization_id=m.organization_id AND i.address_id=m.address_id AND i.job_id=m.job_id AND i.user_id=m.uploaded_by AND i.state='committed' AND i.mime_type=m.mime_type AND i.byte_size=m.byte_size ";
 export function mediaReadQuery(ctx,id,accessSQL){
+ if(ctx.trashView===true&&ctx.role!=="admin")throw Error("MEDIA_ACCESS_DENIED");
  const a=actor(ctx,accessSQL),keys=mediaObjectKeys(ctx.mediaMode,ctx.org,id);
  const t=ctx.role==="admin"?null:targetQuery(ctx,accessSQL,"read");
  if(!mediaId(ctx.jobId)||!mediaId(ctx.addressId))throw Error("MEDIA_ID_INVALID");
- const sql="SELECT m.id,m.organization_id,m.address_id,m.job_id,m.uploaded_by,m.object_key,m.thumbnail_key,i.mime_type,i.thumb_mime_type,i.byte_size,i.thumb_byte_size,i.width,i.height,i.thumb_width,i.thumb_height,i.sha256,i.thumb_sha256 FROM sa_photo_metadata m"+join+" WHERE m.organization_id=? AND m.id=? AND m.address_id=? AND m.job_id=? AND m.object_key=? AND m.thumbnail_key=? AND m.trashed_at IS NULL AND m.purged_at IS NULL AND EXISTS("+a.sql+")"+(t?" AND EXISTS("+t.sql+")":"")+(ctx.role==="worker"?" AND m.uploaded_by=?":"")+" LIMIT 1";
+ const sql="SELECT m.id,m.organization_id,m.address_id,m.job_id,m.uploaded_by,m.object_key,m.thumbnail_key,i.mime_type,i.thumb_mime_type,i.byte_size,i.thumb_byte_size,i.width,i.height,i.thumb_width,i.thumb_height,i.sha256,i.thumb_sha256 FROM sa_photo_metadata m"+join+" WHERE m.organization_id=? AND m.id=? AND m.address_id=? AND m.job_id=? AND m.object_key=? AND m.thumbnail_key=? AND m.trashed_at IS "+(ctx.trashView===true?"NOT NULL":"NULL")+" AND m.purged_at IS NULL AND EXISTS("+a.sql+")"+(t?" AND EXISTS("+t.sql+")":"")+(ctx.role==="worker"?" AND m.uploaded_by=?":"")+" LIMIT 1";
  return {sql,args:[ctx.org,id,ctx.addressId,ctx.jobId,keys.full,keys.thumb,...a.args,...(t?t.args:[]),...(ctx.role==="worker"?[ctx.userId]:[])]};
 }
 export function mediaSummaryQuery(ctx,accessSQL){

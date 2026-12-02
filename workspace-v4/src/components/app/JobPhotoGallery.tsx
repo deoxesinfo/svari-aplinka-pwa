@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from "react";
 import {Button} from "@/components/ui/button";
 import {PhotoViewer,type ViewerPhoto} from "./PhotoViewer";
+import {useGalleryFullPhotos} from "@/lib/gallery-full-photos";
 import {photoInfo} from "@/lib/photo-viewer-contract.mjs";
 import {Confirm} from "@/components/app/ui-bits";
 import {LoadingIndicator} from "@/components/app/LoadingIndicator";
@@ -63,23 +64,24 @@ function GalleryBody({jobId,addressId,allowCapture,initialTrash}:{jobId:string;a
   finally{lock.current=false;if(!c.signal.aborted){setBusy(false);setAction(null);setSelected(null);refresh();}}
  }
  const photos:Photo[]=data?.photos??[],visible=newestPhotosFirst(photos.filter(p=>trash?Boolean(p.trashedAt):!p.trashedAt));
+ const full=useGalleryFullPhotos(loading?[]:visible,selected);
  return <div className="space-y-3">
  <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-sm text-muted-foreground">{data?photos.filter(p=>!p.trashedAt).length+" nuotraukų":""}</span><Button variant="outline" size="sm" disabled={busy||loading} onClick={refresh}><RefreshCw/> Atnaujinti</Button></div>
  {loading&&<LoadingIndicator compact/>}
  {error&&<p role="alert" className="text-sm text-muted-foreground">{error}</p>}
  {notice&&<p role="status" className="text-sm">{notice}</p>}
  {data&&<>{allowCapture&&data.capture&&<div hidden={trash}><JobPhotoCaptureCandidate address={data.capture.address} job={data.capture.job} role={session.role} enabled remaining={data.capture.remaining} disabled={busy||loading||trash} onUpload={upload}/></div>}
- {data.canManage&&<div className="flex flex-wrap gap-2 border-t pt-3"><Button size="sm" variant={!trash?"default":"outline"} disabled={busy||loading} onClick={()=>setTrash(false)}>Nuotraukos</Button><Button size="sm" variant={trash?"default":"outline"} disabled={busy||loading} onClick={()=>setTrash(true)}><Trash2/> Šiukšliadėžė ({photos.filter(p=>p.trashedAt).length})</Button></div>}
+ {data.canManage&&<div className="flex flex-wrap gap-2 border-t pt-3"><Button size="sm" variant={!trash?"default":"outline"} disabled={busy||loading} onClick={()=>{setSelected(null);setTrash(false);}}>Nuotraukos</Button><Button size="sm" variant={trash?"default":"outline"} disabled={busy||loading} onClick={()=>{setSelected(null);setTrash(true);}}><Trash2/> Šiukšliadėžė ({photos.filter(p=>p.trashedAt).length})</Button></div>}
  {trash&&data.canManage&&data.canPurge&&visible.length>0&&<Button size="sm" variant="destructive" disabled={busy||loading} onClick={()=>setAction({photos:visible.slice(),kind:"empty"})}><Trash2/> Ištuštinti šiukšliadėžę</Button>}
  {trash&&data.canManage&&!data.canPurge&&visible.length>0&&<p className="text-sm text-muted-foreground">Galutinis ištrynimas dar neaktyvuotas.</p>}
  {!loading&&visible.length===0&&<p className="text-sm text-muted-foreground">{trash?"Šiukšliadėžė tuščia.":"Nuotraukų dar nėra."}</p>}
  {!loading&&<div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{visible.map(p=><article key={p.id} className="min-w-0 overflow-hidden rounded-lg border bg-card">
- {p.trashedAt?<div className="grid aspect-square place-items-center bg-muted text-muted-foreground"><Trash2 className="size-8"/></div>:<button type="button" className="block aspect-square w-full bg-muted" aria-label="Peržiūrėti nuotrauką" onClick={()=>setSelected(p)}><img ref={el=>{if(el)thumbElements.current.set(p.id,el);else thumbElements.current.delete(p.id);}} className="h-full w-full object-contain" src={photoReadPath(jobId,addressId,p.id,"thumb")} loading="lazy" decoding="async" referrerPolicy="no-referrer" alt={PHOTO_TAG_LABEL[p.tag]} /></button>}
+ {p.purgePending?<div className="grid aspect-square place-items-center bg-muted text-muted-foreground"><Trash2 className="size-8"/></div>:<button type="button" className="block aspect-square w-full bg-muted" aria-label="Peržiūrėti nuotrauką" onClick={()=>setSelected(p)}><img ref={el=>{if(el)thumbElements.current.set(p.id,el);else thumbElements.current.delete(p.id);}} className="h-full w-full object-contain" src={photoReadPath(jobId,addressId,p.id,"thumb",Boolean(p.trashedAt))} loading="lazy" decoding="async" referrerPolicy="no-referrer" alt={PHOTO_TAG_LABEL[p.tag]} /></button>}
  <div className="space-y-1 p-2"><p className="text-sm font-semibold">{PHOTO_TAG_LABEL[p.tag]}</p><p className="text-xs text-muted-foreground">{fmtDateTime(p.createdAt)}</p><p className="text-xs text-muted-foreground">{photoInfo(p)}</p>
  {p.purgePending&&<p className="text-xs text-muted-foreground">Trynimas nebaigtas. Pakartokite galutinį ištrynimą.</p>}
  {data.canManage&&<>{!p.purgePending&&<Button className="w-full" size="sm" variant="outline" disabled={busy||loading} onClick={()=>setAction({photos:[p],kind:p.trashedAt?"restore":"trash"})}>{p.trashedAt?<RotateCcw/>:<Trash2/>}{p.trashedAt?"Atkurti":"Pašalinti"}</Button>}{p.trashedAt&&data.canPurge&&<Button className="w-full h-auto whitespace-normal py-2" size="sm" variant="destructive" disabled={busy||loading} onClick={()=>setAction({photos:[p],kind:"purge"})}><Trash2/> Ištrinti visam laikui</Button>}</>}</div></article>)}</div>}
  </>}
- {selected&&!trash&&<PhotoViewer photos={visible} selected={selected} onSelect={setSelected} onClose={()=>setSelected(null)} thumbnail={thumbnail}/>}
+ {selected&&!selected.purgePending&&!loading&&<PhotoViewer photos={visible.filter(p=>!p.purgePending)} selected={selected} onSelect={setSelected} onClose={()=>setSelected(null)} thumbnail={thumbnail} fullUrl={full.fullUrl} failed={full.failed}/>}
  <Confirm open={Boolean(action)} onOpenChange={v=>{if(!v)setAction(null)}} title={action?.kind==="restore"?"Atkurti nuotrauką?":action?.kind==="empty"?"Ištuštinti šiukšliadėžę?":action?.kind==="purge"?"Ištrinti nuotrauką visam laikui?":"Perkelti nuotrauką į šiukšliadėžę?"} text={action?.kind==="purge"||action?.kind==="empty"?"Pasirinktos nuotraukos ("+action.photos.length+") bus ištrintos visam laikui. Šio veiksmo atšaukti negalėsite.":action?.kind==="restore"?"Nuotrauka vėl bus rodoma galerijoje.":"Nuotrauką galėsite atkurti iš šiukšliadėžės."} confirmLabel={action?.kind==="restore"?"Atkurti":action?.kind==="purge"||action?.kind==="empty"?"Ištrinti visam laikui":"Pašalinti"} busy={busy} onConfirm={change}/>
  </div>;
 }

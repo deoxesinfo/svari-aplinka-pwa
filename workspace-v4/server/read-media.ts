@@ -25,11 +25,12 @@ async function authorized(ctx:any,adminOnly=false){
 export async function readMedia(ctx:any){
  if(ctx.request.method!=="GET")return fail(405,"METHOD_NOT_ALLOWED");
  const p=new URL(ctx.request.url).searchParams;
- if([...p.keys()].sort().join(",")!=="addressId,id,jobId,kind"||![p.get("addressId"),p.get("jobId"),p.get("id")].every(mediaId)||!["full","thumb"].includes(p.get("kind")||""))return fail(400,"MEDIA_QUERY_INVALID");
+ const trashView=p.get("trash")==="1";
+ if([...p.keys()].sort().join(",")!==(trashView?"addressId,id,jobId,kind,trash":"addressId,id,jobId,kind")||![p.get("addressId"),p.get("jobId"),p.get("id")].every(mediaId)||!["full","thumb"].includes(p.get("kind")||""))return fail(400,"MEDIA_QUERY_INVALID");
  try{
-  const a=await authorized(ctx);if(a instanceof Response)return a;
+  const a=await authorized(ctx,trashView);if(a instanceof Response)return a;
   const {media,scope}=a,id=p.get("id")!,kind=p.get("kind")!;
-  const q=mediaReadQuery({...scope,addressId:p.get("addressId"),jobId:p.get("jobId")},id,CURRENT_ACCESS_SQL);
+  const q=mediaReadQuery({...scope,addressId:p.get("addressId"),jobId:p.get("jobId"),trashView},id,CURRENT_ACCESS_SQL);
   const object=await readVerifiedMedia({bucket:media.bucket,mode:media.mode,org:scope.org,id,kind,sha:hashBytes,load:()=>media.db.prepare(q.sql).bind(...q.args).first()});
   if(!object)return fail(404,"NOT_FOUND");
   return new Response(object.bytes,{headers:{"content-type":object.mime,"cache-control":"private, no-store","x-content-type-options":"nosniff","cross-origin-resource-policy":"same-origin","referrer-policy":"no-referrer","content-security-policy":"default-src 'none'; frame-ancestors 'none'"}});

@@ -28,7 +28,7 @@ test("normal build uses npm ci and requires the committed lock without a generat
  assert.match(s,/WORKSPACE_LOCK_CHANGED_BY_CI/);assert.match(s,/WORKSPACE_LOCK_CHANGED_BY_BUILD/);
  const p=JSON.parse(readFileSync(new URL("../package.json",import.meta.url),"utf8"));
  const b=readFileSync(new URL("../package-lock.json",import.meta.url));
- assert.equal(inspectWorkspaceLock(b,p).sha256,"37a7696e0305f1a3a040fb0afb03201d62bf036a4198ed0a6a1e36d29345211f");
+ assert.equal(inspectWorkspaceLock(b,p).sha256,"eddc24c10f90979169c5479524e62739bc812069953709623d54a2d1c5c8c277");
 });
 
 const bundledParent="node_modules/@tailwindcss/oxide-wasm32-wasi";

@@ -43,3 +43,8 @@ test("trash and restore acknowledge metadata only; storage stats reconcile",()=>
  const s={ok:true,recordedBytesOnly:true,physicalDeletionEnabled:false,summary:{records:2,active:1,trashed:1,recordedFullBytes:10,recordedThumbBytes:3}};
  assert.equal(parseStorageSummary(s).records,2);assert.throws(()=>parseStorageSummary({...s,summary:{...s.summary,records:3}}));
 });
+
+test("trash image URL explicit and only known parameters",()=>{
+ assert.equal(photoReadPath(job,address,id,"full",true),"/api/workspace/photos/read?jobId="+job+"&addressId="+address+"&id="+id+"&kind=full&trash=1");
+ assert.throws(()=>photoReadPath(job,address,id,"thumb","true"));
+});

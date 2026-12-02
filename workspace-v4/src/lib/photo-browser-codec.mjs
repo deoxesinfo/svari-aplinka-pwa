@@ -5,7 +5,7 @@ export function imageInputAllowed(file){
  (!file.type||file.type.startsWith("image/")||file.type==="application/octet-stream"&&/\.(heic|heif|jpg|jpeg|png|webp)$/i.test(file.name||""));
 }
 export function photoPreparationMessage(code){
- const messages={PHOTO_INPUT_INVALID:"Pasirinkite nuotrauką iki 30 MiB.",PHOTO_DECODE_FAILED:"Nepavyko nuskaityti kameros nuotraukos. Jei naudojate iPhone, pabandykite Kamera → Formatai → Labiausiai suderinamas ir fotografuokite iš naujo.",PHOTO_DIMENSIONS_INVALID:"Nuotraukos raiška per didelė arba netinkama. Pasirinkite mažesnę nuotrauką.",PHOTO_ENCODE_FAILED:"Nepavyko suspausti nuotraukos į WebP arba JPEG. Pabandykite nufotografuoti dar kartą."};
+ const messages={PHOTO_INPUT_INVALID:"Pasirinkite nuotrauką iki 30 MiB.",PHOTO_DECODE_FAILED:"Nepavyko nuskaityti kameros nuotraukos. Jei naudojate iPhone, pabandykite Kamera → Formatai → Labiausiai suderinamas ir fotografuokite iš naujo.",PHOTO_DIMENSIONS_INVALID:"Nuotraukos raiška per didelė arba netinkama. Pasirinkite mažesnę nuotrauką.",PHOTO_ENCODE_FAILED:"Nepavyko paruošti WebP nuotraukos. Pabandykite nufotografuoti dar kartą."};
  return messages[code]||"Nepavyko paruošti nuotraukos. Pabandykite fotografuoti dar kartą.";
 }
 export async function withDecodedPhoto(file,decoders,process){
@@ -85,10 +85,13 @@ async function accepted(blob,mime,canvas,kind){
   return actual.width===canvas.width&&actual.height===canvas.height?(clean===raw?blob:new Blob([clean],{type:mime})):null;
  }catch{return null}
 }
-export async function encodeCanvas(canvas,qualities,kind){
- for(const mime of ["image/webp","image/jpeg"])for(const quality of qualities){
+export async function encodeCanvas(canvas,qualities,kind,{webpOnly=false,wasmEncode}={}){
+ for(const mime of webpOnly?["image/webp"]:["image/webp","image/jpeg"])for(const quality of qualities){
   const native=await accepted(await fromBlob(canvas,mime,quality),mime,canvas,kind);if(native)return native;
   const fallback=await accepted(fromDataURL(canvas,mime,quality,limits[kind]),mime,canvas,kind);if(fallback)return fallback;
+ }
+ if(webpOnly&&typeof wasmEncode==="function")for(const quality of qualities){
+  try{const b=await accepted(await wasmEncode(canvas,quality),"image/webp",canvas,kind);if(b)return b;}catch{}
  }
  throw Error("PHOTO_ENCODE_FAILED");
 }

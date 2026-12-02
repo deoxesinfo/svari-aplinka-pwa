@@ -30,9 +30,9 @@ export function photoListPath(jobId,addressId){
  if(!id(jobId)||!id(addressId))throw Error("MEDIA_ID_INVALID");
  return "/api/workspace/photos/list?"+new URLSearchParams({jobId,addressId});
 }
-export function photoReadPath(jobId,addressId,photoId,kind){
- if(!id(jobId)||!id(addressId)||!id(photoId)||!["full","thumb"].includes(kind))throw Error("MEDIA_ID_INVALID");
- return "/api/workspace/photos/read?"+new URLSearchParams({jobId,addressId,id:photoId,kind});
+export function photoReadPath(jobId,addressId,photoId,kind,trashView=false){
+ if(!id(jobId)||!id(addressId)||!id(photoId)||!["full","thumb"].includes(kind)||typeof trashView!=="boolean")throw Error("MEDIA_ID_INVALID");
+ return "/api/workspace/photos/read?"+new URLSearchParams({jobId,addressId,id:photoId,kind,...(trashView?{trash:"1"}:{})});
 }
 export function uploadForm(input,jobId,addressId){
  const {image,requestId,tag:kind,position}=input;

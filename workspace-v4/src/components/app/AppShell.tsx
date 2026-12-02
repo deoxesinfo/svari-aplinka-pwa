@@ -124,7 +124,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           {collapsed ? <PanelLeftOpen className="size-4" /> : <><PanelLeftClose className="size-4" /> Suskleisti</>}
         </button>
         {!collapsed&&previewIndicator(location.hostname)&&<p className="mt-1 shrink-0 text-center text-[10px] text-sidebar-foreground/50" title="Publikuotos PWA versijos identifikatorius">
-          Versija {"V4.2-P6"}
+          Versija {"V4.3"}
         </p>}
       </aside>
 

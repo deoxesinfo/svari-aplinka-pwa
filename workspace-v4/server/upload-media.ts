@@ -21,7 +21,7 @@ async function readUpload(request:Request){
  const form=await new Response(buffer.subarray(0,n),{headers:{"content-type":type}}).formData();
  if([...form.keys()].sort().join(",")!=="full,meta,thumb")throw Error("MEDIA_COMMAND_INVALID");
  const f=form.get("full"),t=form.get("thumb"),raw=form.get("meta");
- if(!(f instanceof Blob)||!(t instanceof Blob)||typeof raw!=="string"||raw.length>4096||f.size>limits.full||t.size>limits.thumb)throw Error("MEDIA_COMMAND_INVALID");
+ if(!(f instanceof Blob)||!(t instanceof Blob)||f.type!=="image/webp"||t.type!=="image/webp"||typeof raw!=="string"||raw.length>4096||f.size>limits.full||t.size>limits.thumb)throw Error("MEDIA_COMMAND_INVALID");
  const meta=JSON.parse(raw);
  if(!meta||typeof meta!=="object"||Array.isArray(meta)||Object.keys(meta).some(k=>!["requestId","addressId","jobId","tag","width","height","position"].includes(k))||![meta.requestId,meta.addressId,meta.jobId].every(uuid)||!["pries","po","problema"].includes(meta.tag))throw Error("MEDIA_COMMAND_INVALID");
  const full=new Uint8Array(await f.arrayBuffer()),thumb=new Uint8Array(await t.arrayBuffer());
