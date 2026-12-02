@@ -1,5 +1,6 @@
-export async function persistImmutable(bucket,key,bytes,mime,digest,sha){
- if(!bucket||typeof bucket.get!=="function"||typeof bucket.put!=="function"||!(bytes instanceof Uint8Array)||!["image/webp","image/jpeg"].includes(mime)||typeof key!=="string"||!/^sa-v4\/[a-f0-9-]{36}\/[a-f0-9-]{36}\/(full|thumb)$/.test(key)||!/^[a-f0-9]{64}$/.test(digest)||await sha(bytes)!==digest)throw Error("MEDIA_OBJECT_INVALID");
+import {validMediaKey,mediaObjectKeys} from './media-environment.mjs';
+export async function persistImmutable(bucket,key,bytes,mime,digest,sha,mode){
+ if(!bucket||typeof bucket.get!=="function"||typeof bucket.put!=="function"||!(bytes instanceof Uint8Array)||!["image/webp","image/jpeg"].includes(mime)||typeof key!=="string"||!validMediaKey(mode,key)||!/^[a-f0-9]{64}$/.test(digest)||await sha(bytes)!==digest)throw Error("MEDIA_OBJECT_INVALID");
  // Conditional create. Never overwrite or delete an object, even on an uncertain retry.
  const existing=await bucket.get(key);
  if(!existing)await bucket.put(key,bytes,{onlyIf:new Headers({"If-None-Match":"*"}),httpMetadata:{contentType:mime,cacheControl:"private, no-store"},sha256:digest});
@@ -18,7 +19,8 @@ export function matchReservation(row,p,ctx){
 export async function storeReservedPair({bucket,ctx,plan,full,thumb,repository,sha,keysFor}){
  // repository.load and commit must reauthorize against current DB session and revisions.
  const reserved=matchReservation(await repository.load(),plan,ctx);
- const keys=keysFor(ctx.org,reserved.id);
+ const keys=keysFor(ctx.org,reserved.id,ctx.mediaMode),expected=mediaObjectKeys(ctx.mediaMode,ctx.org,reserved.id);
+ if(keys.full!==expected.full||keys.thumb!==expected.thumb)throw Error("MEDIA_OBJECT_INVALID");
  // Even committed retries verify both object bodies; never return stale success for a missing object.
  if(reserved.state==="committed"){
   for(const [key,bytes,mime,digest] of [[keys.full,full,plan.mimeType,plan.sha256],[keys.thumb,thumb,plan.thumbMimeType,plan.thumbSha256]]){
@@ -29,10 +31,10 @@ export async function storeReservedPair({bucket,ctx,plan,full,thumb,repository,s
   if(confirmed.id!==reserved.id||confirmed.state!=="committed")throw Error("MEDIA_COMMIT_UNCONFIRMED");
   return confirmed;
  }
- await persistImmutable(bucket,keys.full,full,plan.mimeType,plan.sha256,sha);
+ await persistImmutable(bucket,keys.full,full,plan.mimeType,plan.sha256,sha,ctx.mediaMode);
  const again=matchReservation(await repository.load(),plan,ctx);
  if(again.id!==reserved.id)throw Error("MEDIA_RESERVATION_MISMATCH");
- await persistImmutable(bucket,keys.thumb,thumb,plan.thumbMimeType,plan.thumbSha256,sha);
+ await persistImmutable(bucket,keys.thumb,thumb,plan.thumbMimeType,plan.thumbSha256,sha,ctx.mediaMode);
  // A failed/uncertain commit leaves reserved private objects, never automatically deletes.
  await repository.commit(reserved.id);
  const confirmed=matchReservation(await repository.load(),plan,ctx);
