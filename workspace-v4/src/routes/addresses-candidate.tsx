@@ -1,7 +1,7 @@
 import {CoreDataGate,useCoreData,type CoreAddress} from "@/lib/core-data";
 import { useMemo,useState } from "react";
 import { Building2,Plus,Search } from "lucide-react";
-import { toast } from "sonner";
+import {useRouteToast} from "@/lib/route-toast";
 import { Button } from "@/components/ui/button";
 import { AddressFormDialog } from "@/components/app/forms";
 import { WorkAssignmentDialog } from "@/components/app/WorkAssignmentDialog";
@@ -11,6 +11,7 @@ import { Confirm,EmptyState,PageHeader,inputCls } from "@/components/app/ui-bits
 import type { Address } from "@/lib/types";
 export function AddressesCandidate(){return <CoreDataGate><Addresses/></CoreDataGate>;}
 function Addresses(){
+ const toast=useRouteToast();
  const {data:{addresses,jobs},busy,mutate}=useCoreData();
  const [term,setTerm]=useState("");
  const [priorityOnly,setPriorityOnly]=useState(false);

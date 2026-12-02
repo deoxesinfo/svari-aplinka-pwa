@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, useRef, type FormEvent } from "react";
 import { Check, ChevronDown, ChevronUp, MailPlus, RefreshCcw, ShieldCheck, UserRound, Lock, Unlock, Trash2, Copy, ExternalLink } from "lucide-react";
-import { toast } from "sonner";
+import {useRouteToast} from "@/lib/route-toast";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {useCoreData} from "@/lib/core-data";
@@ -26,6 +26,7 @@ const ROLE_LABEL:{[key:string]:string}={
 
 // Original account management card and permission layout, staged; no public route yet.
 export function AccountManagementCandidate(){
+ const toast=useRouteToast();
   const {data:{people}}=useCoreData();
   const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState("");
   const [accounts,setAccounts]=useState<ManagedAccount[]>([]),[expanded,setExpanded]=useState("");

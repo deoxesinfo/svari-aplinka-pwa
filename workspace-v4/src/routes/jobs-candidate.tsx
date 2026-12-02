@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Plus, ClipboardList, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-import {toast} from "sonner";
+import {useRouteToast} from "@/lib/route-toast";
 
 import { sortJobs } from "@/lib/scheduling";
 import { addDays, startOfWeek, todayISO } from "@/lib/dates";
@@ -27,6 +27,7 @@ export function finishedInRange(completedAt: string | undefined, range: DateRang
   return true;
 }
 function Jobs() {
+ const toast=useRouteToast();
   const {data:{jobs,addresses},busy,mutate}=useCoreData();
   const employee=false;
   const [q, setQ] = useState("");

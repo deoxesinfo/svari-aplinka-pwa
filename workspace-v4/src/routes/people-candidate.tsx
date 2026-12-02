@@ -1,7 +1,7 @@
 import { CoreDataGate, useCoreData, type CorePerson } from "@/lib/core-data";
 import { useMemo, useState, type FormEvent } from "react";
 import { Archive, BriefcaseBusiness, CalendarDays, ExternalLink, History, Pencil, Phone, Plus, RotateCcw, Search, Trash2, Users } from "lucide-react";
-import { toast } from "sonner";
+import {useRouteToast} from "@/lib/route-toast";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { PageHeader, Field, Pill, Confirm, EmptyState, inputCls, textareaCls } from "@/components/app/ui-bits";
@@ -26,6 +26,7 @@ const newPerson=():PersonInput=>({
   startedAt:todayISO(),endedAt:undefined,notes:"",phone:"",employeeCode:"",positionTitle:""
 });
 function PeoplePage(){
+ const toast=useRouteToast();
   const {data:{people,jobs,addresses,recruitmentLinks,schedules:workAssignments},busy,mutate}=useCoreData();
   const [tab,setTab]=useState<Tab>("personalas");
   const [search,setSearch]=useState("");

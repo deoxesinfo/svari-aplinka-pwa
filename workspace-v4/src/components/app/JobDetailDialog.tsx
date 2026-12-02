@@ -4,7 +4,7 @@ import {
   ArrowLeft, Camera, CheckCircle2, Clock3, MapPin, MessageSquare,
   Pencil, RotateCcw, Save, ShieldCheck, AlertCircle, Trash2, Star
 } from "lucide-react";
-import { toast } from "sonner";
+import {useRouteToast} from "@/lib/route-toast";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { JobFormDialog } from "@/components/app/forms";
@@ -32,6 +32,7 @@ export function JobDetailDialog({ jobId, open, onOpenChange }: Props) {
 }
 
 function JobDialogContent({ jobId, onClose }: { jobId: string; onClose: () => void }) {
+ const toast=useRouteToast();
   const {data:{jobs,addresses,people},busy,mutate}=useCoreData();
   const job = jobs.find(j => j.id === jobId);
   const address = addresses.find(a => a.id === job?.addressId);

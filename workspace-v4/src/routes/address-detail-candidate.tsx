@@ -2,7 +2,7 @@ import { Link, useNavigate,useParams } from "@tanstack/react-router";
 import {CoreDataGate,useCoreData} from "@/lib/core-data";
 import { useState } from "react";
 import { ArrowLeft, MapPin, Pencil, Trash2, ClipboardList, Plus, Star } from "lucide-react";
-import { toast } from "sonner";
+import {useRouteToast} from "@/lib/route-toast";
 import { Button } from "@/components/ui/button";
 import { AddressFormDialog, JobFormDialog } from "@/components/app/forms";
 import { WorkAssignmentDialog } from "@/components/app/WorkAssignmentDialog";
@@ -17,6 +17,7 @@ import { sortJobs } from "@/lib/scheduling";
 import { todayISO } from "@/lib/dates";
 export function AddressDetailCandidate(){return <CoreDataGate><AddressDetail/></CoreDataGate>;}
 function AddressDetail(){
+ const toast=useRouteToast();
   const {addressId}=useParams({strict:false}) as {addressId:string};
   const navigate=useNavigate();
   const {data:{addresses,jobs},busy,mutate}=useCoreData();

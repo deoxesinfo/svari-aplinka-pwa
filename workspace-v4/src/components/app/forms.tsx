@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
-import { toast } from "sonner";
+import {useRouteToast} from "@/lib/route-toast";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useCoreData,type CoreAddress,type CoreJob } from "@/lib/core-data";
@@ -17,6 +17,7 @@ const emptyAddress: AddressInput = { street: "", city: "", gpsProtectionEnabled:
 export function AddressFormDialog({
   open, onOpenChange, address, onSaved,
 }: { open: boolean; onOpenChange: (o: boolean) => void; address?: CoreAddress; onSaved?: (a: CoreAddress) => void }) {
+ const toast=useRouteToast();
   const {busy,mutate}=useCoreData();
   const [v, setV] = useState<AddressInput>(emptyAddress);
   useEffect(() => {
@@ -114,6 +115,7 @@ export function JobFormDialog({
 }: {
   open: boolean; onOpenChange: (o: boolean) => void; job?: CoreJob; defaultAddressId?: string; defaultDate?: string; defaultType?: JobInput["type"]; onSaved?: (j: CoreJob) => void;
 }) {
+ const toast=useRouteToast();
   const {data:{addresses,people},busy,mutate}=useCoreData();
   const availableAddresses = addresses.filter(isAvailableJobAddress);
   const workerChoices=people.filter(p=>p.role==="darbuotojas" && (p.status==="aktyvus"||p.status==="atostogos"||p.id===job?.assignedPersonId));

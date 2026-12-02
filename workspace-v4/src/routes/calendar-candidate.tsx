@@ -2,7 +2,7 @@ import {CoreDataGate,useCoreData,type CoreJob} from "@/lib/core-data";
 import {parseSession,workspaceAllowed} from "@/lib/session-contract.mjs";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Plus, Printer, Users } from "lucide-react";
-import { toast } from "sonner";
+import {useRouteToast} from "@/lib/route-toast";
 import { Button } from "@/components/ui/button";
 
 import { JobFormDialog } from "@/components/app/forms";
@@ -16,6 +16,7 @@ import { calendarRange,employeeJobs,jobsWithinRange,shiftCalendarMonth,type Cale
 
 export function CalendarCandidate(){return <CoreDataGate><CalendarView/></CoreDataGate>;}
 function CalendarView(){
+ const toast=useRouteToast();
  const {data:{jobs,people,addresses,schedules},busy,fillSchedules}=useCoreData();
  const today=todayISO();
  const [day,setDay]=useState(today);

@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { toast } from "sonner";
+import {useRouteToast} from "@/lib/route-toast";
 import { BusFront, Save, X } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import type { Address } from "@/lib/types";
 export function WorkAssignmentDialog({address,open,onOpenChange,onSaved}:{
  address:Address|null;open:boolean;onOpenChange:(open:boolean)=>void;onSaved?:()=>void
 }){
+ const toast=useRouteToast();
  const {data:{people},busy,mutate}=useCoreData();
  const workers=people.filter(p=>p.role==="darbuotojas"&&p.status==="aktyvus");
  const [draft,setDraft]=useState<AssignmentDraft|null>(null);
