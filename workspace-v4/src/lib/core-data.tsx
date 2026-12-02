@@ -1,5 +1,7 @@
 import {createContext,useContext,useEffect,useRef,useState,type ReactNode} from "react";
-import {holdUpdate} from "@/lib/pwa-update-contract.mjs";
+import {holdUpdate,updateHeld} from "@/lib/pwa-update-contract.mjs";
+import {todayISO} from "./dates";
+import {scheduleFillKey,runAllFill} from "./schedule-auto-contract.mjs";
 import {Button} from "@/components/ui/button";
 import {LoadingIndicator} from "@/components/app/LoadingIndicator";
 import {shouldRefreshCore} from "./ux-contract.mjs";
@@ -58,6 +60,7 @@ function AdminCoreDataProvider({children}:{children:ReactNode}){
  const {session}=useWorkspace();
  const [data,setData]=useState<Data|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(""),[retry,setRetry]=useState(0);
  const epoch=useRef(0),lock=useRef(false),controller=useRef<AbortController|null>(null),loadedAt=useRef(0);
+ const autoKey=useRef(""),autoRunning=useRef(false),lastWake=useRef(0),[tick,setTick]=useState(0);
  useEffect(()=>{
   const current=++epoch.current,c=new AbortController();controller.current=c;lock.current=true;setBusy(true);setError("");
   void readAll(c.signal).then(d=>{if(current===epoch.current&&!c.signal.aborted){loadedAt.current=Date.now();setData(d);}}).catch(()=>{if(current===epoch.current&&!c.signal.aborted){setData(null);setError("Nepavyko įkelti duomenų. Atnaujinkite.");}}).finally(()=>{if(current===epoch.current){lock.current=false;setBusy(false);}});
@@ -82,7 +85,7 @@ function AdminCoreDataProvider({children}:{children:ReactNode}){
   const commands=fillPlan(data.schedules,data.addresses,data.people,today);const release=holdUpdate();
   const current=epoch.current,c=new AbortController();controller.current=c;lock.current=true;setBusy(true);
   try{
-   const result=await runFill(commands.slice(offset),command=>api("/api/workspace/schedules",c.signal,command),c.signal);
+   const result=await runAllFill(commands.slice(offset),command=>api("/api/workspace/schedules",c.signal,command),c.signal,runFill);
    const updated=await readAll(c.signal);
    if(current===epoch.current&&!c.signal.aborted){loadedAt.current=Date.now();setData(updated);}
    return {...result,nextOffset:result.remaining?offset+result.processed:null};
@@ -90,6 +93,9 @@ function AdminCoreDataProvider({children}:{children:ReactNode}){
   finally{release();if(current===epoch.current){lock.current=false;setBusy(false);}}
  }
  const retryLoad=()=>{if(!lock.current){lock.current=true;setRetry(n=>n+1);}};
+ // A foreground admin session maintains rolling schedules; no new background services.
+ useEffect(()=>{const wake=()=>{if(document.visibilityState!=="visible")return;if(Date.now()-lastWake.current>=60000&&!lock.current&&!updateHeld()&&!document.querySelector('[role="dialog"],[aria-modal="true"]')){lastWake.current=Date.now();if(loadedAt.current&&Date.now()-loadedAt.current>=60000)retryLoad();}setTick(n=>n+1);};const timer=setInterval(()=>{if(document.visibilityState==="visible")setTick(n=>n+1);},30000);window.addEventListener("focus",wake);document.addEventListener("visibilitychange",wake);return()=>{clearInterval(timer);window.removeEventListener("focus",wake);document.removeEventListener("visibilitychange",wake);};},[]);
+ useEffect(()=>{if(!data||busy||lock.current||autoRunning.current||updateHeld()||document.visibilityState!=="visible"||document.querySelector('[role="dialog"],[aria-modal="true"]'))return;const today=todayISO(),commands=fillPlan(data.schedules,data.addresses,data.people,today),key=scheduleFillKey(today,commands);if(autoKey.current===key)return;autoKey.current=key;if(!commands.length)return;autoRunning.current=true;void fillSchedules(today).catch(()=>{/* CoreDataGate reports an unconfirmed result, not a false success. */}).finally(()=>{autoRunning.current=false;});},[data,busy,tick]);
  const refreshIfStale=()=>{if(shouldRefreshCore(loadedAt.current,Date.now(),lock.current,!!data))retryLoad();};
  return <Ctx.Provider value={{data,busy,refresh:retryLoad,mutate,fillSchedules,error,retry:retryLoad,refreshIfStale}}>{children}</Ctx.Provider>;
 }

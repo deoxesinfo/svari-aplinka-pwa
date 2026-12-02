@@ -6,9 +6,11 @@ import { Button } from "@/components/ui/button";
 import { AddressFormDialog } from "@/components/app/forms";
 import { WorkAssignmentDialog } from "@/components/app/WorkAssignmentDialog";
 import { AddressCard } from "@/components/app/AddressCard";
+import {usePhotoCount} from "@/lib/photo-counts";
 import { Confirm,EmptyState,PageHeader,inputCls } from "@/components/app/ui-bits";
 
 import type { Address } from "@/lib/types";
+function CountedAddressCard(props:Omit<React.ComponentProps<typeof AddressCard>,"photoCount">){const photoCount=usePhotoCount("addresses",props.address.id);return <AddressCard {...props} photoCount={photoCount}/>;}
 export function AddressesCandidate(){return <CoreDataGate><Addresses/></CoreDataGate>;}
 function Addresses(){
  const toast=useRouteToast();
@@ -58,9 +60,8 @@ function Addresses(){
   <label className="mb-3 flex w-fit cursor-pointer items-center gap-2 text-sm font-medium">
    <input type="checkbox" checked={priorityOnly} onChange={e=>setPriorityOnly(e.target.checked)} className="size-4 accent-amber-600"/>Tik prioritetiniai objektai
   </label>
-  <div className="space-y-3">{filtered.length?filtered.map(a=><AddressCard key={a.id} address={a}
+  <div className="space-y-3">{filtered.length?filtered.map(a=><CountedAddressCard key={a.id} address={a}
    jobCount={jobs.filter(j=>j.addressId===a.id&&!j.deletedAt).length}
-   photoCount={null}
    onAssign={()=>setAssignTo(a)} onEdit={()=>{setEdit(a);setOpen(true)}} onRemove={()=>setRemove(a)} onArchive={()=>setArchiveConfirm(a)}/>):
    <EmptyState icon={<Building2 className="size-8"/>} title={archived?"Archyvas tuščias":"Adresų nerasta"}
     text="Pabandykite pakeisti paiešką arba pridėti adresą."/>}</div>

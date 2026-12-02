@@ -78,3 +78,6 @@ export function parseAllPhotoPage(v){
  if(v.next!==null&&(!object(v.next)||photos.length!==24||v.next.id!==last.id||v.next.createdAt!==last.createdAt))throw Error("MEDIA_RESPONSE_INVALID");
  return {photos,next:v.next===null?null:{id:last.id,createdAt:last.createdAt}};
 }
+
+export function mediaCountsPath(cursor=null){if(cursor===null)return "/api/workspace/photos/counts";if(!object(cursor)||!id(cursor.jobId)||!id(cursor.addressId))throw Error("MEDIA_QUERY_INVALID");return "/api/workspace/photos/counts?"+new URLSearchParams({afterJob:cursor.jobId,afterAddress:cursor.addressId});}
+export function parseMediaCounts(v){if(v?.ok!==true||!Array.isArray(v.rows)||v.rows.length>200)throw Error("MEDIA_RESPONSE_INVALID");const seen=new Set(),rows=v.rows.map(r=>{const key=r?.jobId+":"+r?.addressId;if(!id(r?.jobId)||!id(r?.addressId)||!integer(r.count,1,Number.MAX_SAFE_INTEGER)||seen.has(key))throw Error("MEDIA_RESPONSE_INVALID");seen.add(key);return {jobId:r.jobId,addressId:r.addressId,count:r.count};});const last=rows.at(-1);if(v.next!==null&&(!object(v.next)||rows.length!==200||v.next.jobId!==last.jobId||v.next.addressId!==last.addressId))throw Error("MEDIA_RESPONSE_INVALID");return {rows,next:v.next===null?null:{jobId:last.jobId,addressId:last.addressId}};}

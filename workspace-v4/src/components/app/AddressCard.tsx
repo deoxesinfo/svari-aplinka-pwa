@@ -55,7 +55,7 @@ export function AddressCard({address:a,jobCount,photoCount,onAssign,onEdit,onRem
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
        {a.type!=="teritorija"&&a.stairwellVisitsPerWeek!=null&&<span>Laiptinės: {a.stairwellVisitsPerWeek} k./sav.</span>}
        {a.type!=="laiptine"&&a.territoryVisitsPerWeek!=null&&<span>Teritorija: {a.territoryVisitsPerWeek} k./sav.</span>}
-       <span>{jobCount} darbai</span><span>{photoCount===null?"Nuotraukos – V4.2":photoCount+" nuotr."}</span>
+       <span>{jobCount} darbai</span><span>{photoCount===null?"Nuotr. –":photoCount+" nuotr."}</span>
       </div>
     </div>
     <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t pt-3">

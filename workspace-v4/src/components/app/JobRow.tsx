@@ -11,10 +11,11 @@ import { JOB_TYPE_LABEL, type Job } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { MapsLink,MapPinLink } from "./MapsLink";
 import { hasConfirmedPin } from "@/lib/address-gps";
+import {usePhotoCount} from "@/lib/photo-counts";
 
 export function JobRow({ job, showDate }: { job: CoreJob; showDate?: boolean }) {
   const {data:{addresses,people},busy,mutate}=useCoreData();
-  const employee=false;
+  const employee=false;const photoCount=usePhotoCount("jobs",job.id);
   const [detailsOpen,setDetailsOpen]=useState(false);
   const [editing,setEditing]=useState(false);
   const [actionsOpen,setActionsOpen]=useState(false);
@@ -103,7 +104,7 @@ export function JobRow({ job, showDate }: { job: CoreJob; showDate?: boolean }) 
             <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
               <span className="inline-flex items-center gap-1"><User className="size-3.5"/>{job.worker||"Nepriskirta"}</span>
               {job.managerId&&<span className="inline-flex items-center gap-1 text-primary"><User className="size-3.5"/>Vadyba: {people.find(p=>p.id===job.managerId)?.name||"Nežinoma"}</span>}
-              <span className="inline-flex items-center gap-1"><Camera className="size-3.5"/>Nuotr. – V4.2</span>
+              <span className="inline-flex items-center gap-1"><Camera className="size-3.5"/>Nuotr. {photoCount===null?"–":photoCount}</span>
               <span className="inline-flex items-center gap-1"><MessageSquare className="size-3.5"/>{job.comments.length}</span>
               {done&&<span className="inline-flex items-center gap-1 text-primary"><Check className="size-3.5"/>Atlikta</span>}
             </div>
