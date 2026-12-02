@@ -2,10 +2,10 @@ import {useEffect,useRef,useState} from "react";
 import {photoReadPath} from "./media-client-contract.mjs";
 import {fullPhotoCacheKey,galleryPrefetchWindow} from "./gallery-prefetch.mjs";
 import type {ViewerPhoto} from "@/components/app/PhotoViewer";
-export function useGalleryFullPhotos(photos:ViewerPhoto[],selected:ViewerPhoto|null){
- const wanted=galleryPrefetchWindow(photos,selected) as ViewerPhoto[];
+export function useGalleryFullPhotos(photos:ViewerPhoto[],selected:ViewerPhoto|null,visibleIds:string[]=[]){
+ const wanted=galleryPrefetchWindow(photos,selected,visibleIds) as ViewerPhoto[];
  const signature=JSON.stringify(wanted.map(fullPhotoCacheKey));
- const cache=useRef(new Map<string,string>()),errors=useRef(new Set<string>()),[,render]=useState(0);
+ const cache=useRef(new Map<string,string>()),errors=useRef(new Set<string>()),[,render]=useState(0),[revision,setRevision]=useState(0);
  useEffect(()=>()=>{for(const u of cache.current.values())URL.revokeObjectURL(u);cache.current.clear();errors.current.clear()},[]);
  useEffect(()=>{
   const controller=new AbortController(),wantedKeys=new Set(wanted.map(fullPhotoCacheKey));
@@ -28,7 +28,7 @@ export function useGalleryFullPhotos(photos:ViewerPhoto[],selected:ViewerPhoto|n
      url=URL.createObjectURL(blob);
      const img=new Image();img.src=url;
      await Promise.race([img.decode(),new Promise((_,reject)=>{if(request.signal.aborted)reject(Error("PHOTO_READ_TIMEOUT"));else request.signal.addEventListener("abort",()=>reject(Error("PHOTO_READ_TIMEOUT")),{once:true});})]);
-     if(request.signal.aborted)throw Error("PHOTO_READ_TIMEOUT");
+     if(request.signal.aborted||controller.signal.aborted)throw Error("PHOTO_READ_TIMEOUT");
      if(img.naturalWidth!==p.width||img.naturalHeight!==p.height)throw Error("PHOTO_READ_INVALID");
      cache.current.set(key,url);url=undefined;errors.current.delete(key);render(n=>n+1);
     }catch{if(url)URL.revokeObjectURL(url);if(!controller.signal.aborted){errors.current.add(key);render(n=>n+1);}}
@@ -36,7 +36,9 @@ export function useGalleryFullPhotos(photos:ViewerPhoto[],selected:ViewerPhoto|n
    }
   })();
   return()=>controller.abort();
- },[signature]);
+ },[signature,revision]);
  const key=selected?fullPhotoCacheKey(selected):"";
- return {fullUrl:cache.current.get(key),failed:errors.current.has(key)};
+ const allowed=wanted.some(p=>fullPhotoCacheKey(p)===key);
+ function retry(){if(!allowed)return;const url=cache.current.get(key);if(url)URL.revokeObjectURL(url);cache.current.delete(key);errors.current.delete(key);setRevision(n=>n+1);}
+ return {fullUrl:allowed?cache.current.get(key):undefined,failed:allowed&&errors.current.has(key),retry};
 }

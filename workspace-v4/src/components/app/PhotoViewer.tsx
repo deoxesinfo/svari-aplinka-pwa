@@ -2,7 +2,6 @@ import {useEffect,useRef,useState,type PointerEvent as ReactPointerEvent} from "
 import {ChevronLeft,ChevronRight,Minus,Plus,Maximize2,Minimize2,RotateCcw} from "lucide-react";
 import {Dialog,DialogContent,DialogTitle,DialogDescription} from "@/components/ui/dialog";
 import {Button} from "@/components/ui/button";
-import {photoReadPath} from "@/lib/media-client-contract.mjs";
 import {PHOTO_TAG_LABEL} from "@/lib/types";
 import {fmtDateTime} from "@/lib/dates";
 import {clampZoom,panBounds,boundPan,swipeDirection,photoInfo} from "@/lib/photo-viewer-contract.mjs";
@@ -15,19 +14,19 @@ const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
 const midpoint=(a:Point,b:Point)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
 
 // Only short-lived, session-scoped object URLs for the selected image and its neighbors.
-export function PhotoViewer({photos,selected,onSelect,onClose,thumbnail,fullUrl,failed}:{photos:ViewerPhoto[];selected:ViewerPhoto;onSelect:(p:ViewerPhoto)=>void;onClose:()=>void;thumbnail:(id:string)=>string|undefined;fullUrl?:string;failed:boolean}){
+export function PhotoViewer({photos,selected,onSelect,onClose,fullUrl,failed,onRetry}:{photos:ViewerPhoto[];selected:ViewerPhoto;onSelect:(p:ViewerPhoto)=>void;onClose:()=>void;fullUrl?:string;failed:boolean;onRetry:()=>void}){
  const index=photos.findIndex(p=>p.id===selected.id);
  const [fullScreen,setFullScreen]=useState(false);
- const currentId=selected.id,thumb=thumbnail(currentId);
+ const currentId=selected.id;
  const navigate=(dir:number)=>{const p=photos[index+dir];if(p)onSelect(p)};
  return <Dialog open onOpenChange={v=>{if(!v)onClose()}}>
   <DialogContent className={"flex flex-col overflow-hidden "+(fullScreen?"gap-2 border-0 bg-black text-white":"gap-3 rounded-xl p-3 sm:p-5")} style={fullScreen?{position:"fixed",inset:0,translate:"none",transform:"none",animation:"none",width:"100vw",maxWidth:"none",height:"100dvh",maxHeight:"100dvh",borderRadius:0,padding:"max(10px, env(safe-area-inset-top)) 0 max(8px, env(safe-area-inset-bottom))"}:{width:"96vw",maxWidth:"980px",maxHeight:"95dvh"}} onKeyDown={e=>{if((e.target as HTMLElement).tagName==="INPUT")return;if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();navigate(e.key==="ArrowLeft"?-1:1);}}}>
    <div className={"shrink-0 space-y-1 pr-12 "+(fullScreen?"pl-3":"")}><DialogTitle>Nuotrauka · {PHOTO_TAG_LABEL[selected.tag]}</DialogTitle><DialogDescription className={fullScreen?"text-white/75":undefined}>{fmtDateTime(selected.createdAt)} · {photoInfo(selected)}</DialogDescription></div>
-   <PhotoStage key={currentId} photo={selected} fullUrl={fullUrl} thumb={thumb} failed={failed} fullScreen={fullScreen} toggleFull={()=>setFullScreen(v=>!v)} index={index} total={photos.length} navigate={navigate}/>
+   <PhotoStage key={currentId} photo={selected} fullUrl={fullUrl} failed={failed} onRetry={onRetry} fullScreen={fullScreen} toggleFull={()=>setFullScreen(v=>!v)} index={index} total={photos.length} navigate={navigate}/>
   </DialogContent>
  </Dialog>;
 }
-function PhotoStage({photo,fullUrl,thumb,failed,fullScreen,toggleFull,index,total,navigate}:{photo:ViewerPhoto;fullUrl?:string;thumb?:string;failed:boolean;fullScreen:boolean;toggleFull:()=>void;index:number;total:number;navigate:(dir:number)=>void}){
+function PhotoStage({photo,fullUrl,failed,onRetry,fullScreen,toggleFull,index,total,navigate}:{photo:ViewerPhoto;fullUrl?:string;failed:boolean;onRetry:()=>void;fullScreen:boolean;toggleFull:()=>void;index:number;total:number;navigate:(dir:number)=>void}){
  const stage=useRef<HTMLDivElement>(null),pointers=useRef(new Map<number,Point>());
  const gesture=useRef<{start:Point;base:Transform;gap:number;mid:Point;multi:boolean}|null>(null);
  const lastTap=useRef<{time:number;point:Point}|null>(null),transform=useRef<Transform>(initial);
@@ -70,14 +69,14 @@ function PhotoStage({photo,fullUrl,thumb,failed,fullScreen,toggleFull,index,tota
    else lastTap.current={time:now,point:p};
   }else lastTap.current=null;
  }
- const source=ready?undefined:thumb||photoReadPath(photo.jobId,photo.addressId,photo.id,"thumb",Boolean(photo.trashedAt));
+ const unavailable=failed||Boolean(fullUrl&&decodeFailed===fullUrl);
  const imageStyle={transform:"translate("+view.x+"px,"+view.y+"px) scale("+view.zoom+")",transformOrigin:"center",width:"100%",height:"100%",objectFit:"contain" as const};
  return <>
  <div ref={stage} className={"relative min-h-0 overflow-hidden bg-black "+(fullScreen?"rounded-none":"rounded-xl")} style={{height:fullScreen?undefined:"min(56dvh,620px)",flex:fullScreen?"1 1 0%":undefined,touchAction:"none",cursor:view.zoom>1?"grab":"default"}} onPointerDown={start} onPointerMove={move} onPointerUp={e=>finish(e)} onPointerCancel={e=>finish(e,true)} onLostPointerCapture={e=>finish(e,true)}>
-  {!ready&&<img draggable={false} src={source} alt={PHOTO_TAG_LABEL[photo.tag]} className="pointer-events-none absolute inset-0 select-none" style={{...imageStyle,opacity:ready?0:1}} referrerPolicy="no-referrer"/>}
   {fullUrl&&<img draggable={false} src={fullUrl} alt={PHOTO_TAG_LABEL[photo.tag]} className="pointer-events-none absolute inset-0 select-none" style={{...imageStyle,opacity:ready?1:0}} onError={()=>setDecodeFailed(fullUrl)}/>}
-  {!ready&&<span className="pointer-events-none absolute bottom-2 left-2 rounded-full bg-black/70 px-3 py-1 text-xs text-white" role="status">{failed||!!fullUrl&&decodeFailed===fullUrl?"Pilnos kokybės nuotrauka nepasiekiama":"Kraunama nuotrauka…"}</span>}
+  {!ready&&<div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center text-sm text-white" role="status">{!unavailable&&<span aria-hidden="true" className="size-7 animate-spin rounded-full border-2 border-white/30 border-t-white"/>}{unavailable?"Pilnos kokybės nuotrauka nepasiekiama":"Kraunama aukštos raiškos nuotrauka…"}</div>}
  </div>
+ {!ready&&unavailable&&<Button size="sm" variant="outline" className="shrink-0 self-center" onClick={()=>{setDecodeFailed("");onRetry();}}>Bandyti dar kartą</Button>}
  <div className={"flex shrink-0 items-center justify-between gap-2 "+(fullScreen?"px-3":"")}>
   <Button size="sm" variant="outline" aria-label="Ankstesnė nuotrauka" disabled={index<=0} onClick={()=>navigate(-1)}><ChevronLeft/></Button>
   <span className={"text-sm tabular-nums "+(fullScreen?"text-white/80":"text-muted-foreground")}>{index+1} / {total}</span>
