@@ -1,0 +1,14 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {staffReadPlan,staffReadQuery,staffReadOnly} from '../src/lib/staff-scope.mjs';
+const routePlan={"/":{"kind":"overview","module":"overview"},"/darbai":{"kind":"jobs","module":"jobs"},"/kalendorius":{"kind":"jobs","module":"calendar"},"/adresai":{"kind":"addresses","module":"addresses"},"/darbuotojai":{"kind":"people","module":"people"}},w={"role":"worker","permissions":{"jobs":"view","calendar":"edit","addresses":"none","overview":"view"}};
+test("jobs route uses jobs permission",()=>assert.ok((()=>staffReadPlan(w,"/darbai").module==="jobs")()));
+test("calendar uses independent calendar permission",()=>assert.ok((()=>staffReadPlan(w,"/kalendorius").module==="calendar")()));
+test("hidden address route denied",()=>assert.ok((()=>staffReadPlan(w,"/adresai")===null&&staffReadPlan(w,"/adresai/a")===null)()));
+test("direct job route uses same permission and id",()=>assert.ok((()=>staffReadPlan(w,"/darbai/j1").id==="j1")()));
+test("invalid direct route denied",()=>assert.ok((()=>staffReadPlan(w,"/darbai/j1/extra")===null)()));
+test("unmigrated modules not fetched",()=>assert.ok((()=>staffReadPlan({...w,permissions:{photos:"edit"}},"/nuotraukos")===null)()));
+test("administrator never uses restricted adapter",()=>assert.ok((()=>staffReadPlan({...w,role:"admin"},"/darbai")===null)()));
+test("query binds only collection module and cursor",()=>assert.ok((()=>staffReadQuery(staffReadPlan(w,"/darbai"),"j1")==="collection=jobs&module=jobs&after=j1")()));
+test("edit permissions do not enable unvalidated mutations",()=>assert.ok((()=>staffReadOnly(w)&&staffReadOnly({...w,role:"manager"}))()));
+test("no broad snapshot fetch when no permissions",()=>assert.ok((()=>Object.keys(routePlan).every(path=>staffReadPlan({...w,permissions:{}},path)===null))()));

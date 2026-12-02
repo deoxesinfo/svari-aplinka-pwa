@@ -1,0 +1,68 @@
+// P8 candidate: non-admin read isolation, never activated by this module alone.
+const policies={"jobs":["jobs","calendar"],"addresses":["addresses"],"people":["people"],"schedules":["calendar"],"overview":["overview"]};
+function jobScope(alias,role){
+ const assigned=role==="worker"?"a.person_id=actor.person_id AND (a.user_id IS NULL OR a.user_id=actor.user_id)":"json_extract("+alias+".data_json,'$.managerId')=actor.person_id AND (a.manager_user_id IS NULL OR a.manager_user_id=actor.user_id)";
+ return "EXISTS(SELECT 1 FROM sa_job_account_assignments a WHERE a.organization_id="+alias+".organization_id AND a.job_id="+alias+".id AND "+assigned+")";
+}
+function liveAddress(alias){return alias+".deleted_at IS NULL AND "+alias+".archived_at IS NULL AND "+alias+".status NOT IN('sustabdytas','nebeaptarnaujamas')";}
+const safeFields={"jobs":["id","addressId","type","priority","status","date","startTime","instructions","gpsRequired","gpsRadiusMeters","completedAt","updatedAt"],"addresses":["id","street","city","type","entrances","status","instructions","latitude","longitude","gpsProtectionEnabled","updatedAt"],"people":["id","name","role","status","position","positionTitle","employeeCode","updatedAt"],"schedules":["id","address_id","person_id","recurrence","service_types","stair_days","yard_days","single_date","start_date","start_time","active","updated_at"]};
+export function canScopedRead(principal,kind,module){
+ if(!principal||principal.ok!==true||!["worker","manager"].includes(principal.role)||typeof principal.user?.id!=="string"||!principal.user.id||typeof principal.organization?.id!=="string"||!principal.organization.id||!Object.hasOwn(policies,kind)||!policies[kind].includes(module)||!["view","edit"].includes(principal.permissions?.[module]))return false;
+ return kind!=="schedules"||principal.role==="worker";
+}
+export function scopeRequest(entries){
+ if(!Array.isArray(entries)||entries.some(e=>!Array.isArray(e)||e.length!==2||!["collection","module","after","id"].includes(e[0]))||new Set(entries.map(e=>e[0])).size!==entries.length)throw Error("SCOPE_QUERY_INVALID");
+ const p=Object.fromEntries(entries),kind=p.collection,module=p.module,after=p.after??null,id=p.id??null;
+ const valid=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,128}$/.test(v);
+ if(!Object.hasOwn(policies,kind)||!policies[kind].includes(module)||after!==null&&!valid(after)||id!==null&&!valid(id)||after!==null&&id!==null||kind==="overview"&&(after!==null||id!==null))throw Error("SCOPE_QUERY_INVALID");
+ return {kind,module,after,id};
+}
+export function scopedQuery(principal,input,sessionHash,accessSQL,today){
+ const {kind,module,after,id}=input;
+ if(!canScopedRead(principal,kind,module)||typeof sessionHash!=="string"||!sessionHash||typeof accessSQL!=="string"||!accessSQL)throw Error("SCOPE_DENIED");
+ const role=principal.role,personRole=role==="worker"?"darbuotojas":"vadybininkas";
+ // Recheck the session, exact role, permissions and personnel state in the very SELECT returning data.
+ const cte="WITH actor AS (SELECT x.userId AS user_id,x.organizationId AS org,pa.person_id FROM ("+accessSQL+") x JOIN sa_person_accounts pa ON pa.organization_id=x.organizationId AND pa.user_id=x.userId JOIN sa_people p ON p.organization_id=pa.organization_id AND p.id=pa.person_id WHERE x.userId=? AND x.organizationId=? AND x.role=? AND json_extract(x.permissions_json,?) IN('view','edit') AND p.deleted_at IS NULL AND p.status IN('aktyvus','atostogos') AND json_extract(p.data_json,'$.role')=?) ";
+ const args=[sessionHash,principal.user.id,principal.organization.id,role,"$."+module,personRole];
+ let query,alias;
+ if(kind==="jobs"||kind==="overview"){
+  alias="j";
+  query="SELECT j.id,j.address_id,j.data_json,j.status,j.scheduled_date,j.updated_at,j.archived_at,j.deleted_at,a.person_id AS assigned_person_id FROM actor JOIN sa_jobs j ON j.organization_id=actor.org JOIN sa_addresses d ON d.organization_id=j.organization_id AND d.id=j.address_id LEFT JOIN sa_job_account_assignments a ON a.organization_id=j.organization_id AND a.job_id=j.id WHERE j.deleted_at IS NULL AND j.archived_at IS NULL AND "+liveAddress("d")+" AND "+jobScope("j",role);
+  if(kind==="overview"){
+   if(typeof today!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(today))throw Error("SCOPE_QUERY_INVALID");
+   query+=" AND (j.scheduled_date=? OR (j.status='laukia' AND j.scheduled_date<?))";args.push(today,today);
+  }
+ }else if(kind==="addresses"){
+  alias="d";
+  const explicit="EXISTS(SELECT 1 FROM sa_address_account_access aa WHERE aa.organization_id=d.organization_id AND aa.address_id=d.id AND aa.user_id=actor.user_id)";
+  const own=role==="worker"?" OR EXISTS(SELECT 1 FROM sa_address_assignments aa WHERE aa.organization_id=d.organization_id AND aa.address_id=d.id AND aa.person_id=actor.person_id)":"";
+  const fromJob="EXISTS(SELECT 1 FROM sa_jobs j WHERE j.organization_id=d.organization_id AND j.address_id=d.id AND j.deleted_at IS NULL AND j.archived_at IS NULL AND "+jobScope("j",role)+")";
+  query="SELECT d.id,d.data_json,d.status,d.updated_at,d.archived_at,d.deleted_at FROM actor JOIN sa_addresses d ON d.organization_id=actor.org WHERE "+liveAddress("d")+" AND ("+explicit+own+" OR "+fromJob+")";
+ }else if(kind==="people"){
+  alias="p";query="SELECT p.id,p.data_json,p.status,p.updated_at,p.deleted_at FROM actor JOIN sa_people p ON p.organization_id=actor.org AND p.id=actor.person_id WHERE p.deleted_at IS NULL";
+ }else if(kind==="schedules"){
+  alias="s";query="SELECT s.id,s.address_id,s.person_id,s.recurrence,s.service_types,s.stair_days,s.yard_days,s.single_date,s.start_date,s.start_time,s.travel_mode,s.company_pass,s.pass_valid_until,s.notes,s.active,s.created_at,s.updated_at FROM actor JOIN sa_schedule_rules s ON s.organization_id=actor.org AND s.person_id=actor.person_id JOIN sa_addresses d ON d.organization_id=s.organization_id AND d.id=s.address_id WHERE s.active=1 AND "+liveAddress("d");
+ }else throw Error("SCOPE_DENIED");
+ if(id!==null){query+=" AND "+alias+".id=?";args.push(id);}
+ if(after!==null){query+=" AND "+alias+".id COLLATE BINARY > ?";args.push(after);}
+ query+=" ORDER BY "+alias+".id COLLATE BINARY LIMIT ?";args.push(kind==="overview"?1001:id!==null?2:101);
+ return {sql:cte+query,args};
+}
+export function projectScoped(kind,item){
+ if(!Object.hasOwn(safeFields,kind)||!item||typeof item.id!=="string")throw Error("SCOPE_ROW_INVALID");
+ return Object.fromEntries(safeFields[kind].filter(k=>Object.hasOwn(item,k)).map(k=>[k,item[k]]));
+}
+export function scopePage(input,result,parseRow,today){
+ if(result?.success!==true||!Array.isArray(result.results)||typeof parseRow!=="function")throw Error("SCOPE_UNCONFIRMED");
+ const {kind,after,id}=input,max=kind==="overview"?1000:id!==null?1:101;
+ if(result.results.length>max)throw Error("SCOPE_UNCONFIRMED");
+ let previous=after;
+ for(const r of result.results){if(typeof r?.id!=="string"||!/^[A-Za-z0-9_-]{1,128}$/.test(r.id)||previous!==null&&r.id<=previous||id!==null&&r.id!==id)throw Error("SCOPE_UNCONFIRMED");previous=r.id;}
+ if(kind==="overview"){
+  const jobs=result.results.map(r=>parseRow("jobs",r));
+  const done=jobs.filter(j=>j.status==="atlikta").length;
+  return {ok:true,date:today,summary:{all:jobs.length,done,pending:jobs.length-done,overdue:jobs.filter(j=>j.status==="laukia"&&j.date<today).length}};
+ }
+ const items=result.results.slice(0,100).map(r=>projectScoped(kind,parseRow(kind,r)));
+ return {ok:true,collection:kind,items,next:result.results.length===101?items.at(-1).id:null};
+}
