@@ -1,0 +1,49 @@
+export const ACCOUNT_SELECT="SELECT u.id AS user_id,u.email,u.display_name,u.created_at,u.suspended_at AS user_suspended_at,u.deleted_at AS user_deleted_at,(u.password_hash IS NOT NULL) AS password_set,m.role,m.active,d.invited_at,d.suspended_at,d.deleted_at,d.activation_required,d.activation_completed_at,pa.person_id,COALESCE((SELECT e.id FROM sa_account_lifecycle_events e WHERE e.organization_id=m.organization_id AND e.subject_user_id=m.user_id ORDER BY e.rowid DESC LIMIT 1),'') AS revision,COALESCE((SELECT json_group_object(p.module,p.access) FROM sa_user_permissions p WHERE p.organization_id=m.organization_id AND p.user_id=m.user_id),'{}') AS permissions_json FROM sa_memberships m JOIN sa_users u ON u.id=m.user_id JOIN sa_account_directory d ON d.organization_id=m.organization_id AND d.user_id=m.user_id AND d.email=u.email COLLATE NOCASE LEFT JOIN sa_person_accounts pa ON pa.organization_id=m.organization_id AND pa.user_id=m.user_id WHERE m.organization_id=?";
+export function buildAccountBatch(p,sessionHash,accessSQL){
+ if(!p||!["prepare","permissions","suspend","restore","delete"].includes(p.action))throw Error("ACCOUNT_PLAN_INVALID");
+ const {org,actor,user,event,now,action}=p;
+ const creating=action==="prepare";
+ const auth="EXISTS(SELECT 1 FROM ("+accessSQL+") a WHERE a.userId=? AND a.organizationId=? AND a.role='admin')";
+ const audit="EXISTS(SELECT 1 FROM sa_activity_log a WHERE a.id=? AND a.organization_id=? AND a.actor_id=? AND a.subject_type='account' AND a.subject_id=?)",aa=[event,org,actor,user];
+ const guards=[auth],args=[sessionHash,actor,org];
+ if(creating){
+  guards.push("NOT EXISTS(SELECT 1 FROM sa_users WHERE id=? OR email=? COLLATE NOCASE)","EXISTS(SELECT 1 FROM sa_people p WHERE p.organization_id=? AND p.id=? AND p.updated_at=? AND p.deleted_at IS NULL AND p.status=? AND json_extract(p.data_json,'$.role')=? AND NOT EXISTS(SELECT 1 FROM sa_person_accounts pa WHERE pa.organization_id=p.organization_id AND pa.person_id=p.id))");
+  args.push(user,p.email,org,p.personId,p.personRevision,p.personStatus,p.personRole);
+ }else{
+  guards.push("EXISTS(SELECT 1 FROM sa_memberships m JOIN sa_users u ON u.id=m.user_id JOIN sa_account_directory d ON d.organization_id=m.organization_id AND d.user_id=m.user_id WHERE m.organization_id=? AND m.user_id=? AND m.user_id<>? AND m.role=? AND m.role IN('worker','manager') AND (SELECT count(*) FROM sa_memberships WHERE user_id=u.id)=1 AND d.email=u.email COLLATE NOCASE AND d.deleted_at IS NULL AND u.deleted_at IS NULL AND COALESCE((SELECT e.id FROM sa_account_lifecycle_events e WHERE e.organization_id=m.organization_id AND e.subject_user_id=m.user_id ORDER BY e.rowid DESC LIMIT 1),'')=?"+(action==="restore"?" AND (m.active=0 OR d.suspended_at IS NOT NULL OR u.suspended_at IS NOT NULL)":action==="suspend"?" AND m.active=1 AND d.suspended_at IS NULL AND u.suspended_at IS NULL":"")+")");
+  args.push(org,user,actor,p.role,p.expectedRevision);
+ }
+ // The audit gate is checked by every subsequent statement. The batch is atomic on SQL errors.
+ const b=[{kind:"audit",sql:"INSERT INTO sa_activity_log(id,organization_id,actor_id,action,subject_type,subject_id,details_json) SELECT ?,?,?,?,'account',?,'{}' WHERE "+guards.join(" AND "),args:[event,org,actor,"account."+action,user,...args]}];
+ if(creating){
+  b.push({kind:"user",sql:"INSERT INTO sa_users(id,email,display_name,password_hash,password_algorithm) SELECT ?,?,?,NULL,NULL WHERE "+audit,args:[user,p.email,p.name,...aa]});
+  b.push({kind:"membership",sql:"INSERT INTO sa_memberships(organization_id,user_id,role,active) SELECT ?,?,?,1 WHERE "+audit,args:[org,user,p.role,...aa]});
+  b.push({kind:"directory",sql:"INSERT INTO sa_account_directory(organization_id,user_id,email,display_name,invited_by,activation_required,activation_completed_at) SELECT ?,?,?,?,?,1,NULL WHERE "+audit,args:[org,user,p.email,p.name,actor,...aa]});
+  b.push({kind:"personLink",sql:"INSERT INTO sa_person_accounts(organization_id,person_id,user_id) SELECT ?,?,? WHERE "+audit,args:[org,p.personId,user,...aa]});
+ }else if(action==="permissions"){
+  b.push({kind:"permissions",sql:"INSERT INTO sa_user_permissions(organization_id,user_id,module,access,updated_at) SELECT ?,?,key,value,? FROM json_each(?) WHERE "+audit+" ON CONFLICT(organization_id,user_id,module) DO UPDATE SET access=excluded.access,updated_at=excluded.updated_at",args:[org,user,now,JSON.stringify(p.permissions),...aa]});
+  b.push({kind:"sessions",sql:"UPDATE sa_sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL AND "+audit,args:[now,user,...aa]});
+ }else{
+  const suspend=action==="suspend",remove=action==="delete",restore=action==="restore";
+  b.push({kind:"user",sql:"UPDATE sa_users SET suspended_at=?,deleted_at=? WHERE id=? AND "+audit,args:[restore?null:now,remove?now:null,user,...aa]});
+  b.push({kind:"membership",sql:"UPDATE sa_memberships SET active=? WHERE organization_id=? AND user_id=? AND "+audit,args:[restore?1:0,org,user,...aa]});
+  b.push({kind:"directory",sql:"UPDATE sa_account_directory SET suspended_at=?,deleted_at=?,state_changed_by=? WHERE organization_id=? AND user_id=? AND "+audit,args:[restore?null:now,remove?now:null,actor,org,user,...aa]});
+  b.push({kind:"sessions",sql:"UPDATE sa_sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL AND "+audit,args:[now,user,...aa]});
+  b.push({kind:"tokens",sql:"UPDATE sa_account_tokens SET used_at=? WHERE organization_id=? AND user_id=? AND used_at IS NULL AND "+audit,args:[now,org,user,...aa]});
+ }
+ b.push({kind:"lifecycle",sql:"INSERT INTO sa_account_lifecycle_events(id,organization_id,subject_user_id,actor_user_id,event_type,details_json) SELECT ?,?,?,?,?,'{}' WHERE "+audit,args:[event,org,user,actor,"account_"+action,...aa]});
+ b.push({kind:"readback",sql:ACCOUNT_SELECT+" AND m.user_id=? AND "+audit,args:[org,user,...aa]});
+ if(b.length>8||b.some(s=>s.args.some(v=>v===undefined)||s.args.length>100||(s.sql.match(/\?/g)||[]).length!==s.args.length))throw Error("ACCOUNT_BATCH_INVALID");
+ return b;
+}
+export function confirmAccountBatch(batch,out,action){
+ if(!Array.isArray(out)||out.length!==batch.length||out.some(r=>r?.success!==true))throw Error("ACCOUNT_WRITE_UNCONFIRMED");
+ const changes=(i)=>out[i]?.meta?.changes;
+ if(changes(0)===0&&out.slice(1).every((r,i)=>batch[i+1].kind==="readback"?Array.isArray(r.results)&&r.results.length===0:r.meta?.changes===0))return {conflict:true};
+ for(let i=0;i<batch.length-1;i++){
+  const k=batch[i].kind,n=changes(i);
+  if(k==="permissions"?n!==13:["sessions","tokens"].includes(k)?!Number.isSafeInteger(n)||n<0:n!==1)throw Error("ACCOUNT_WRITE_UNCONFIRMED");
+ }
+ const rows=out.at(-1).results;if(!Array.isArray(rows)||rows.length!==1)throw Error("ACCOUNT_WRITE_UNCONFIRMED");
+ return {conflict:false,row:rows[0]};
+}

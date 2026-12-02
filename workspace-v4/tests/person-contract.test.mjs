@@ -1,5 +1,5 @@
 import test from 'node:test';
-import {preparePerson} from '../server/person-contract.mjs';
+import {preparePerson,linkedProfileEditAllowed} from '../server/person-contract.mjs';
 const now="2026-12-01T10:00:00.000Z",draft={"name":"  Žana  ","role":"darbuotojas","status":"aktyvus","position":"valytojas","showPersonnelGroup":false,"employeeCode":"0012","phone":"+370 600 00000","startedAt":"2026-01-01"},old={"id":"p1","name":"Žana","role":"darbuotojas","status":"aktyvus","position":"valytojas","showPersonnelGroup":false,"employeeCode":"0012","phone":"+370 600 00000","startedAt":"2026-01-01","createdAt":"2025-01-01T00:00:00.000Z","updatedAt":"2026-12-01T10:00:00.000Z","employmentPeriods":[{"startedAt":"2026-01-01"}]},archived={"id":"p1","name":"Žana","role":"darbuotojas","status":"nebedirba","position":"valytojas","showPersonnelGroup":false,"employeeCode":"0012","phone":"+370 600 00000","startedAt":"2026-01-01","createdAt":"2025-01-01T00:00:00.000Z","updatedAt":"2026-12-01T10:00:00.000Z","employmentPeriods":[{"startedAt":"2026-01-01","endedAt":"2026-11-01"}],"endedAt":"2026-11-01"};
 function expect(v){if(!v)throw Error("assertion failed");}
 function fails(fn,code){let error;try{fn()}catch(e){error=e;}expect(error?.message===code);}
@@ -23,3 +23,8 @@ test("hard delete not supported",()=>fails(()=>preparePerson({action:"delete",id
 
 test("active personnel may retain an end date without status change",()=>{const p=create({...draft,endedAt:"2026-12-31"});expect(p.status==="aktyvus"&&p.data.endedAt==="2026-12-31");});
 test("editing former personnel may clear unknown end date",()=>{const p=preparePerson({action:"update",id:"p1",expectedUpdatedAt:now,data:{...draft,status:"nebedirba"}},[archived],"unused",now);expect(p.status==="nebedirba"&&!Object.hasOwn(p.data,"endedAt"));});
+
+test("linked profile permits contact/notes only without changing identity",()=>{const p=preparePerson({action:"update",id:old.id,expectedUpdatedAt:now,data:{...draft,notes:"Updated",phone:"+370 611 11111"}},[old],"unused",now);expect(linkedProfileEditAllowed(old,p));});
+test("linked profile identity change remains guarded",()=>{const p=preparePerson({action:"update",id:old.id,expectedUpdatedAt:now,data:{...draft,name:"Kita"}},[old],"unused",now);expect(!linkedProfileEditAllowed(old,p));});
+test("linked profile dates remain guarded",()=>{const p=preparePerson({action:"update",id:old.id,expectedUpdatedAt:now,data:{...draft,startedAt:"2026-02-01"}},[old],"unused",now);expect(!linkedProfileEditAllowed(old,p));});
+test("linked archive remains guarded",()=>{const p=preparePerson({action:"archive",id:old.id,expectedUpdatedAt:now,endedAt:"2026-11-01"},[old],"unused",now);expect(!linkedProfileEditAllowed(old,p));});

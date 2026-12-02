@@ -58,3 +58,10 @@ export function preparePerson(command,people,id,now){
  const data={...draft,createdAt:previous?.createdAt??now,employmentPeriods:derivePeriods(previous,draft),normalizedName};
  return {id:recordId,status:draft.status,updatedAt,expectedUpdatedAt:previous?.updatedAt??null,data,action:command.action};
 }
+
+// Linked profiles can edit non-identity fields without invalidating existing assignments.
+// Role, status, name and dates remain guarded until coordinated lifecycle is implemented.
+export function linkedProfileEditAllowed(previous,plan){
+ if(!previous||plan?.action!=="update"||plan.id!==previous.id||plan.expectedUpdatedAt!==previous.updatedAt||!plan.data)return false;
+ return previous.status===plan.status&&["name","role","startedAt","endedAt"].every(k=>(previous[k]??null)===(plan.data[k]??null));
+}
