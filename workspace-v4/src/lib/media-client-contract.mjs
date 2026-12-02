@@ -14,7 +14,8 @@ export function parsePhotoList(v,jobId,addressId,role){
  const seen=new Set(),photos=v.photos.map(row=>{
   const p=photo(row,jobId,addressId);
   if(seen.has(p.id)||row.trashedAt!==null&&(!date(row.trashedAt)||role!=="admin"))throw Error("MEDIA_RESPONSE_INVALID");
-  seen.add(p.id);return {...p,trashedAt:row.trashedAt};
+  if(row.purgePending!==undefined&&(![0,1].includes(row.purgePending)||row.purgePending===1&&(!row.trashedAt||role!=="admin")))throw Error("MEDIA_RESPONSE_INVALID");
+  seen.add(p.id);return {...p,trashedAt:row.trashedAt,purgePending:row.purgePending===1};
  });
  let capture=null;
  if(v.capture!==null){
@@ -22,7 +23,8 @@ export function parsePhotoList(v,jobId,addressId,role){
   if(!object(c)||!object(a)||!object(j)||a.id!==addressId||j.id!==jobId||j.addressId!==addressId||typeof a.updatedAt!=="string"||typeof j.updatedAt!=="string"||typeof a.gpsProtectionEnabled!=="boolean"||!integer(c.remaining,0,15)||!["laukia","atlikta"].includes(j.status)||["sustabdytas","nebeaptarnaujamas"].includes(a.status))throw Error("MEDIA_RESPONSE_INVALID");
   capture={remaining:c.remaining,address:{id:addressId,status:a.status,updatedAt:a.updatedAt,gpsProtectionEnabled:a.gpsProtectionEnabled,...(a.gpsProtectionEnabled?{street:a.street,city:a.city,latitude:a.latitude,longitude:a.longitude,gpsLocationConfirmed:a.gpsLocationConfirmed,gpsReference:a.gpsReference}:{})},job:{id:jobId,addressId,status:j.status,updatedAt:j.updatedAt}};
  }
- return {photos,capture,canManage:v.canManage,maxPhotos:15};
+ if(v.canPurge!==undefined&&(typeof v.canPurge!=="boolean"||v.canPurge&&role!=="admin"))throw Error("MEDIA_RESPONSE_INVALID");
+ return {photos,capture,canManage:v.canManage,canPurge:v.canPurge===true,maxPhotos:15};
 }
 export function photoListPath(jobId,addressId){
  if(!id(jobId)||!id(addressId))throw Error("MEDIA_ID_INVALID");
@@ -51,8 +53,12 @@ export function confirmTrash(v,photoId,action){
  if(!id(photoId)||!["trash","restore"].includes(action)||v?.ok!==true||v.id!==photoId||v.physicalDeletion!==false||(action==="trash"?!date(v.trashedAt):v.trashedAt!==null))throw Error("MEDIA_STORAGE_UNCONFIRMED");
  return v.trashedAt;
 }
+export function confirmPurge(v,photoId){
+ if(!id(photoId)||v?.ok!==true||v.id!==photoId||v.physicalDeletion!==true)throw Error("MEDIA_STORAGE_UNCONFIRMED");
+ return true;
+}
 export function parseStorageSummary(v){
  const s=v?.summary;
- if(v?.ok!==true||v.recordedBytesOnly!==true||v.physicalDeletionEnabled!==false||!object(s)||!["records","active","trashed","recordedFullBytes","recordedThumbBytes"].every(k=>Number.isSafeInteger(s[k])&&s[k]>=0)||s.active+s.trashed!==s.records)throw Error("MEDIA_RESPONSE_INVALID");
- return {records:s.records,active:s.active,trashed:s.trashed,recordedFullBytes:s.recordedFullBytes,recordedThumbBytes:s.recordedThumbBytes};
+ if(v?.ok!==true||v.recordedBytesOnly!==true||typeof v.physicalDeletionEnabled!=="boolean"||!object(s)||!["records","active","trashed","recordedFullBytes","recordedThumbBytes"].every(k=>Number.isSafeInteger(s[k])&&s[k]>=0)||s.active+s.trashed!==s.records)throw Error("MEDIA_RESPONSE_INVALID");
+ return {records:s.records,active:s.active,trashed:s.trashed,recordedFullBytes:s.recordedFullBytes,recordedThumbBytes:s.recordedThumbBytes,physicalDeletionEnabled:v.physicalDeletionEnabled};
 }

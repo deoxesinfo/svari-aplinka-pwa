@@ -95,6 +95,9 @@ export interface Comment {
   id: string;
   at: string;
   text: string;
+  authorId?: string;
+  authorName?: string;
+  authorRole?: "admin" | "manager" | "worker";
 }
 
 export interface Job {

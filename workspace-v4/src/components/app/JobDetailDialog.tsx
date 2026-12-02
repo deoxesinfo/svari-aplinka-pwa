@@ -56,7 +56,7 @@ function JobDialogContent({ jobId, onClose }: { jobId: string; onClose: () => vo
 
   const save=async()=>{
     if(busy||!draft.trim())return;
-    try{await mutate("jobs",{action:"comment",id:job.id,expectedUpdatedAt:job.updatedAt,text:draft.trim()});setDraft("");toast.success("Pastaba išsaugota D1");}catch{toast.error("Pastabos išsaugojimas nepatvirtintas.");}
+    try{await mutate("jobs",{action:"comment",id:job.id,expectedUpdatedAt:job.updatedAt,text:draft.trim()});setDraft("");toast.success("Pastaba išsaugota");}catch{toast.error("Pastabos išsaugojimas nepatvirtintas.");}
   };
   const changeStatus=async(status:"laukia"|"atlikta")=>{
     if(busy)return;
@@ -132,7 +132,7 @@ function JobDialogContent({ jobId, onClose }: { jobId: string; onClose: () => vo
           {employee&&<p className="text-xs text-muted-foreground">Darbuotojo komentaras išsaugomas kartu užbaigiant darbą.</p>}
           <div className="space-y-2">{[...job.comments].reverse().map(c =>
             <div className="rounded-lg bg-muted p-3 text-sm" key={c.id}>
-              <p className="mb-1 text-xs text-muted-foreground">{fmtDateTime(c.at)}</p>
+              <div className="mb-2 flex flex-wrap items-baseline justify-between gap-1"><div><p className="font-semibold">{c.authorName||"Autorius nenurodytas"}</p>{c.authorRole&&<p className="text-xs text-muted-foreground">{{admin:"Administratorius",manager:"Vadybininkas",worker:"Darbuotojas"}[c.authorRole]}</p>}</div><p className="text-xs text-muted-foreground">{fmtDateTime(c.at)}</p></div>
               <p className="whitespace-pre-wrap">{c.text}</p>
             </div>
           )}</div>
@@ -148,7 +148,7 @@ function JobDialogContent({ jobId, onClose }: { jobId: string; onClose: () => vo
               <AlertCircle /> Reikia taisyti
             </Button>
           </div>}
-          <p className="text-xs text-muted-foreground">Patikrinimo ir taisymo veiksmai dar neprijungti prie D1.</p>
+          <p className="text-xs text-muted-foreground">Patikrinimo ir taisymo veiksmai dar nepasiekiami.</p>
           {[...job.history].reverse().map((h, i) =>
             <div className="border-l-2 border-primary/20 pl-3 text-sm" key={i}>
               <p className="text-xs text-muted-foreground">{fmtDateTime(h.at)}</p>{h.text}

@@ -96,7 +96,7 @@ export function prepareAddress(cmd,addresses,id,now,today){
  if(typeof a.id!=="string"||!a.id||create&&addresses.some(x=>x.id===a.id))throw Error("CORE_ID_INVALID");
  return {entity:"addresses",action:cmd.action,expectedUpdatedAt:previous?.updatedAt??null,record:{...a,updatedAt},cascade};
 }
-export function prepareJob(cmd,state,id,now){
+export function prepareJob(cmd,state,id,now,author=null){
  assertCommand(cmd,["create","update","archive","restore","delete","restoreDeleted","status","comment"]);
  if(!obj(state)||!Array.isArray(state.jobs)||!Array.isArray(state.addresses)||!Array.isArray(state.people))throw Error("CORE_STATE_INVALID");
  const create=cmd.action==="create",previous=create?null:state.jobs.find(j=>j.id===cmd.id);
@@ -135,12 +135,18 @@ export function prepareJob(cmd,state,id,now){
   }else if(cmd.action==="comment"){
    const text=txt(cmd.text,4000,true);
    if(!Array.isArray(j.comments)||j.comments.length>=1000)throw Error("CORE_COMMENT_LIMIT");
-   j={...j,comments:[...j.comments,{id,at:updatedAt,text}]};
+   const signed=author===null?{}:commentAuthor(author);
+   j={...j,comments:[...j.comments,{id,at:updatedAt,text,...signed}]};
   }
  }
  if(typeof j.id!=="string"||!j.id||create&&state.jobs.some(x=>x.id===j.id))throw Error("CORE_ID_INVALID");
  // Proof fields can only come from the future dedicated GPS API, not this client command.
  delete j.gpsVerification;delete j.gpsOverride;delete j.gpsRequired;delete j.gpsRadiusMeters;
  return {entity:"jobs",action:cmd.action,expectedUpdatedAt:previous?.updatedAt??null,record:{...j,updatedAt}};
+}
+// Author is server-supplied, never a client command field.
+export function commentAuthor(author){
+ if(!author||typeof author.id!=="string"||!author.id||!["admin","manager","worker"].includes(author.role)||typeof author.displayName!=="string")throw Error("CORE_COMMENT_AUTHOR_INVALID");
+ return {authorId:author.id,authorName:author.displayName.trim().slice(0,150)||({admin:"Administratorius",manager:"Vadybininkas",worker:"Darbuotojas"})[author.role],authorRole:author.role};
 }
 export {day,ref,pin,available,statusActive};

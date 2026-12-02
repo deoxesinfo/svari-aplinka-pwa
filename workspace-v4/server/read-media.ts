@@ -5,6 +5,8 @@ import {sameOriginPost} from "../../server/security/request-origin.ts";
 import {resolveMediaContext,mediaSchemaReady,mediaId} from "./media-environment.mjs";
 import {mediaReadQuery,mediaSummaryQuery,mediaTrashQuery,mediaListQuery,mediaCaptureQuery} from "./media-read-sql.mjs";
 import {targetQuery} from "./media-write-sql.mjs";
+import {mediaPurgeReady} from "./media-write-lease.mjs";
+import {purgeLockQuery,purgeFinalizeQueries,purgeVerifiedPair} from "./media-purge.mjs";
 import {readVerifiedMedia} from "./media-read-r2.mjs";
 const fail=(status:number,code:string)=>json(status,{ok:false,code});
 const hashBytes=async(b:Uint8Array)=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",b))).map(n=>n.toString(16).padStart(2,"0")).join("");
@@ -38,7 +40,7 @@ async function readTrashCommand(request:Request){
  const reader=request.body.getReader(),buffer=new Uint8Array(1024);let n=0;
  try{for(;;){const {done,value}=await reader.read();if(done)break;if(n+value.length>buffer.length){await reader.cancel();throw Error("MEDIA_COMMAND_INVALID");}buffer.set(value,n);n+=value.length;}}finally{reader.releaseLock();}
  const d=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(buffer.subarray(0,n)));
- if(!d||typeof d!=="object"||Array.isArray(d)||Object.keys(d).sort().join(",")!=="action,confirmed,id"||!mediaId(d.id)||!["trash","restore"].includes(d.action)||d.confirmed!==true)throw Error("MEDIA_COMMAND_INVALID");
+ if(!d||typeof d!=="object"||Array.isArray(d)||Object.keys(d).sort().join(",")!=="action,confirmed,id"||!mediaId(d.id)||!["trash","restore","purge"].includes(d.action)||d.confirmed!==true)throw Error("MEDIA_COMMAND_INVALID");
  return d;
 }
 export async function manageMediaStorage(ctx:any){
@@ -51,9 +53,15 @@ export async function manageMediaStorage(ctx:any){
   if(request.method==="GET"){
    const q=mediaSummaryQuery(scope,CURRENT_ACCESS_SQL),row=await media.db.prepare(q.sql).bind(...q.args).first();
    if(!row)return fail(403,"MEDIA_ACCESS_DENIED");
-   return json(200,{ok:true,summary:row,recordedBytesOnly:true,physicalDeletionEnabled:false});
+   return json(200,{ok:true,summary:row,recordedBytesOnly:true,physicalDeletionEnabled:await mediaPurgeReady(media.db)});
   }
   let command;try{command=await readTrashCommand(request);}catch{return fail(400,"MEDIA_COMMAND_INVALID");}
+  if(command.action==="purge"){
+   if(!await mediaPurgeReady(media.db))return fail(503,"MEDIA_PURGE_DISABLED");
+   const q=purgeLockQuery(scope,command.id,CURRENT_ACCESS_SQL);
+   await purgeVerifiedPair({bucket:media.bucket,keys:q.keys,lock:()=>media.db.prepare(q.sql).bind(...q.args).first(),finalize:()=>media.db.batch(purgeFinalizeQueries(scope,command.id,CURRENT_ACCESS_SQL).map(s=>media.db.prepare(s.sql).bind(...s.args)))});
+   return json(200,{ok:true,id:command.id,physicalDeletion:true});
+  }
   const q=mediaTrashQuery(scope,command.id,command.action,command.confirmed,CURRENT_ACCESS_SQL);
   const row=await media.db.prepare(q.sql).bind(...q.args).first();
   if(!row||row.id!==command.id)return fail(409,"MEDIA_STATE_CONFLICT");
@@ -83,6 +91,6 @@ export async function listMedia(ctx:any){
     job:{id:target.job_id,addressId:target.address_id,status:target.job_status,updatedAt:target.job_revision},
     remaining:Math.max(0,15-target.usedSlots)};
   }
-  return json(200,{ok:true,jobId:scope.jobId,addressId:scope.addressId,photos:out.results,capture,canManage:scope.role==="admin",maxPhotos:15});
+  return json(200,{ok:true,jobId:scope.jobId,addressId:scope.addressId,photos:out.results,capture,canManage:scope.role==="admin",canPurge:scope.role==="admin"&&await mediaPurgeReady(media.db),maxPhotos:15});
  }catch{return fail(503,"MEDIA_READ_UNCONFIRMED");}
 }

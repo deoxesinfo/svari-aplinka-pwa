@@ -37,13 +37,13 @@ export async function processImage(file:File){
    finally{c.width=0;c.height=0;}
   };
   let baseline:EncodedVariant|undefined;
-  for(const size of [1600,1200,800]){try{baseline=await variant(size,[0.84,0.70,0.56]);break}catch{}}
+  for(const size of [1600,1200,800]){try{baseline=await variant(size,[0.90,0.84,0.70,0.56]);break}catch{}}
   if(!baseline)throw Error("PHOTO_ENCODE_FAILED");
   let selected=baseline;
   if(Math.max(src.w,src.h)>1600){
    let hi:EncodedVariant|undefined,mid:EncodedVariant|undefined;
-   try{hi=await variant(2000,[0.84,0.70]);}catch{}
-   if(!hi||choosePhotoVariant(baseline,hi)===baseline){try{mid=await variant(1800,[0.84,0.70]);}catch{}}
+   try{hi=await variant(2000,[0.90,0.84,0.70]);}catch{}
+   if(!hi||choosePhotoVariant(baseline,hi)===baseline){try{mid=await variant(1800,[0.90,0.84,0.70]);}catch{}}
    // Never trade WebP for JPEG merely to increase resolution.
    if(baseline.blob.type==="image/webp"){if(hi?.blob.type!=="image/webp")hi=undefined;if(mid?.blob.type!=="image/webp")mid=undefined;}
    selected=choosePhotoVariant(baseline,hi,mid);
