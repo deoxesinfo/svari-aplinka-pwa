@@ -37,7 +37,7 @@ export function JobPhotoCaptureCandidate({address,job,role,enabled,remaining,dis
  }
  async function send(e:number){
   const p=pending.current;if(!p)return;
-  if(!p.image){show(p,"processing");if(!p.file)throw Error("PHOTO_DECODE_FAILED");const image=await processImage(p.file);if(e!==epoch.current||pending.current!==p)return;p.image=image;p.file=null;}
+  if(!p.image){show(p,"processing");if(!p.file)throw Error("PHOTO_DECODE_FAILED");const image=await processImage(p.file);if(e!==epoch.current||pending.current!==p)return;p.image=image;p.file=null;const old=p.url;p.url=URL.createObjectURL(image.thumb);URL.revokeObjectURL(old);}
   show(p,"uploading");
   const position=await locate();if(e!==epoch.current||pending.current!==p)return;
   await onUpload({image:p.image,position,requestId:p.requestId,tag:p.tag});

@@ -9,7 +9,6 @@ import { useWorkspace } from "@/lib/workspace";
 import {staffReadPlan} from "@/lib/staff-scope.mjs";
 import { canView,canEdit,moduleForPath,useSAAccess,SA_MODULES } from "@/lib/sa-access";
 import { cn } from "@/lib/utils";
-import {Button} from "@/components/ui/button";
 import {previewIndicator} from "@/lib/ux-contract.mjs";
 
 export const NAV = [

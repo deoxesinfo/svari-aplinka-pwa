@@ -1,4 +1,5 @@
 import {createContext,useContext,useEffect,useRef,useState,type ReactNode} from "react";
+import {holdUpdate} from "@/lib/pwa-update-contract.mjs";
 import {Button} from "@/components/ui/button";
 import {LoadingIndicator} from "@/components/app/LoadingIndicator";
 import {shouldRefreshCore} from "./ux-contract.mjs";
@@ -65,7 +66,7 @@ function AdminCoreDataProvider({children}:{children:ReactNode}){
  async function mutate(kind:string,command:Command){
   if(lock.current||!data||!Object.hasOwn(writePath,kind))throw Error("CORE_BUSY");
   const current=epoch.current,c=new AbortController();controller.current=c;lock.current=true;setBusy(true);
-  let acknowledged=false;
+  const release=holdUpdate();let acknowledged=false;
   try{
    const result=confirmMutation(kind,command,await api("/api/workspace/"+writePath[kind],c.signal,command));acknowledged=true;
    try{const updated=await readAll(c.signal);if(current===epoch.current&&!c.signal.aborted){loadedAt.current=Date.now();setData(updated);}}
@@ -74,11 +75,11 @@ function AdminCoreDataProvider({children}:{children:ReactNode}){
   }catch(e){
    if(current===epoch.current&&!c.signal.aborted&&!(e instanceof ApiError&&[400,409].includes(e.status)&&e.code!=="CORE_RESPONSE_INVALID")){setData(null);setError(acknowledged?"Pakeitimas išsaugotas. Atnaujinkite duomenis.":"Įrašymo rezultatas nepatvirtintas. Patikrinkite D1 duomenis prieš kartodami veiksmą.");}
    throw e;
-  }finally{if(current===epoch.current){lock.current=false;setBusy(false);}}
+  }finally{release();if(current===epoch.current){lock.current=false;setBusy(false);}}
  }
  async function fillSchedules(today:string,offset=0){
   if(lock.current||!data||!Number.isInteger(offset)||offset<0)throw Error("CORE_BUSY");
-  const commands=fillPlan(data.schedules,data.addresses,data.people,today);
+  const commands=fillPlan(data.schedules,data.addresses,data.people,today);const release=holdUpdate();
   const current=epoch.current,c=new AbortController();controller.current=c;lock.current=true;setBusy(true);
   try{
    const result=await runFill(commands.slice(offset),command=>api("/api/workspace/schedules",c.signal,command),c.signal);
@@ -86,7 +87,7 @@ function AdminCoreDataProvider({children}:{children:ReactNode}){
    if(current===epoch.current&&!c.signal.aborted){loadedAt.current=Date.now();setData(updated);}
    return {...result,nextOffset:result.remaining?offset+result.processed:null};
   }catch(e){if(current===epoch.current&&!c.signal.aborted){setData(null);setError("Grafikų papildymas nevisiškai patvirtintas. Dalis darbų galėjo būti sukurta. Atnaujinkite duomenis; pakartojus esami darbai nedubliuojami.");}throw e;}
-  finally{if(current===epoch.current){lock.current=false;setBusy(false);}}
+  finally{release();if(current===epoch.current){lock.current=false;setBusy(false);}}
  }
  const retryLoad=()=>{if(!lock.current){lock.current=true;setRetry(n=>n+1);}};
  const refreshIfStale=()=>{if(shouldRefreshCore(loadedAt.current,Date.now(),lock.current,!!data))retryLoad();};
