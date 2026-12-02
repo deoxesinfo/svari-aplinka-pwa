@@ -7,7 +7,8 @@ import {Confirm} from "@/components/app/ui-bits";
 import {LoadingIndicator} from "@/components/app/LoadingIndicator";
 import {RefreshCw,Trash2,RotateCcw} from "lucide-react";
 import {useWorkspace} from "@/lib/workspace";
-import {JobPhotoCaptureCandidate,type UploadInput} from "./JobPhotoCaptureCandidate";
+import {JobPhotoCaptureCandidate,type UploadInput,type LocalPhotoDraft} from "./JobPhotoCaptureCandidate";
+import {holdUpdate} from "@/lib/pwa-update-contract.mjs";
 import {parsePhotoList,photoListPath,photoReadPath,uploadForm,confirmUpload,confirmTrash,confirmPurge,parseStorageSummary} from "@/lib/media-client-contract.mjs";
 import {PHOTO_TAG_LABEL} from "@/lib/types";
 import {fmtDateTime} from "@/lib/dates";
@@ -31,27 +32,29 @@ export function JobPhotoGallery({jobId,addressId,allowCapture=true,initialTrash=
 function GalleryBody({jobId,addressId,allowCapture,initialTrash}:{jobId:string;addressId:string;allowCapture:boolean;initialTrash:boolean}){
  const {session}=useWorkspace();
  const [data,setData]=useState<Gallery|null>(null),[error,setError]=useState(""),[notice,setNotice]=useState(""),[reload,setReload]=useState(0),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[trash,setTrash]=useState(initialTrash),[selected,setSelected]=useState<Photo|null>(null),[action,setAction]=useState<{photos:Photo[];kind:"trash"|"restore"|"purge"|"empty"}|null>(null);
- const lifecycle=useRef<AbortController|null>(null),lock=useRef(false),thumbElements=useRef(new Map<string,HTMLImageElement>());
+ const lifecycle=useRef<AbortController|null>(null),lock=useRef(false),thumbElements=useRef(new Map<string,HTMLImageElement>()),lastRefresh=useRef(0);
+ const [draft,setDraft]=useState<LocalPhotoDraft|null>(null);
  function thumbnail(id:string){const img=thumbElements.current.get(id);if(!img?.complete||!img.naturalWidth)return undefined;try{const canvas=document.createElement("canvas");canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;canvas.getContext("2d")?.drawImage(img,0,0);const url=canvas.toDataURL("image/jpeg",.9);canvas.width=0;canvas.height=0;return url;}catch{return undefined;}}
  useEffect(()=>{const c=new AbortController();lifecycle.current=c;return()=>c.abort()},[]);
  useEffect(()=>{
-  let alive=true;const c=new AbortController();setLoading(true);setError("");setSelected(null);
+  let alive=true;const c=new AbortController();lastRefresh.current=Date.now();setLoading(true);setError("");setSelected(null);
   void api(photoListPath(jobId,addressId),c.signal).then(v=>parsePhotoList(v,jobId,addressId,session.role)).then(v=>{if(alive&&!c.signal.aborted)setData(v)}).catch(e=>{if(alive&&!c.signal.aborted){setData(null);setError(e.message==="MEDIA_DISABLED"||e.message==="MEDIA_SCHEMA_NOT_READY"?"Nuotraukų saugykla dar neaktyvuota.":"Nuotraukų sąrašo patvirtinti nepavyko. Atnaujinkite.")}}).finally(()=>{if(alive&&!c.signal.aborted)setLoading(false)});
   return()=>{alive=false;c.abort()};
  },[jobId,addressId,session.role,reload]);
  useEffect(()=>{if(!["Nuotrauka perkelta į šiukšliadėžę.","Nuotrauka atkurta.","Nuotrauka ištrinta visam laikui.","Šiukšliadėžė ištuštinta."].includes(notice))return;const timer=setTimeout(()=>setNotice(""),3000);return()=>clearTimeout(timer)},[notice]);
  function refresh(){setReload(n=>n+1)}
+ useEffect(()=>{const wake=()=>{if(document.visibilityState==="visible"&&!lock.current&&!draft&&!loading&&!selected&&!action&&Date.now()-lastRefresh.current>=15000)refresh();};window.addEventListener("focus",wake);document.addEventListener("visibilitychange",wake);return()=>{window.removeEventListener("focus",wake);document.removeEventListener("visibilitychange",wake)}},[draft,loading,selected,action]);
  async function upload(input:UploadInput){
   const c=lifecycle.current;if(!c||c.signal.aborted||lock.current)throw Error("MEDIA_BUSY");
   lock.current=true;setBusy(true);setNotice("");
   try{
-   confirmUpload(await api("/api/workspace/photos/upload",c.signal,uploadForm(input,jobId,addressId)),input,jobId,addressId);
-   if(!c.signal.aborted)refresh();
+   const confirmed=confirmUpload(await api("/api/workspace/photos/upload",c.signal,uploadForm(input,jobId,addressId)),input,jobId,addressId);
+   if(!c.signal.aborted){setData(old=>old?{...old,photos:[{...confirmed,trashedAt:null,purgePending:false},...old.photos.filter(p=>p.id!==confirmed.id)],capture:old.capture?{...old.capture,remaining:Math.max(0,old.capture.remaining-(old.photos.some(p=>p.id===confirmed.id)?0:1))}:null}:old);refresh();}
   }finally{lock.current=false;if(!c.signal.aborted)setBusy(false)}
  }
  async function change(){
-  const c=lifecycle.current;if(!action||!data?.canManage||!c||c.signal.aborted||lock.current)return;
-  lock.current=true;setBusy(true);setNotice("");
+  const c=lifecycle.current;if(!action||!data?.canManage||!c||c.signal.aborted||lock.current||draft)return;
+  const release=holdUpdate();lock.current=true;setBusy(true);setNotice("");
   try{
    if(action.kind==="purge"||action.kind==="empty"){
     for(const p of action.photos){if(c.signal.aborted)throw Error("MEDIA_ABORTED");confirmPurge(await api("/api/workspace/photos/storage",c.signal,{id:p.id,action:"purge",confirmed:true}),p.id);}
@@ -61,25 +64,25 @@ function GalleryBody({jobId,addressId,allowCapture,initialTrash}:{jobId:string;a
     if(!c.signal.aborted)setNotice(action.kind==="trash"?"Nuotrauka perkelta į šiukšliadėžę.":"Nuotrauka atkurta.");
    }
   }catch{if(!c.signal.aborted)setNotice("Pakeitimo rezultatas nepatvirtintas. Tikrinamas sąrašas; nekartokite veiksmo iki patikros.")}
-  finally{lock.current=false;if(!c.signal.aborted){setBusy(false);setAction(null);setSelected(null);refresh();}}
+  finally{release();lock.current=false;if(!c.signal.aborted){setBusy(false);setAction(null);setSelected(null);refresh();}}
  }
  const photos:Photo[]=data?.photos??[],visible=newestPhotosFirst(photos.filter(p=>trash?Boolean(p.trashedAt):!p.trashedAt));
- const full=useGalleryFullPhotos(loading||busy?[]:visible,selected);
+ const full=useGalleryFullPhotos(loading||busy||draft?[]:visible,selected);
  return <div className="space-y-3">
- <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-sm text-muted-foreground">{data?photos.filter(p=>!p.trashedAt).length+" nuotraukų":""}</span><Button variant="outline" size="sm" disabled={busy||loading} onClick={refresh}><RefreshCw/> Atnaujinti</Button></div>
- {loading&&<LoadingIndicator compact/>}
- {error&&<p role="alert" className="text-sm text-muted-foreground">{error}</p>}
+ <div className="flex items-center justify-between"><span className="text-sm font-medium">{data?photos.filter(p=>!p.trashedAt).length+" išsaugota":""}{draft?" · 1 nepatvirtinta":""}</span></div>
+ {loading&&!data&&<LoadingIndicator compact/>}
+ {error&&<div role="alert" className="space-y-2 text-sm text-muted-foreground">{error}<Button variant="outline" size="sm" onClick={refresh}>Bandyti dar kartą</Button></div>}
  {notice&&<p role="status" className="text-sm">{notice}</p>}
- {data&&<>{allowCapture&&data.capture&&<div hidden={trash}><JobPhotoCaptureCandidate address={data.capture.address} job={data.capture.job} role={session.role} enabled remaining={data.capture.remaining} disabled={busy||loading||trash} onUpload={upload}/></div>}
- {data.canManage&&<div className="flex flex-wrap gap-2 border-t pt-3"><Button size="sm" variant={!trash?"default":"outline"} disabled={busy||loading} onClick={()=>{setSelected(null);setTrash(false);}}>Nuotraukos</Button><Button size="sm" variant={trash?"default":"outline"} disabled={busy||loading} onClick={()=>{setSelected(null);setTrash(true);}}><Trash2/> Šiukšliadėžė ({photos.filter(p=>p.trashedAt).length})</Button></div>}
- {trash&&data.canManage&&data.canPurge&&visible.length>0&&<Button size="sm" variant="destructive" disabled={busy||loading} onClick={()=>setAction({photos:visible.slice(),kind:"empty"})}><Trash2/> Ištuštinti šiukšliadėžę</Button>}
+ {data&&<>{allowCapture&&data.capture&&<div hidden={trash}><JobPhotoCaptureCandidate address={data.capture.address} job={data.capture.job} role={session.role} enabled remaining={data.capture.remaining} disabled={busy||loading||trash} onUpload={upload} onDraft={setDraft}/></div>}
+ {data.canManage&&<div className="flex flex-wrap gap-2 border-t pt-3"><Button size="sm" variant={!trash?"default":"outline"} disabled={busy||loading||!!draft} onClick={()=>{setSelected(null);setTrash(false);}}>Nuotraukos</Button><Button size="sm" variant={trash?"default":"outline"} disabled={busy||loading||!!draft} onClick={()=>{setSelected(null);setTrash(true);}}><Trash2/> Šiukšliadėžė ({photos.filter(p=>p.trashedAt).length})</Button></div>}
+ {trash&&data.canManage&&data.canPurge&&visible.length>0&&<Button size="sm" variant="destructive" disabled={busy||loading||!!draft} onClick={()=>setAction({photos:visible.slice(),kind:"empty"})}><Trash2/> Ištuštinti šiukšliadėžę</Button>}
  {trash&&data.canManage&&!data.canPurge&&visible.length>0&&<p className="text-sm text-muted-foreground">Galutinis ištrynimas dar neaktyvuotas.</p>}
- {!loading&&visible.length===0&&<p className="text-sm text-muted-foreground">{trash?"Šiukšliadėžė tuščia.":"Nuotraukų dar nėra."}</p>}
- {!loading&&<div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{visible.map(p=><article key={p.id} className="min-w-0 overflow-hidden rounded-lg border bg-card">
- {p.purgePending?<div className="grid aspect-square place-items-center bg-muted text-muted-foreground"><Trash2 className="size-8"/></div>:<button type="button" className="block aspect-square w-full bg-muted" aria-label="Peržiūrėti nuotrauką" onClick={()=>setSelected(p)}><img ref={el=>{if(el)thumbElements.current.set(p.id,el);else thumbElements.current.delete(p.id);}} className="h-full w-full object-contain" src={photoReadPath(jobId,addressId,p.id,"thumb",Boolean(p.trashedAt))} loading="lazy" decoding="async" referrerPolicy="no-referrer" alt={PHOTO_TAG_LABEL[p.tag]} /></button>}
+ {!loading&&visible.length===0&&!draft&&<p className="text-sm text-muted-foreground">{trash?"Šiukšliadėžė tuščia.":"Nuotraukų dar nėra."}</p>}
+ {<div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{draft&&!trash&&<article key={draft.id} className="min-w-0 overflow-hidden rounded-lg border bg-card"><div className="relative aspect-square bg-muted"><img className="h-full w-full object-contain" src={draft.url} alt="Vietinė nuotraukos peržiūra" referrerPolicy="no-referrer"/><span className="absolute inset-x-0 bottom-0 bg-black/70 p-1.5 text-center text-xs text-white" role="status">{draft.phase==="processing"?"Apdorojama…":draft.phase==="uploading"?"Įkeliama…":"Neišsaugota"}</span></div><div className="space-y-1 p-2"><p className="text-sm font-semibold">{PHOTO_TAG_LABEL[draft.tag]}</p>{draft.phase==="failed"?<><p className="text-xs text-destructive">{draft.error}</p><Button size="sm" variant="outline" className="h-auto w-full whitespace-normal py-2" onClick={draft.retry}>Bandyti dar kartą</Button></>:<p className="text-xs text-muted-foreground">Laukiama patvirtinimo</p>}</div></article>}{visible.map(p=><article key={p.id} className="min-w-0 overflow-hidden rounded-lg border bg-card">
+ {p.purgePending?<div className="grid aspect-square place-items-center bg-muted text-muted-foreground"><Trash2 className="size-8"/></div>:<button type="button" className="block aspect-square w-full bg-muted" aria-label="Peržiūrėti nuotrauką" disabled={!!draft} onClick={()=>setSelected(p)}><img ref={el=>{if(el)thumbElements.current.set(p.id,el);else thumbElements.current.delete(p.id);}} className="h-full w-full object-contain" src={photoReadPath(jobId,addressId,p.id,"thumb",Boolean(p.trashedAt))} loading="lazy" decoding="async" referrerPolicy="no-referrer" alt={PHOTO_TAG_LABEL[p.tag]} /></button>}
  <div className="space-y-1 p-2"><p className="text-sm font-semibold">{PHOTO_TAG_LABEL[p.tag]}</p><p className="text-xs text-muted-foreground">{fmtDateTime(p.createdAt)}</p><p className="text-xs text-muted-foreground">{photoInfo(p)}</p>
  {p.purgePending&&<p className="text-xs text-muted-foreground">Trynimas nebaigtas. Pakartokite galutinį ištrynimą.</p>}
- {data.canManage&&<>{!p.purgePending&&<Button className="w-full" size="sm" variant="outline" disabled={busy||loading} onClick={()=>setAction({photos:[p],kind:p.trashedAt?"restore":"trash"})}>{p.trashedAt?<RotateCcw/>:<Trash2/>}{p.trashedAt?"Atkurti":"Pašalinti"}</Button>}{p.trashedAt&&data.canPurge&&<Button className="w-full h-auto whitespace-normal py-2" size="sm" variant="destructive" disabled={busy||loading} onClick={()=>setAction({photos:[p],kind:"purge"})}><Trash2/> Ištrinti visam laikui</Button>}</>}</div></article>)}</div>}
+ {data.canManage&&<>{!p.purgePending&&<Button className="w-full" size="sm" variant="outline" disabled={busy||loading||!!draft} onClick={()=>setAction({photos:[p],kind:p.trashedAt?"restore":"trash"})}>{p.trashedAt?<RotateCcw/>:<Trash2/>}{p.trashedAt?"Atkurti":"Pašalinti"}</Button>}{p.trashedAt&&data.canPurge&&<Button className="w-full h-auto whitespace-normal py-2" size="sm" variant="destructive" disabled={busy||loading||!!draft} onClick={()=>setAction({photos:[p],kind:"purge"})}><Trash2/> Ištrinti visam laikui</Button>}</>}</div></article>)}</div>}
  </>}
  {selected&&!selected.purgePending&&!loading&&<PhotoViewer photos={visible.filter(p=>!p.purgePending)} selected={selected} onSelect={setSelected} onClose={()=>setSelected(null)} thumbnail={thumbnail} fullUrl={full.fullUrl} failed={full.failed}/>}
  <Confirm open={Boolean(action)} onOpenChange={v=>{if(!v)setAction(null)}} title={action?.kind==="restore"?"Atkurti nuotrauką?":action?.kind==="empty"?"Ištuštinti šiukšliadėžę?":action?.kind==="purge"?"Ištrinti nuotrauką visam laikui?":"Perkelti nuotrauką į šiukšliadėžę?"} text={action?.kind==="purge"||action?.kind==="empty"?"Pasirinktos nuotraukos ("+action.photos.length+") bus ištrintos visam laikui. Šio veiksmo atšaukti negalėsite.":action?.kind==="restore"?"Nuotrauka vėl bus rodoma galerijoje.":"Nuotrauką galėsite atkurti iš šiukšliadėžės."} confirmLabel={action?.kind==="restore"?"Atkurti":action?.kind==="purge"||action?.kind==="empty"?"Ištrinti visam laikui":"Pašalinti"} busy={busy} onConfirm={change}/>

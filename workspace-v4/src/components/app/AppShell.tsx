@@ -3,7 +3,7 @@ import { SA_LAST_ROUTE_KEY } from "@/lib/navigation-persistence";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   LayoutDashboard, CalendarDays, ClipboardList, Building2, Images, ShieldCheck, Settings, Users, ChartNoAxesCombined,
-  PanelLeftClose, PanelLeftOpen, Menu, Sparkles, X, History, UserCircle, ScrollText, HardDrive, MessageSquare,
+  PanelLeftClose, PanelLeftOpen, Menu, Sparkles, X, History, UserCircle, ScrollText, HardDrive, MessageSquare, LogOut,
 } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
 import {staffReadPlan} from "@/lib/staff-scope.mjs";
@@ -123,8 +123,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         >
           {collapsed ? <PanelLeftOpen className="size-4" /> : <><PanelLeftClose className="size-4" /> Suskleisti</>}
         </button>
+        <button type="button" onClick={()=>void logout()} className="mt-1 flex shrink-0 items-center justify-center gap-2 rounded-lg px-3 py-3 text-sm text-sidebar-foreground hover:bg-sidebar-accent/60" aria-label="Atsijungti"><LogOut className="size-4"/>{!collapsed&&"Atsijungti"}</button>
         {!collapsed&&previewIndicator(location.hostname)&&<p className="mt-1 shrink-0 text-center text-[10px] text-sidebar-foreground/50" title="Publikuotos PWA versijos identifikatorius">
-          Versija {"V4.3"}
+          Versija {"V4.4.1"}
         </p>}
       </aside>
 
@@ -140,18 +141,19 @@ export function AppShell({ children }: { children: ReactNode }) {
               </button>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-6"><NavList onNavigate={() => setDrawer(false)} /></div>
+            <button type="button" onClick={()=>void logout()} className="mb-[env(safe-area-inset-bottom)] flex shrink-0 items-center gap-3 border-t border-sidebar-border px-3 py-4 text-sm font-medium text-sidebar-foreground"><LogOut className="size-5"/> Atsijungti</button>
           </div>
         </div>
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex items-center justify-end gap-3 bg-primary/10 px-4 py-1.5 text-xs font-semibold text-primary">{previewIndicator(location.hostname)&&<span className="mr-auto">TEST</span>}<Button variant="ghost" size="sm" onClick={()=>void logout()}>Atsijungti</Button></div>
+
         <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b bg-card/90 px-4 backdrop-blur lg:hidden">
           <button onClick={() => setDrawer(true)} className="-ml-2 rounded-md p-2" aria-label="Atidaryti meniu">
             <Menu className="size-5" />
           </button>
           <span className="text-sm font-bold">Švari Aplinka</span>
-          <span className="text-sm text-muted-foreground">· Darbų valdymas</span>
+          <span className="text-sm text-muted-foreground">· Darbų valdymas</span>{previewIndicator(location.hostname)&&<span className="ml-auto text-xs font-bold text-primary">TEST</span>}
         </header>
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-5 sm:px-6 lg:pb-10 lg:pt-8">
           {blocked ? <section className="card-surface mx-auto max-w-xl space-y-3 p-6" role="alert">
