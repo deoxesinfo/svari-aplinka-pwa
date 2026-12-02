@@ -4,7 +4,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {readFileSync,readdirSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {reserveQuery,receiptQuery,commitBatch,confirmCommit} from '../server/media-write-sql.mjs';
-import {mediaReadQuery,mediaTrashQuery} from '../server/media-read-sql.mjs';
+import {mediaReadQuery,mediaTrashQuery,mediaListQuery,mediaCaptureQuery} from '../server/media-read-sql.mjs';
 import {mediaSchemaReady} from '../server/media-environment.mjs';
 const dir=new URL('../../db/migrations/',import.meta.url);
 const files=readdirSync(dir).filter(x=>/^000[1-8]_.*\.sql$/.test(x)).sort();
@@ -77,3 +77,29 @@ test('actual commit/read/trash/restore SQL works in both namespaces without expo
  for(const mediaMode of ['test','production'])withDb(db=>{const c={...ctx,mediaMode},a={...adminCtx,mediaMode};reserve(db,plan,c);assert.equal(commit(db,plan,c).conflict,false);const row=get(db,mediaReadQuery(c,photo,access));assert.equal(row.object_key,(mediaMode==='test'?'sa-v3-test/':'sa-v3-prod/')+org+'/'+photo+'/full');assert.equal(get(db,mediaReadQuery({...c,mediaMode:mediaMode==='test'?'production':'test'},photo,access)),undefined);assert.equal(get(db,mediaReadQuery(c,uid(13),access)),undefined);assert.equal(get(db,mediaTrashQuery(a,photo,'trash',true,access)).id,photo);assert.equal(get(db,mediaReadQuery(c,photo,access)),undefined);assert.equal(get(db,mediaTrashQuery(a,photo,'restore',true,access)).trashed_at,null);assert.equal(get(db,mediaReadQuery(c,photo,access)).id,photo);assert.equal(db.prepare('SELECT count(*) n FROM sa_photo_metadata').get().n,2);});
 });
 test('runtime schema gate fails before 0008 and passes only after migration',async()=>{const db=fixture(false,false),adapter={prepare:sql=>({first:async()=>db.prepare(sql).get()})};try{assert.equal(await mediaSchemaReady(adapter),false);migrate(db,8);assert.equal(await mediaSchemaReady(adapter),true);}finally{db.close();}});
+
+test('gallery SQL exposes only committed scoped photos, quota and no keys',()=>withDb(db=>{
+ const all=(c)=>db.prepare(mediaListQuery(c,access).sql).all(...mediaListQuery(c,access).args);
+ const quota=c=>get(db,mediaCaptureQuery(c,access));
+ assert.equal(quota(ctx).usedSlots,1);assert.deepEqual(all(ctx),[]);
+ reserve(db);assert.equal(quota(ctx).usedSlots,2);assert.deepEqual(all(ctx),[]);
+ assert.equal(commit(db).conflict,false);const row=all(ctx)[0];
+ assert.equal(row.id,photo);assert.equal(row.jobId,job);assert.equal(row.addressId,address);assert.equal(row.trashedAt,null);assert.equal(row.tag,'po');
+ assert.ok(!Object.keys(row).some(k=>/key|sha|proof|user|org/i.test(k)));assert.equal(quota(ctx).usedSlots,2);
+ assert.deepEqual(all({...ctx,mediaMode:'production'}),[]);assert.deepEqual(all({...ctx,org:otherOrg}),[]);assert.deepEqual(all({...ctx,addressId:otherAddress}),[]);
+ assert.equal(get(db,mediaTrashQuery(adminCtx,photo,'trash',true,access)).id,photo);assert.deepEqual(all(ctx),[]);assert.ok(all(adminCtx)[0].trashedAt);assert.equal(quota(ctx).usedSlots,2);
+ assert.equal(get(db,mediaTrashQuery(adminCtx,photo,'restore',true,access)).trashed_at,null);assert.equal(all(ctx).length,1);
+ db.exec("UPDATE sa_user_permissions SET access='view' WHERE module='photos'");assert.equal(all(ctx).length,1);assert.equal(quota(ctx),undefined);
+ db.exec("UPDATE sa_user_permissions SET access='none' WHERE module='photos'");assert.deepEqual(all(ctx),[]);assert.equal(quota(ctx),undefined);
+}));
+test('gallery SQL refuses revoked session, removed assignment and other worker uploads',()=>withDb(db=>{
+ reserve(db);assert.equal(commit(db).conflict,false);
+ const all=c=>db.prepare(mediaListQuery(c,access).sql).all(...mediaListQuery(c,access).args);
+ assert.equal(all(ctx).length,1);
+ // The admin may upload to the same job; worker sees only own committed photo.
+ const p={...plan,id:uid(50),requestId:uid(51),sha256:'f'.repeat(64),thumbSha256:'e'.repeat(64)};
+ reserve(db,p,adminCtx);assert.equal(commit(db,p,adminCtx).conflict,false);
+ assert.equal(all(adminCtx).length,2);assert.equal(all(ctx).length,1);assert.equal(all(ctx)[0].id,photo);
+ db.exec("DELETE FROM sa_job_account_assignments");assert.deepEqual(all(ctx),[]);assert.equal(get(db,mediaCaptureQuery(ctx,access)),undefined);
+ db.exec("UPDATE sa_sessions SET revoked_at='now'");assert.deepEqual(all(adminCtx),[]);assert.equal(get(db,mediaCaptureQuery(adminCtx,access)),undefined);
+}));

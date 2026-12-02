@@ -59,7 +59,7 @@ function GalleryBody({jobId,addressId,allowCapture,initialTrash}:{jobId:string;a
  {loading&&<p role="status" className="text-xs text-muted-foreground">Tikrinama nuotraukų saugykla…</p>}
  {error&&<p role="alert" className="text-sm text-muted-foreground">{error}</p>}
  {notice&&<p role="status" className="text-sm">{notice}</p>}
- {data&&<>{allowCapture&&!trash&&data.capture&&<JobPhotoCaptureCandidate address={data.capture.address} job={data.capture.job} role={session.role} enabled remaining={data.capture.remaining} disabled={busy||loading} onUpload={upload}/>}
+ {data&&<>{allowCapture&&data.capture&&<div hidden={trash}><JobPhotoCaptureCandidate address={data.capture.address} job={data.capture.job} role={session.role} enabled remaining={data.capture.remaining} disabled={busy||loading||trash} onUpload={upload}/></div>}
  {data.canManage&&<div className="flex flex-wrap gap-2 border-t pt-3"><Button size="sm" variant={!trash?"default":"outline"} disabled={busy||loading} onClick={()=>setTrash(false)}>Nuotraukos</Button><Button size="sm" variant={trash?"default":"outline"} disabled={busy||loading} onClick={()=>setTrash(true)}><Trash2/> Šiukšliadėžė ({photos.filter(p=>p.trashedAt).length})</Button></div>}
  {!loading&&visible.length===0&&<p className="text-sm text-muted-foreground">{trash?"Šiukšliadėžė tuščia.":"Nuotraukų dar nėra."}</p>}
  {!loading&&<div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{visible.map(p=><article key={p.id} className="min-w-0 overflow-hidden rounded-lg border bg-card">

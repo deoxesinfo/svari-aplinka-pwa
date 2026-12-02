@@ -273,3 +273,10 @@ Darbuotojo priskyrimas veikia pagal esamo Personalo įrašo ID, nepriklausomai n
 - Darbo formos dialogas ribojamas `100dvw - 1.5rem` pločiu, turi `overflow-x: hidden` ir `overflow-y: auto`, o vidiniai laukai turi `min-width:0` ir `max-width:100%`. Realų iPhone Safari horizontalaus gestų slinkimo elgesį dar reikia patikrinti įrenginyje.
 - Testų rinkinys patikrina datos pasirinkimą, X išvalymą, simetriškus laukų matmenis ir darbo modalo CSS ribas. Standartinis iOS datos pasirinkimo kalendorius nepakeistas.
 - Supabase, R2, GPS, darbuotojų paskyros ir kitos funkcijos nekeičiamos.
+
+
+## 2026-12-02 – V4.2-P5 (izoliuotas kandidatas)
+- Prijungti darbo fotografavimo, WebP/JPEG, privataus sąrašo, pilno vaizdo, 15 vietų, administratoriaus šiukšliadėžės/atkūrimo ir saugyklos D1 statistikos komponentai.
+- Darbuotojai/vadybininkai: tik priskirtas darbas, atitinkamos jobs/photos teisės; darbuotojui tik jo paties nuotraukos. Serveris pakartotinai tikrina prieigas.
+- Iš naujo naudojami tie patys apdoroti baitai ir requestId nepatvirtintam įkėlimui atvertame lange. Automatinio fizinio R2 trynimo nėra.
+- TEST šaka feat/sa-v4-photo-ui; tiksli Preview origin https://feat-sa-v4-photo-ui.svari-aplinka-pwa.pages.dev. Reikalingas atskiras Preview konfigūracijos ir diegimo patvirtinimas. Production core/staff aktyvavimas, lockfile ir 0008 atskiri etapai. Be Resend.

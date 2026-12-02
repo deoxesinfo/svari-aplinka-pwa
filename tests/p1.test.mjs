@@ -11,3 +11,9 @@ test("POST blocked",async()=>assert.equal((await onRequest({request:req("POST"),
 test("database error not exposed",async()=>{const r=await onRequest({request:req("GET"),env:{SA_DB:{prepare(){throw Error("private error");}}}});assert.equal(r.status,503);assert.equal((await r.text()).includes("private error"),false);});
 test("shell disabled by default, no public registration or persistent credentials",async()=>{const html=await readFile("site/index.html","utf8");assert.equal(html.match(/<fieldset disabled>/g).length,2);assert.doesNotMatch(html,/signup|register/i);const js=await readFile("site/app.js","utf8");assert.doesNotMatch(js,/supabase|https?:\/\/|localStorage|sessionStorage/i);});
 test("manifest and routes scoped to this origin",async()=>{const m=JSON.parse(await readFile("site/manifest.webmanifest","utf8"));assert.equal(m.scope,"/");assert.equal(m.start_url,"/");assert.equal(m.icons[0].src,"/icon.svg");assert.deepEqual(JSON.parse(await readFile("site/_routes.json","utf8")),{version:1,include:["/api/*"],exclude:[]});});
+
+test("health accepts exact 0008 marker and media table only",async()=>{
+ for(const [row,status] of [[{total:8,matched:7,media:1,mediaTable:1},200],[{total:8,matched:7,media:0,mediaTable:1},503],[{total:8,matched:7,media:1,mediaTable:0},503],[{total:9,matched:7,media:1,mediaTable:1},503]]){
+  const r=await onRequest({request:req("GET"),env:{SA_DB:db(row)}});assert.equal(r.status,status);
+ }
+});
