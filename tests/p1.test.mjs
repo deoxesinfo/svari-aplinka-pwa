@@ -17,3 +17,11 @@ test("health accepts exact 0008 marker and media table only",async()=>{
   const r=await onRequest({request:req("GET"),env:{SA_DB:db(row)}});assert.equal(r.status,status);
  }
 });
+
+test("health accepts exact 0009 marker, media table and lease table/trigger",async()=>{
+ const good={total:9,matched:7,media:1,mediaTable:1,leases:1,leaseTable:1,leaseTrigger:1};
+ for(const [delta,status] of [[{},200],[{leases:0},503],[{leaseTable:0},503],[{leaseTrigger:0},503],[{mediaTable:0},503],[{media:0},503],[{matched:6},503],[{total:10},503]]){
+  const r=await onRequest({request:req("GET"),env:{SA_DB:db({...good,...delta}),SA_V4_AUTH_ENABLED:"true"}});
+  assert.equal(r.status,status);assert.equal((await r.json()).authConfigured,true);
+ }
+});

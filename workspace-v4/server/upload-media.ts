@@ -43,7 +43,7 @@ export async function uploadMedia(ctx:any){
  if(access.status!==200)return access;
  const principal=await access.json();
  if(principal.ok!==true||!["admin","worker","manager"].includes(principal.role)||!uuid(principal.user?.id)||!uuid(principal.organization?.id)||principal.role!=="admin"&&(!media.staffEnabled||principal.permissions?.jobs!=="edit"||principal.permissions?.photos!=="edit"))return json(403,{ok:false,code:"MEDIA_ACCESS_DENIED"});
- if(!await mediaSchemaReady(media.db))return json(503,{ok:false,code:"MEDIA_SCHEMA_NOT_READY"});
+ if(!await mediaSchemaReady(media.db)||!await mediaPurgeReady(media.db))return json(503,{ok:false,code:"MEDIA_SCHEMA_NOT_READY"});
  let input;try{input=await readUpload(request);}catch{return json(400,{ok:false,code:"MEDIA_COMMAND_INVALID"});}
  const {meta,full,thumb,pair}=input,db=media.db;
  const scope={mediaMode:media.mode,org:principal.organization.id,userId:principal.user.id,role:principal.role,sessionHash:await sha256(token),addressId:meta.addressId,jobId:meta.jobId};
@@ -66,7 +66,7 @@ export async function uploadMedia(ctx:any){
     const confirmed=confirmCommit(out);
     if(confirmed.conflict)throw Error("MEDIA_COMMIT_UNCONFIRMED");
   }}});
-  const result=await mediaPurgeReady(db)?await withMediaWriteLease({db,scope,photoId:reserved.id,leaseId:crypto.randomUUID(),accessSQL:CURRENT_ACCESS_SQL,perform}):await perform();
+  const result=await withMediaWriteLease({db,scope,photoId:reserved.id,leaseId:crypto.randomUUID(),accessSQL:CURRENT_ACCESS_SQL,perform});
   return json(200,{ok:true,photo:receipt(result)});
  }catch{return json(503,{ok:false,code:"MEDIA_WRITE_UNCONFIRMED"});}
 }
