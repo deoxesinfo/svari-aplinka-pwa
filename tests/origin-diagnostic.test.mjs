@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {originDiagnostic} from '../server/security/origin-diagnostic.ts';
-const alias='https://feat-sa-v4-cloudflare-native.svari-aplinka-pwa.pages.dev';
+const alias='https://feat-sa-v4-photo-ui.svari-aplinka-pwa.pages.dev';
 const alternate='https://851ceb0c.svari-aplinka-pwa.pages.dev';
 const run=(url,value)=>originDiagnostic(new Request(url),{SA_V4_ORIGIN:value});
 const path='/api/auth/status';

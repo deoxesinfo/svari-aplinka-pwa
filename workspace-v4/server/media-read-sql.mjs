@@ -24,3 +24,16 @@ export function mediaTrashQuery(ctx,id,action,confirmed,accessSQL){
  const a=actor(ctx,accessSQL),keys=mediaObjectKeys(ctx.mediaMode,ctx.org,id);
  return {sql:"UPDATE sa_photo_metadata SET trashed_at="+(action==="trash"?"strftime('%Y-%m-%dT%H:%M:%fZ','now')":"NULL")+" WHERE organization_id=? AND id=? AND object_key=? AND thumbnail_key=? AND purged_at IS NULL AND trashed_at IS "+(action==="trash"?"NULL":"NOT NULL")+" AND EXISTS("+a.sql+") AND EXISTS(SELECT 1 FROM sa_v4_media_uploads i WHERE i.id=sa_photo_metadata.id AND i.organization_id=sa_photo_metadata.organization_id AND i.user_id=sa_photo_metadata.uploaded_by AND i.address_id=sa_photo_metadata.address_id AND i.job_id=sa_photo_metadata.job_id AND i.state='committed') RETURNING id,trashed_at",args:[ctx.org,id,keys.full,keys.thumb,...a.args]};
 }
+
+// Job gallery: same current session, module rights, active address and job assignment as binary reads.
+// No storage keys, uploader identifiers, raw GPS or pending uploads leave the query.
+export function mediaListQuery(ctx,accessSQL){
+ const t=targetQuery(ctx,accessSQL,"read"),p=mediaPrefix(ctx.mediaMode);
+ return {sql:"SELECT m.id,m.address_id AS addressId,m.job_id AS jobId,i.tag,i.mime_type AS mimeType,i.thumb_mime_type AS thumbMimeType,i.byte_size AS byteSize,i.thumb_byte_size AS thumbByteSize,i.width,i.height,m.created_at AS createdAt,m.trashed_at AS trashedAt FROM ("+t.sql+") t JOIN sa_photo_metadata m ON m.organization_id=? AND m.job_id=t.job_id AND m.address_id=t.address_id"+join+" WHERE m.purged_at IS NULL AND m.object_key=?||m.organization_id||'/'||m.id||'/full' AND m.thumbnail_key=?||m.organization_id||'/'||m.id||'/thumb'"+(ctx.role==="admin"?"":" AND m.trashed_at IS NULL")+(ctx.role==="worker"?" AND m.uploaded_by=?":"")+" ORDER BY m.created_at DESC,m.id DESC LIMIT 16",args:[...t.args,ctx.org,p,p,...(ctx.role==="worker"?[ctx.userId]:[])]};
+}
+// Reuse the exact reservation quota (including trashed, legacy and pending rows).
+// A write-authorized scoped target is required before exposing the minimal capture policy.
+export function mediaCaptureQuery(ctx,accessSQL){
+ const t=targetQuery(ctx,accessSQL,"write");
+ return {sql:"SELECT t.*, (SELECT count(*) FROM sa_photo_metadata WHERE organization_id=? AND job_id=t.job_id AND purged_at IS NULL)+(SELECT count(*) FROM sa_v4_media_uploads WHERE organization_id=? AND job_id=t.job_id AND state='pending')+(SELECT count(*) FROM sa_photo_upload_intents WHERE organization_id=? AND job_id=t.job_id AND state='pending') AS usedSlots FROM ("+t.sql+") t",args:[ctx.org,ctx.org,ctx.org,...t.args]};
+}

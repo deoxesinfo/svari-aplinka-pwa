@@ -1,5 +1,5 @@
 // Read-only diagnostics for denied status requests. Never return configuration values.
-const PREVIEW_ALIAS='https://feat-sa-v4-cloudflare-native.svari-aplinka-pwa.pages.dev';
+const PREVIEW_ALIAS='https://feat-sa-v4-photo-ui.svari-aplinka-pwa.pages.dev';
 const PROJECT_HOST=/^(?:[a-z0-9-]{1,63}\.)?svari-aplinka-pwa\.pages\.dev$/;
 export function originDiagnostic(request,env){
  const u=new URL(request.url),configured=env.SA_V4_ORIGIN;

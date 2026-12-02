@@ -3,7 +3,8 @@ import {json,cookieValue,sha256} from "../../server/sa-v3-access.ts";
 import {CURRENT_ACCESS_SQL} from "../../server/sa-v3-current-access.ts";
 import {sameOriginPost} from "../../server/security/request-origin.ts";
 import {resolveMediaContext,mediaSchemaReady,mediaId} from "./media-environment.mjs";
-import {mediaReadQuery,mediaSummaryQuery,mediaTrashQuery} from "./media-read-sql.mjs";
+import {mediaReadQuery,mediaSummaryQuery,mediaTrashQuery,mediaListQuery,mediaCaptureQuery} from "./media-read-sql.mjs";
+import {targetQuery} from "./media-write-sql.mjs";
 import {readVerifiedMedia} from "./media-read-r2.mjs";
 const fail=(status:number,code:string)=>json(status,{ok:false,code});
 const hashBytes=async(b:Uint8Array)=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",b))).map(n=>n.toString(16).padStart(2,"0")).join("");
@@ -58,4 +59,30 @@ export async function manageMediaStorage(ctx:any){
   if(!row||row.id!==command.id)return fail(409,"MEDIA_STATE_CONFLICT");
   return json(200,{ok:true,id:row.id,trashedAt:row.trashed_at,physicalDeletion:false});
  }catch{return fail(503,"MEDIA_STORAGE_UNCONFIRMED");}
+}
+
+export async function listMedia(ctx:any){
+ if(ctx.request.method!=="GET")return fail(405,"METHOD_NOT_ALLOWED");
+ const p=new URL(ctx.request.url).searchParams;
+ if([...p.keys()].sort().join(",")!=="addressId,jobId"||![p.get("addressId"),p.get("jobId")].every(mediaId))return fail(400,"MEDIA_QUERY_INVALID");
+ try{
+  const a=await authorized(ctx);if(a instanceof Response)return a;
+  const {media}=a,scope={...a.scope,addressId:p.get("addressId"),jobId:p.get("jobId")};
+  const t=targetQuery(scope,CURRENT_ACCESS_SQL,"read");
+  if(!await media.db.prepare(t.sql).bind(...t.args).first())return fail(404,"NOT_FOUND");
+  const q=mediaListQuery(scope,CURRENT_ACCESS_SQL),out=await media.db.prepare(q.sql).bind(...q.args).all();
+  if(out.success!==true||!Array.isArray(out.results)||out.results.length>15)return fail(503,"MEDIA_READ_UNCONFIRMED");
+  const w=mediaCaptureQuery(scope,CURRENT_ACCESS_SQL),target=await media.db.prepare(w.sql).bind(...w.args).first();
+  let capture=null;
+  if(target){
+   const address=JSON.parse(target.address_json);
+   if(!Number.isSafeInteger(target.usedSlots)||target.usedSlots<0)return fail(503,"MEDIA_READ_UNCONFIRMED");
+   // Only the assigned object's capture policy, never access codes, notes or device coordinates.
+   capture={address:{id:target.address_id,status:target.address_status,updatedAt:target.address_revision,gpsProtectionEnabled:address.gpsProtectionEnabled===true,
+    ...(address.gpsProtectionEnabled===true?{street:address.street,city:address.city,latitude:address.latitude,longitude:address.longitude,gpsLocationConfirmed:address.gpsLocationConfirmed===true,gpsReference:address.gpsReference}: {})},
+    job:{id:target.job_id,addressId:target.address_id,status:target.job_status,updatedAt:target.job_revision},
+    remaining:Math.max(0,15-target.usedSlots)};
+  }
+  return json(200,{ok:true,jobId:scope.jobId,addressId:scope.addressId,photos:out.results,capture,canManage:scope.role==="admin",maxPhotos:15});
+ }catch{return fail(503,"MEDIA_READ_UNCONFIRMED");}
 }

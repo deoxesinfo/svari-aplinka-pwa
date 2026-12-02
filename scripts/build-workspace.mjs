@@ -4,7 +4,7 @@ import {execFileSync} from "node:child_process";
 import {createHash} from "node:crypto";
 // Only this isolated Preview may resolve the candidate workspace dependencies.
 // Production requires a committed reviewed lockfile and separately approved release.
-const branch="feat/sa-v4-cloudflare-native-20261201";
+const branch="feat/sa-v4-photo-ui";
 if(process.env.CF_PAGES_BRANCH!==branch&&!(process.env.CF_PAGES_BRANCH===undefined&&process.env.SA_WORKSPACE_LOCAL_BUILD==="1"))throw Error("WORKSPACE_PREVIEW_BRANCH_REQUIRED");
 const dir=resolve("workspace-v4");
 const npm=args=>execFileSync("npm",["--prefix",dir,...args],{stdio:"inherit",env:{...process.env}});

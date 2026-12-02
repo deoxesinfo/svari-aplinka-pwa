@@ -1,5 +1,5 @@
 // Server-selected media destination. No request parameter or fallback may choose a bucket.
-export const MEDIA_TEST_ORIGIN="https://feat-sa-v4-cloudflare-native.svari-aplinka-pwa.pages.dev";
+export const MEDIA_TEST_ORIGIN="https://feat-sa-v4-photo-ui.svari-aplinka-pwa.pages.dev";
 export const MEDIA_PRODUCTION_ORIGIN="https://svari-aplinka-pwa.pages.dev";
 const UUID="[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}";
 export const mediaId=v=>typeof v==="string"&&new RegExp("^"+UUID+"$","i").test(v);
