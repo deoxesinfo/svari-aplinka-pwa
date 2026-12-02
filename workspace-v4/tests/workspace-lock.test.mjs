@@ -28,3 +28,34 @@ test("normal build uses npm ci and fails closed before any unapproved lock gener
  assert.match(s,/!bootstrapCandidate\|\|process\.env\.CF_PAGES_BRANCH!==branch\|\|process\.env\.CF_PAGES!=="1"/);
  assert.match(s,/WORKSPACE_LOCK_CHANGED_BY_CI/);assert.match(s,/WORKSPACE_LOCK_CHANGED_BY_BUILD/);
 });
+
+const bundledParent="node_modules/@tailwindcss/oxide-wasm32-wasi";
+const bundledChild=bundledParent+"/node_modules/@emnapi/core";
+function bundleFixture(){
+ const l=structuredClone(lock);
+ l.packages[bundledParent]={...entry("@tailwindcss/oxide-wasm32-wasi","4.2.2"),bundleDependencies:["@emnapi/core"],dependencies:{"@emnapi/core":"^1.8.1"},optional:true};
+ l.packages[bundledChild]={version:"1.8.1",inBundle:true,optional:true};
+ return l;
+}
+test("accept declared inBundle child of an independently checked archive without own metadata",()=>{
+ const l=bundleFixture();assert.equal(inspectWorkspaceLock(bytes(l),manifest).packageCount,4);
+ const reversed={...l,packages:Object.fromEntries(Object.entries(l.packages).reverse())};
+ assert.equal(inspectWorkspaceLock(bytes(reversed),manifest).packageCount,4);
+});
+test("reject undeclared, unverified, standalone or externally sourced bundle children",()=>{
+ for(const patch of [
+  l=>{delete l.packages[bundledParent]},
+  l=>{delete l.packages[bundledParent].integrity},
+  l=>{l.packages[bundledParent].resolved="https://example.invalid/a.tgz"},
+  l=>{l.packages[bundledParent].bundleDependencies=[]},
+  l=>{l.packages[bundledParent].dependencies={}},
+  l=>{l.packages[bundledParent].inBundle=true},
+  l=>{l.packages[bundledChild].inBundle=false},
+  l=>{l.packages[bundledChild].resolved="https://example.invalid/a.tgz"},
+  l=>{l.packages[bundledChild].integrity="sha512-AAAA"},
+  l=>{l.packages[bundledChild].link=true},
+  l=>{l.packages[bundledChild].version="file:../other"},
+  l=>{l.packages["node_modules/orphan"]={version:"1.0.0",inBundle:true}},
+  l=>{l.packages[bundledParent+"/node_modules/../node_modules/evil"]={version:"1.0.0",inBundle:true}},
+ ]){const l=bundleFixture();patch(l);assert.throws(()=>inspectWorkspaceLock(bytes(l),manifest));}
+});
