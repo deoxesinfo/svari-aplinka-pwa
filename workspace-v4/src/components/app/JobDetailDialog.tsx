@@ -56,8 +56,9 @@ function JobDialogContent({ jobId, onClose }: { jobId: string; onClose: () => vo
 
   const save=async()=>{
     if(busy||!draft.trim())return;
-    try{await mutate("jobs",{action:"comment",id:job.id,expectedUpdatedAt:job.updatedAt,text:draft.trim()});setDraft("");toast.success("Pastaba išsaugota D1");}catch{toast.error("Pastabos išsaugojimas nepatvirtintas.");}
+    try{await mutate("jobs",{action:"comment",id:job.id,expectedUpdatedAt:job.updatedAt,text:draft.trim()});setDraft("");toast.success("Pastaba išsaugota");}catch{toast.error("Pastabos išsaugojimas nepatvirtintas.");}
   };
+  const inspect=async(inspection:"patikrinta"|"taisyti")=>{if(busy||!done||job.inspection===inspection)return;try{await mutate("jobs",{action:"inspection",id:job.id,expectedUpdatedAt:job.updatedAt,inspection});toast.success(inspection==="patikrinta"?"Darbas patikrintas":"Pažymėta: reikia taisyti");}catch{toast.error("Patikrinimo rezultatas nepatvirtintas.");}};
   const changeStatus=async(status:"laukia"|"atlikta")=>{
     if(busy)return;
     if(status==="atlikta"&&(address?.gpsProtectionEnabled===true)){toast.error("GPS patikra bus aktyvuota V4.2.");return;}
@@ -132,7 +133,7 @@ function JobDialogContent({ jobId, onClose }: { jobId: string; onClose: () => vo
           {employee&&<p className="text-xs text-muted-foreground">Darbuotojo komentaras išsaugomas kartu užbaigiant darbą.</p>}
           <div className="space-y-2">{[...job.comments].reverse().map(c =>
             <div className="rounded-lg bg-muted p-3 text-sm" key={c.id}>
-              <p className="mb-1 text-xs text-muted-foreground">{fmtDateTime(c.at)}</p>
+              <div className="mb-2 flex flex-wrap items-baseline justify-between gap-1"><div><p className="font-semibold">{c.authorName||"Autorius nenurodytas"}</p>{c.authorRole&&<p className="text-xs text-muted-foreground">{{admin:"Administratorius",manager:"Vadybininkas",worker:"Darbuotojas"}[c.authorRole]}</p>}</div><p className="text-xs text-muted-foreground">{fmtDateTime(c.at)}</p></div>
               <p className="whitespace-pre-wrap">{c.text}</p>
             </div>
           )}</div>
@@ -141,14 +142,14 @@ function JobDialogContent({ jobId, onClose }: { jobId: string; onClose: () => vo
         <section className="card-surface space-y-3 p-4 sm:p-5">
           <h3 className="text-base font-bold">Patikrinimas ir istorija</h3>
           {!employee&&<div className="flex flex-wrap gap-2">
-            <Button variant="outline" disabled>
+            <Button variant={job.inspection==="patikrinta"?"default":"outline"} disabled={busy||!done||job.inspection==="patikrinta"} onClick={()=>inspect("patikrinta")}>
               <ShieldCheck /> Patikrinta
             </Button>
-            <Button variant="outline" disabled>
+            <Button variant={job.inspection==="taisyti"?"destructive":"outline"} disabled={busy||!done||job.inspection==="taisyti"} onClick={()=>inspect("taisyti")}>
               <AlertCircle /> Reikia taisyti
             </Button>
           </div>}
-          <p className="text-xs text-muted-foreground">Patikrinimo ir taisymo veiksmai dar neprijungti prie D1.</p>
+          {!done&&<p className="text-xs text-muted-foreground">Patikrinti galima užbaigtą darbą.</p>}
           {[...job.history].reverse().map((h, i) =>
             <div className="border-l-2 border-primary/20 pl-3 text-sm" key={i}>
               <p className="text-xs text-muted-foreground">{fmtDateTime(h.at)}</p>{h.text}

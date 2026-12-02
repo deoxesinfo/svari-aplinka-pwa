@@ -6,6 +6,8 @@ import {rowOf} from "./core-contract.mjs";
 import {loadMutationState} from "./core-target.mjs";
 import {overviewDate} from "./overview-contract.mjs";
 import {prepareAddress,prepareJob} from "./address-job-contract.mjs";
+import {managerReviewAllowed,managerReviewGuard,reviewProjection} from "./job-review-contract.mjs";
+import {staffPreviewEnabled} from "./staff-preview-guard.ts";
 import {buildWriteBatch,validateWriteResults} from "./core-write-sql.mjs";
 async function readCommand(request){
  if(request.headers.get("content-type")?.split(";")[0].trim().toLowerCase()!=="application/json"||!request.body)throw Error("CORE_COMMAND_INVALID");
@@ -24,19 +26,23 @@ export async function writeCore(ctx,entity){
  const access=await dispatch({...ctx,request:new Request(request.url,{method:"GET",headers:{cookie:request.headers.get("cookie")||""}})},"access");
  if(access.status!==200)return access;
  const principal=await access.json();
- if(principal.ok!==true||principal.role!=="admin"||!["people","addresses","jobs","calendar"].every(k=>principal.permissions?.[k]==="edit")||typeof principal.organization?.id!=="string"||typeof principal.user?.id!=="string")return json(403,{ok:false,code:"CORE_ACCESS_DENIED"});
+ if(principal.ok!==true||typeof principal.organization?.id!=="string"||typeof principal.user?.id!=="string")return json(403,{ok:false,code:"CORE_ACCESS_DENIED"});
  let command;
  try{command=await readCommand(request);}catch{return json(400,{ok:false,code:"CORE_COMMAND_INVALID"});}
+ const manager=principal.role==="manager",admin=principal.role==="admin"&&["people","addresses","jobs","calendar"].every(k=>principal.permissions?.[k]==="edit");
+ if(!admin&&!(manager&&entity==="jobs"&&staffPreviewEnabled(ctx)&&managerReviewAllowed(principal,command?.action)))return json(403,{ok:false,code:"CORE_ACCESS_DENIED"});
  const org=principal.organization.id,actor=principal.user.id,db=env.SA_DB;
  try{
+  const sessionHash=await sha256(token);
+  if(manager){const q=managerReviewGuard(principal,command.action,command.id,sessionHash,CURRENT_ACCESS_SQL);if(!await db.prepare(q.sql).bind(...q.args).first())return json(404,{ok:false,code:"NOT_FOUND"});}
   const state=await loadMutationState(db,org,entity,command),now=new Date().toISOString();
   let plan;
-  try{plan=entity==="addresses"?prepareAddress(command,state.addresses,crypto.randomUUID(),now,overviewDate(new Date(now))):prepareJob(command,state,crypto.randomUUID(),now);}
+  try{plan=entity==="addresses"?prepareAddress(command,state.addresses,crypto.randomUUID(),now,overviewDate(new Date(now))):prepareJob(command,state,crypto.randomUUID(),now,{id:actor,displayName:principal.user.displayName,role:principal.role});}
   catch(e){const code=e instanceof Error?e.message:"CORE_COMMAND_INVALID";return json(code==="CORE_CONFLICT"?409:400,{ok:false,code:/^(CORE_|JOB_|ADDRESS_)[A-Z_]+$/.test(code)?code:"CORE_COMMAND_INVALID"});}
-  const batch=buildWriteBatch(plan,{org,actor,sessionHash:await sha256(token),auditId:crypto.randomUUID(),state},CURRENT_ACCESS_SQL);
+  const batch=buildWriteBatch(plan,{org,actor,sessionHash,auditId:crypto.randomUUID(),state,principal},CURRENT_ACCESS_SQL);
   const results=await db.batch(batch.map(s=>db.prepare(s.sql).bind(...s.args)));
   const confirmed=validateWriteResults(batch,results);
   if(confirmed.conflict)return json(409,{ok:false,code:"CORE_CONFLICT"});
-  return json(command.action==="create"?201:200,{ok:true,item:rowOf(entity,confirmed.row),affectedJobs:confirmed.affectedJobs});
+  return json(command.action==="create"?201:200,{ok:true,item:manager?reviewProjection(rowOf(entity,confirmed.row),["view","edit"].includes(principal.permissions?.inspections)):rowOf(entity,confirmed.row),affectedJobs:confirmed.affectedJobs});
  }catch{return json(503,{ok:false,code:"CORE_WRITE_UNCONFIRMED"});}
 }

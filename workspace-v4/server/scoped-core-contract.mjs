@@ -1,3 +1,4 @@
+import {reviewProjection} from "./job-review-contract.mjs";
 // P8 candidate: non-admin read isolation, never activated by this module alone.
 const policies={"jobs":["jobs","calendar"],"addresses":["addresses"],"people":["people"],"schedules":["calendar"],"overview":["overview"]};
 function jobScope(alias,role){
@@ -52,7 +53,7 @@ export function projectScoped(kind,item){
  if(!Object.hasOwn(safeFields,kind)||!item||typeof item.id!=="string")throw Error("SCOPE_ROW_INVALID");
  return Object.fromEntries(safeFields[kind].filter(k=>Object.hasOwn(item,k)).map(k=>[k,item[k]]));
 }
-export function scopePage(input,result,parseRow,today){
+export function scopePage(input,result,parseRow,today,principal=null){
  if(result?.success!==true||!Array.isArray(result.results)||typeof parseRow!=="function")throw Error("SCOPE_UNCONFIRMED");
  const {kind,after,id}=input,max=kind==="overview"?1000:id!==null?1:101;
  if(result.results.length>max)throw Error("SCOPE_UNCONFIRMED");
@@ -63,6 +64,8 @@ export function scopePage(input,result,parseRow,today){
   const done=jobs.filter(j=>j.status==="atlikta").length;
   return {ok:true,date:today,summary:{all:jobs.length,done,pending:jobs.length-done,overdue:jobs.filter(j=>j.status==="laukia"&&j.date<today).length}};
  }
- const items=result.results.slice(0,100).map(r=>projectScoped(kind,parseRow(kind,r)));
+ const items=result.results.slice(0,100).map(r=>{const parsed=parseRow(kind,r),item=projectScoped(kind,parsed);return kind==="jobs"&&moduleIsJobDetail(input)&&principal?.role==="manager"?{...item,...reviewProjection(parsed,["view","edit"].includes(principal.permissions?.inspections))}:item;});
  return {ok:true,collection:kind,items,next:result.results.length===101?items.at(-1).id:null};
 }
+
+function moduleIsJobDetail(input){return input.module==="jobs"&&input.id!==null;}

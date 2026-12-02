@@ -1,5 +1,6 @@
-// Fixed, tenant/session-bound media reads and metadata-only trash/restore. No R2 deletion.
+// Fixed, tenant/session-bound media reads and trash/restore. Pending purge stays in trash, never readable.
 import {mediaId,mediaObjectKeys,mediaPrefix} from "./media-environment.mjs";
+import {PURGE_PENDING} from "./media-purge.mjs";
 import {targetQuery} from "./media-write-sql.mjs";
 const hash=v=>typeof v==="string"&&/^[a-f0-9]{64}$/.test(v);
 function actor(ctx,accessSQL){
@@ -17,7 +18,7 @@ export function mediaReadQuery(ctx,id,accessSQL){
 export function mediaSummaryQuery(ctx,accessSQL){
  if(ctx.role!=="admin")throw Error("MEDIA_ACCESS_DENIED");
  const a=actor(ctx,accessSQL),p=mediaPrefix(ctx.mediaMode);
- return {sql:"SELECT count(m.id) AS records,coalesce(sum(CASE WHEN m.trashed_at IS NULL AND m.id IS NOT NULL THEN 1 ELSE 0 END),0) AS active,coalesce(sum(CASE WHEN m.trashed_at IS NOT NULL THEN 1 ELSE 0 END),0) AS trashed,coalesce(sum(m.byte_size),0) AS recordedFullBytes,coalesce(sum(i.thumb_byte_size),0) AS recordedThumbBytes FROM ("+a.sql+") a LEFT JOIN sa_photo_metadata m ON m.organization_id=a.organizationId AND m.purged_at IS NULL AND m.object_key=?||m.organization_id||'/'||m.id||'/full' AND m.thumbnail_key=?||m.organization_id||'/'||m.id||'/thumb' LEFT JOIN sa_v4_media_uploads i ON i.id=m.id AND i.organization_id=m.organization_id AND i.state='committed' GROUP BY a.userId",args:[...a.args,p,p]};
+ return {sql:"SELECT count(m.id) AS records,coalesce(sum(CASE WHEN m.trashed_at IS NULL AND m.id IS NOT NULL THEN 1 ELSE 0 END),0) AS active,coalesce(sum(CASE WHEN m.trashed_at IS NOT NULL THEN 1 ELSE 0 END),0) AS trashed,coalesce(sum(m.byte_size),0) AS recordedFullBytes,coalesce(sum(i.thumb_byte_size),0) AS recordedThumbBytes FROM ("+a.sql+") a LEFT JOIN sa_photo_metadata m ON m.organization_id=a.organizationId AND (m.purged_at IS NULL OR m.purged_at='"+PURGE_PENDING+"') AND m.object_key=?||m.organization_id||'/'||m.id||'/full' AND m.thumbnail_key=?||m.organization_id||'/'||m.id||'/thumb' LEFT JOIN sa_v4_media_uploads i ON i.id=m.id AND i.organization_id=m.organization_id AND i.state='committed' GROUP BY a.userId",args:[...a.args,p,p]};
 }
 export function mediaTrashQuery(ctx,id,action,confirmed,accessSQL){
  if(ctx.role!=="admin"||confirmed!==true||!["trash","restore"].includes(action))throw Error("MEDIA_ACCESS_DENIED");
@@ -29,11 +30,11 @@ export function mediaTrashQuery(ctx,id,action,confirmed,accessSQL){
 // No storage keys, uploader identifiers, raw GPS or pending uploads leave the query.
 export function mediaListQuery(ctx,accessSQL){
  const t=targetQuery(ctx,accessSQL,"read"),p=mediaPrefix(ctx.mediaMode);
- return {sql:"SELECT m.id,m.address_id AS addressId,m.job_id AS jobId,i.tag,i.mime_type AS mimeType,i.thumb_mime_type AS thumbMimeType,i.byte_size AS byteSize,i.thumb_byte_size AS thumbByteSize,i.width,i.height,m.created_at AS createdAt,m.trashed_at AS trashedAt FROM ("+t.sql+") t JOIN sa_photo_metadata m ON m.organization_id=? AND m.job_id=t.job_id AND m.address_id=t.address_id"+join+" WHERE m.purged_at IS NULL AND m.object_key=?||m.organization_id||'/'||m.id||'/full' AND m.thumbnail_key=?||m.organization_id||'/'||m.id||'/thumb'"+(ctx.role==="admin"?"":" AND m.trashed_at IS NULL")+(ctx.role==="worker"?" AND m.uploaded_by=?":"")+" ORDER BY m.created_at DESC,m.id DESC LIMIT 16",args:[...t.args,ctx.org,p,p,...(ctx.role==="worker"?[ctx.userId]:[])]};
+ return {sql:"SELECT m.id,m.address_id AS addressId,m.job_id AS jobId,i.tag,i.mime_type AS mimeType,i.thumb_mime_type AS thumbMimeType,i.byte_size AS byteSize,i.thumb_byte_size AS thumbByteSize,i.width,i.height,m.created_at AS createdAt,m.trashed_at AS trashedAt,CASE WHEN m.purged_at='"+PURGE_PENDING+"' THEN 1 ELSE 0 END AS purgePending FROM ("+t.sql+") t JOIN sa_photo_metadata m ON m.organization_id=? AND m.job_id=t.job_id AND m.address_id=t.address_id"+join+" WHERE (m.purged_at IS NULL"+(ctx.role==="admin"?" OR m.purged_at='"+PURGE_PENDING+"'":"")+") AND m.object_key=?||m.organization_id||'/'||m.id||'/full' AND m.thumbnail_key=?||m.organization_id||'/'||m.id||'/thumb'"+(ctx.role==="admin"?"":" AND m.trashed_at IS NULL")+(ctx.role==="worker"?" AND m.uploaded_by=?":"")+" ORDER BY m.created_at DESC,m.id DESC LIMIT 16",args:[...t.args,ctx.org,p,p,...(ctx.role==="worker"?[ctx.userId]:[])]};
 }
 // Reuse the exact reservation quota (including trashed, legacy and pending rows).
 // A write-authorized scoped target is required before exposing the minimal capture policy.
 export function mediaCaptureQuery(ctx,accessSQL){
  const t=targetQuery(ctx,accessSQL,"write");
- return {sql:"SELECT t.*, (SELECT count(*) FROM sa_photo_metadata WHERE organization_id=? AND job_id=t.job_id AND purged_at IS NULL)+(SELECT count(*) FROM sa_v4_media_uploads WHERE organization_id=? AND job_id=t.job_id AND state='pending')+(SELECT count(*) FROM sa_photo_upload_intents WHERE organization_id=? AND job_id=t.job_id AND state='pending') AS usedSlots FROM ("+t.sql+") t",args:[ctx.org,ctx.org,ctx.org,...t.args]};
+ return {sql:"SELECT t.*, (SELECT count(*) FROM sa_photo_metadata WHERE organization_id=? AND job_id=t.job_id AND (purged_at IS NULL OR purged_at='"+PURGE_PENDING+"'))+(SELECT count(*) FROM sa_v4_media_uploads WHERE organization_id=? AND job_id=t.job_id AND state='pending')+(SELECT count(*) FROM sa_photo_upload_intents WHERE organization_id=? AND job_id=t.job_id AND state='pending') AS usedSlots FROM ("+t.sql+") t",args:[ctx.org,ctx.org,ctx.org,...t.args]};
 }

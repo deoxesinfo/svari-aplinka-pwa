@@ -6,6 +6,7 @@ import {resolveMediaContext,mediaSchemaReady} from "./media-environment.mjs";
 import {verifyImagePair,limits} from "../src/lib/photo-format.mjs";
 import {checkPosition} from "./photo-gps-contract.mjs";
 import {objectKeys,targetQuery,reserveQuery,receiptQuery,commitBatch,confirmCommit} from "./media-write-sql.mjs";
+import {mediaPurgeReady,withMediaWriteLease} from "./media-write-lease.mjs";
 import {storeReservedPair} from "./media-r2.mjs";
 const MAX_BODY=limits.full+limits.thumb+65536;
 const uuid=(v:unknown)=>typeof v==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(v);
@@ -42,7 +43,7 @@ export async function uploadMedia(ctx:any){
  if(access.status!==200)return access;
  const principal=await access.json();
  if(principal.ok!==true||!["admin","worker","manager"].includes(principal.role)||!uuid(principal.user?.id)||!uuid(principal.organization?.id)||principal.role!=="admin"&&(!media.staffEnabled||principal.permissions?.jobs!=="edit"||principal.permissions?.photos!=="edit"))return json(403,{ok:false,code:"MEDIA_ACCESS_DENIED"});
- if(!await mediaSchemaReady(media.db))return json(503,{ok:false,code:"MEDIA_SCHEMA_NOT_READY"});
+ if(!await mediaSchemaReady(media.db)||!await mediaPurgeReady(media.db))return json(503,{ok:false,code:"MEDIA_SCHEMA_NOT_READY"});
  let input;try{input=await readUpload(request);}catch{return json(400,{ok:false,code:"MEDIA_COMMAND_INVALID"});}
  const {meta,full,thumb,pair}=input,db=media.db;
  const scope={mediaMode:media.mode,org:principal.organization.id,userId:principal.user.id,role:principal.role,sessionHash:await sha256(token),addressId:meta.addressId,jobId:meta.jobId};
@@ -59,12 +60,13 @@ export async function uploadMedia(ctx:any){
   let reserved=await load();
   if(!reserved){const reserve=reserveQuery(scope,plan,CURRENT_ACCESS_SQL),r=await db.prepare(reserve.sql).bind(...reserve.args).run();if(r.success!==true||![0,1].includes(r.meta?.changes))throw Error("MEDIA_RESERVATION_UNCONFIRMED");reserved=await load();}
   if(!reserved)return json(409,{ok:false,code:"MEDIA_RESERVATION_CONFLICT"});
-  const result=await storeReservedPair({bucket:media.bucket,ctx:scope,plan,full,thumb,sha:hashBytes,keysFor:objectKeys,repository:{load,commit:async(id:string)=>{
+  const perform=()=>storeReservedPair({bucket:media.bucket,ctx:scope,plan,full,thumb,sha:hashBytes,keysFor:objectKeys,repository:{load,commit:async(id:string)=>{
     const statements=commitBatch(scope,{...plan,id},CURRENT_ACCESS_SQL);
     const out=await db.batch(statements.map(s=>db.prepare(s.sql).bind(...s.args)));
     const confirmed=confirmCommit(out);
     if(confirmed.conflict)throw Error("MEDIA_COMMIT_UNCONFIRMED");
   }}});
+  const result=await withMediaWriteLease({db,scope,photoId:reserved.id,leaseId:crypto.randomUUID(),accessSQL:CURRENT_ACCESS_SQL,perform});
   return json(200,{ok:true,photo:receipt(result)});
  }catch{return json(503,{ok:false,code:"MEDIA_WRITE_UNCONFIRMED"});}
 }

@@ -1,10 +1,15 @@
+import {managerReviewGuard} from "./job-review-contract.mjs";
 // Fixed SQL statements built only from validated server plans. No raw client SQL or tenant.
 const tableMap={"addresses":"sa_addresses","jobs":"sa_jobs"};
 export function buildWriteBatch(plan,context,accessSQL){
  const {org,actor,sessionHash,auditId,state}=context,{record:r,entity,action,expectedUpdatedAt}=plan;
- const table=tableMap[entity];if(!table||!r||!r.id||!["create","update","archive","restore","delete","restoreDeleted","status","comment"].includes(action))throw Error("CORE_PLAN_INVALID");
+ const table=tableMap[entity];if(!table||!r||!r.id||!["create","update","archive","restore","delete","restoreDeleted","status","comment","inspection"].includes(action))throw Error("CORE_PLAN_INVALID");
  const creating=action==="create",assignment=entity==="jobs"&&["create","update"].includes(action);
- const guard=["EXISTS(SELECT 1 FROM ("+accessSQL+") actor WHERE actor.userId=? AND actor.organizationId=? AND actor.role='admin')"],args=[sessionHash,actor,org];
+ const principal=context.principal;
+ const manager=principal?.role==="manager";
+ if(manager&&(entity!=="jobs"||!["comment","inspection"].includes(action)||principal.user.id!==actor||principal.organization.id!==org))throw Error("CORE_ACCESS_DENIED");
+ const scoped=manager?managerReviewGuard(principal,action,r.id,sessionHash,accessSQL):null;
+ const guard=[scoped?"EXISTS("+scoped.sql+")":"EXISTS(SELECT 1 FROM ("+accessSQL+") actor WHERE actor.userId=? AND actor.organizationId=? AND actor.role='admin')"],args=scoped?[...scoped.args]:[sessionHash,actor,org];
  if(creating){guard.push("NOT EXISTS(SELECT 1 FROM "+table+" WHERE id=?)");args.push(r.id);}
  else{guard.push("EXISTS(SELECT 1 FROM "+table+" WHERE organization_id=? AND id=? AND updated_at=?)");args.push(org,r.id,expectedUpdatedAt);}
  const auditExists="EXISTS(SELECT 1 FROM sa_activity_log l WHERE l.id=? AND l.organization_id=? AND l.subject_type=? AND l.subject_id=?)",subject=entity==="addresses"?"address":"job",auditArgs=[auditId,org,subject,r.id];
@@ -16,7 +21,7 @@ export function buildWriteBatch(plan,context,accessSQL){
   else throw Error("CORE_CASCADE_INVALID");
   guard.push("NOT EXISTS(SELECT 1 FROM sa_jobs WHERE "+cascadeWhere+" AND ((json_type(data_json,'$.history') IS NOT NULL AND json_type(data_json,'$.history')<>'array') OR json_array_length(data_json,'$.history')>=2000))");args.push(...cascadeArgs);
  }
- if(entity==="jobs"&&(assignment||["restore","restoreDeleted"].includes(action)||action==="status"&&r.status==="atlikta")){
+ if(entity==="jobs"&&(assignment||["restore","restoreDeleted","inspection"].includes(action)||action==="status"&&r.status==="atlikta")){
   const a=state.addresses.find(x=>x.id===r.addressId);
   if(!a)throw Error("CORE_PLAN_ADDRESS_MISSING");
   guard.push("EXISTS(SELECT 1 FROM sa_addresses WHERE organization_id=? AND id=? AND updated_at=? AND archived_at IS NULL AND deleted_at IS NULL)");args.push(org,a.id,a.updatedAt);
@@ -40,7 +45,11 @@ export function buildWriteBatch(plan,context,accessSQL){
   }
   statements.push({kind:"readback",sql:"SELECT id,data_json,status,updated_at,archived_at,deleted_at FROM sa_addresses WHERE organization_id=? AND id=? AND updated_at=? AND "+auditExists,args:[org,id,updatedAt,...auditArgs]});
  }else{
-  statements.push(creating?{kind:"write",sql:"INSERT INTO sa_jobs(id,organization_id,address_id,data_json,status,scheduled_date,updated_at,archived_at,deleted_at) SELECT ?,?,?,?,?,?,?,?,? WHERE "+auditExists,args:[id,org,addressId,payload,status,date,updatedAt,archivedAt??null,deletedAt??null,...auditArgs]}:{kind:"write",sql:"UPDATE sa_jobs SET address_id=?,data_json=?,status=?,scheduled_date=?,updated_at=?,archived_at=?,deleted_at=? WHERE organization_id=? AND id=? AND updated_at=? AND "+auditExists,args:[addressId,payload,status,date,updatedAt,archivedAt??null,deletedAt??null,org,id,expectedUpdatedAt,...auditArgs]});
+  if(action==="comment"||action==="inspection"){
+   const patch=action==="comment"?"json_set(data_json,'$.comments',json(?))":"json_set(data_json,'$.inspection',?,'$.history',json(?))";
+   const values=action==="comment"?[JSON.stringify(r.comments)]:[r.inspection,JSON.stringify(r.history)];
+   statements.push({kind:"write",sql:"UPDATE sa_jobs SET data_json="+patch+",updated_at=? WHERE organization_id=? AND id=? AND updated_at=? AND "+auditExists,args:[...values,updatedAt,org,id,expectedUpdatedAt,...auditArgs]});
+  }else statements.push(creating?{kind:"write",sql:"INSERT INTO sa_jobs(id,organization_id,address_id,data_json,status,scheduled_date,updated_at,archived_at,deleted_at) SELECT ?,?,?,?,?,?,?,?,? WHERE "+auditExists,args:[id,org,addressId,payload,status,date,updatedAt,archivedAt??null,deletedAt??null,...auditArgs]}:{kind:"write",sql:"UPDATE sa_jobs SET address_id=?,data_json=?,status=?,scheduled_date=?,updated_at=?,archived_at=?,deleted_at=? WHERE organization_id=? AND id=? AND updated_at=? AND "+auditExists,args:[addressId,payload,status,date,updatedAt,archivedAt??null,deletedAt??null,org,id,expectedUpdatedAt,...auditArgs]});
   if(assignment){
    const accountSQL=role=>"(SELECT pa.user_id FROM sa_person_accounts pa JOIN sa_memberships m ON m.organization_id=pa.organization_id AND m.user_id=pa.user_id JOIN sa_account_directory d ON d.organization_id=m.organization_id AND d.user_id=m.user_id JOIN sa_users u ON u.id=m.user_id WHERE pa.organization_id=? AND pa.person_id=? AND m.role='"+role+"' AND m.active=1 AND d.suspended_at IS NULL AND d.deleted_at IS NULL AND (d.activation_required=0 OR d.activation_completed_at IS NOT NULL) AND u.suspended_at IS NULL AND u.deleted_at IS NULL LIMIT 1)";
    statements.push({kind:"assignment",sql:"INSERT INTO sa_job_account_assignments(organization_id,job_id,person_id,user_id,manager_user_id) SELECT ?,?,?,"+accountSQL("worker")+","+accountSQL("manager")+" WHERE "+auditExists+" ON CONFLICT(organization_id,job_id) DO UPDATE SET person_id=excluded.person_id,user_id=excluded.user_id,manager_user_id=excluded.manager_user_id",args:[org,id,assignedPersonId??null,org,assignedPersonId??null,org,r.managerId??null,...auditArgs]});

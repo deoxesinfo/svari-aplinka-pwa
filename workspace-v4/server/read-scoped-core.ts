@@ -16,7 +16,7 @@ export async function readScopedCore(ctx){
  try{
   const today=overviewDate(),q=scopedQuery(principal,input,await sha256(token),CURRENT_ACCESS_SQL,today);
   const out=await ctx.env.SA_DB.prepare(q.sql).bind(...q.args).all();
-  const result=scopePage(input,out,rowOf,today);
+  const result=scopePage(input,out,rowOf,today,principal);
   if(input.id!==null&&result.items.length===0)return json(404,{ok:false,code:"NOT_FOUND"});
   return json(200,result);
  }catch{return json(503,{ok:false,code:"SCOPE_UNCONFIRMED"});}

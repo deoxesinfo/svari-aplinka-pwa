@@ -110,7 +110,7 @@ export function rowOf(kind,row){
   if(!nonempty(row.address_id)||!dateOnly(row.scheduled_date)||!allow(out.status,["laukia","atlikta"])||!allow(out.type,["laiptine","teritorija","patikrinimas"])||!allow(out.priority,["zema","vidutine","auksta"])||!optionalText(out.worker)||!optionalText(out.notes)||!optionalText(out.instructions)||!allow(out.inspection??null,[null,"patikrinta","taisyti"]))throw Error("CORE_JOB_INVALID");
   if(out.completedAt!==undefined&&!stamp(out.completedAt))throw Error("CORE_COMPLETION_INVALID");
   if(out.history!==undefined&&(!Array.isArray(out.history)||out.history.some(h=>!record(h)||!stamp(h.at)||typeof h.text!=="string")))throw Error("CORE_HISTORY_INVALID");
-  if(out.comments!==undefined&&(!Array.isArray(out.comments)||out.comments.some(h=>!record(h)||!nonempty(h.id)||!stamp(h.at)||typeof h.text!=="string")))throw Error("CORE_COMMENT_INVALID");
+  if(out.comments!==undefined&&(!Array.isArray(out.comments)||out.comments.some(h=>!record(h)||!nonempty(h.id)||!stamp(h.at)||typeof h.text!=="string"||(h.authorName!==undefined&&(typeof h.authorName!=="string"||!h.authorName.trim()||h.authorName.length>150))||(h.authorId!==undefined&&(typeof h.authorId!=="string"||!h.authorId))||(h.authorRole!==undefined&&!["admin","manager","worker"].includes(h.authorRole)))))throw Error("CORE_COMMENT_INVALID");
   out.addressId=row.address_id;out.date=row.scheduled_date;out.assignedPersonId=row.assigned_person_id||undefined;out.archivedAt=row.archived_at||undefined;out.deletedAt=row.deleted_at||undefined;out.worker??="";out.notes??="";out.instructions??="";out.history??=[];out.comments??=[];out.inspection??=null;
  }
  return out;
