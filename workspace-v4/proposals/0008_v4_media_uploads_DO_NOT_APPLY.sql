@@ -12,7 +12,7 @@ CREATE TABLE sa_v4_media_uploads (
  width INTEGER NOT NULL CHECK(width BETWEEN 1 AND 2000), height INTEGER NOT NULL CHECK(height BETWEEN 1 AND 2000),
  thumb_width INTEGER NOT NULL CHECK(thumb_width BETWEEN 1 AND 400), thumb_height INTEGER NOT NULL CHECK(thumb_height BETWEEN 1 AND 400),
  tag TEXT NOT NULL CHECK(tag IN('pries','po','problema')),
- proof_json TEXT NOT NULL CHECK(json_valid(proof_json) AND COALESCE(json_extract(proof_json,'$.mode'),'') IN('none','gps_live','admin_override')),
+ proof_json TEXT NOT NULL CHECK(json_valid(proof_json) AND COALESCE(json_extract(proof_json,'$.mode'),'') IN('none','gps_live')),
  created_at TEXT NOT NULL,
  state TEXT NOT NULL DEFAULT 'pending' CHECK(state IN('pending','committed')),
  UNIQUE(organization_id,user_id,request_id), UNIQUE(organization_id,job_id,sha256),

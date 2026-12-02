@@ -58,7 +58,7 @@ function JobDialogContent({ jobId, onClose }: { jobId: string; onClose: () => vo
   };
   const changeStatus=async(status:"laukia"|"atlikta")=>{
     if(busy)return;
-    if(status==="atlikta"&&(job.gpsRequired||address?.gpsProtectionEnabled)){toast.error("GPS patikra bus aktyvuota V4.2.");return;}
+    if(status==="atlikta"&&(address?.gpsProtectionEnabled===true)){toast.error("GPS patikra bus aktyvuota V4.2.");return;}
     if(draft.trim()){toast.error("Pirmiausia išsaugokite pastabą.");return;}
     try{await mutate("jobs",{action:"status",id:job.id,expectedUpdatedAt:job.updatedAt,status});setFinishOpen(false);toast.success(status==="atlikta"?"Darbas užbaigtas":"Darbas atidarytas iš naujo");if(status==="atlikta")onClose();}catch{toast.error("Darbo būsenos pakeitimas nepatvirtintas.");}
   };
@@ -175,12 +175,12 @@ function JobDialogContent({ jobId, onClose }: { jobId: string; onClose: () => vo
         Vien lango uždarymas neužbaigia darbo.
       </p>
       <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
-        {!employee?<Button variant="outline" className="min-h-11" onClick={save}><Save /> Išsaugoti</Button>:<div className="text-xs text-muted-foreground">GPS + nuotrauka → Užbaigti</div>}
+        {!employee?<Button variant="outline" className="min-h-11" onClick={save}><Save /> Išsaugoti</Button>:<div className="text-xs text-muted-foreground">Nuotrauka → Užbaigti</div>}
         {done
           ? <Button variant="outline" className="min-h-11" disabled={busy} onClick={()=>void changeStatus("laukia")}>
               <RotateCcw /> Atidaryti iš naujo
             </Button>
-          : <Button className="min-h-11" disabled={busy||Boolean(job.gpsRequired||address?.gpsProtectionEnabled)} onClick={() => setFinishOpen(true)}>
+          : <Button className="min-h-11" disabled={busy||Boolean(address?.gpsProtectionEnabled===true)} onClick={() => setFinishOpen(true)}>
               <CheckCircle2 /> Užbaigti
             </Button>}
       </div>

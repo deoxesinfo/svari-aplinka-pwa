@@ -128,9 +128,7 @@ export function JobFormDialog({
     priority: "vidutine",
     instructions: "",
     status: "laukia",
-    notes: "",
-    gpsRequired:false,
-    gpsRadiusMeters:50
+    notes: ""
   });
   const [v, setV] = useState<JobInput>(blank);
   useEffect(() => {
@@ -145,13 +143,11 @@ export function JobFormDialog({
     const location=addresses.find(a=>a.id===v.addressId);
     if (!isAvailableJobAddress(location)) return toast.error("Pasirinktas adresas pašalintas arba archyvuotas. Pridėkite aktyvų adresą.");
     if (!v.date) return toast.error("Pasirinkite datą");
-    if(v.gpsRequired&&(!Number.isFinite(location?.latitude)||!Number.isFinite(location?.longitude)))
-      return toast.error("Įjunkite GPS tik objektui, kuriam nurodytos koordinatės");
-    if((v.gpsRequired||location?.gpsProtectionEnabled)&&!hasConfirmedPin(location)){
+    if(location?.gpsProtectionEnabled&&!hasConfirmedPin(location)){
       return toast.error("GPS darbui reikia patvirtintos tikslios objekto vietos");
     }
     const instructions = v.instructions.trim() || addresses.find((a) => a.id === v.addressId)?.instructions || "";
-    const savedJob={...v, gpsRequired:Boolean(v.gpsRequired||location?.gpsProtectionEnabled),instructions};
+    const savedJob={...v,instructions};
     if(busy)return;
     try{const data=jobPayload(savedJob);const result=await mutate("jobs",job?{action:"update",id:job.id,expectedUpdatedAt:job.updatedAt,data}:{action:"create",data});
       toast.success(job?"Darbas išsaugotas":"Darbas sukurtas");onSaved?.(result.item);onOpenChange(false);
@@ -208,22 +204,7 @@ export function JobFormDialog({
               </select>
             </Field>
           </div>
-          <div className="rounded-lg border p-3">
-            <label className="flex items-center gap-2 text-sm font-semibold">
-              <input type="checkbox" className="size-4 accent-primary"
-                checked={Boolean(v.gpsRequired||addresses.find(a=>a.id===v.addressId)?.gpsProtectionEnabled)}
-                disabled={Boolean(addresses.find(a=>a.id===v.addressId)?.gpsProtectionEnabled)}
-                onChange={e=>up("gpsRequired",e.target.checked)}/>
-              Patikrinti GPS vietą užbaigiant darbą
-            </label>
-            {(v.gpsRequired||addresses.find(a=>a.id===v.addressId)?.gpsProtectionEnabled)&&<label className="mt-3 block text-xs font-semibold">Leistinas atstumas nuo objekto
-              <select className={inputCls+" mt-1"} value={v.gpsRadiusMeters||50}
-                onChange={e=>up("gpsRadiusMeters",Number(e.target.value) as 30|50|100)}>
-                <option value={30}>30 m</option><option value={50}>50 m</option><option value={100}>100 m</option>
-              </select>
-            </label>}
-            <p className="mt-2 text-xs text-muted-foreground">Pagal nutylėjimą išjungta. Jeigu adresui įjungta GPS apsauga, darbas ją paveldi automatiškai. GPS tikrinama tik paspaudus mygtuką.</p>
-          </div>
+          {addresses.find(a=>a.id===v.addressId)?.gpsProtectionEnabled&&<p className="rounded-lg border p-3 text-xs text-muted-foreground">Šiam objektui įjungta GPS apsauga (50 m). Nustatymas valdomas tik objekto kortelėje.</p>}
           <Field label="Instrukcijos" hint="Palikus tuščią – naudojamos adreso instrukcijos.">
             <textarea className={textareaCls} value={v.instructions} onChange={(e) => up("instructions", e.target.value)} />
           </Field>

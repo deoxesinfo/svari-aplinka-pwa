@@ -34,3 +34,6 @@ test("restore denied for archived address",()=>{const d=jc("delete").record;fail
 test("urgent completed job reopened",()=>{const d=jc("status",{status:"atlikta"}).record;const r=prepareJob({action:"update",id:d.id,expectedUpdatedAt:d.updatedAt,data:{...jd,status:"atlikta",priority:"auksta"}},{...full,jobs:[d]},"x",now).record;expect(r.status==="laukia"&&!r.completedAt);});
 test("comment preserves job and adds unique comment",()=>{const r=jc("comment",{text:" Test pastaba "}).record;expect(r.comments[0].text==="Test pastaba"&&r.comments[0].id==="new-comment");});
 test("stale job mutation rejected",()=>fails(()=>prepareJob({action:"delete",id:j.id,expectedUpdatedAt:"old"},full,"x",now),"CORE_CONFLICT"));
+
+test("legacy job GPS settings cannot enable protection on unprotected address",()=>{const x=jobCreate({...jd,gpsRequired:true,gpsRadiusMeters:100,status:"atlikta"}).record;expect(x.status==="atlikta"&&!Object.hasOwn(x,"gpsRequired")&&!Object.hasOwn(x,"gpsRadiusMeters"));});
+test("legacy false job flag cannot disable protected object",()=>fails(()=>jobCreate({...jd,gpsRequired:false,status:"atlikta"},{...state,addresses:[protectedAddress]}),"JOB_GPS_PROOF_REQUIRED"));

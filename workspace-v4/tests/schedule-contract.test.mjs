@@ -7,7 +7,7 @@ const plan=(r=rule,s=state,e=[],t=today,h=28)=>planOccurrences(r,s,e,t,h);
 test("preserve original weekly and transport fields",()=>expect(rule.stair_days.join(",")==="1,3"&&rule.company_pass&&rule.notes==="Test"));
 test("28-day horizon with separate weekday service types",()=>{const p=plan();expect(p.length===12&&p[0].work_date===today&&p[0].service==="laiptine"&&p.at(-1).work_date<="2026-12-29");});
 test("same occurrence never re-created including tombstones",()=>{const p=plan();expect(plan(rule,state,p.map(o=>({...o,job_id:"deleted"}))).length===0);});
-test("preserve GPS protection on generated jobs",()=>expect(plan().every(o=>o.gpsRequired&&o.status==="laukia"&&o.assignedPersonId==="p1")));
+test("generated jobs inherit current object policy without storing a second switch",()=>expect(plan().every(o=>!Object.hasOwn(o,"gpsRequired")&&!Object.hasOwn(o,"gpsRadiusMeters")&&o.status==="laukia"&&o.assignedPersonId==="p1")));
 test("archived or deleted address halts generation",()=>expect(plan(rule,{...state,addresses:[{...address,archivedAt:today}]}).length===0&&plan(rule,{...state,addresses:[{...address,deletedAt:today}]}).length===0));
 test("suspended address halts generation",()=>expect(plan(rule,{...state,addresses:[{...address,status:"sustabdytas"}]}).length===0));
 test("former or vacation worker does not generate future jobs",()=>expect(plan(rule,{...state,people:[{...person,status:"nebedirba"}]}).length===0&&plan(rule,{...state,people:[{...person,status:"atostogos"}]}).length===0));

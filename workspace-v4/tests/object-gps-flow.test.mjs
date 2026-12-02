@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {locationForObject,gpsHelpCode,GPS_HELP} from '../src/lib/object-gps-flow.mjs';
+test("off never invokes geolocation",async()=>{let calls=0;assert.equal(await locationForObject({gpsProtectionEnabled:false},()=>{calls++},()=>{calls++}),null);assert.equal(calls,0)});
+test("missing flag defaults off",async()=>{assert.equal(await locationForObject({},()=>{throw Error("must not call")},()=>{}),null)});
+test("protected object validates actual fix",async()=>{const fix={latitude:1,longitude:2,accuracy:4};let validated=0;assert.equal(await locationForObject({gpsProtectionEnabled:true},async()=>fix,p=>{assert.equal(p,fix);validated++}),fix);assert.equal(validated,1)});
+test("denied permission blocks capture",async()=>{await assert.rejects(()=>locationForObject({gpsProtectionEnabled:true},async()=>{throw Object.assign(Error("denied"),{code:1})},()=>{}))});
+test("outside radius blocks capture",async()=>{await assert.rejects(()=>locationForObject({gpsProtectionEnabled:true},async()=>({}),()=>{throw Error("GPS_OUTSIDE_RADIUS")}))});
+test("recognized error codes map to distinct help",()=>{assert.equal(gpsHelpCode({code:1}),"GPS_PERMISSION_DENIED");assert.equal(gpsHelpCode({code:3}),"GPS_TIMEOUT");assert.equal(gpsHelpCode(Error("GPS_OUTSIDE_RADIUS")),"GPS_OUTSIDE_RADIUS");assert.ok(GPS_HELP.GPS_ACCURACY_LOW)});
+test("unknown errors do not reveal internals",()=>assert.equal(gpsHelpCode(Error("private backend stack")),"GPS_POSITION_UNAVAILABLE"));

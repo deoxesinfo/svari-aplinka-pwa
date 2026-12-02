@@ -40,7 +40,7 @@ export function planOccurrences(rule,state,existing,today,horizon=28){
    const key=occurrenceKey(rule.id,date,service);
    if(seen.has(key))continue;
    seen.add(key);
-   out.push({schedule_id:rule.id,work_date:date,service,addressId:address.id,assignedPersonId:person.id,worker:person.name,priority:"vidutine",status:"laukia",instructions:address.instructions||"",notes:d.notes,startTime:d.start_time||undefined,gpsRequired:Boolean(address.gpsProtectionEnabled),gpsRadiusMeters:50});
+   out.push({schedule_id:rule.id,work_date:date,service,addressId:address.id,assignedPersonId:person.id,worker:person.name,priority:"vidutine",status:"laukia",instructions:address.instructions||"",notes:d.notes,startTime:d.start_time||undefined});
   }
  }
  return out;

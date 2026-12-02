@@ -8,16 +8,12 @@ export function distanceMeters(a,b){const r=x=>x*Math.PI/180,dl=r(b.latitude-a.l
 export function checkPosition(address,job,role,position,overrideReason,now,action="upload"){
  validateTarget(address,job);
  if(!["admin","manager","worker"].includes(role)||!["verify","upload","complete"].includes(action)||!Number.isFinite(Date.parse(now)))throw Error("PHOTO_COMMAND_INVALID");
- const required=Boolean(address.gpsProtectionEnabled||job.gpsRequired||role==="worker"),radius=job.gpsRadiusMeters??50;
- if(![30,50,100].includes(radius))throw Error("GPS_RADIUS_INVALID");
- if(overrideReason!==undefined&&overrideReason!==null&&overrideReason!==""){
-  if(role!=="admin"||action!=="upload")throw Error("GPS_OVERRIDE_DENIED");
-  if(typeof overrideReason!=="string"||overrideReason.trim().length<15||overrideReason.trim().length>240)throw Error("GPS_OVERRIDE_REASON_REQUIRED");
- }
- if(!required&&action!=="verify"&&position==null&&!overrideReason)return {mode:"none",verifiedAt:now};
+ // The object's current D1 flag is the only GPS policy. Legacy job fields are ignored.
+ const required=address.gpsProtectionEnabled===true,radius=50;
+ if(overrideReason!==undefined&&overrideReason!==null&&overrideReason!=="")throw Error("GPS_OVERRIDE_DENIED");
+ if(!required)return {mode:"none",verifiedAt:now};
  const reference=[address.street,address.city].map(v=>typeof v==="string"?v.trim().toLocaleLowerCase("lt-LT").replace(/\s+/g," "):"").join("|");
  if(address.gpsLocationConfirmed!==true||!validPoint(address)||!address.street?.trim()||!address.city?.trim()||address.gpsReference!==reference)throw Error("GPS_OBJECT_PIN_REQUIRED");
- if(overrideReason)return {mode:"admin_override",radius,reason:overrideReason.trim(),verifiedAt:now};
  if(!validPoint(position)||typeof position.accuracy!=="number"||!Number.isFinite(position.accuracy)||position.accuracy<=0)throw Error("GPS_POSITION_INVALID");
  const actual=distanceMeters(position,address);
  if(position.accuracy>Math.min(50,radius))throw Error("GPS_ACCURACY_LOW");
@@ -30,7 +26,7 @@ export function completionEvidence({actor,job,address,position,photos,now}){
  if(job?.status!=="laukia")throw Error("JOB_STATE_INVALID");
  const proof=checkPosition(address,job,actor.role,position,undefined,now,"complete");
  if(actor.role==="worker"){
-  if(!photos.some(p=>p.jobId===job.id&&p.addressId===address.id&&p.uploadedBy===actor.userId&&!p.trashedAt&&!p.purgedAt&&p.state==="committed"&&p.proofMode==="gps_live"&&p.addressRevision===address.updatedAt&&p.jobRevision===job.updatedAt))throw Error("JOB_OWN_PHOTO_REQUIRED");
+  if(!photos.some(p=>p.jobId===job.id&&p.addressId===address.id&&p.uploadedBy===actor.userId&&!p.trashedAt&&!p.purgedAt&&p.state==="committed"&&(proof.mode==="none"?["none","gps_live"].includes(p.proofMode):p.proofMode==="gps_live"&&p.addressRevision===address.updatedAt&&p.jobRevision===job.updatedAt)))throw Error("JOB_OWN_PHOTO_REQUIRED");
  }
  return proof;
 }

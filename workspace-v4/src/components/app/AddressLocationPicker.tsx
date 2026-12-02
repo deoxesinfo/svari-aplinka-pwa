@@ -144,8 +144,8 @@ export function AddressLocationPicker({value,onChange}:{value:AddressInput;onCha
          onChange({gpsProtectionEnabled:e.target.checked});
          if(e.target.checked)setOpen(true);
        }}/>
-     <span><strong className="text-sm">Apsaugoti nuotraukas ir darbus pagal GPS</strong>
-       <span className="mt-1 block text-xs text-muted-foreground">Pagal nutylėjimą išjungta. Įjungus reikia patvirtinti tikslų namo žymeklį.</span>
+     <span><strong className="text-sm">GPS apsauga</strong>
+       <span className="mt-1 block text-xs text-muted-foreground">Pagal nutylėjimą išjungta. Įjungus visiems objekto darbams fotografuojant ir užbaigiant tikrinama vieta iki 50 m nuo patvirtinto namo žymeklio.</span>
      </span>
    </label>
    <div className="mt-3 flex min-w-0 flex-wrap items-center gap-2">

@@ -9,10 +9,10 @@ export function locationErrorMessage(error:unknown):string{
 }
 /** Always requests fresh device coordinates; no background location tracking. */
 export function currentLocation():Promise<LocationFix>{
- if(!navigator.geolocation)return Promise.reject(new Error("Naršyklė nepalaiko GPS. Naudokite Safari arba Chrome su įjungta vietos prieiga."));
+ if(!navigator.geolocation)return Promise.reject(Object.assign(new Error("Naršyklė nepalaiko GPS. Naudokite Safari arba Chrome su įjungta vietos prieiga."),{code:"GPS_UNAVAILABLE"}));
  return new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(
   p=>resolve({latitude:p.coords.latitude,longitude:p.coords.longitude,accuracy:p.coords.accuracy}),
-  e=>reject(new Error(locationErrorMessage(e))),
+  e=>reject(Object.assign(new Error(locationErrorMessage(e)),{code:e.code})),
   {enableHighAccuracy:true,timeout:15000,maximumAge:0}
  ));
 }

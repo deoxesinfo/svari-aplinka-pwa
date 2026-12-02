@@ -62,14 +62,13 @@ function jobDraft(input,previous,addresses,people){
   person=matches[0];
  }
  const manager=personById(people,input.managerId,"vadybininkas",previous?.managerId);
- const gpsRequired=Boolean(optBool(input.gpsRequired)||address.gpsProtectionEnabled),gpsRadiusMeters=one(input.gpsRadiusMeters??50,[30,50,100]);
+ const gpsRequired=address.gpsProtectionEnabled===true;
  if(gpsRequired&&!pin(address))throw Error("ADDRESS_PIN_INVALID");
- // Protected jobs cannot be completed, or have required protection removed, until real proof service exists.
- if(previous?.gpsRequired&&!gpsRequired)throw Error("JOB_GPS_CHANGE_NOT_READY");
+ // Old job flags are accepted for compatibility but never control protection.
  let nextStatus=status;
  if(previous?.status==="atlikta"&&previous.priority!=="auksta"&&priority==="auksta")nextStatus="laukia";
- if(gpsRequired&&nextStatus==="atlikta"&&(!previous||previous.status!=="atlikta"||previous.addressId!==address.id||previous.gpsRadiusMeters!==gpsRadiusMeters||!previous.gpsRequired))throw Error("JOB_GPS_PROOF_REQUIRED");
- return {addressId:address.id,type,worker:person?.name||"",assignedPersonId:person?.id,managerId:manager?.id,date,priority,instructions:txt(input.instructions,8000)||address.instructions||"",status:nextStatus,notes:txt(input.notes,8000),gpsRequired,gpsRadiusMeters};
+ if(gpsRequired&&nextStatus==="atlikta"&&(!previous||previous.status!=="atlikta"||previous.addressId!==address.id))throw Error("JOB_GPS_PROOF_REQUIRED");
+ return {addressId:address.id,type,worker:person?.name||"",assignedPersonId:person?.id,managerId:manager?.id,date,priority,instructions:txt(input.instructions,8000)||address.instructions||"",status:nextStatus,notes:txt(input.notes,8000)};
 }
 export function prepareAddress(cmd,addresses,id,now,today){
  assertCommand(cmd,["create","update","archive","restore","delete"]);
@@ -130,7 +129,7 @@ export function prepareJob(cmd,state,id,now){
   }else if(cmd.action==="status"){
    const status=one(cmd.status,["laukia","atlikta"]);
    if(status===j.status)throw Error("JOB_STATE_INVALID");
-   if(status==="atlikta"&&(j.gpsRequired||address?.gpsProtectionEnabled))throw Error("JOB_GPS_PROOF_REQUIRED");
+   if(status==="atlikta"&&address?.gpsProtectionEnabled===true)throw Error("JOB_GPS_PROOF_REQUIRED");
    if(status==="atlikta"&&!available(address))throw Error("JOB_ADDRESS_UNAVAILABLE");
    j=history({...j,status,completedAt:status==="atlikta"?updatedAt:undefined,inspection:status==="laukia"?null:j.inspection},updatedAt,status==="atlikta"?"Darbas užbaigtas":"Darbas atidarytas iš naujo");
   }else if(cmd.action==="comment"){
@@ -141,7 +140,7 @@ export function prepareJob(cmd,state,id,now){
  }
  if(typeof j.id!=="string"||!j.id||create&&state.jobs.some(x=>x.id===j.id))throw Error("CORE_ID_INVALID");
  // Proof fields can only come from the future dedicated GPS API, not this client command.
- delete j.gpsVerification;delete j.gpsOverride;
+ delete j.gpsVerification;delete j.gpsOverride;delete j.gpsRequired;delete j.gpsRadiusMeters;
  return {entity:"jobs",action:cmd.action,expectedUpdatedAt:previous?.updatedAt??null,record:{...j,updatedAt}};
 }
 export {day,ref,pin,available,statusActive};

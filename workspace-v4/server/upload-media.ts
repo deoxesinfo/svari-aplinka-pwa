@@ -23,7 +23,7 @@ async function readUpload(request:Request){
  const f=form.get("full"),t=form.get("thumb"),raw=form.get("meta");
  if(!(f instanceof Blob)||!(t instanceof Blob)||typeof raw!=="string"||raw.length>4096||f.size>limits.full||t.size>limits.thumb)throw Error("MEDIA_COMMAND_INVALID");
  const meta=JSON.parse(raw);
- if(!meta||typeof meta!=="object"||Array.isArray(meta)||Object.keys(meta).some(k=>!["requestId","addressId","jobId","tag","width","height","position","overrideReason"].includes(k))||![meta.requestId,meta.addressId,meta.jobId].every(uuid)||!["pries","po","problema"].includes(meta.tag))throw Error("MEDIA_COMMAND_INVALID");
+ if(!meta||typeof meta!=="object"||Array.isArray(meta)||Object.keys(meta).some(k=>!["requestId","addressId","jobId","tag","width","height","position"].includes(k))||![meta.requestId,meta.addressId,meta.jobId].every(uuid)||!["pries","po","problema"].includes(meta.tag))throw Error("MEDIA_COMMAND_INVALID");
  const full=new Uint8Array(await f.arrayBuffer()),thumb=new Uint8Array(await t.arrayBuffer());
  const pair=verifyImagePair({bytes:full,type:f.type},{bytes:thumb,type:t.type},meta);
  return {meta,full,thumb,pair};
@@ -53,7 +53,7 @@ export async function uploadMedia(ctx:any){
   const address={...JSON.parse(target.address_json),id:target.address_id,status:target.address_status,updatedAt:target.address_revision,archivedAt:null,deletedAt:null};
   const job={...JSON.parse(target.job_json),id:target.job_id,addressId:target.address_id,status:target.job_status,updatedAt:target.job_revision,archivedAt:null,deletedAt:null};
   const now=new Date().toISOString();
-  let proof;try{proof=checkPosition(address,job,scope.role,meta.position,meta.overrideReason,now,"upload");}catch(e){const code=e instanceof Error?e.message:"GPS_POSITION_INVALID";return json(409,{ok:false,code:/^(GPS_|PHOTO_)[A-Z_]+$/.test(code)?code:"MEDIA_COMMAND_INVALID"});}
+  let proof;try{proof=checkPosition(address,job,scope.role,meta.position,undefined,now,"upload");}catch(e){const code=e instanceof Error?e.message:"GPS_POSITION_INVALID";return json(409,{ok:false,code:/^(GPS_|PHOTO_)[A-Z_]+$/.test(code)?code:"MEDIA_COMMAND_INVALID"});}
   const plan={...pair,id:crypto.randomUUID(),requestId:meta.requestId,tag:meta.tag,addressRevision:address.updatedAt,jobRevision:job.updatedAt,now,proof,sha256:await hashBytes(full),thumbSha256:await hashBytes(thumb)};
   const read=receiptQuery(scope,plan.requestId,CURRENT_ACCESS_SQL),load=()=>db.prepare(read.sql).bind(...read.args).first();
   let reserved=await load();
