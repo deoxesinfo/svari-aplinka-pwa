@@ -4,6 +4,13 @@
 > **Atnaujinama po kiekvienos patvirtintos funkcijos ar pataisos.**  
 > Pilna chronologija pateikta programėlėje **Meniu → Pakeitimai** ir versijuojama faile [src/lib/changelog.ts](./src/lib/changelog.ts). GitHub komitai yra techninės istorijos šaltinis.
 
+## V4.2 MEDIA – P3 TEST / PRODUCTION MARŠRUTAI · 2026-12-02
+
+- TEST SA_TEST_R2 / sa-v3-test/ ir Production SA_PHOTOS / sa-v3-prod/ griežtai atskirti; nėra SA_MEDIA ar senųjų raktų fallback.
+- Parengti saugūs įkėlimo, privataus skaitymo ir administratoriaus saugyklos valdymo API; šiukšliadėžė ir atkūrimas keičia tik D1 metaduomenis.
+- 36 vietiniai Node testai PASS (sintetinė SQLite ir imituota R2). 0008 migracija, atskiros aplinkos įjungimo reikšmės, UI integracija ir tikras Cloudflare testas dar nepatvirtinti. Jokių diegimų ar infrastruktūros pakeitimų.
+- Kandidato kodo/testų commit: `7d4a3a005bc22fec192471c9dd9f384fdb95565e`. Ankstesnė V4.2-P2 šaka, main, GPS ir nuotraukų formato kontraktai nepakeisti.
+
 ## V4.2 MEDIA & GPS – P2 SIMPLE OBJECT GPS POLICY · 2026-12-02
 
 - Pagal FINAL APPROVE pakeista P1 GPS politika: vienintelis šaltinis yra dabartinis objekto gpsProtectionEnabled=true, numatyta false. 50 m spindulys ir iki 50 m tikslumas; patvirtintas objekto žymeklis. Senos užduoties GPS žymos ir spindulys nevaldo apsaugos, neberašomi kuriant ar redaguojant darbus ir generuojant grafikus. Darbo formoje pašalinti GPS jungiklis ir spindulio pasirinkimas; tik informacinis tekstas. Paskyroms GPS nustatymas nekuriamas. Admin override panaikintas. GPS išjungus geolocation nekviečiama ir koordinatės nevaliduojamos, bet darbuotojo užbaigimui reikia savo patvirtintos nuotraukos. GPS įjungus visoms rolėms reikalinga vieta; darbuotojo nuotraukos įrodymas ir šviežia vieta. Esamas ne-GPS admin užbaigimas lieka, GPS užbaigimo transakcija dar neprijungta.
