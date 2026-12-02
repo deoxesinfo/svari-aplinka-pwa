@@ -2,14 +2,14 @@ import {dispatch} from "../../server/sa-v4-auth.ts";
 import {json,cookieValue,sha256} from "../../server/sa-v3-access.ts";
 import {CURRENT_ACCESS_SQL} from "../../server/sa-v3-current-access.ts";
 import {sameOriginPost} from "../../server/security/request-origin.ts";
-import {staffPreviewEnabled} from "./staff-preview-guard.ts";
+import {staffPreviewEnabled,staffEligibility} from "./staff-preview-guard.ts";
 import {messageCommand,messageReadQuery} from "./message-contract.mjs";
 const fail=(s:number,code:string)=>json(s,{ok:false,code});
 const nowSql="strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 const due="coalesce(m.scheduled_for,m.created_at)<="+nowSql;
 const view="(a.role='admin' OR json_extract(a.permissions_json,'$.messages') IN ('view','edit'))";
 const edit="(a.role='admin' OR json_extract(a.permissions_json,'$.messages')='edit')";
-const actor="WITH actor AS ("+CURRENT_ACCESS_SQL+") ";
+const actor="WITH actor AS (SELECT a.* FROM ("+CURRENT_ACCESS_SQL+") a WHERE a.role='admin' OR EXISTS(SELECT 1 FROM sa_person_accounts pa JOIN sa_people p ON p.organization_id=pa.organization_id AND p.id=pa.person_id WHERE pa.organization_id=a.organizationId AND pa.user_id=a.userId AND p.deleted_at IS NULL AND p.status IN ('aktyvus','atostogos') AND json_extract(p.data_json,'$.role')=CASE a.role WHEN 'worker' THEN 'darbuotojas' WHEN 'manager' THEN 'vadybininkas' END)) ";
 const mcols="m.id,m.organization_id,m.sender_id,m.title,m.body,m.kind,coalesce(m.scheduled_for,m.created_at) AS scheduled_for,m.created_at";
 const rcols="r.id,r.organization_id,r.message_id,r.recipient_id,r.read_at,r.response,r.responded_at,r.reply_text,r.replied_at,r.hidden_at";
 const eligible=" JOIN sa_users u ON u.id=e.user_id JOIN sa_account_directory d ON d.organization_id=e.organization_id AND d.user_id=e.user_id WHERE e.active=1 AND e.role IN ('admin','manager','worker') AND u.deleted_at IS NULL AND u.suspended_at IS NULL AND d.deleted_at IS NULL AND d.suspended_at IS NULL AND (d.activation_required=0 OR d.activation_completed_at IS NOT NULL) AND (SELECT count(*) FROM sa_memberships x WHERE x.user_id=e.user_id)=1";
@@ -29,7 +29,8 @@ export async function messages(ctx:any){
  const access=await dispatch({...ctx,request:new Request(request.url,{method:"GET",headers:{cookie:request.headers.get("cookie")||""}})},"access");if(access.status!==200)return access;
  const p=await access.json(),admin=p.role==="admin",canEdit=admin||p.permissions?.messages==="edit";
  if(p?.ok!==true||!["admin","worker","manager"].includes(p.role)||!["view","edit"].includes(p.permissions?.messages)||!admin&&!staffPreviewEnabled(ctx))return fail(403,"MESSAGE_ACCESS_DENIED");
- const org=p.organization.id,user=p.user.id,hash=await sha256(token),db=ctx.env.SA_DB;
+ if(!admin){const staff=await staffEligibility({...ctx,request:new Request(new URL("/api/workspace/staff-access",request.url),{headers:{cookie:request.headers.get("cookie")||""}})});if(staff.status!==200)return staff;}
+ const org=p.organization.id,hash=await sha256(token),db=ctx.env.SA_DB;
  const ok=(v:any)=>json(200,{ok:true,organizationId:org,...v});
  const stmt=(sql:string,args:any[]=[])=>db.prepare(sql).bind(hash,...args);
  const rows=async(sql:string,args:any[]=[],cap=1000)=>{const r=await stmt(sql,args).all();if(r.success!==true||!Array.isArray(r.results)||r.results.length>cap)throw Error("MESSAGE_READ_UNCONFIRMED");return r.results;};

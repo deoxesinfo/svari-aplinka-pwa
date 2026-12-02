@@ -11,7 +11,7 @@ export function historyQuery(params,sessionHash,accessSQL){
 }
 export function historyEvent(row){
  if(!row||typeof row.id!=="string"||typeof row.action!=="string"||typeof row.subject_type!=="string"||typeof row.created_at!=="string")throw Error("HISTORY_INVALID");
- const types={address:"sa_addresses",job:"sa_jobs",person:"sa_people",recruitment:"sa_recruitment_links"};
+ const types={address:"sa_addresses",job:"sa_jobs",person:"sa_people",recruitment:"sa_recruitment_links",recruitment_link:"sa_recruitment_links"};
  const actions={create:"insert",update:"update",delete:"delete",archive:"Archyvuota",restore:"Atkurta",restoreDeleted:"Atkurta",inspection:"Patikrinimas",comment:"Komentaras"};
  const act=row.action.split(".").at(-1);
  return {id:row.id,entity_type:types[row.subject_type]||row.subject_type,event_type:actions[act]||row.action,created_at:row.created_at,actor_user_id:row.actor_id??null,entity_id:row.subject_id??null};

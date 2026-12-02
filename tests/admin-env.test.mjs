@@ -5,6 +5,8 @@ import {readFileSync,readdirSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {dispatch} from '../server/sa-v4-auth.ts';
 import {readOverview} from '../workspace-v4/server/read-overview.ts';
+import {messages} from '../workspace-v4/server/messages.ts';
+import {readHistory} from '../workspace-v4/server/read-history.ts';
 import {readCoreWorkspace} from '../workspace-v4/server/read-core.ts';
 import {writePerson} from '../workspace-v4/server/write-person.ts';
 import {writeCore} from '../workspace-v4/server/write-core.ts';
@@ -17,7 +19,7 @@ import {staffEligibility,staffPreviewOnly} from '../workspace-v4/server/staff-pr
 import {CORE_PREVIEW_ORIGIN,corePreviewAllowed,previewOnly} from '../workspace-v4/server/core-preview-guard.ts';
 import {overviewDate} from '../workspace-v4/server/overview-contract.mjs';
 const origin='https://test.pages.dev',email='admin@example.invalid',hash=s=>createHash('sha256').update(s).digest('hex'),password='Synthetic admin password ž';
-function fixture(){const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');for(const file of readdirSync('db/migrations').filter(x=>x.endsWith('.sql')).sort())db.exec(readFileSync('db/migrations/'+file,'utf8'));const binding={prepare(sql){const stmt={sql,args:[],first:async()=>db.prepare(sql).get()??null,bind(...args){return {sql,args,first:async()=>db.prepare(sql).get(...args)??null,all:async()=>({success:true,results:db.prepare(sql).all(...args)}),run:async()=>({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}})}}};return stmt},async batch(stmts){db.exec('BEGIN');try{const out=stmts.map(({sql,args})=>/^\s*SELECT\b/i.test(sql)?{success:true,results:db.prepare(sql).all(...args)}:({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}}));db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}}};const env={SA_DB:binding,SA_V4_ORIGIN:origin,SA_V4_OWNER_EMAIL:email,SA_V4_AUTH_ENABLED:'true',SA_V4_BOOTSTRAP_ENABLED:'true',SA_LOGIN_RATE_SECRET:'ab'.repeat(32),SA_RESEND_API_KEY:'re_synthetic',SA_RESEND_FROM:'sender@example.invalid',SA_RESEND_VERIFIED_SENDER:'sender@example.invalid'};const call=(action,body,headers={},override={},method='POST',query='')=>dispatch({request:new Request(origin+'/api/auth/'+action+query,{method,headers:{'cf-connecting-ip':'192.0.2.1',...(method==='POST'?{origin}:{}),...(body===undefined?{}:{'content-type':'application/json'}),...headers},...(body===undefined?{}:{body:JSON.stringify(body)})}),env:{...env,...override}},action);return{db,env,call};}
+function fixture(){const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');for(const file of readdirSync('db/migrations').filter(x=>x.endsWith('.sql')).sort())db.exec(readFileSync('db/migrations/'+file,'utf8'));const binding={prepare(sql){const stmt={sql,args:[],first:async()=>db.prepare(sql).get()??null,bind(...args){return {sql,args,first:async()=>db.prepare(sql).get(...args)??null,all:async()=>({success:true,results:db.prepare(sql).all(...args)}),run:async()=>({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}})}}};return stmt},async batch(stmts){db.exec('BEGIN');try{const out=stmts.map(({sql,args})=>(/^\s*SELECT\b/i.test(sql)||sql.startsWith('WITH actor AS (')&&sql.includes(', selected AS ('))?{success:true,results:db.prepare(sql).all(...args)}:({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}}));db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}}};const env={SA_DB:binding,SA_V4_ORIGIN:origin,SA_V4_OWNER_EMAIL:email,SA_V4_AUTH_ENABLED:'true',SA_V4_BOOTSTRAP_ENABLED:'true',SA_LOGIN_RATE_SECRET:'ab'.repeat(32),SA_RESEND_API_KEY:'re_synthetic',SA_RESEND_FROM:'sender@example.invalid',SA_RESEND_VERIFIED_SENDER:'sender@example.invalid'};const call=(action,body,headers={},override={},method='POST',query='')=>dispatch({request:new Request(origin+'/api/auth/'+action+query,{method,headers:{'cf-connecting-ip':'192.0.2.1',...(method==='POST'?{origin}:{}),...(body===undefined?{}:{'content-type':'application/json'}),...headers},...(body===undefined?{}:{body:JSON.stringify(body)})}),env:{...env,...override}},action);return{db,env,call};}
 const count=(f,t)=>f.db.prepare('select count(*) n from '+t).get().n;
 
 const username='synthetic-admin',envCfg={SA_V4_ADMIN_MODE:'env',ADMIN_USERNAME:username,ADMIN_PASSWORD:password};
@@ -475,4 +477,56 @@ check('staged non-admin scoped reads enforce current session, module, assignment
  assert.deepEqual(await ids('collection=jobs&module=calendar'),[]);
  f.db.prepare("UPDATE sa_sessions SET revoked_at=? WHERE user_id=?").run(stamp,w.u);
  assert.equal((await read('collection=jobs&module=calendar')).status,401);
+});
+
+check('V4.4 messages real migration schema: send, schedule, receipt isolation, replay and purge',async f=>{
+ const login=await attempt(f);assert.equal(login.status,200);const adminCookie=login.headers.get('set-cookie').split(';')[0];
+ const org=f.db.prepare('select id from sa_organizations').get().id,admin=f.db.prepare('select id from sa_users').get().id;
+ const id=n=>'10000000-0000-4000-8000-'+String(n).padStart(12,'0'),stamp='2026-12-01T10:00:00.000Z';
+ function staff(n,o=org){
+  const u=id(n),p=id(n+20),token=String.fromCharCode(65+n).repeat(43),mail='message'+n+'@example.invalid';
+  f.db.prepare('INSERT INTO sa_people(id,organization_id,data_json,status) VALUES(?,?,?,?)').run(p,o,JSON.stringify({name:'Synthetic worker',role:'darbuotojas',createdAt:stamp}),'aktyvus');
+  f.db.prepare('INSERT INTO sa_users(id,email,display_name) VALUES(?,?,?)').run(u,mail,'Synthetic worker');
+  f.db.prepare('INSERT INTO sa_memberships(organization_id,user_id,role,active) VALUES(?,?,?,1)').run(o,u,'worker');
+  f.db.prepare('INSERT INTO sa_account_directory(organization_id,user_id,email,display_name,activation_required,activation_completed_at) VALUES(?,?,?,?,1,?)').run(o,u,mail,'Synthetic worker',stamp);
+  f.db.prepare('INSERT INTO sa_person_accounts(organization_id,person_id,user_id) VALUES(?,?,?)').run(o,p,u);
+  f.db.prepare('INSERT INTO sa_sessions(id,user_id,session_token_hash,expires_at) VALUES(?,?,?,?)').run(id(n+100),u,hash(token),'2099-01-01T00:00:00.000Z');
+  f.db.prepare("INSERT INTO sa_user_permissions(organization_id,user_id,module,access) VALUES(?,?,?,'edit')").run(o,u,'messages');
+  return {u,cookie:'__Host-sa_session='+token};
+ }
+ const worker=staff(4),other=staff(5);f.db.prepare('INSERT INTO sa_organizations(id,name) VALUES(?,?)').run(id(99),'Foreign');const foreign=staff(6,id(99));
+ const call=(query,body,cookie=adminCookie,flag='true')=>previewOnly(messages)({request:new Request(CORE_PREVIEW_ORIGIN+'/api/workspace/messages'+(query?'?'+query:''),{method:body?'POST':'GET',headers:{cookie,...(body?{origin:CORE_PREVIEW_ORIGIN,'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})}),env:{...f.env,...envCfg,SA_V4_ORIGIN:CORE_PREVIEW_ORIGIN,SA_V4_STAFF_PREVIEW_ENABLED:flag}});
+ const cmd={action:'send',requestId:id(50),title:'Synthetic only',body:'Fixture only',kind:'response',recipients:[admin,worker.u],sendAt:null};
+ assert.equal((await call('',{...cmd,recipients:[foreign.u]})).status,409);assert.equal(count(f,'sa_staff_messages'),0);
+ assert.equal((await call('',cmd,worker.cookie)).status,403);
+ assert.equal((await call('',cmd)).status,200);assert.equal(count(f,'sa_staff_messages'),1);assert.equal(count(f,'sa_staff_message_receipts'),2);
+ assert.equal((await call('',cmd)).status,200);assert.equal(count(f,'sa_staff_message_receipts'),2);
+ assert.equal((await call('',{...cmd,title:'changed'})).status,409);
+ const sent=await call('action=outbox');assert.equal(sent.status,200);assert.equal((await sent.json()).receipts.length,2);
+ const a=await call('action=inbox&view=gauti',undefined,worker.cookie);assert.equal(a.status,200);const item=(await a.json()).items[0];assert.equal(item.message.id,cmd.requestId);
+ assert.equal((await call('action=inbox&view=gauti',undefined,worker.cookie,'false')).status,403);
+ assert.deepEqual((await (await call('action=inbox&view=gauti',undefined,other.cookie)).json()).items,[]);
+ assert.equal((await call('',{action:'ack',id:item.receipt.id,response:'sutinku'},other.cookie)).status,409);
+ assert.equal((await call('',{action:'ack',id:item.receipt.id,response:'sutinku'},worker.cookie)).status,200);
+ assert.equal((await call('',{action:'reply',id:item.receipt.id,text:'Synthetic reply'},worker.cookie)).status,200);
+ assert.equal((await call('',{action:'purge',id:item.receipt.id,confirmed:true},worker.cookie)).status,409);
+ assert.equal((await call('',{action:'hide',id:item.receipt.id,hide:true},worker.cookie)).status,200);
+ assert.equal((await call('',{action:'purge',id:item.receipt.id,confirmed:true},worker.cookie)).status,200);
+ assert.equal(count(f,'sa_staff_message_receipts'),1);assert.equal(count(f,'sa_staff_message_purge_audit'),1);
+ const archived=await (await call('action=outbox')).json();assert.equal(archived.receipts.length,2);assert.equal(archived.receipts.find(x=>x.recipient_id===worker.u).reply_text,null);
+ const future=new Date(Date.now()+3600000).toISOString();
+ assert.equal((await call('',{...cmd,requestId:id(51),recipients:[worker.u],sendAt:future})).status,200);
+ assert.deepEqual((await (await call('action=inbox&view=gauti',undefined,worker.cookie)).json()).items,[]);
+ f.db.prepare("UPDATE sa_user_permissions SET access='none' WHERE organization_id=? AND user_id=? AND module='messages'").run(org,worker.u);
+ assert.equal((await call('action=inbox&view=gauti',undefined,worker.cookie)).status,403);
+ assert.equal(count(f,'sa_push_outbox'),0);
+});
+check('V4.4 history returns only current admin tenant and never details_json',async f=>{
+ const login=await attempt(f);assert.equal(login.status,200);const cookie=login.headers.get('set-cookie').split(';')[0],org=f.db.prepare('select id from sa_organizations').get().id,user=f.db.prepare('select id from sa_users').get().id;
+ f.db.prepare('INSERT INTO sa_organizations(id,name) VALUES(?,?)').run('history-foreign','Foreign');
+ const q=f.db.prepare("INSERT INTO sa_activity_log(id,organization_id,actor_id,action,subject_type,subject_id,details_json) VALUES(?,?,?,'job.create','job',?,?)");
+ q.run('own-history',org,user,'own-job',JSON.stringify({secret:'fixture-secret'}));q.run('foreign-history','history-foreign',null,'foreign-job','{}');
+ const call=(query)=>previewOnly(readHistory)({request:new Request(CORE_PREVIEW_ORIGIN+'/api/workspace/history?'+query,{headers:{cookie}}),env:{...f.env,...envCfg,SA_V4_ORIGIN:CORE_PREVIEW_ORIGIN}});
+ const r=await call('from=&to=&page=0');assert.equal(r.status,200);const v=await r.json();assert.ok(v.events.some(e=>e.id==='own-history'));assert.ok(!JSON.stringify(v).includes('foreign-history'));assert.ok(!JSON.stringify(v).includes('fixture-secret'));assert.equal((await call('from=&to=&page=1000')).status,400);
+ f.db.exec("UPDATE sa_sessions SET revoked_at='2026-12-01T00:00:00Z'");assert.equal((await call('from=&to=&page=0')).status,401);
 });
