@@ -3,7 +3,7 @@ import {json,cookieValue,sha256} from "../../server/sa-v3-access.ts";
 import {CURRENT_ACCESS_SQL} from "../../server/sa-v3-current-access.ts";
 import {sameOriginPost} from "../../server/security/request-origin.ts";
 import {resolveMediaContext,mediaSchemaReady,mediaId} from "./media-environment.mjs";
-import {mediaReadQuery,mediaSummaryQuery,mediaTrashQuery,mediaListQuery,mediaCaptureQuery} from "./media-read-sql.mjs";
+import {mediaReadQuery,mediaSummaryQuery,mediaTrashQuery,mediaListQuery,mediaCaptureQuery,allMediaQuery} from "./media-read-sql.mjs";
 import {targetQuery} from "./media-write-sql.mjs";
 import {irreversiblePurgeEnabled} from "./media-write-lease.mjs";
 import {purgeLockQuery,purgeFinalizeQueries,purgeVerifiedPair} from "./media-purge.mjs";
@@ -98,5 +98,19 @@ export async function listMedia(ctx:any){
     remaining:Math.max(0,15-target.usedSlots)};
   }
   return json(200,{ok:true,jobId:scope.jobId,addressId:scope.addressId,photos:out.results,capture,canManage:scope.role==="admin",canPurge:scope.role==="admin"&&await irreversiblePurgeEnabled(media.db,ctx.env,media.bucket),maxPhotos:15});
+ }catch{return fail(503,"MEDIA_READ_UNCONFIRMED");}
+}
+
+export async function listAllMedia(ctx:any){
+ if(ctx.request.method!=="GET")return fail(405,"METHOD_NOT_ALLOWED");
+ const p=new URL(ctx.request.url).searchParams,k=[...p.keys()].sort().join(",");
+ if(k!==""&&k!=="afterId,afterTime")return fail(400,"MEDIA_QUERY_INVALID");
+ const cursor=k?{id:p.get("afterId"),createdAt:p.get("afterTime")}:null;
+ if(cursor&&(!mediaId(cursor.id)||typeof cursor.createdAt!=="string"||cursor.createdAt.length>40||!Number.isFinite(Date.parse(cursor.createdAt))))return fail(400,"MEDIA_QUERY_INVALID");
+ try{const a=await authorized(ctx,true);if(a instanceof Response)return a;
+ const q=allMediaQuery(a.scope,CURRENT_ACCESS_SQL,cursor),r=await a.media.db.prepare(q.sql).bind(...q.args).all();
+ if(r.success!==true||!Array.isArray(r.results)||r.results.length>25)return fail(503,"MEDIA_READ_UNCONFIRMED");
+ const photos=r.results.slice(0,24),last=photos.at(-1);
+ return json(200,{ok:true,photos,next:r.results.length===25?{id:last.id,createdAt:last.createdAt}:null});
  }catch{return fail(503,"MEDIA_READ_UNCONFIRMED");}
 }

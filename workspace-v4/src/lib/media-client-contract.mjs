@@ -65,3 +65,16 @@ export function parseStorageSummary(v){
  const trashedBytes=s.trashedBytes===undefined?null:s.trashedBytes;if(!nullable(trashedBytes)||trashedBytes!==null&&trashedBytes>s.recordedFullBytes+s.recordedThumbBytes)throw Error("MEDIA_RESPONSE_INVALID");
  return {records:s.records,active:s.active,trashed:s.trashed,recordedFullBytes:s.recordedFullBytes,recordedThumbBytes:s.recordedThumbBytes,physicalDeletionEnabled:v.physicalDeletionEnabled,usage,trashedBytes};
 }
+
+export function allPhotoPath(cursor=null){
+ if(cursor===null)return "/api/workspace/photos/all";
+ if(!object(cursor)||!id(cursor.id)||!date(cursor.createdAt)||cursor.createdAt.length>40)throw Error("MEDIA_QUERY_INVALID");
+ return "/api/workspace/photos/all?"+new URLSearchParams({afterId:cursor.id,afterTime:cursor.createdAt});
+}
+export function parseAllPhotoPage(v){
+ if(v?.ok!==true||!Array.isArray(v.photos)||v.photos.length>24)throw Error("MEDIA_RESPONSE_INVALID");
+ const seen=new Set(),photos=v.photos.map(row=>{if(!object(row)||!id(row.jobId)||!id(row.addressId)||row.trashedAt!==null||seen.has(row.id))throw Error("MEDIA_RESPONSE_INVALID");const p=photo(row,row.jobId,row.addressId);seen.add(p.id);return {...p,trashedAt:null,purgePending:false};});
+ const last=photos.at(-1);
+ if(v.next!==null&&(!object(v.next)||photos.length!==24||v.next.id!==last.id||v.next.createdAt!==last.createdAt))throw Error("MEDIA_RESPONSE_INVALID");
+ return {photos,next:v.next===null?null:{id:last.id,createdAt:last.createdAt}};
+}
