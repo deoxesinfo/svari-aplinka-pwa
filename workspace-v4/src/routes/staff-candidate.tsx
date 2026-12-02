@@ -4,6 +4,7 @@ import {useWorkspace} from "@/lib/workspace";
 import {staffReadPlan,staffReadQuery} from "@/lib/staff-scope.mjs";
 import {collectPages} from "@/lib/core-client-contract.mjs";
 import {Button} from "@/components/ui/button";
+import {JobPhotoGallery} from "@/components/app/JobPhotoGallery";
 import {PageHeader,EmptyState} from "@/components/app/ui-bits";
 const names:Record<string,string>={overview:"Apžvalga",jobs:"Darbai",calendar:"Kalendorius",addresses:"Adresai",people:"Darbuotojai"};
 async function fetchScoped(query:string,signal:AbortSignal){
@@ -49,12 +50,14 @@ function StaffReader({plan}:{plan:any}){
   return()=>{alive=false;c.abort();};
  },[plan.kind,plan.module,plan.id,retry]);
  const title=names[plan.module]||"Peržiūra";
- return <><PageHeader title={title}/><p className="mb-4 text-sm text-muted-foreground">TEST · Tik peržiūra. Redagavimo ir darbo užbaigimo veiksmai dar neprijungti.</p><Button variant="outline" className="mb-4" onClick={()=>setRetry(x=>x+1)}>Atnaujinti</Button>
+ return <><PageHeader title={title}/><p className="mb-4 text-sm text-muted-foreground">TEST · Darbų redagavimas ir užbaigimas dar neprijungti. Nuotraukos pagal suteiktas teises.</p><Button variant="outline" className="mb-4" onClick={()=>setRetry(x=>x+1)}>Atnaujinti</Button>
  {error?<p role="alert">{error}</p>:!state?<p role="status">Kraunami duomenys…</p>:state.notFound?<EmptyState title="Įrašas nepasiekiamas" text="Įrašas nerastas arba neturite prieigos."/>:plan.kind==="overview"?<div className="grid grid-cols-2 gap-3">{[["Visi",state.summary.all],["Atlikti",state.summary.done],["Laukia",state.summary.pending],["Vėluojantys",state.summary.overdue]].map(([label,count])=><section key={String(label)} className="card-surface p-4"><p className="text-sm text-muted-foreground">{label}</p><p className="text-2xl font-bold">{count}</p></section>)}</div>:!state.items.length?<EmptyState title="Įrašų nėra" text="Nėra jums priskirtų arba leidžiamų įrašų."/>:<div className="space-y-3">{[...state.items].sort((a,b)=>String(a.date||"").localeCompare(String(b.date||""))).map(item=><section key={item.id} className="card-surface space-y-2 p-4">
  <h2 className="font-semibold">{plan.kind==="jobs"?({laiptine:"Laiptinių valymas",teritorija:"Teritorijų valymas",patikrinimas:"Patikrinimas"} as Record<string,string>)[item.type]||"Darbas":plan.kind==="addresses"?item.street+", "+item.city:item.name}</h2>
  {item.date&&<p className="text-sm">{item.date}{item.startTime?" · "+item.startTime:""}</p>}
  <p className="text-sm text-muted-foreground">{({laukia:"Laukia",atlikta:"Atlikta",aktyvus:"Aktyvus",atostogos:"Atostogos",naujas:"Naujas"} as Record<string,string>)[item.status]||item.status}</p>
  {item.instructions&&<p className="whitespace-pre-wrap text-sm">{item.instructions}</p>}
+ {plan.kind==="jobs"&&!plan.id&&["view","edit"].includes(session.permissions.jobs)&&["view","edit"].includes(session.permissions.photos)&&<Link className="text-primary text-sm underline mr-3" to="/darbai/$jobId" params={{jobId:item.id}}>Darbo nuotraukos</Link>}
+ {plan.kind==="jobs"&&plan.id&&item.addressId&&<JobPhotoGallery jobId={item.id} addressId={item.addressId}/>}
  {plan.kind==="jobs"&&sessionAllowsAddress(plan,item)&&<Link className="text-primary text-sm underline" to="/adresai/$addressId" params={{addressId:item.addressId}}>Objekto informacija</Link>}
  </section>)}</div>}</>;
  function sessionAllowsAddress(_plan:any,item:any){return Boolean(item.addressId)&&["view","edit"].includes(session.permissions.addresses); }

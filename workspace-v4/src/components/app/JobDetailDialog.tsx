@@ -11,6 +11,7 @@ import { JobFormDialog } from "@/components/app/forms";
 import { AccessCode, Confirm, Pill, textareaCls } from "@/components/app/ui-bits";
 
 import { MapsLink } from "./MapsLink";
+import {JobPhotoGallery} from "./JobPhotoGallery";
 import {useCoreData} from "@/lib/core-data";
 import { JOB_TYPE_LABEL, type Job } from "@/lib/types";
 
@@ -115,7 +116,7 @@ function JobDialogContent({ jobId, onClose }: { jobId: string; onClose: () => vo
 
         <section className="card-surface space-y-3 p-4 sm:p-5">
           <h3 className="flex items-center gap-2 text-base font-bold"><Camera className="size-5 text-primary"/> Nuotraukos</h3>
-          <p className="text-xs text-muted-foreground">Nuotraukų įkėlimas ir istorija bus prijungti V4.2 prie privačios R2 saugyklos.</p>
+          {address&&<JobPhotoGallery jobId={job.id} addressId={address.id} />}
 
         </section>
       </div>
