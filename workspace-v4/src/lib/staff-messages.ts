@@ -1,0 +1,20 @@
+export type MessageKind="info"|"read"|"response";
+export type StaffMessage={id:string;organization_id:string;sender_id:string;title:string;body:string;kind:MessageKind;scheduled_for:string;created_at:string;};
+export type MessageReceipt={id:string;organization_id:string;message_id:string;recipient_id:string;read_at:string|null;response:"sutinku"|"nesutinku"|null;responded_at:string|null;reply_text?:string|null;replied_at?:string|null;hidden_at?:string|null;purged_at?:string|null;};
+export type InboxMessage={message:StaffMessage;receipt:MessageReceipt};
+export type StaffRecipient={userId:string;name:string;role:string};
+async function api(org:string,query?:Record<string,string>,body?:Record<string,unknown>){
+ const c=new AbortController(),timer=setTimeout(()=>c.abort(),20000);
+ try{const r=await fetch("/api/workspace/messages"+(query?"?"+new URLSearchParams(query):""),{method:body?"POST":"GET",...(body?{headers:{"content-type":"application/json"},body:JSON.stringify(body)}:{}),signal:c.signal,credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer"});const v=await r.json();if(!r.ok||v?.ok!==true||v.organizationId!==org)throw Error("Pranešimo veiksmas nepatvirtintas. Atnaujinkite duomenis.");return v;}finally{clearTimeout(timer);}
+}
+function items<T>(v:any):T[]{if(!Array.isArray(v.items))throw Error("Pranešimų nuskaityti nepavyko");return v.items;}
+export async function listStaffRecipients(org:string):Promise<StaffRecipient[]>{return items(await api(org,{action:"recipients"}));}
+export async function listStaffParticipants(org:string):Promise<StaffRecipient[]>{return items(await api(org,{action:"participants"}));}
+export async function listSentStaffMessages(org:string):Promise<{messages:StaffMessage[];receipts:MessageReceipt[]}>{const v=await api(org,{action:"outbox"});if(!Array.isArray(v.messages)||!Array.isArray(v.receipts))throw Error("Pranešimų nuskaityti nepavyko");return {messages:v.messages,receipts:v.receipts};}
+export async function listStaffInbox(org:string,view:"gauti"|"trash"="gauti"):Promise<InboxMessage[]>{return items(await api(org,{action:"inbox",view}));}
+async function mutate(org:string,id:string,v:Record<string,unknown>){const r=await api(org,undefined,v);if(r.id!==id)throw Error("Pranešimo veiksmas nepatvirtintas");}
+export async function sendStaffMessage(org:string,p:{requestId:string;title:string;body:string;kind:MessageKind;recipients:string[];sendAt?:string;}):Promise<string>{await mutate(org,p.requestId,{action:"send",requestId:p.requestId,title:p.title,body:p.body,kind:p.kind,recipients:p.recipients,sendAt:p.sendAt??null});return p.requestId;}
+export async function acknowledgeStaffMessage(org:string,id:string,reply?:"sutinku"|"nesutinku"){await mutate(org,id,{action:"ack",id,response:reply??null});}
+export async function replyToStaffMessage(org:string,id:string,text:string){await mutate(org,id,{action:"reply",id,text});}
+export async function hideStaffMessage(org:string,id:string,hide=true){await mutate(org,id,{action:"hide",id,hide});}
+export async function purgeOwnStaffMessage(org:string,id:string){await mutate(org,id,{action:"purge",id,confirmed:true});}

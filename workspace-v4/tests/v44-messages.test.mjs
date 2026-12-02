@@ -1,0 +1,6 @@
+import test from "node:test";import assert from "node:assert/strict";import {messageCommand,messageReadQuery} from "../server/message-contract.mjs";
+const id="10000000-0000-4000-8000-000000000001";
+const send={action:"send",requestId:id,title:" Test ",body:" body ",kind:"info",recipients:[id],sendAt:null};
+test("message send validates exact payload and rejects client tenant selection",()=>{assert.equal(messageCommand(send).title,"Test");for(const v of [{...send,organizationId:id},{...send,recipients:[id,id]},{...send,recipients:[]},{...send,kind:"unknown"},{...send,sendAt:"invalid"}])assert.throws(()=>messageCommand(v));});
+test("mutation is scoped to an exact receipt and confirmed purge",()=>{assert.equal(messageCommand({action:"ack",id,response:null}).id,id);assert.throws(()=>messageCommand({action:"purge",id,confirmed:false}));assert.throws(()=>messageCommand({action:"hide",id,hide:true,recipientId:id}));assert.throws(()=>messageCommand({action:"reply",id,text:"x".repeat(301)}));});
+test("read query rejects arbitrary tenant, duplicate and unbounded query",()=>{assert.deepEqual(messageReadQuery([["action","inbox"],["view","trash"]]),{action:"inbox",view:"trash"});for(const q of [[["action","inbox"]],[["action","outbox"],["organizationId",id]],[["action","outbox"],["action","inbox"]]])assert.throws(()=>messageReadQuery(q));});

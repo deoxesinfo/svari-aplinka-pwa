@@ -57,7 +57,7 @@ function NavList({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate?: 
   const isActive = useActive();
   useSAAccess();
   const {session}=useWorkspace();
-  const allowed=new Set(SA_MODULES.filter(m=>canView(m.key)&&(session.role==="admin"||m.key==="account"||staffReadPlan(session,m.path))).map(m=>m.path));
+  const allowed=new Set(SA_MODULES.filter(m=>canView(m.key)&&(session.role==="admin"||m.key==="account"||m.key==="messages"||staffReadPlan(session,m.path))).map(m=>m.path));
   return (
     <nav className="flex flex-col gap-1" aria-label="Pagrindinė navigacija">
       {NAV.filter(n=>allowed.has(n.to)).map((n) => (
@@ -92,7 +92,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const module=moduleForPath(path);
   const blocked=Boolean(module && !canView(module));
   const readOnly=Boolean(module && canView(module) && !canEdit(module));
-  const firstAllowed=SA_MODULES.find(m=>canView(m.key)&&(session.role==="admin"||m.key==="account"||staffReadPlan(session,m.path)));
+  const firstAllowed=SA_MODULES.find(m=>canView(m.key)&&(session.role==="admin"||m.key==="account"||m.key==="messages"||staffReadPlan(session,m.path)));
   useEffect(() => setDrawer(false), [path]);
   useEffect(()=>{
     try{

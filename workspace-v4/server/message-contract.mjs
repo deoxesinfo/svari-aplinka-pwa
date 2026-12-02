@@ -1,0 +1,25 @@
+// No tenant or recipient identity may be selected by a request except explicitly chosen recipient IDs for admin send.
+export const messageId=v=>typeof v==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(v);
+const object=v=>!!v&&typeof v==="object"&&!Array.isArray(v);
+const exact=(v,keys)=>Object.keys(v).sort().join(",")===[...keys].sort().join(",");
+export function messageCommand(v){
+ if(!object(v)||typeof v.action!=="string")throw Error("MESSAGE_INVALID");
+ if(v.action==="send"){
+  if(!exact(v,["action","requestId","title","body","kind","recipients","sendAt"])||!messageId(v.requestId)||typeof v.title!=="string"||typeof v.body!=="string"||!["info","read","response"].includes(v.kind)||!Array.isArray(v.recipients)||v.recipients.length<1||v.recipients.length>50||!v.recipients.every(messageId)||new Set(v.recipients).size!==v.recipients.length)throw Error("MESSAGE_INVALID");
+  const title=v.title.trim(),body=v.body.trim();if(!title||title.length>120||!body||body.length>2000)throw Error("MESSAGE_INVALID");
+  if(v.sendAt!==null&&(typeof v.sendAt!=="string"||!Number.isFinite(Date.parse(v.sendAt))||new Date(v.sendAt).toISOString()!==v.sendAt))throw Error("MESSAGE_INVALID");
+  return {...v,title,body};
+ }
+ if(!messageId(v.id))throw Error("MESSAGE_INVALID");
+ if(v.action==="ack"&&exact(v,["action","id","response"])&&[null,"sutinku","nesutinku"].includes(v.response))return v;
+ if(v.action==="reply"&&exact(v,["action","id","text"])&&typeof v.text==="string"&&v.text.trim().length>0&&v.text.trim().length<=300)return {...v,text:v.text.trim()};
+ if(v.action==="hide"&&exact(v,["action","id","hide"])&&typeof v.hide==="boolean")return v;
+ if(v.action==="purge"&&exact(v,["action","id","confirmed"])&&v.confirmed===true)return v;
+ throw Error("MESSAGE_INVALID");
+}
+export function messageReadQuery(params){
+ if(!Array.isArray(params)||!params.length||params.length>2||new Set(params.map(p=>p[0])).size!==params.length)throw Error("MESSAGE_QUERY_INVALID");
+ const q=Object.fromEntries(params);
+ if(!["recipients","participants","outbox","inbox"].includes(q.action)||!exact(q,q.action==="inbox"?["action","view"]:["action"])||q.action==="inbox"&&!["gauti","trash"].includes(q.view))throw Error("MESSAGE_QUERY_INVALID");
+ return q;
+}
