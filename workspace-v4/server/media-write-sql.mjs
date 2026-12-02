@@ -1,5 +1,5 @@
 // Candidate D1 reservation/commit SQL. No DB operation performed here.
-import {mediaObjectKeys} from './media-environment.mjs';
+import {mediaObjectKeys,mediaPrefix} from './media-environment.mjs';
 function id(v){return typeof v==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(v);}
 function hash(v){return typeof v==="string"&&/^[0-9a-f]{64}$/.test(v);}
 export function objectKeys(org,photoId,mode){return mediaObjectKeys(mode,org,photoId);}
@@ -24,7 +24,7 @@ export function reserveQuery(ctx,p,accessSQL){
 export function receiptQuery(ctx,requestId,accessSQL){
  if(!id(requestId))throw Error("MEDIA_ID_INVALID");
  const t=targetQuery(ctx,accessSQL);
- return {sql:"SELECT i.* FROM sa_v4_media_uploads i WHERE i.organization_id=? AND i.user_id=? AND i.request_id=? AND i.job_id=? AND i.address_id=? AND EXISTS(SELECT 1 FROM ("+t.sql+") t WHERE t.job_revision=i.job_revision AND t.address_revision=i.address_revision) AND (i.state='pending' OR EXISTS(SELECT 1 FROM sa_photo_metadata m WHERE m.id=i.id AND m.organization_id=i.organization_id AND m.trashed_at IS NULL AND m.purged_at IS NULL)) LIMIT 1",args:[ctx.org,ctx.userId,requestId,ctx.jobId,ctx.addressId,...t.args]};
+ return {sql:"SELECT i.* FROM sa_v4_media_uploads i WHERE i.organization_id=? AND i.user_id=? AND i.request_id=? AND i.job_id=? AND i.address_id=? AND EXISTS(SELECT 1 FROM ("+t.sql+") t WHERE t.job_revision=i.job_revision AND t.address_revision=i.address_revision) AND (i.state='pending' OR EXISTS(SELECT 1 FROM sa_photo_metadata m WHERE m.id=i.id AND m.organization_id=i.organization_id AND m.trashed_at IS NULL AND m.purged_at IS NULL AND m.object_key=?||i.organization_id||'/'||i.id||'/full' AND m.thumbnail_key=?||i.organization_id||'/'||i.id||'/thumb')) LIMIT 1",args:[ctx.org,ctx.userId,requestId,ctx.jobId,ctx.addressId,...t.args,mediaPrefix(ctx.mediaMode),mediaPrefix(ctx.mediaMode)]};
 }
 export function commitBatch(ctx,p,accessSQL){
  const t=targetQuery(ctx,accessSQL),keys=objectKeys(ctx.org,p.id,ctx.mediaMode);
