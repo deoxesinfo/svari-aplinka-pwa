@@ -7,7 +7,7 @@
     "node": ">=22.16.0"
   },
   "scripts": {
-    "test": "node --experimental-strip-types --test tests/p1.test.mjs tests/p3.test.mjs tests/admin-env.test.mjs tests/login-form.test.mjs tests/env-admin-config.test.mjs tests/origin-diagnostic.test.mjs tests/auth-origin-query.test.mjs tests/security/sa-v3-password-kdf.test.mjs tests/security/sa-v3-login-foundation.test.mjs tests/security/sa-v3-login-integration.test.mjs tests/security/sa-v3-login-throttle.test.mjs tests/security/sa-v3-session.test.mjs tests/security/sa-v3-account-redemption.test.mjs tests/security/sa-v3-account-tokens.test.mjs",
+    "test": "node --experimental-strip-types --test --test-reporter=spec tests/p1.test.mjs tests/p3.test.mjs tests/admin-env.test.mjs tests/login-form.test.mjs tests/env-admin-config.test.mjs tests/origin-diagnostic.test.mjs tests/auth-origin-query.test.mjs tests/security/sa-v3-password-kdf.test.mjs tests/security/sa-v3-login-foundation.test.mjs tests/security/sa-v3-login-integration.test.mjs tests/security/sa-v3-login-throttle.test.mjs tests/security/sa-v3-session.test.mjs tests/security/sa-v3-account-redemption.test.mjs tests/security/sa-v3-account-tokens.test.mjs",
     "build": "npm test && npm --prefix workspace-v4 test && node scripts/build.mjs && node scripts/build-workspace.mjs"
   }
 }
