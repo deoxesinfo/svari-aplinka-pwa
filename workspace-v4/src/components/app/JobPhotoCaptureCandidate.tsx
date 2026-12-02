@@ -17,11 +17,13 @@ type Pending={requestId:string;url:string;tag:UploadInput["tag"];file:File|null;
 // Keep exact bytes and request ID on a retry while mounted. No automatic replay.
 export function JobPhotoCaptureCandidate({address,job,role,enabled,remaining,disabled=false,onUpload,onDraft}:{address:CaptureAddress;job:CaptureJob;role:"admin"|"worker"|"manager";enabled:boolean;remaining:number;disabled?:boolean;onUpload:(data:UploadInput)=>Promise<void>;onDraft?:(draft:LocalPhotoDraft|null)=>void}){
  const [ready,setReady]=useState(false),[busy,setBusy]=useState(false),[help,setHelp]=useState<string|null>(null),[message,setMessage]=useState(""),[tag,setTag]=useState<UploadInput["tag"]>("po"),[hasPending,setHasPending]=useState(false);
- const file=useRef<HTMLInputElement>(null),lock=useRef(false),epoch=useRef(0),preparedAt=useRef(0),pending=useRef<Pending|null>(null),draftCallback=useRef(onDraft);
+ const file=useRef<HTMLInputElement>(null),lock=useRef(false),epoch=useRef(0),preparedAt=useRef(0),pending=useRef<Pending|null>(null),draftCallback=useRef(onDraft),pickerHold=useRef<null|(()=>void)>(null);
+ function releasePicker(){pickerHold.current?.();pickerHold.current=null;}
  draftCallback.current=onDraft;
  function dispose(){const p=pending.current;pending.current=null;if(p){URL.revokeObjectURL(p.url);p.release();}}
  function show(p:Pending,phase:LocalPhotoDraft["phase"],error?:string){draftCallback.current?.({id:p.requestId,url:p.url,tag:p.tag,phase,...(error?{error}:{}),...(phase==="failed"?{retry:()=>void retry()}: {})});}
- useEffect(()=>{epoch.current++;preparedAt.current=0;setReady(false);setHelp(null);setBusy(false);lock.current=false;dispose();setHasPending(false);setMessage("");draftCallback.current?.(null);return()=>{epoch.current++;dispose();}},[address.id,address.updatedAt,job.id,job.updatedAt,enabled]);
+ useEffect(()=>{epoch.current++;preparedAt.current=0;setReady(false);setHelp(null);setBusy(false);lock.current=false;dispose();setHasPending(false);setMessage("");draftCallback.current?.(null);return()=>{epoch.current++;dispose();releasePicker();}},[address.id,address.updatedAt,job.id,job.updatedAt,enabled]);
+ useEffect(()=>{const el=file.current;if(!el)return;let timer:ReturnType<typeof setTimeout>;const cancel=()=>releasePicker();const wake=()=>{if(document.visibilityState==="visible"&&pickerHold.current){clearTimeout(timer);timer=setTimeout(releasePicker,1500);}};el.addEventListener("cancel",cancel);window.addEventListener("focus",wake);document.addEventListener("visibilitychange",wake);return()=>{clearTimeout(timer);el.removeEventListener("cancel",cancel);window.removeEventListener("focus",wake);document.removeEventListener("visibilitychange",wake);};},[]);
  useEffect(()=>{if(message!=="Nuotrauka išsaugota.")return;const timer=setTimeout(()=>setMessage(""),3000);return()=>clearTimeout(timer)},[message]);
  const locate=()=>locationForObject(address,currentLocation,p=>checkPosition(address,job,role,p,undefined,new Date().toISOString(),"verify"));
  async function prepare(){
@@ -33,7 +35,7 @@ export function JobPhotoCaptureCandidate({address,job,role,enabled,remaining,dis
  function camera(){
   if(!enabled||disabled||lock.current||pending.current||remaining===0)return;
   if(address.gpsProtectionEnabled===true&&(!ready||Date.now()-preparedAt.current>60000)){void prepare();return;}
-  file.current?.click();
+  if(file.current){releasePicker();pickerHold.current=holdUpdate();try{file.current.click();}catch{releasePicker();}}
  }
  async function send(e:number){
   const p=pending.current;if(!p)return;
@@ -69,7 +71,7 @@ export function JobPhotoCaptureCandidate({address,job,role,enabled,remaining,dis
  if(!enabled)return null;
  return <div className="space-y-2"><div className="grid grid-cols-2 items-end gap-2"><label className="min-w-0 text-xs font-medium">Nuotraukos tipas<select className="mt-1 block min-h-11 w-full rounded-md border bg-background px-2 text-sm" value={tag} disabled={busy||disabled||hasPending} onChange={e=>setTag(e.target.value as UploadInput["tag"])}><option value="pries">Prieš</option><option value="po">Po</option><option value="problema">Problema</option></select></label>
  <Button type="button" className="min-h-11 min-w-0 px-2 text-xs sm:text-sm" disabled={busy||disabled||hasPending||remaining===0} onClick={camera}><Camera className="size-4 shrink-0"/>{busy?"Apdorojama…":address.gpsProtectionEnabled===true&&!ready?"Patikrinti GPS":"Fotografuoti"}</Button></div>
- <input ref={file} type="file" accept="image/*" capture="environment" className="hidden" onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(f)void selected(f)}}/>
+ <input ref={file} type="file" accept="image/*" capture="environment" className="hidden" onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(f)void selected(f);releasePicker();}}/>
  <p className="text-xs text-muted-foreground" title="Į limitą įskaičiuojamos rezervuotos ir šiukšliadėžėje esančios nuotraukos.">Liko vietų: {remaining} iš 15</p>
  {ready&&address.gpsProtectionEnabled===true&&<p className="text-xs text-primary">GPS patikrintas. Fotografuokite.</p>}
  {hasPending&&<p className="text-xs text-muted-foreground">Neuždarykite darbo, kol įkėlimas nepatvirtintas.</p>}

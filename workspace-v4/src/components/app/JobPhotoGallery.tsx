@@ -5,10 +5,10 @@ import {useGalleryFullPhotos} from "@/lib/gallery-full-photos";
 import {photoInfo} from "@/lib/photo-viewer-contract.mjs";
 import {Confirm} from "@/components/app/ui-bits";
 import {LoadingIndicator} from "@/components/app/LoadingIndicator";
-import {RefreshCw,Trash2,RotateCcw} from "lucide-react";
+import {RefreshCw,Trash2,RotateCcw,Camera} from "lucide-react";
 import {useWorkspace} from "@/lib/workspace";
 import {JobPhotoCaptureCandidate,type UploadInput,type LocalPhotoDraft} from "./JobPhotoCaptureCandidate";
-import {holdUpdate} from "@/lib/pwa-update-contract.mjs";
+import {holdUpdate,updateHeld} from "@/lib/pwa-update-contract.mjs";
 import {parsePhotoList,photoListPath,photoReadPath,uploadForm,confirmUpload,confirmTrash,confirmPurge,parseStorageSummary} from "@/lib/media-client-contract.mjs";
 import {PHOTO_TAG_LABEL} from "@/lib/types";
 import {fmtDateTime} from "@/lib/dates";
@@ -24,12 +24,12 @@ async function api(path:string,signal:AbortSignal,body?:FormData|Record<string,u
   const v=await r.json();if(!r.ok||v?.ok!==true)throw Error(typeof v?.code==="string"?v.code:"MEDIA_REQUEST_FAILED");return v;
  }finally{clearTimeout(timer);signal.removeEventListener("abort",abort);}
 }
-export function JobPhotoGallery({jobId,addressId,allowCapture=true,initialTrash=false}:{jobId:string;addressId:string;allowCapture?:boolean;initialTrash?:boolean}){
+export function JobPhotoGallery({jobId,addressId,allowCapture=true,initialTrash=false,showTitle=false}:{jobId:string;addressId:string;allowCapture?:boolean;initialTrash?:boolean;showTitle?:boolean}){
  const {session}=useWorkspace();
  if(session.role!=="admin"&&(!["view","edit"].includes(session.permissions.jobs)||!["view","edit"].includes(session.permissions.photos)))return null;
- return <GalleryBody key={session.user.id+":"+session.organization.id+":"+jobId+":"+addressId} jobId={jobId} addressId={addressId} allowCapture={allowCapture} initialTrash={initialTrash}/>;
+ return <GalleryBody key={session.user.id+":"+session.organization.id+":"+jobId+":"+addressId} jobId={jobId} addressId={addressId} allowCapture={allowCapture} initialTrash={initialTrash} showTitle={showTitle}/>;
 }
-function GalleryBody({jobId,addressId,allowCapture,initialTrash}:{jobId:string;addressId:string;allowCapture:boolean;initialTrash:boolean}){
+function GalleryBody({jobId,addressId,allowCapture,initialTrash,showTitle}:{jobId:string;addressId:string;allowCapture:boolean;initialTrash:boolean;showTitle:boolean}){
  const {session}=useWorkspace();
  const [data,setData]=useState<Gallery|null>(null),[error,setError]=useState(""),[notice,setNotice]=useState(""),[reload,setReload]=useState(0),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[trash,setTrash]=useState(initialTrash),[selected,setSelected]=useState<Photo|null>(null),[action,setAction]=useState<{photos:Photo[];kind:"trash"|"restore"|"purge"|"empty"}|null>(null);
  const lifecycle=useRef<AbortController|null>(null),lock=useRef(false),thumbElements=useRef(new Map<string,HTMLImageElement>()),lastRefresh=useRef(0);
@@ -43,7 +43,7 @@ function GalleryBody({jobId,addressId,allowCapture,initialTrash}:{jobId:string;a
  },[jobId,addressId,session.role,reload]);
  useEffect(()=>{if(!["Nuotrauka perkelta į šiukšliadėžę.","Nuotrauka atkurta.","Nuotrauka ištrinta visam laikui.","Šiukšliadėžė ištuštinta."].includes(notice))return;const timer=setTimeout(()=>setNotice(""),3000);return()=>clearTimeout(timer)},[notice]);
  function refresh(){setReload(n=>n+1)}
- useEffect(()=>{const wake=()=>{if(document.visibilityState==="visible"&&!lock.current&&!draft&&!loading&&!selected&&!action&&Date.now()-lastRefresh.current>=15000)refresh();};window.addEventListener("focus",wake);document.addEventListener("visibilitychange",wake);return()=>{window.removeEventListener("focus",wake);document.removeEventListener("visibilitychange",wake)}},[draft,loading,selected,action]);
+ useEffect(()=>{const wake=()=>{if(document.visibilityState==="visible"&&!lock.current&&!updateHeld()&&!draft&&!loading&&!selected&&!action&&Date.now()-lastRefresh.current>=15000)refresh();};window.addEventListener("focus",wake);document.addEventListener("visibilitychange",wake);return()=>{window.removeEventListener("focus",wake);document.removeEventListener("visibilitychange",wake)}},[draft,loading,selected,action]);
  async function upload(input:UploadInput){
   const c=lifecycle.current;if(!c||c.signal.aborted||lock.current)throw Error("MEDIA_BUSY");
   lock.current=true;setBusy(true);setNotice("");
@@ -69,7 +69,7 @@ function GalleryBody({jobId,addressId,allowCapture,initialTrash}:{jobId:string;a
  const photos:Photo[]=data?.photos??[],visible=newestPhotosFirst(photos.filter(p=>trash?Boolean(p.trashedAt):!p.trashedAt));
  const full=useGalleryFullPhotos(loading||busy||draft?[]:visible,selected);
  return <div className="space-y-3">
- <div className="flex items-center justify-between"><span className="text-sm font-medium">{data?photos.filter(p=>!p.trashedAt).length+" išsaugota":""}{draft?" · 1 nepatvirtinta":""}</span></div>
+ <div className="flex flex-wrap items-center justify-between gap-2">{showTitle&&<h3 className="flex items-center gap-2 text-base font-bold"><Camera className="size-5 text-primary"/> Nuotraukos</h3>}<span className="text-xs text-muted-foreground">{data?photos.filter(p=>!p.trashedAt).length+" išsaugota":""}{draft?" · 1 nepatvirtinta":""}</span></div>
  {loading&&!data&&<LoadingIndicator compact/>}
  {error&&<div role="alert" className="space-y-2 text-sm text-muted-foreground">{error}<Button variant="outline" size="sm" onClick={refresh}>Bandyti dar kartą</Button></div>}
  {notice&&<p role="status" className="text-sm">{notice}</p>}

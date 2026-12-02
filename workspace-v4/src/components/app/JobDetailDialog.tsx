@@ -117,8 +117,7 @@ function JobDialogContent({ jobId, onClose }: { jobId: string; onClose: () => vo
         </section>
 
         <section className="card-surface space-y-3 p-4 sm:p-5">
-          <h3 className="flex items-center gap-2 text-base font-bold"><Camera className="size-5 text-primary"/> Nuotraukos</h3>
-          {address&&<JobPhotoGallery jobId={job.id} addressId={address.id} />}
+          {address?<JobPhotoGallery jobId={job.id} addressId={address.id} showTitle/>:<h3 className="flex items-center gap-2 text-base font-bold"><Camera className="size-5 text-primary"/> Nuotraukos</h3>}
 
         </section>
       </div>
