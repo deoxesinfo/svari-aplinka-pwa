@@ -4,6 +4,13 @@
 > **Atnaujinama po kiekvienos patvirtintos funkcijos ar pataisos.**  
 > Pilna chronologija pateikta programėlėje **Meniu → Pakeitimai** ir versijuojama faile [src/lib/changelog.ts](./src/lib/changelog.ts). GitHub komitai yra techninės istorijos šaltinis.
 
+## V4.2 MEDIA – P4 D1 0008 PARUOŠIMAS · 2026-12-02
+
+- Parengta tikslinė papildanti 0008 nuotraukų schema: 34 lentelės, 29 indeksai, 12 triggerių; išsaugotos 0001–0007 struktūros, sesijos ir esami įrašai.
+- 53 vietiniai media testai PASS / 0 FAIL, įskaitant 12 visos originalios schemos SQL ir 5 pradinio administratoriaus guard testus. Priimama tik pilna 0007 arba 0008 schema; Resend siuntimo logika nepakeista.
+- DC TEST-only allowlist kandidatas ir TEST R2 EU pasiūlymas; esamas DC PLAN atmestas, aktyvūs Preview auth parametrai reikalauja papildomo saugaus migravimo režimo. D1/R2 infrastruktūra, main ir diegimai nepakeisti.
+- Kandidato kodo/testų commit: `f3cb7e20a6b27fe72ca54102087c5366df81dafe`; [TEST migracijos planas](workspace-v4/MEDIA-0008-TEST-PLAN.md).
+
 ## V4.2 MEDIA – P3 TEST / PRODUCTION MARŠRUTAI · 2026-12-02
 
 - TEST SA_TEST_R2 / sa-v3-test/ ir Production SA_PHOTOS / sa-v3-prod/ griežtai atskirti; nėra SA_MEDIA ar senųjų raktų fallback.
