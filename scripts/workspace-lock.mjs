@@ -32,9 +32,3 @@ export function inspectWorkspaceLock(bytes,manifest){
  }
  return {sha256:lockDigest(bytes),packageCount:entries.length};
 }
-export function lockLogLines(bytes,manifest){
- const {sha256}=inspectWorkspaceLock(bytes,manifest);
- if(bytes.length>262144)throw Error("WORKSPACE_LOCK_EXPORT_TOO_LARGE");
- const chunks=bytes.toString("base64").match(/.{1,1024}/g);
- return [`SA_LOCK_BEGIN ${sha256} ${bytes.length} ${chunks.length}`,...chunks.map((s,i)=>`SA_LOCK_CHUNK ${i+1}/${chunks.length} ${s}`),`SA_LOCK_END ${sha256}`];
-}
