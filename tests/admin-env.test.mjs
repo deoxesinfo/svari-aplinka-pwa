@@ -345,7 +345,7 @@ check('recruitment links are tenant-scoped, admin-only, HTTPS and audited',async
 });
 
 test('core preview gate cannot be used on production or alternate origins',async()=>{
- const env={SA_V4_AUTH_ENABLED:'true',SA_V4_ORIGIN:CORE_PREVIEW_ORIGIN};
+ const env={SA_V4_AUTH_ENABLED:'true',SA_V4_ORIGIN:CORE_PREVIEW_ORIGIN,SA_DB:{prepare(){throw Error('gate must not query D1');}}};
  const req=origin=>new Request(origin+'/api/workspace/collection?collection=jobs');
  assert.equal(corePreviewAllowed(req(CORE_PREVIEW_ORIGIN),env),true);
  assert.equal(corePreviewAllowed(req('https://svari-aplinka-pwa.pages.dev'),env),false);
@@ -353,9 +353,13 @@ test('core preview gate cannot be used on production or alternate origins',async
  assert.equal(corePreviewAllowed(req(CORE_PREVIEW_ORIGIN),{...env,SA_V4_ORIGIN:'https://svari-aplinka-pwa.pages.dev'}),false);
  assert.equal(corePreviewAllowed(req(CORE_PREVIEW_ORIGIN),{...env,SA_V4_AUTH_ENABLED:'false'}),false);
  assert.equal(corePreviewAllowed(req(CORE_PREVIEW_ORIGIN),undefined),false);
+ assert.equal(corePreviewAllowed(req(CORE_PREVIEW_ORIGIN),{...env,SA_DB:undefined}),false);
+ assert.equal(corePreviewAllowed(req(CORE_PREVIEW_ORIGIN),{...env,SA_PHOTOS:{}}),false);
  let calls=0;
  const route=previewOnly(async()=>{calls++;return new Response('synthetic handler')});
  assert.equal((await route({request:req('https://svari-aplinka-pwa.pages.dev'),env})).status,403);
+ assert.equal((await route({request:req(CORE_PREVIEW_ORIGIN),env:{...env,SA_DB:undefined}})).status,403);
+ assert.equal((await route({request:req(CORE_PREVIEW_ORIGIN),env:{...env,SA_PHOTOS:{}}})).status,403);
  assert.equal(calls,0);
  assert.equal((await route({request:req(CORE_PREVIEW_ORIGIN),env})).status,200);
  assert.equal(calls,1);
