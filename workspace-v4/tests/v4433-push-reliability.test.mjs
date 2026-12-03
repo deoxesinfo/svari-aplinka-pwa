@@ -33,7 +33,7 @@ test("send encrypts with independent receiver; message and test headers; no actu
   return new Response(null,{status:201});
  });
  assert.deepEqual(result,{accepted:true,gone:false});
- for(const kind of ["test","ad-reminder","message-reply"]){await sendPush(f.sub,{kind},f.cfg,async(_,o)=>{assert.equal(o.headers.TTL,kind==="message-reply"?"3600":"300");assert.equal(o.headers.Urgency,"high");return new Response(null,{status:201});});}
+ for(const kind of ["test","ad-reminder","message-reply"]){assert.deepEqual(await sendPush(f.sub,{kind},f.cfg,async(_,o)=>{assert.equal(o.headers.TTL,kind==="message-reply"?"3600":"300");assert.equal(o.headers.Urgency,"high");return new Response(null,{status:201});}),{accepted:true,gone:false});}
 });
 test("known Apple reason, bounded privacy, expired endpoints and network failure",async()=>{
  const {sub,cfg}=fixture(),p={kind:"test"};
