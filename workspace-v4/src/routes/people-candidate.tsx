@@ -117,7 +117,7 @@ function PeoplePage(){
     if(!adTitle.trim()){toast.error("Įveskite skelbimo pavadinimą");return}
     if(busy)return;
     try{await mutate("recruitmentLinks",{action:"create",data:{title:adTitle.trim(),url:url.href,notes:adNotes.trim()}});
-      setAdTitle("");setAdUrl("");setAdNotes("");toast.success("Skelbimo nuoroda išsaugota D1");
+      setAdTitle("");setAdUrl("");setAdNotes("");toast.success("Skelbimo nuoroda išsaugota");
     }catch{toast.error("Nuorodos išsaugojimas nepatvirtintas.");}
   };
   const startRehire=(p:CorePerson)=>{
@@ -276,7 +276,7 @@ function PeoplePage(){
         try{await mutate("people",{action:"archive",id:archiving.id,expectedUpdatedAt:archiving.updatedAt,endedAt:date});toast.success("Perkelta į archyvą");setArchiving(null);}catch{toast.error("Archyvavimas nepatvirtintas. Patikrinkite susietus duomenis.");}
       }}/>
     <Confirm open={!!removeLinkId} onOpenChange={o=>!busy&&!o&&setRemoveLinkId(null)} title="Pašalinti skelbimo nuorodą?"
-      text="Bus pašalinta tik iš įmonės D1 nuorodų sąrašo. Skelbimo svetainėje niekas nebus ištrinta."
+      text="Bus pašalinta tik iš įmonės nuorodų sąrašo. Skelbimo svetainėje niekas nebus ištrinta."
       busy={busy} onConfirm={async()=>{if(!removeLinkId||busy)return;try{await mutate("recruitmentLinks",{action:"delete",id:removeLinkId});setRemoveLinkId(null);toast.success("Nuoroda pašalinta");}catch{toast.error("Pašalinimas nepatvirtintas.");}}}/>
   </div>;
 }
