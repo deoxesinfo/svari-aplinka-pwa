@@ -63,7 +63,7 @@ function JobDialogContent({ jobId, onClose }: { jobId: string; onClose: () => vo
   const inspect=async(inspection:"patikrinta"|"taisyti")=>{if(busy||!done||job.inspection===inspection)return;try{await mutate("jobs",{action:"inspection",id:job.id,expectedUpdatedAt:job.updatedAt,inspection});toast.success(inspection==="patikrinta"?"Darbas patikrintas":"Pažymėta: reikia taisyti");}catch{toast.error("Patikrinimo rezultatas nepatvirtintas.");}};
   const changeStatus=async(status:"laukia"|"atlikta")=>{
     if(busy)return;
-    if(status==="atlikta"&&(address?.gpsProtectionEnabled===true)){toast.error("GPS patikra bus aktyvuota V4.2.");return;}
+    if(status==="atlikta"&&(address?.gpsProtectionEnabled===true)){toast.error("GPS patikra dar neaktyvi.");return;}
     if(draft.trim()){toast.error("Pirmiausia išsaugokite pastabą.");return;}
     try{await mutate("jobs",{action:"status",id:job.id,expectedUpdatedAt:job.updatedAt,status});setFinishOpen(false);toast.success(status==="atlikta"?"Darbas užbaigtas":"Darbas atidarytas iš naujo");if(status==="atlikta")onClose();}catch{toast.error("Darbo būsenos pakeitimas nepatvirtintas.");}
   };
