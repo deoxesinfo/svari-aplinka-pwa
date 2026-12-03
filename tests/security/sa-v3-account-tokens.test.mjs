@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
 import {createHash} from "node:crypto";
-import {issueAccountToken} from "../../server/sa-v3-account-tokens.ts";
+import {issueAccountToken,issueManualAccountToken} from "../../server/sa-v3-account-tokens.ts";
 const org="11111111-2222-4333-8444-555555555555", otherOrg="22222222-3333-4444-8555-666666666666", admin="33333333-4444-4555-8666-777777777777", user="44444444-5555-4666-8777-888888888888", session="A".repeat(43);
 const hash=v=>createHash("sha256").update(v).digest("hex");
 function fixture(){
@@ -41,3 +41,21 @@ test("foreign tenant, disabled feature, revoked admin session and worker role de
  assert.equal((await issueAccountToken(ctx,org,user,"invite")).ok,false);
  assert.equal(db.prepare("SELECT count(*) n FROM sa_account_tokens").get().n,0);
  }finally{db.close()}});
+
+test("manual invite rotation is atomic, only the newest hash survives, wrong actor or revision cannot rotate",async()=>{
+ const {db,ctx}=fixture();try{
+  db.exec(readFileSync(new URL("../../db/migrations/0005_sa_v3_assignment_relations.sql",import.meta.url),"utf8"));
+  const person="66666666-7777-4888-8999-000000000001",revision="66666666-7777-4888-8999-000000000002";
+  db.prepare("INSERT INTO sa_people(id,organization_id,status,data_json) VALUES(?,?,?,?)").run(person,org,"aktyvus",JSON.stringify({role:"darbuotojas"}));
+  db.prepare("INSERT INTO sa_person_accounts(organization_id,person_id,user_id) VALUES(?,?,?)").run(org,person,user);
+  db.prepare("INSERT INTO sa_account_lifecycle_events(id,organization_id,subject_user_id,actor_user_id,event_type) VALUES(?,?,?,?,?)").run(revision,org,user,admin,"account_prepare");
+  ctx.env.SA_DB={prepare(sql){return {bind(...args){return {sql,args}}}},async batch(stmts){db.exec("BEGIN");try{const results=stmts.map(({sql,args})=>{const stmt=db.prepare(sql),results=sql.includes("RETURNING")?stmt.all(...args):(stmt.run(...args),[]);return {success:true,results,meta:{changes:Number(db.prepare("SELECT changes() n").get().n)}}});db.exec("COMMIT");return results}catch(e){db.exec("ROLLBACK");throw e}}};
+  const a=await issueManualAccountToken(ctx,org,user,"invite",revision),b=await issueManualAccountToken(ctx,org,user,"invite",revision);
+  assert.equal(a.ok,true);assert.equal(b.ok,true);assert.notEqual(a.token,b.token);
+  const rows=db.prepare("SELECT token_hash,used_at FROM sa_account_tokens").all();assert.equal(rows.length,2);assert.equal(rows.filter(r=>!r.used_at).length,1);assert.equal(rows.find(r=>!r.used_at).token_hash,hash(b.token));assert.ok(!JSON.stringify(rows).includes(b.token));
+  assert.equal((await issueManualAccountToken(ctx,org,user,"invite",person)).ok,false);
+  assert.equal((await issueManualAccountToken(ctx,otherOrg,user,"invite",revision)).ok,false);
+  db.prepare("UPDATE sa_people SET status='nebedirba' WHERE id=?").run(person);
+  assert.equal((await issueManualAccountToken(ctx,org,user,"invite",revision)).ok,false);
+ }finally{db.close()}
+});
