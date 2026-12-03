@@ -11,9 +11,9 @@ import { Field, inputCls, textareaCls } from "./ui-bits";
 import { AddressLocationPicker } from "./AddressLocationPicker";
 import { hasConfirmedPin } from "@/lib/address-gps";
 import { isAvailableJobAddress, selectDefaultJobAddressId } from "@/lib/job-address";
-import {splitStreet,joinStreet,cityFields,joinCity} from "@/lib/address-fields.mjs";
+import {splitStreet,joinStreet,cityFields,joinCity,entranceOptions,entranceFieldsForSave} from "@/lib/address-fields.mjs";
 
-const emptyAddress: AddressInput = { street: "", city: "Kaunas", gpsProtectionEnabled:false, type: "abu", status: "aktyvus", isPriority: false, entrances: 1, stairwellVisitsPerWeek: 1, territoryVisitsPerWeek: 1, instructions: "", accessCode: "", notes: "" };
+const emptyAddress: AddressInput = { street: "", city: "Kaunas", gpsProtectionEnabled:false, type: "abu", status: "aktyvus", isPriority: false, entrances: 0, stairwellVisitsPerWeek: 1, territoryVisitsPerWeek: 1, instructions: "", accessCode: "", notes: "" };
 
 export function AddressFormDialog({
   open, onOpenChange, address, onSaved,
@@ -21,9 +21,10 @@ export function AddressFormDialog({
  const toast=useRouteToast();
   const {busy,mutate}=useCoreData();
   const [v, setV] = useState<AddressInput>(emptyAddress);
+  const [entranceChoice,setEntranceChoice]=useState("");
   const [parts,setParts]=useState(()=>splitStreet("")),[city,setCity]=useState(()=>cityFields("Kaunas"));
   useEffect(() => {
-    if (open){const initial=address?{...address}:{...emptyAddress};setV(initial);setParts(splitStreet(initial.street));setCity(cityFields(initial.city));}
+    if (open){const initial=address?{...address}:{...emptyAddress};setV(initial);setEntranceChoice(address?String(address.entrances):"");setParts(splitStreet(initial.street));setCity(cityFields(initial.city));}
   }, [open, address]);
   const up = <K extends keyof AddressInput>(k: K, val: AddressInput[K]) => setV((s) => ({
     ...s,[k]:val,
@@ -35,7 +36,9 @@ export function AddressFormDialog({
     e.preventDefault();
     if (!parts.street.trim() || !v.street.trim() || !v.city.trim() || (city.choice==="Kauno rajonas"&&!city.custom.trim()&&(!address||address.city!==v.city))) return toast.error("Įveskite gatvę ir miestą");
     if(v.gpsProtectionEnabled&&!hasConfirmedPin(v))return toast.error("GPS apsaugai patvirtinkite tikslią objekto vietą žemėlapyje");
-    const saved: AddressInput = { ...v,
+    const entrances=entranceFieldsForSave(v.type,entranceChoice,v.accessCode,address);
+    if(!entrances)return toast.error("Pasirinkite laiptinių skaičių");
+    const saved: AddressInput = { ...v,...entrances,
       stairwellVisitsPerWeek: v.type === "teritorija" ? undefined : v.stairwellVisitsPerWeek,
       territoryVisitsPerWeek: v.type === "laiptine" ? undefined : v.territoryVisitsPerWeek
     };
@@ -48,7 +51,7 @@ export function AddressFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={o=>{if(!busy)onOpenChange(o);}}>
-      <DialogContent className="max-h-[90dvh] w-[calc(100vw-1.25rem)] max-w-lg min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6 sm:p-6">
+      <DialogContent className="sa-address-dialog max-h-[90dvh] w-[calc(100vw-1.25rem)] max-w-lg min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6 sm:p-6">
         <DialogHeader>
           <DialogTitle>{address ? "Redaguoti adresą" : "Naujas adresas"}</DialogTitle>
           <DialogDescription className="sr-only">Objekto adreso ir aptarnavimo duomenys.</DialogDescription>
@@ -66,21 +69,21 @@ export function AddressFormDialog({
                 {Object.entries(ADDRESS_TYPE_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
               </select>
             </Field>
-            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2"><Field label="Laiptinių skaičius"><input type="number" min={0} className={inputCls} value={v.entrances} onChange={(e) => up("entrances", Math.max(0, Number(e.target.value)))} /></Field><Field label="Laiptinės kodas"><input className={inputCls} value={v.accessCode} onChange={e=>up("accessCode",e.target.value)} autoComplete="off"/></Field></div>
+            <div className="sa-address-pair"><Field label="Laiptinių skaičius"><select className={inputCls} disabled={v.type==="teritorija"} value={v.type==="teritorija"?"":entranceChoice} onChange={e=>setEntranceChoice(e.target.value)}><option value="">{v.type==="teritorija"?"Netaikoma":"Pasirinkti"}</option>{entranceOptions(address?.entrances).map(n=><option key={n} value={n}>{n}</option>)}</select></Field><Field label="Laiptinės kodas"><input className={inputCls} disabled={v.type==="teritorija"} value={v.type==="teritorija"?"":v.accessCode} onChange={e=>up("accessCode",e.target.value)} autoComplete="off"/></Field></div>
           </div>
           <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-amber-300 bg-amber-50/60 p-3">
             <input type="checkbox" className="mt-1 size-5 accent-amber-600" checked={Boolean(v.isPriority)} onChange={e=>up("isPriority",e.target.checked)}/>
             <span><span className="block text-sm font-semibold text-amber-900">Prioritetinis objektas</span>
             <span className="block text-xs text-amber-800">Išskiriamas adresų ir darbų sąrašuose. Atskiro darbo skubumas nekeičiamas.</span></span>
           </label>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid min-w-0 gap-3">
             <Field label="Objekto būsena">
               <select className={inputCls} value={v.status ?? "aktyvus"} onChange={e=>up("status",e.target.value as AddressInput["status"])}>
                 {Object.entries(OBJECT_STATUS_LABEL).map(([key,label])=><option key={key} value={key}>{label}</option>)}
               </select>
             </Field>
-            <Field label="Aptarnavimo pradžia"><input type="date" className={inputCls} value={v.serviceStartedAt ?? ""} onChange={e=>up("serviceStartedAt",e.target.value || undefined)}/></Field>
-            <Field label="Aptarnavimo pabaiga"><input type="date" className={inputCls} value={v.serviceEndedAt ?? ""} onChange={e=>up("serviceEndedAt",e.target.value || undefined)}/></Field>
+            <div className="sa-address-pair sa-address-dates"><Field label="Aptarnavimo pradžia"><input type="date" className={inputCls} value={v.serviceStartedAt ?? ""} onChange={e=>up("serviceStartedAt",e.target.value || undefined)}/></Field>
+            <Field label="Aptarnavimo pabaiga"><input type="date" className={inputCls} value={v.serviceEndedAt ?? ""} onChange={e=>up("serviceEndedAt",e.target.value || undefined)}/></Field></div>
           </div>
           <div className="rounded-lg border bg-muted/30 p-3">
   <p className="mb-3 text-sm font-semibold">Valymo kartai per savaitę</p>
@@ -154,7 +157,7 @@ export function JobFormDialog({
     if(busy)return;
     try{const data=jobPayload(savedJob);const result=await mutate("jobs",job?{action:"update",id:job.id,expectedUpdatedAt:job.updatedAt,data}:{action:"create",data});
       toast.success(job?"Darbas išsaugotas":"Darbas sukurtas");onSaved?.(result.item);onOpenChange(false);
-    }catch(e){toast.error(e instanceof Error&&e.message==="JOB_GPS_PROOF_REQUIRED"?"GPS užbaigimas laukia V4.2 patikros.":"Darbo išsaugojimas nepatvirtintas. Patikrinkite duomenis.");}
+    }catch(e){toast.error(e instanceof Error&&e.message==="JOB_GPS_PROOF_REQUIRED"?"GPS patvirtinimas dar negautas.":"Darbo išsaugojimas nepatvirtintas. Patikrinkite duomenis.");}
   };
 
   return (
