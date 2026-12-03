@@ -12,11 +12,13 @@ export function validateReminderCommand(c){
  if(c.action==="configure"&&keys(c,"action,enabled,id,interval,reserve")&&typeof c.enabled==="boolean"&&int(c.interval,15,10080)&&int(c.reserve,0,60))return c;
  if(c.action==="confirmed"&&keys(c,"action,id"))return c;
  if(c.action==="snooze"&&keys(c,"action,id,minutes")&&int(c.minutes,1,10080))return c;
+ if(c.action==="schedule"&&keys(c,"action,at,id")&&typeof c.at==="string"&&Number.isFinite(Date.parse(c.at))&&new Date(c.at).toISOString()===c.at)return c;
  throw Error("REMINDER_INVALID");
 }
 export function reminderTransition(old,c,now){const stamp=new Date(now).toISOString();const state=old??{interval_minutes:1440,reserve_minutes:5,enabled:1,last_updated_at:null,next_due_at:null,revision:0};let next={...state,revision:state.revision+1,notified_at:null,updated_at:stamp};
  if(c.action==="configure"){next={...next,interval_minutes:c.interval,reserve_minutes:c.reserve,enabled:c.enabled?1:0,next_due_at:c.enabled?(state.last_updated_at?nextReminder(Date.parse(state.last_updated_at),c.interval,c.reserve):null):null};}
  else if(c.action==="confirmed"){next.last_updated_at=stamp;next.next_due_at=state.enabled?nextReminder(now,state.interval_minutes,state.reserve_minutes):null;}
  else if(c.action==="snooze"){if(!state.enabled)throw Error("REMINDER_DISABLED");next.next_due_at=new Date(now+c.minutes*60000).toISOString();}
+ else if(c.action==="schedule"){if(!state.enabled)throw Error("REMINDER_DISABLED");const at=Date.parse(c.at);if(!Number.isFinite(at)||at<=now||at>now+10080*60000)throw Error("REMINDER_TIME_INVALID");next.next_due_at=c.at;}
  else throw Error("REMINDER_INVALID");return next;
 }

@@ -1,6 +1,6 @@
 export type MessageKind="info"|"read"|"response";
 export type StaffMessage={id:string;organization_id:string;sender_id:string;title:string;body:string;kind:MessageKind;scheduled_for:string;created_at:string;};
-export type MessageReceipt={id:string;organization_id:string;message_id:string;recipient_id:string;read_at:string|null;response:"sutinku"|"nesutinku"|null;responded_at:string|null;reply_text?:string|null;replied_at?:string|null;hidden_at?:string|null;purged_at?:string|null;};
+export type MessageReceipt={id:string;organization_id:string;message_id:string;recipient_id:string;read_at:string|null;response:"sutinku"|"nesutinku"|null;responded_at:string|null;reply_text?:string|null;replied_at?:string|null;hidden_at?:string|null;purged_at?:string|null;push_status?:string;push_code?:string|null;reply_push_status?:string;reply_push_code?:string|null;};
 export type InboxMessage={message:StaffMessage;receipt:MessageReceipt};
 export type StaffRecipient={userId:string;name:string;role:string};
 async function api(org:string,query?:Record<string,string>,body?:Record<string,unknown>){

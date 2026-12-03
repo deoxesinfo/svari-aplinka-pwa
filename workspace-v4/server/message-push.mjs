@@ -31,9 +31,15 @@ export async function dispatchMessagePush(db,config,{org=null,message=null,recei
  }
  return {claimed,accepted};
 }
-export function queueMessagePush(ctx,org,id,reply=false){
- const config=pushConfig(ctx.env);if(!config||typeof ctx.waitUntil!=="function")return;
- // Never turn successful internal messages into failed responses due to optional delivery.
- const work=async()=>{const q=enqueueMessageSql(org,id,reply);const r=await ctx.env.SA_DB.prepare(q.sql).bind(...q.args).run();if(r.success!==true)throw Error("PUSH_QUEUE_FAILED");await dispatchMessagePush(ctx.env.SA_DB,config,{org,...(reply?{receipt:id}:{message:id})});};
- try{ctx.waitUntil(work().catch(()=>{console.warn("SA_PUSH_EVENT_UNCONFIRMED")}));}catch{/* optional delivery cannot fail a committed message */}
+// Persist the queue before acknowledging message creation. Dispatch remains optional and bounded.
+export async function queueMessagePush(ctx,org,id,reply=false,{dispatch=dispatchMessagePush}={}){
+ const config=pushConfig(ctx.env);if(!config)return {queued:false,code:"PUSH_DISABLED"};
+ try{
+  const q=enqueueMessageSql(org,id,reply),r=await ctx.env.SA_DB.prepare(q.sql).bind(...q.args).run();
+  if(r.success!==true)throw Error("PUSH_QUEUE_FAILED");
+ }catch{console.warn("SA_PUSH_QUEUE_UNCONFIRMED");return {queued:false,code:"PUSH_QUEUE_FAILED"};}
+ if(typeof ctx.waitUntil!=="function")return {queued:true,code:"PUSH_WAITUNTIL_UNAVAILABLE"};
+ // Start only once; if the request context cannot extend its lifetime, the existing scheduler can drain pending rows.
+ try{ctx.waitUntil(Promise.resolve().then(()=>dispatch(ctx.env.SA_DB,config,{org,...(reply?{receipt:id}:{message:id})})).catch(()=>{console.warn("SA_PUSH_EVENT_UNCONFIRMED");}));return {queued:true,code:"PUSH_QUEUED"};}
+ catch{return {queued:true,code:"PUSH_WAITUNTIL_UNAVAILABLE"};}
 }

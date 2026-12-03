@@ -1,6 +1,9 @@
 import {useCallback,useEffect,useMemo,useRef,useState,type FormEvent} from "react";
 import {Send,Clock,MessageSquare,RefreshCw} from "lucide-react";
 import {Button} from "@/components/ui/button";
+import {vilniusInstant} from "@/lib/vilnius-time.mjs";
+import {safeDiagnosticCode} from "@/lib/push-diagnostics.mjs";
+import {SA_RELEASE_VERSION} from "@/lib/release-version";
 import {PageHeader,inputCls,textareaCls} from "@/components/app/ui-bits";
 import {StaffInbox} from "@/components/app/StaffInbox";
 import {canEdit,useSAAccess} from "@/lib/sa-access";
@@ -12,6 +15,8 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]
 const KINDS:Record<MessageKind,string>={
  info:"Informuoti",read:"Reikia patvirtinti, kad perskaitė",response:"Reikia atsakymo",
 };
+const pushLabels:Record<string,string>={sent:"Push paslauga priėmė",failed:"Push nepavyko",processing:"Vykdomas siuntimas",not_required:"Siuntimas nebereikalingas",no_queue:"Siuntimo eilės įrašo nėra",scheduled:"Suplanuota",no_active_device:"Nėra aktyvaus gavėjo įrenginio",pending:"Laukia siuntimo"};
+function PushStatus({status,code}:{status?:string;code?:string|null}){const [copied,setCopied]=useState("");const label=status&&Object.hasOwn(pushLabels,status)?pushLabels[status]:"Būsena nepatvirtinta";const safe=code?safeDiagnosticCode(code):null;const diagnostic="ŠA "+SA_RELEASE_VERSION+" | "+label+(safe?" | "+safe:"");return <span className="mt-1 block text-xs text-muted-foreground">Push: {label}{safe&&" · "+safe}{status==="sent"&&" (gavimas telefone nepatvirtintas)"}{status&&status!=="sent"&&status!=="not_required"&&<><Button type="button" size="sm" variant="outline" className="ml-1" onClick={()=>void (async()=>{try{await navigator.clipboard.writeText(diagnostic);setCopied("Nukopijuota.");}catch{setCopied(diagnostic);}})()}>Kopijuoti diagnostiką</Button>{copied&&<span role="status" className="block break-all select-all">{copied}</span>}</>}</span>}
 export function MessagesCandidate(){
  const {session}=useWorkspace();
  const org=session.organization.id;
@@ -78,11 +83,7 @@ export function MessagesCandidate(){
   if(!org||!canSend||sending)return;
   let sendAt:string|undefined;
   if(scheduled){
-   const parsed=new Date(schedule);
-   if(!schedule||Number.isNaN(parsed.getTime())||parsed.getTime()<Date.now()-60000){
-    setError("Pasirinkite būsimą siuntimo datą ir laiką");return;
-   }
-   sendAt=parsed.toISOString();
+   try{sendAt=vilniusInstant(schedule);if(Date.parse(sendAt)<=Date.now())throw Error("Pasirinkite būsimą siuntimo datą ir laiką");}catch(e){setError(e instanceof Error?e.message:"Netinkamas laikas");return;}
   }
   setSending(true);setError("");setSuccess("");
   try{
@@ -147,8 +148,8 @@ export function MessagesCandidate(){
       <input type="checkbox" checked={scheduled} onChange={e=>setScheduled(e.target.checked)}/>
       Suplanuoti siuntimo laiką
      </label>
-     {scheduled&&<label className="block text-sm font-medium">Siuntimo data ir laikas
-      <input type="datetime-local" required className={inputCls+" mt-1"} value={schedule}
+     {scheduled&&<label className="block text-sm font-medium">Siuntimo data ir laikas (Lietuvos laiku)
+      <input lang="lt-LT" type="datetime-local" required className={inputCls+" mt-1"} value={schedule}
        onChange={e=>setSchedule(e.target.value)}/>
      </label>}
      {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
@@ -157,7 +158,7 @@ export function MessagesCandidate(){
       {scheduled?<Clock className="size-4"/>:<Send className="size-4"/>}
       {sending?"Siunčiama…":scheduled?"Suplanuoti":"Išsiųsti"}
      </Button>
-     <p className="text-xs text-muted-foreground">Gavėjas žinutę matys PWA pranešimų skiltyje. Suplanuotos žinutės iki nustatyto laiko nerodomos. Varpelio ir telefono Push siuntimas šioje versijoje dar neaktyvuotas.</p>
+     <p className="text-xs text-muted-foreground">Gavėjas žinutę matys PWA pranešimų skiltyje. Suplanuotos žinutės iki nustatyto laiko nerodomos. Telefono Push siuntimo būsena rodoma prie gavėjo; paslaugos priėmimas dar nepatvirtina gavimo telefone.</p>
     </form>
    </section>}
    {tab==="issiusti"&&<section className="space-y-3">
@@ -175,13 +176,14 @@ export function MessagesCandidate(){
        <p className="mt-2 text-xs text-muted-foreground">Nuo: <strong>{labels.get(m.sender_id)||"Paskyra "+m.sender_id.slice(0,8)}</strong></p>
        <p className="mt-1 text-xs text-muted-foreground">Kam: <strong>{own.map(r=>labels.get(r.recipient_id)||"Paskyra "+r.recipient_id.slice(0,8)).join(", ")||"Gavėjų įrašų nėra"}</strong></p>
        <p className="mt-2 whitespace-pre-wrap break-words text-sm">{m.body}</p>
-       <p className="mt-2 text-xs text-muted-foreground">Laikas: {new Date(m.scheduled_for).toLocaleString("lt-LT")}</p>
+       <p className="mt-2 text-xs text-muted-foreground">Laikas: {new Date(m.scheduled_for).toLocaleString("lt-LT",{timeZone:"Europe/Vilnius"})}</p>
        <div className="mt-3 space-y-1">
         {own.map(r=><p key={r.id} id={"sa-reply-"+r.id}
           className={"text-sm "+(search.receipt===r.id?"rounded-md bg-primary/5 p-2 ring-2 ring-primary/40":"")}>
          {labels.get(r.recipient_id)||"Gavėjas"}: <strong>{r.response?r.response==="sutinku"?"Sutiko":"Nesutiko":r.read_at?"Perskaitė":delivered?"Neperskaitė":"Laukia siuntimo"}</strong>
          {r.responded_at?" · "+new Date(r.responded_at).toLocaleString("lt-LT"):r.read_at?" · "+new Date(r.read_at).toLocaleString("lt-LT"):""}
-         {r.reply_text&&<span className="mt-1 block whitespace-pre-wrap break-words rounded-md bg-muted/50 p-2"><strong>Gautas atsakymas iš {labels.get(r.recipient_id)||"paskyros "+r.recipient_id.slice(0,8)}:</strong> {r.reply_text}{r.replied_at&&" · "+new Date(r.replied_at).toLocaleString("lt-LT")}</span>}
+         {!r.purged_at&&<PushStatus status={r.push_status} code={r.push_code}/>}
+         {r.reply_text&&<span className="mt-1 block whitespace-pre-wrap break-words rounded-md bg-muted/50 p-2"><strong>Gautas atsakymas iš {labels.get(r.recipient_id)||"paskyros "+r.recipient_id.slice(0,8)}:</strong> {r.reply_text}{r.replied_at&&" · "+new Date(r.replied_at).toLocaleString("lt-LT")}<PushStatus status={r.reply_push_status} code={r.reply_push_code}/></span>}
         </p>)}
        </div>
       </article>;
