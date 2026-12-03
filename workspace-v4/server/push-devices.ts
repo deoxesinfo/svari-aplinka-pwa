@@ -4,7 +4,7 @@ import {CURRENT_ACCESS_SQL} from "../../server/sa-v3-current-access.ts";
 import {sameOriginPost} from "../../server/security/request-origin.ts";
 import {staffEligibility,staffPreviewEnabled} from "./staff-preview-guard.ts";
 import {validateReminderCommand} from "./ad-reminder-contract.mjs";
-import {sendPush} from "./web-push.mjs";
+import {sendPush,pushFailureCode} from "./web-push.mjs";
 import {pushConfig,ACTIVE_PUSH,PUSH_PREFIX} from "./push-common.mjs";
 const fail=(s,c)=>json(s,{ok:false,code:c});
 async function body(r){if(r.headers.get("content-type")?.split(";")[0].trim()!=="application/json"||!r.body)throw Error("INVALID");const reader=r.body.getReader(),buffer=new Uint8Array(4096);let n=0;try{for(;;){const {done,value}=await reader.read();if(done)break;if(n+value.length>buffer.length){await reader.cancel();throw Error("INVALID")}buffer.set(value,n);n+=value.length;}return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(buffer.subarray(0,n)));}finally{reader.releaseLock();}}
@@ -23,9 +23,9 @@ export async function pushDevices(ctx){
   const now=new Date().toISOString(),event="sa-test:"+s.id+":"+Math.floor(Date.now()/60000);
   const claim=await db.prepare("INSERT OR IGNORE INTO sa_push_outbox(id,organization_id,recipient_id,title,body,target_path,status,attempt_count,available_at,processed_at) SELECT ?,p.organization_id,p.user_id,'Bandomasis Push','','/paskyra','processing',1,?,? FROM sa_push_subscriptions p WHERE p.id=? AND p.organization_id=? AND p.user_id=? AND "+ACTIVE_PUSH).bind(event,now,now,device,org,user).run();
   if(claim.success!==true)return fail(503,"PUSH_TEST_UNCONFIRMED");if(claim.meta?.changes!==1)return fail(409,"PUSH_TEST_DEVICE_OR_RATE_LIMIT");
-  let accepted=false,gone=false;try{const sub=await db.prepare("SELECT p.endpoint,p.p256dh,p.auth_secret AS auth FROM sa_push_subscriptions p WHERE p.id=? AND p.organization_id=? AND p.user_id=? AND "+ACTIVE_PUSH).bind(device,org,user).first();if(sub){const result=await sendPush(sub,{kind:"test",tag:crypto.randomUUID()},config);accepted=result.accepted;gone=result.gone;}}catch{/* no automatic retry */}
-  const result=await db.prepare("UPDATE sa_push_outbox SET status=?,last_error_code=?,processed_at=? WHERE id=? AND organization_id=? AND recipient_id=? AND status='processing'").bind(accepted?"sent":"failed",accepted?null:gone?"PUSH_ENDPOINT_GONE":"PUSH_TEST_UNCONFIRMED",new Date().toISOString(),event,org,user).run();
-  if(result.success!==true||result.meta?.changes!==1)return fail(503,"PUSH_TEST_UNCONFIRMED");return json(200,{ok:true,accepted,gone,deliveryConfirmed:false});
+  let accepted=false,gone=false,errorCode="PUSH_SUBSCRIPTION_UNAVAILABLE";try{const sub=await db.prepare("SELECT p.endpoint,p.p256dh,p.auth_secret AS auth FROM sa_push_subscriptions p WHERE p.id=? AND p.organization_id=? AND p.user_id=? AND "+ACTIVE_PUSH).bind(device,org,user).first();if(sub){const result=await sendPush(sub,{kind:"test",tag:crypto.randomUUID()},config);accepted=result.accepted;gone=result.gone;errorCode=pushFailureCode(result.code);}}catch{errorCode="PUSH_TEST_UNCONFIRMED";}
+  const result=await db.prepare("UPDATE sa_push_outbox SET status=?,last_error_code=?,processed_at=? WHERE id=? AND organization_id=? AND recipient_id=? AND status='processing'").bind(accepted?"sent":"failed",accepted?null:errorCode,new Date().toISOString(),event,org,user).run();
+  if(result.success!==true||result.meta?.changes!==1)return fail(503,"PUSH_TEST_UNCONFIRMED");return json(200,{ok:true,accepted,gone,errorCode:accepted?null:errorCode,deliveryConfirmed:false});
  }
  let c;try{c=validateReminderCommand(raw);if(!["subscribe","unsubscribe"].includes(c.action))throw Error("INVALID")}catch{return fail(400,"PUSH_INVALID")}
  const guard="EXISTS(SELECT 1 FROM ("+CURRENT_ACCESS_SQL+") x WHERE x.organizationId=? AND x.userId=? AND (x.role='admin' OR json_extract(x.permissions_json,'$.messages') IN ('view','edit')))";

@@ -1,4 +1,4 @@
-import {sendPush} from "./web-push.mjs";import {ACTIVE_PUSH,pushConfig} from "./push-common.mjs";import {messageId} from "./message-contract.mjs";
+import {sendPush,pushFailureCode} from "./web-push.mjs";import {ACTIVE_PUSH,pushConfig} from "./push-common.mjs";import {messageId} from "./message-contract.mjs";
 const messageTitle="Gavote naują ŠA pranešimą",replyTitle="Gautas atsakymas į ŠA pranešimą";
 // Use exact receipt IDs as deterministic deduplication keys. No historic backfill or client-selected target.
 export function enqueueMessageSql(org,id,reply=false){
@@ -17,17 +17,17 @@ export async function dispatchMessagePush(db,config,{org=null,message=null,recei
  let claimed=0,accepted=0;
  for(const row of rows.results){
  const c=await db.prepare("UPDATE sa_push_outbox AS o SET status='processing',attempt_count=attempt_count+1,processed_at=? WHERE o.id=? AND o.organization_id=? AND "+where).bind(stamp,row.id,row.organization_id,...args).run();if(c.success!==true)throw Error("PUSH_CLAIM_FAILED");if(c.meta?.changes!==1)continue;claimed++;
- let n=0,complete=true;
+ let n=0,complete=true,errorCode="PUSH_PARTIAL_OR_UNCONFIRMED";
  try{
  const devices=await db.prepare("SELECT p.id,p.endpoint,p.p256dh,p.auth_secret AS auth FROM sa_push_subscriptions p JOIN sa_push_outbox o ON "+scope+" WHERE o.id=? AND o.organization_id=? AND o.status='processing' AND "+visible+" AND "+ACTIVE_PUSH+" ORDER BY p.updated_at DESC LIMIT 4").bind(row.id,row.organization_id,stamp).all();if(devices.success!==true||devices.results.length>3)throw Error("PUSH_DEVICE_LIMIT");
  for(const d of devices.results){
  // Check each subscription and receipt immediately before external send.
  const active=await db.prepare("SELECT p.endpoint,p.p256dh,p.auth_secret AS auth FROM sa_push_subscriptions p JOIN sa_push_outbox o ON "+scope+" WHERE p.id=? AND o.id=? AND o.organization_id=? AND o.status='processing' AND "+visible+" AND "+ACTIVE_PUSH).bind(d.id,row.id,row.organization_id,stamp).first();if(!active)continue;
- try{const reply=row.id.startsWith("sa-reply:"),r=await send(active,{kind:reply?"message-reply":"message",messageId:row.message_id,receiptId:row.id.split(":")[1]},config);if(r.accepted)n++;else complete=false;if(r.gone)await db.prepare("UPDATE sa_push_subscriptions SET revoked_at=?,updated_at=? WHERE id=? AND organization_id=? AND user_id=? AND endpoint=?").bind(stamp,stamp,d.id,row.organization_id,row.recipient_id,active.endpoint).run();}catch{complete=false;}
+ try{const reply=row.id.startsWith("sa-reply:"),r=await send(active,{kind:reply?"message-reply":"message",messageId:row.message_id,receiptId:row.id.split(":")[1]},config);if(r.accepted)n++;else{complete=false;errorCode=pushFailureCode(r.code,"PUSH_PARTIAL_OR_UNCONFIRMED");}if(r.gone)await db.prepare("UPDATE sa_push_subscriptions SET revoked_at=?,updated_at=? WHERE id=? AND organization_id=? AND user_id=? AND endpoint=?").bind(stamp,stamp,d.id,row.organization_id,row.recipient_id,active.endpoint).run();}catch{complete=false;}
  }
  }catch{complete=false;}
  if(n)accepted++;
- const result=await db.prepare("UPDATE sa_push_outbox SET status=?,last_error_code=?,processed_at=? WHERE id=? AND organization_id=? AND status='processing'").bind(n?"sent":"failed",complete&&n?null:"PUSH_PARTIAL_OR_UNCONFIRMED",stamp,row.id,row.organization_id).run();if(result.success!==true)throw Error("PUSH_RESULT_FAILED");
+ const result=await db.prepare("UPDATE sa_push_outbox SET status=?,last_error_code=?,processed_at=? WHERE id=? AND organization_id=? AND status='processing'").bind(n?"sent":"failed",complete&&n?null:errorCode,stamp,row.id,row.organization_id).run();if(result.success!==true)throw Error("PUSH_RESULT_FAILED");
  }
  return {claimed,accepted};
 }

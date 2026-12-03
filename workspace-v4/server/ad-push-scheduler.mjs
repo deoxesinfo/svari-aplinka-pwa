@@ -1,4 +1,4 @@
-import {sendPush} from "./web-push.mjs";
+import {sendPush,pushFailureCode} from "./web-push.mjs";
 import {validPushKey} from "./ad-reminder-contract.mjs";
 import {ADMIN_PUSH} from "./push-common.mjs";
 const active=ADMIN_PUSH;
@@ -17,7 +17,7 @@ export async function runAdPush(env,send=sendPush,now=Date.now()){
  const claim=await db.prepare("INSERT OR IGNORE INTO sa_ad_push_deliveries(organization_id,user_id,link_id,revision,subscription_id,state,claimed_at) SELECT r.organization_id,r.user_id,r.link_id,r.revision,p.id,'claimed',? FROM sa_ad_reminders r JOIN sa_push_subscriptions p ON "+identity+" WHERE "+matches+" AND p.id=? AND "+current+" AND "+active+" AND "+pending).bind(stamp,...ids,row.subscription_id,stamp).run();if(claim.success!==true)throw Error("PUSH_CLAIM_FAILED");if(claim.meta?.changes!==1)continue;claimed++;
  let result={accepted:false,gone:false};
  try{const latest=await db.prepare("SELECT p.endpoint,p.p256dh,p.auth_secret AS auth FROM sa_ad_reminders r JOIN sa_push_subscriptions p ON "+identity+" JOIN sa_recruitment_links l ON l.organization_id=r.organization_id AND l.id=r.link_id WHERE "+matches+" AND p.id=? AND "+current+" AND "+active).bind(...ids,row.subscription_id,stamp).first();if(latest){result=await send(latest,{kind:"ad-reminder",tag:row.link_id+":"+row.revision},config);}}catch{/* Ambiguous delivery must not cause duplicates. User may explicitly snooze again. */}
- if(result.accepted)accepted++;
+ if(result.accepted)accepted++;else console.warn("SA_AD_PUSH_UNCONFIRMED",pushFailureCode(result.code));
  const changed=await db.prepare("UPDATE sa_ad_push_deliveries SET state=? WHERE organization_id=? AND user_id=? AND link_id=? AND revision=? AND subscription_id=? AND state='claimed'").bind(result.accepted?"accepted":"failed",...ids,row.subscription_id).run();if(changed.success!==true)throw Error("PUSH_RESULT_UNCONFIRMED");
  // Do not delete the delivery audit. Invalid endpoint stays claimed for this cycle only.
  }
