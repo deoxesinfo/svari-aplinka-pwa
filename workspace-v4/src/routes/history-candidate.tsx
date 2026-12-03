@@ -49,7 +49,7 @@ function HistoryPage(){
   link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  };
  return <div>
-   <PageHeader title="Pakeitimų istorija" subtitle="D1 įvykių žurnalas · atskiras nuo programėlės versijų žurnalo"/>
+   <PageHeader title="Pakeitimų istorija" subtitle="Veiksmų istorija"/>
    <div className="card-surface mb-4 space-y-3 p-4">
     <div className="grid gap-3 sm:grid-cols-2">
      <label className="text-xs font-semibold">Nuo
