@@ -5,13 +5,22 @@ import {runAdPush} from "./ad-push-scheduler.mjs";
 export const SCHEDULER_ORIGINS=Object.freeze({test:"https://feat-sa-v4-photo-ui.svari-aplinka-pwa.pages.dev",production:"https://svari-aplinka-pwa.pages.dev"});
 export const SCHEDULER_PATH="/api/internal/push-tick";
 const key=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{43}$/.test(v);
-export async function schedulerAuthorized(request,env,mode){
+// Finite internal evidence only; never return it in a public HTTP response.
+export async function schedulerAuthorizationStage(request,env,mode){
  const origin=SCHEDULER_ORIGINS[mode],url=new URL(request.url);
- if(!origin||url.origin!==origin||url.pathname!==SCHEDULER_PATH||url.search||request.method!=="POST"||request.body!==null||request.headers.has("origin")||request.headers.has("cookie")||env.SA_V4_ORIGIN!==origin||env.SA_SCHEDULER_ENABLED!=="true"||!key(env.SA_SCHEDULER_SHARED_SECRET))return false;
+ if(!origin||url.origin!==origin||url.pathname!==SCHEDULER_PATH||url.search||request.method!=="POST")return "SA_SCHEDULER_AUTH_ROUTE_DENIED";
+ if(request.body!==null)return "SA_SCHEDULER_AUTH_BODY_DENIED";
+ if(request.headers.has("origin")||request.headers.has("cookie"))return "SA_SCHEDULER_AUTH_BROWSER_DENIED";
+ if(env.SA_V4_ORIGIN!==origin||env.SA_SCHEDULER_ENABLED!=="true")return "SA_SCHEDULER_AUTH_ENV_DENIED";
+ if(!key(env.SA_SCHEDULER_SHARED_SECRET))return "SA_SCHEDULER_AUTH_SERVER_KEY_DENIED";
  const a=request.headers.get("authorization")??"";
- if(!a.startsWith("Bearer ")||!key(a.slice(7)))return false;
+ if(!a.startsWith("Bearer ")||!key(a.slice(7)))return "SA_SCHEDULER_AUTH_BEARER_DENIED";
  const hash=async s=>new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s)));
- const [x,y]=await Promise.all([hash(a.slice(7)),hash(env.SA_SCHEDULER_SHARED_SECRET)]);let diff=0;for(let i=0;i<x.length;i++)diff|=x[i]^y[i];return diff===0;
+ const [x,y]=await Promise.all([hash(a.slice(7)),hash(env.SA_SCHEDULER_SHARED_SECRET)]);let diff=0;for(let i=0;i<x.length;i++)diff|=x[i]^y[i];
+ return diff===0?"SA_SCHEDULER_AUTH_OK":"SA_SCHEDULER_AUTH_KEY_MISMATCH";
+}
+export async function schedulerAuthorized(request,env,mode){
+ return (await schedulerAuthorizationStage(request,env,mode))==="SA_SCHEDULER_AUTH_OK";
 }
 export async function runPagesTick(env,mode,{message=dispatchMessagePush,ads=runAdPush}={}){
  const config=pushConfig(env);if(!config||!env.SA_DB||!SCHEDULER_ORIGINS[mode]||mode==="test"&&env.SA_PHOTOS||mode==="production"&&env.SA_TEST_R2)return {ok:false,code:"SCHEDULER_NOT_READY"};
