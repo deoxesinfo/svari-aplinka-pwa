@@ -1,0 +1,27 @@
+import {useEffect,useRef,useState} from "react";
+import {Button} from "@/components/ui/button";
+import {usePendingPhotos} from "@/lib/photo-pending";
+import {pendingPhotos,holdUpdate} from "@/lib/pwa-update-contract.mjs";
+import {currentLocation} from "@/lib/location-permission";
+import {useRouteToast} from "@/lib/route-toast";
+export function WorkerCompletion({item,refresh}:{item:any;refresh:()=>void}){
+ const [busy,setBusy]=useState(false),[gps,setGps]=useState(false),[uncertain,setUncertain]=useState(false),[error,setError]=useState("");const lock=useRef(false),controller=useRef<AbortController|null>(null),pending=usePendingPhotos(),toast=useRouteToast();
+ useEffect(()=>()=>controller.current?.abort(),[]);
+ async function complete(){
+  if(lock.current||pendingPhotos()||uncertain||item.status!=="laukia")return;
+  if(!window.confirm("Pažymėti šį darbą atliktu?"))return;
+  lock.current=true;setBusy(true);setError("");const release=holdUpdate(),c=new AbortController();controller.current=c;let attempted=false,timer:ReturnType<typeof setTimeout>|undefined;
+  try{
+   const position=gps?await currentLocation():null;if(c.signal.aborted||pendingPhotos())return;
+   timer=setTimeout(()=>c.abort(),20000);attempted=true;
+   const r=await fetch("/api/workspace/complete-job",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jobId:item.id,addressId:item.addressId,expectedUpdatedAt:item.updatedAt,position}),signal:c.signal,credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer"});
+   if(r.status===401){location.replace("/");return;}
+   const v=await r.json();if(r.status===409&&v?.ok===false){if(v.code==="GPS_POSITION_INVALID"){setGps(true);setError("Šiam objektui būtina GPS patikra.");}else if(v.code==="JOB_OWN_PHOTO_REQUIRED"){setError("Prieš užbaigdami įkelkite bent vieną savo nuotrauką.");}else if(v.code==="GPS_OUTSIDE_RADIUS"||v.code==="GPS_ACCURACY_LOW"){setGps(true);setError("GPS patikra nepavyko. Būkite prie objekto ir bandykite dar kartą.");}else{setError("Darbo užbaigimas atmestas. Atnaujinkite duomenis.");setUncertain(true);}return;}
+   if(!r.ok||v?.ok!==true||v.item?.id!==item.id||v.item.status!=="atlikta"||typeof v.item.updatedAt!=="string"||v.item.updatedAt===item.updatedAt||v.item.completedAt!==v.item.updatedAt)throw Error("UNCONFIRMED");
+   toast.success("Darbas užbaigtas");refresh();
+  }catch(e){if(!c.signal.aborted||attempted){setUncertain(attempted);setError(attempted?"Rezultatas nepatvirtintas. Prieš kartodami atnaujinkite darbą.":e instanceof Error?e.message:"GPS patikra nepavyko.");}}
+  finally{clearTimeout(timer);release();lock.current=false;if(!c.signal.aborted)setBusy(false);else if(attempted)setBusy(false);}
+ }
+ if(item.status!=="laukia")return null;
+ return <div className="space-y-2 border-t pt-3"><Button disabled={busy||pending>0||uncertain} onClick={()=>void complete()}>{busy?"Tikrinama…":gps?"Patikrinti GPS ir užbaigti":"Pažymėti atliktu"}</Button>{pending>0&&<p className="text-sm">Palaukite, kol nuotraukos bus išsaugotos.</p>}{error&&<p role="alert" className="text-sm">{error}</p>}{uncertain&&<Button variant="outline" onClick={refresh}>Atnaujinti darbą</Button>}</div>;
+}

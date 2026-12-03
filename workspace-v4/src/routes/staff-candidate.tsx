@@ -4,6 +4,7 @@ import {useWorkspace} from "@/lib/workspace";
 import {staffReadPlan,staffReadQuery} from "@/lib/staff-scope.mjs";
 import {collectPages} from "@/lib/core-client-contract.mjs";
 import {Button} from "@/components/ui/button";
+import {WorkerCompletion} from "@/components/app/WorkerCompletion";
 import {JobPhotoGallery} from "@/components/app/JobPhotoGallery";
 import {usePendingPhotos} from "@/lib/photo-pending";
 import {pendingPhotos} from "@/lib/pwa-update-contract.mjs";
@@ -64,6 +65,7 @@ function StaffReader({plan}:{plan:any}){
  {plan.kind==="jobs"&&!plan.id&&["view","edit"].includes(session.permissions.jobs)&&<Link className="text-primary text-sm underline mr-3" to="/darbai/$jobId" params={{jobId:item.id}}>Darbo informacija</Link>}
  {plan.kind==="jobs"&&plan.id&&plan.module==="jobs"&&session.role==="manager"&&<ManagerReview key={item.id+":"+item.updatedAt} item={item} refresh={()=>{if(!pendingPhotos())setRetry(x=>x+1);}}/>}
  {plan.kind==="jobs"&&plan.id&&item.addressId&&<JobPhotoGallery jobId={item.id} addressId={item.addressId}/>}
+ {plan.kind==="jobs"&&plan.id&&plan.module==="jobs"&&session.role==="worker"&&session.permissions.jobs==="edit"&&session.permissions.photos==="edit"&&<WorkerCompletion key={item.id+":"+item.updatedAt} item={item} refresh={()=>{if(!pendingPhotos())setRetry(x=>x+1);}}/>}
  {plan.kind==="jobs"&&sessionAllowsAddress(plan,item)&&<Link className="text-primary text-sm underline" to="/adresai/$addressId" params={{addressId:item.addressId}} onClick={e=>{if(pendingPhotos())e.preventDefault();}}>Objekto informacija</Link>}
  </section>)}</div>}</>;
  function sessionAllowsAddress(_plan:any,item:any){return Boolean(item.addressId)&&["view","edit"].includes(session.permissions.addresses); }
