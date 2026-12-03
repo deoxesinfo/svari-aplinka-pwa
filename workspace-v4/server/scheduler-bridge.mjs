@@ -18,7 +18,7 @@ export async function runPagesTick(env,mode,{message=dispatchMessagePush,ads=run
  let messages=null,ad=null;const codes=[];
  try{messages=await message(env.SA_DB,config,{limit:2});}catch{codes.push("SCHEDULER_MESSAGE_STAGE_UNCONFIRMED");}
  try{const row=await env.SA_DB.prepare("SELECT version FROM sa_schema_versions WHERE version='0010'").first();if(row?.version!=="0010")codes.push("SCHEDULER_REMINDER_SCHEMA_NOT_READY");else{ad=await ads({...env,SA_REMINDER_MODE:mode,SA_REMINDERS_TEST_DB:mode==="test"?env.SA_DB:undefined,SA_REMINDERS_PROD_DB:mode==="production"?env.SA_DB:undefined});if(ad?.enabled!==true)codes.push("SCHEDULER_REMINDER_STAGE_DISABLED");}}catch{codes.push("SCHEDULER_REMINDER_STAGE_UNCONFIRMED");}
- return {ok:codes.length===0,messages,ads:ad,codes};
+ return {ok:codes.length===0,messages,ads:ad,...(codes.length?{codes}:{})};
 }
 export async function workerTick(env,send=fetch,report=()=>{}){
  const origin=SCHEDULER_ORIGINS[env.SA_REMINDER_MODE];if(!origin||!key(env.SA_SCHEDULER_SHARED_SECRET)||env.SA_SCHEDULER_ENABLED!=="true")return false;
