@@ -226,3 +226,16 @@ html[data-sa-text-size="150"]{--sa-text-scale:1.5;}
 body{font-size:calc(1rem * var(--sa-text-scale,1));}
 .sa-analytics-dates input[type=date]{font-size:calc(1rem * var(--sa-text-scale,1));}
 }
+
+/* V4.5: shared address pairs and equal storage meters; native date controls must not impose intrinsic width on iOS. */
+.sa-address-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.5rem;min-width:0;max-width:100%;}
+.sa-address-dialog label,.sa-address-dialog input,.sa-address-dialog select{min-width:0;max-width:100%;box-sizing:border-box;}
+.sa-address-dialog input,.sa-address-dialog select{min-height:44px;}
+.sa-address-dialog input:disabled,.sa-address-dialog select:disabled{opacity:.65;cursor:not-allowed;background:var(--muted);color:var(--muted-foreground);}
+.sa-address-dates label{min-width:0;overflow-wrap:anywhere;}
+.sa-address-dates input[type=date]{display:block;width:100%;min-width:0;max-width:100%;padding-inline:.5rem;}
+.sa-address-dates input::-webkit-date-and-time-value{min-width:0;max-width:100%;text-align:left;}
+.sa-address-dates input::-webkit-datetime-edit{min-width:0;max-width:100%;padding:0;}
+.sa-storage-meter{min-width:0;overflow-wrap:anywhere;}
+@media(max-width:380px){.sa-address-dates{gap:.375rem;}.sa-address-dates input[type=date]{padding-inline:.25rem;font-size:14px;}}
+@media(max-width:300px){.sa-address-pair{grid-template-columns:minmax(0,1fr);}}
