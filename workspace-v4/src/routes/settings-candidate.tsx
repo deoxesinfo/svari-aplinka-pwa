@@ -1,4 +1,5 @@
 import {CoreDataGate,useCoreData} from "@/lib/core-data";
+import {SA_RELEASE_VERSION} from "@/lib/release-version";
 import {useWorkspace} from "@/lib/workspace";
 import {PageHeader,Confirm} from "@/components/app/ui-bits";
 import {Button} from "@/components/ui/button";
@@ -29,7 +30,7 @@ function SettingsPage(){
  <PhotoStorageSummary/>
  <section className="card-surface space-y-3 p-5"><h2 className="flex items-center gap-2 font-semibold"><ShieldCheck className="size-5 text-primary"/> Paskyra ir saugumas</h2><p className="text-sm text-muted-foreground">Prisijungta: {session.user.displayName||"Administratorius"}. Darbuotojų prieigos valdomos pagal paskyroms suteiktas teises.</p><Link to="/paskyra" className="text-sm font-medium text-primary underline">Mano paskyra</Link><p><Link to="/darbuotojai" className="text-sm font-medium text-primary underline">Darbuotojų prieigos</Link></p></section>
  <section className="card-surface space-y-3 p-5"><h2 className="flex items-center gap-2 font-semibold"><Download className="size-5 text-primary"/> Eksportuoti duomenis</h2><p className="text-sm text-muted-foreground">Adresų, darbų ir darbuotojų JSON kopija. Joje gali būti konfidencialių duomenų. Nuotraukos neįtraukiamos. Tai nėra visas atsarginės kopijos ar atkūrimo sprendimas.</p><Button variant="outline" disabled={busy||exporting} onClick={()=>setConfirm(true)}><Download/> Atsisiųsti JSON</Button></section>
- <section className="card-surface space-y-2 p-5"><h2 className="font-semibold">Veiksmų istorija</h2><p className="text-sm text-muted-foreground">Tik administratoriui. Saugomi audito įrašai; saugojimo politikos pakeitimai dar neaktyvūs.</p><Link to="/istorija" className="text-sm font-medium text-primary underline">Atidaryti veiksmų istoriją</Link></section>
- <section className="card-surface space-y-2 p-5"><h2 className="flex items-center gap-2 font-semibold"><Info className="size-5 text-primary"/> Apie programėlę</h2><p className="text-sm">Švari Aplinka · V4.3</p><p className="text-sm text-muted-foreground">Pranešimų ir kvietimų siuntimas priklauso nuo atskirai aktyvuojamų paslaugų.</p></section>
+ <section className="card-surface space-y-2 p-5"><h2 className="font-semibold">Veiksmų istorija</h2><p className="text-sm text-muted-foreground">Tik administratoriui.</p><Link to="/istorija" className="text-sm font-medium text-primary underline">Atidaryti veiksmų istoriją</Link></section>
+ <section className="card-surface space-y-2 p-5"><h2 className="flex items-center gap-2 font-semibold"><Info className="size-5 text-primary"/> Apie programėlę</h2><p className="text-sm">Švari Aplinka · {SA_RELEASE_VERSION}</p></section>
  </div><Confirm open={confirm} onOpenChange={setConfirm} title="Eksportuoti įmonės duomenis?" text="Faile gali būti asmens duomenų ir objektų prieigos informacijos. Laikykite jį saugiai." confirmLabel="Atsisiųsti" busy={exporting} onConfirm={download}/></div>;
 }
