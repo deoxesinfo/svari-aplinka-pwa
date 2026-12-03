@@ -36,7 +36,8 @@ export async function queueMessagePush(ctx,org,id,reply=false,{dispatch=dispatch
  const config=pushConfig(ctx.env);if(!config)return {queued:false,code:"PUSH_DISABLED"};
  try{
   const q=enqueueMessageSql(org,id,reply),r=await ctx.env.SA_DB.prepare(q.sql).bind(...q.args).run();
-  if(r.success!==true)throw Error("PUSH_QUEUE_FAILED");
+  if(r.success!==true||!Number.isInteger(r.meta?.changes))throw Error("PUSH_QUEUE_FAILED");
+  if(r.meta.changes===0)return {queued:false,code:"PUSH_NO_NEW_EVENT"};
  }catch{console.warn("SA_PUSH_QUEUE_UNCONFIRMED");return {queued:false,code:"PUSH_QUEUE_FAILED"};}
  if(typeof ctx.waitUntil!=="function")return {queued:true,code:"PUSH_WAITUNTIL_UNAVAILABLE"};
  // Start only once; if the request context cannot extend its lifetime, the existing scheduler can drain pending rows.

@@ -4,7 +4,7 @@ import {CURRENT_ACCESS_SQL} from "../../server/sa-v3-current-access.ts";
 import {sameOriginPost} from "../../server/security/request-origin.ts";
 import {staffPreviewEnabled,staffEligibility} from "./staff-preview-guard.ts";
 import {queueMessagePush} from "./message-push.mjs";
-import {ACTIVE_PUSH} from "./push-common.mjs";
+import {messagePushFields} from "./message-push-status.mjs";
 import {pushFailureCode} from "./web-push.mjs";
 import {messageCommand,messageReadQuery} from "./message-contract.mjs";
 const fail=(s:number,code:string)=>json(s,{ok:false,code});
@@ -16,7 +16,6 @@ const actor="WITH actor AS (SELECT a.* FROM ("+CURRENT_ACCESS_SQL+") a WHERE a.r
 const mcols="m.id,m.organization_id,m.sender_id,m.title,m.body,m.kind,coalesce(m.scheduled_for,m.created_at) AS scheduled_for,m.created_at";
 const rcols="r.id,r.organization_id,r.message_id,r.recipient_id,r.read_at,r.response,r.responded_at,r.reply_text,r.replied_at,r.hidden_at";
 // Only administrator outbox receipts; never expose endpoint or keys.
-const pushFields=(alias:string,user:string,reply=false)=>"CASE WHEN "+alias+".status IN ('sent','failed','processing') THEN "+alias+".status WHEN "+(reply?"r.replied_at IS NULL":"r.hidden_at IS NOT NULL OR r.read_at IS NOT NULL")+" THEN 'not_required' WHEN "+alias+".id IS NULL THEN 'no_queue' WHEN "+alias+".available_at>"+nowSql+" THEN 'scheduled' WHEN NOT EXISTS(SELECT 1 FROM sa_push_subscriptions p WHERE p.organization_id=r.organization_id AND p.user_id="+user+" AND "+ACTIVE_PUSH+") THEN 'no_active_device' ELSE 'pending' END AS "+(reply?"reply_push_status":"push_status")+", "+alias+".last_error_code AS "+(reply?"reply_push_code":"push_code");
 const eligible=" JOIN sa_users u ON u.id=e.user_id JOIN sa_account_directory d ON d.organization_id=e.organization_id AND d.user_id=e.user_id WHERE e.active=1 AND e.role IN ('admin','manager','worker') AND u.deleted_at IS NULL AND u.suspended_at IS NULL AND d.deleted_at IS NULL AND d.suspended_at IS NULL AND (d.activation_required=0 OR d.activation_completed_at IS NOT NULL) AND (SELECT count(*) FROM sa_memberships x WHERE x.user_id=e.user_id)=1";
 const outbox="selected AS (SELECT m.* FROM actor a JOIN sa_staff_messages m ON m.organization_id=a.organizationId WHERE a.role='admin' AND m.deleted_at IS NULL ORDER BY m.created_at DESC,m.id DESC LIMIT 100) ";
 async function boundedBody(request:Request){
@@ -54,7 +53,7 @@ export async function messages(ctx:any){
    const prefix=actor+", "+outbox;
    const result=await db.batch([
     stmt(prefix+"SELECT "+mcols+" FROM selected m ORDER BY m.created_at DESC,m.id DESC"),
-    stmt(prefix+"SELECT "+rcols+",NULL AS purged_at,"+pushFields("o","r.recipient_id")+","+pushFields("rp","m.sender_id",true)+" FROM selected m JOIN sa_staff_message_receipts r ON r.organization_id=m.organization_id AND r.message_id=m.id LEFT JOIN sa_push_outbox o ON o.id='sa-msg:'||r.id AND o.organization_id=r.organization_id AND o.recipient_id=r.recipient_id AND o.message_id=m.id LEFT JOIN sa_push_outbox rp ON rp.id='sa-reply:'||r.id AND rp.organization_id=r.organization_id AND rp.recipient_id=m.sender_id AND rp.message_id=m.id LIMIT 5001"),
+    stmt(prefix+"SELECT "+rcols+",NULL AS purged_at,"+messagePushFields()+","+messagePushFields(true)+" FROM selected m JOIN sa_staff_message_receipts r ON r.organization_id=m.organization_id AND r.message_id=m.id LEFT JOIN sa_push_outbox o ON o.id='sa-msg:'||r.id AND o.organization_id=r.organization_id AND o.recipient_id=r.recipient_id AND o.message_id=m.id LEFT JOIN sa_push_outbox rp ON rp.id='sa-reply:'||r.id AND rp.organization_id=r.organization_id AND rp.recipient_id=m.sender_id AND rp.message_id=m.id LIMIT 5001"),
     stmt(prefix+"SELECT r.id,r.organization_id,r.message_id,r.recipient_id,r.read_at,r.response,r.responded_at,NULL AS reply_text,r.replied_at,NULL AS hidden_at,r.purged_at FROM selected m JOIN sa_staff_message_purge_audit r ON r.organization_id=m.organization_id AND r.message_id=m.id LIMIT 5001")]);
    if(!Array.isArray(result)||result.length!==3||result.some((r:any)=>r?.success!==true||!Array.isArray(r.results))||result[0].results.length>100||result[1].results.length+result[2].results.length>5000)throw Error("MESSAGE_READ_UNCONFIRMED");
    const receipts=result[1].results.map((r:any)=>({...r,push_code:r.push_code?pushFailureCode(r.push_code):null,reply_push_code:r.reply_push_code?pushFailureCode(r.reply_push_code):null}));return ok({messages:result[0].results,receipts:[...receipts,...result[2].results]});
