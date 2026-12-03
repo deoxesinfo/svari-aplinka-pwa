@@ -56,3 +56,12 @@ export function mediaCountsQuery(ctx,accessSQL,cursor=null){
  if(cursor!==null&&(!mediaId(cursor.jobId)||!mediaId(cursor.addressId)))throw Error("MEDIA_QUERY_INVALID");
  return {sql:"SELECT m.job_id AS jobId,m.address_id AS addressId,count(*) AS count FROM ("+a.sql+") a JOIN sa_photo_metadata m ON m.organization_id=a.organizationId"+join+" WHERE m.trashed_at IS NULL AND m.purged_at IS NULL AND m.object_key=?||m.organization_id||'/'||m.id||'/full' AND m.thumbnail_key=?||m.organization_id||'/'||m.id||'/thumb'"+(cursor?" AND (m.job_id>? OR (m.job_id=? AND m.address_id>?))":"")+" GROUP BY m.job_id,m.address_id ORDER BY m.job_id,m.address_id LIMIT 201",args:[...a.args,p,p,...(cursor?[cursor.jobId,cursor.jobId,cursor.addressId]:[])]};
 }
+
+import {galleryOptions} from "../src/lib/gallery-page-contract.mjs";
+export function galleryPageQueries(ctx,accessSQL,input,now=Date.now()){
+ if(ctx.role!=="admin")throw Error("MEDIA_ACCESS_DENIED");const x=galleryOptions(input),a=actor(ctx,accessSQL),p=mediaPrefix(ctx.mediaMode);
+ const args=[...a.args,p,p];let where=" FROM ("+a.sql+") a JOIN sa_photo_metadata m ON m.organization_id=a.organizationId"+join+" WHERE m.object_key=?||m.organization_id||'/'||m.id||'/full' AND m.thumbnail_key=?||m.organization_id||'/'||m.id||'/thumb' AND "+(x.trash?"m.trashed_at IS NOT NULL AND (m.purged_at IS NULL OR m.purged_at='"+PURGE_PENDING+"')":"m.trashed_at IS NULL AND m.purged_at IS NULL");
+ if(x.addressId){where+=" AND m.address_id=?";args.push(x.addressId);}if(x.tag){where+=" AND i.tag=?";args.push(x.tag);}if(x.from){where+=" AND substr(m.created_at,1,10)>=?";args.push(x.from);}if(x.to){where+=" AND substr(m.created_at,1,10)<=?";args.push(x.to);}if(x.age){where+=" AND m.trashed_at<=?";args.push(new Date(now-x.age*86400000).toISOString());}
+ const fields="m.id,m.address_id AS addressId,m.job_id AS jobId,i.tag,i.mime_type AS mimeType,i.thumb_mime_type AS thumbMimeType,i.byte_size AS byteSize,i.thumb_byte_size AS thumbByteSize,i.width,i.height,m.created_at AS createdAt,m.trashed_at AS trashedAt,CASE WHEN m.purged_at='"+PURGE_PENDING+"' THEN 1 ELSE 0 END AS purgePending";
+ return {count:{sql:"SELECT count(*) AS total"+where,args:[...args]},page:{sql:"SELECT "+fields+where+" ORDER BY "+(x.trash?"m.trashed_at":"m.created_at")+" DESC,m.id DESC LIMIT ? OFFSET ?",args:[...args,x.size,(x.page-1)*x.size]}};
+}

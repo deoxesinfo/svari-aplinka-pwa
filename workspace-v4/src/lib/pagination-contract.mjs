@@ -1,0 +1,2 @@
+export function pageWindow(total,page,size){if(!Number.isSafeInteger(total)||total<0||![3,50,100].includes(size)||!Number.isSafeInteger(page)||page<1)throw Error("PAGE_INVALID");const pages=Math.max(1,Math.ceil(total/size)),current=Math.min(page,pages),offset=(current-1)*size;return {page:current,pages,offset,from:total?offset+1:0,to:Math.min(total,offset+size)};}
+export function pageNumbers(page,pages){return [...new Set([1,page-1,page,page+1,pages].filter(x=>x>=1&&x<=pages))].sort((a,b)=>a-b);}

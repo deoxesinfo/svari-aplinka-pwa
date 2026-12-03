@@ -3,7 +3,7 @@ import { SA_LAST_ROUTE_KEY } from "@/lib/navigation-persistence";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   LayoutDashboard, CalendarDays, ClipboardList, Building2, Images, ShieldCheck, Settings, Users, ChartNoAxesCombined,
-  PanelLeftClose, PanelLeftOpen, Menu, Sparkles, X, History, UserCircle, ScrollText, HardDrive, MessageSquare, LogOut,
+  PanelLeftClose, PanelLeftOpen, Menu, Sparkles, X, History, UserCircle, ScrollText, HardDrive, MessageSquare, LogOut, Trash2,
 } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
 import {staffReadPlan} from "@/lib/staff-scope.mjs";
@@ -27,6 +27,7 @@ export const NAV = [
   { to: "/pakeitimai", label: "Pakeitimai", icon: History },
   { to: "/istorija", label: "Istorija", icon: ScrollText },
   { to: "/paskyra", label: "Paskyra", icon: UserCircle },
+  { to: "/siuksliadeze", label: "Šiukšliadėžė", icon: Trash2 },
   { to: "/nustatymai", label: "Nustatymai", icon: Settings },
 ] as const;
 
@@ -61,7 +62,7 @@ function NavList({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate?: 
   const allowed=new Set(SA_MODULES.filter(m=>canView(m.key)&&(session.role==="admin"||m.key==="account"||m.key==="messages"||staffReadPlan(session,m.path))).map(m=>m.path));
   return (
     <nav className="flex flex-col gap-1" aria-label="Pagrindinė navigacija">
-      {NAV.filter(n=>allowed.has(n.to)).map((n) => (
+      {NAV.filter(n=>allowed.has(n.to)||n.to==="/siuksliadeze"&&session.role==="admin"&&canView("storage")).map((n) => (
         <Link
           key={n.to}
           to={n.to}

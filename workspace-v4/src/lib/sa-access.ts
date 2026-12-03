@@ -44,6 +44,7 @@ export function canView(module:SAModule):boolean{return permissionFor(module)!==
 export function canEdit(module:SAModule):boolean{return permissionFor(module)==="edit"}
 export function moduleForPath(path:string):SAModule|null{
  if(path==="/")return "overview";
+ if(path==="/siuksliadeze")return "storage";
  const item=SA_MODULES.find(m=>m.path!=="/"&&(path===m.path||path.startsWith(m.path+"/")));
  return item?.key||null;
 }

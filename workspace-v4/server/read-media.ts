@@ -124,3 +124,17 @@ export async function countMedia(ctx:any){
  const rows=r.results.slice(0,200),last=rows.at(-1);return json(200,{ok:true,rows,next:r.results.length===201?{jobId:last.jobId,addressId:last.addressId}:null});
  }catch{return fail(503,"MEDIA_READ_UNCONFIRMED");}
 }
+
+import {readGalleryOptions} from "../src/lib/gallery-page-contract.mjs";
+import {galleryPageQueries} from "./media-read-sql.mjs";
+export async function listGalleryPage(ctx:any){
+ if(ctx.request.method!=="GET")return fail(405,"METHOD_NOT_ALLOWED");
+ let opts;try{opts=readGalleryOptions(new URL(ctx.request.url).searchParams)}catch{return fail(400,"MEDIA_QUERY_INVALID")}
+ try{const a=await authorized(ctx,true);if(a instanceof Response)return a;
+ const q=galleryPageQueries(a.scope,CURRENT_ACCESS_SQL,opts);
+ const [count,page]=await a.media.db.batch([q.count,q.page].map(s=>a.media.db.prepare(s.sql).bind(...s.args)));
+ const total=count?.results?.[0]?.total;
+ if(count?.success!==true||page?.success!==true||!Number.isSafeInteger(total)||total<0||!Array.isArray(page.results)||page.results.length>opts.size)return fail(503,"MEDIA_READ_UNCONFIRMED");
+ return json(200,{ok:true,total,photos:page.results,canPurge:opts.trash&&await irreversiblePurgeEnabled(a.media.db,ctx.env,a.media.bucket)});
+ }catch{return fail(503,"MEDIA_READ_UNCONFIRMED")}
+}

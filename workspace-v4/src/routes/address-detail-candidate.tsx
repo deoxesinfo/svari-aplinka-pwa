@@ -10,6 +10,7 @@ import { AssignedSchedules } from "@/components/app/AssignedSchedules";
 import { AccessCode, Confirm, EmptyState, PageHeader, Pill } from "@/components/app/ui-bits";
 
 import { MapsLink, MapPinLink } from "@/components/app/MapsLink";
+import {AddressPhotoHistory} from "@/components/app/PagedPhotoGallery";
 import { JobRow } from "@/components/app/JobRow";
 
 import { ADDRESS_TYPE_LABEL } from "@/lib/types";
@@ -34,7 +35,7 @@ function AddressDetail(){
       <section className="card-surface space-y-4 p-5"><h2 className="text-lg font-semibold">Objekto informacija</h2><div><div className="text-xs text-muted-foreground">Laiptinių skaičius</div><div className="font-semibold">{a.entrances}</div></div><div className="rounded-lg bg-muted/50 p-3"><div className="mb-1 text-xs font-medium text-muted-foreground">Valymo kartai per savaitę</div>
 {a.type !== "teritorija" && <p className="text-sm">Laiptinės: <strong>{a.stairwellVisitsPerWeek != null ? a.stairwellVisitsPerWeek+" k." : "Nenurodyta"}</strong></p>}
 {a.type !== "laiptine" && <p className="text-sm">Teritorija: <strong>{a.territoryVisitsPerWeek != null ? a.territoryVisitsPerWeek+" k." : "Nenurodyta"}</strong></p>}</div><div><div className="mb-2 text-xs text-muted-foreground">Durų kodas (administratoriui)</div><AccessCode code={a.accessCode}/></div><div><div className="text-xs text-muted-foreground">Valymo instrukcijos</div><p className="mt-1 whitespace-pre-wrap text-sm">{a.instructions||"Instrukcijų dar nėra."}</p></div><div><div className="text-xs text-muted-foreground">Objekto pastabos</div><p className="mt-1 whitespace-pre-wrap text-sm">{a.notes||"Pastabų nėra."}</p></div></section>
-      <section className="card-surface space-y-4 p-5"><div className="flex items-center justify-between"><h2 className="text-lg font-semibold">Nuotraukų istorija</h2><Pill>V4.2</Pill></div><p className="text-sm text-muted-foreground">Nuotraukų istorija ir įkėlimas bus aktyvuoti prijungus privačią R2 saugyklą.</p></section>
+      <AddressPhotoHistory addressId={a.id}/>
     </div>
     <AssignedSchedules addressId={a.id} refreshToken={assignmentRefresh}/>
     <section className="mt-5"><div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="text-xl font-bold">Darbų istorija</h2><div className="flex flex-wrap gap-2">{!a.archivedAt&&<><Button onClick={()=>setAssign(true)}><Plus/> Sukurti darbą</Button><Button variant="outline" onClick={()=>setNewJob(true)}>Vienas darbas (sena forma)</Button></>}</div></div><div className="space-y-2">{related.length?related.map(j=><JobRow key={j.id} job={j} showDate/>):<EmptyState icon={<ClipboardList className="size-8"/>} title="Šiam adresui darbų dar nėra"/>}</div></section>

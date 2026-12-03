@@ -19,7 +19,7 @@ import {JobsCandidate} from "@/routes/jobs-candidate";
 import {CalendarCandidate} from "@/routes/calendar-candidate";
 import {AddressDetailCandidate} from "@/routes/address-detail-candidate";
 import {JobDetailCandidate} from "@/routes/job-detail-candidate";
-import {PhotosCandidate,StorageCandidate} from "@/routes/photos-candidate";
+import {PhotosCandidate,StorageCandidate,TrashCandidate} from "@/routes/photos-candidate";
 import {SettingsCandidate} from "@/routes/settings-candidate";
 import {AnalyticsCandidate} from "@/routes/analytics-candidate";
 import {InspectionsCandidate} from "@/routes/inspections-candidate";
@@ -31,8 +31,8 @@ import {PwaUpdate} from "@/components/app/PwaUpdate";
 import {PhotoCountsProvider} from "@/lib/photo-counts";
 function RouteToaster(){const path=useRouterState({select:r=>r.location.pathname});useEffect(()=>{toast.dismiss();return()=>{toast.dismiss();}},[path]);return <Toaster richColors position="top-center" visibleToasts={1} duration={3000} closeButton mobileOffset={{top:"calc(env(safe-area-inset-top) + 60px)",left:12,right:12}}/>;}
 const root=createRootRoute({component:()=> <WorkspaceGate><CoreDataProvider><PhotoCountsProvider><AppShell><PwaUpdate/><Outlet/><RouteToaster/></AppShell></PhotoCountsProvider></CoreDataProvider></WorkspaceGate>,notFoundComponent:()=> <main className="p-6">Puslapis nerastas. <Link to="/">Grįžti į apžvalgą</Link></main>});
-const active:Record<string,React.ComponentType>={"/":Dashboard,"/darbuotojai":PeopleCandidate,"/adresai":AddressesCandidate,"/darbai":JobsCandidate,"/kalendorius":CalendarCandidate,"/paskyra":AccountCandidate,"/nuotraukos":PhotosCandidate,"/saugykla":StorageCandidate,"/nustatymai":SettingsCandidate,"/analitika":AnalyticsCandidate,"/patikrinimai":InspectionsCandidate,"/pakeitimai":ChangesCandidate,"/istorija":HistoryCandidate,"/pranesimai":MessagesCandidate};
-function roleRoute(AdminPage:React.ComponentType,path:string){return function RoleRoute(){const {session}=useWorkspace();const audience=routeAudience(session,path);return audience==="admin"||audience==="account"?<AdminPage/>:audience==="staff"?(path==="/pranesimai"?<AdminPage/>:<StaffRoute/>):<p role="alert">Prieiga nesuteikta.</p>;};}
+const active:Record<string,React.ComponentType>={"/":Dashboard,"/darbuotojai":PeopleCandidate,"/adresai":AddressesCandidate,"/darbai":JobsCandidate,"/kalendorius":CalendarCandidate,"/paskyra":AccountCandidate,"/nuotraukos":PhotosCandidate,"/saugykla":StorageCandidate,"/siuksliadeze":TrashCandidate,"/nustatymai":SettingsCandidate,"/analitika":AnalyticsCandidate,"/patikrinimai":InspectionsCandidate,"/pakeitimai":ChangesCandidate,"/istorija":HistoryCandidate,"/pranesimai":MessagesCandidate};
+function roleRoute(AdminPage:React.ComponentType,path:string){return function RoleRoute(){const {session}=useWorkspace();const audience=path==="/siuksliadeze"?(session.role==="admin"?"admin":"denied"):routeAudience(session,path);return audience==="admin"||audience==="account"?<AdminPage/>:audience==="staff"?(path==="/pranesimai"?<AdminPage/>:<StaffRoute/>):<p role="alert">Prieiga nesuteikta.</p>;};}
 const routes=NAV.map(n=>createRoute({getParentRoute:()=>root,path:n.to,component:roleRoute(active[n.to]??(()=> <><PageHeader title={n.label}/><EmptyState title="Modulis dar neaktyvuotas" text="Ši funkcija dar nepasiekiama."/></>),n.to)}));
 const router=createRouter({routeTree:root.addChildren([...routes,createRoute({getParentRoute:()=>root,path:"/adresai/$addressId",component:roleRoute(AddressDetailCandidate,"/adresai")}),createRoute({getParentRoute:()=>root,path:"/darbai/$jobId",component:roleRoute(JobDetailCandidate,"/darbai")})]),history:createHashHistory()});
 const el=document.getElementById("root");if(el)createRoot(el).render(<RouterProvider router={router}/>);
