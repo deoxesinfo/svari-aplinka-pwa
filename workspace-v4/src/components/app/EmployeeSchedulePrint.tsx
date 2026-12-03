@@ -1,45 +1,12 @@
-import { createPortal } from "react-dom";
-import type { Address, Job, Person } from "@/lib/types";
-import type { DateRange } from "@/lib/employee-calendar";
-import { JOB_TYPE_LABEL, STATUS_LABEL } from "@/lib/types";
-import { fmtLong } from "@/lib/dates";
-import { jobsWithinRange } from "@/lib/employee-calendar";
-
+import {createPortal} from "react-dom";import {useState} from "react";import type {Address,Job,Person} from "@/lib/types";import {calendarRange,jobsWithinRange,type CalendarMode} from "@/lib/employee-calendar";import {JOB_TYPE_LABEL,STATUS_LABEL} from "@/lib/types";import {Dialog,DialogContent,DialogTitle,DialogDescription} from "@/components/ui/dialog";import {Button} from "@/components/ui/button";import {renderSchedulePdf} from "@/lib/schedule-pdf.mjs";import {Printer,Download,Share2} from "lucide-react";
 const scheduledTime=(job:Job)=>(job as Job & {startTime?:string}).startTime||"";
-export function EmployeeSchedulePrint({person,jobs,addresses,range}:{
- person:Person;jobs:Job[];addresses:Address[];range:DateRange
-}){
- if(typeof document==="undefined")return null;
- const addressById=new Map(addresses.map(a=>[a.id,a]));
- const rows=jobsWithinRange(jobs,range);
- return createPortal(<section id="sa-print-document" aria-label="Individualus darbuotojo grafikas">
-   <header className="sa-print-heading">
-     <div className="sa-print-brand">ŠVARI APLINKA · DARBO GRAFIKAS</div>
-     <h1>{person.name}</h1>
-     <p>{range.from===range.to?fmtLong(range.from):range.from+" – "+range.to}</p>
-     <div className="sa-print-summary">
-       <span>Viso: <strong>{rows.length}</strong></span>
-       <span>Laiptinės: <strong>{rows.filter(j=>j.type==="laiptine").length}</strong></span>
-       <span>Teritorijos: <strong>{rows.filter(j=>j.type==="teritorija").length}</strong></span>
-     </div>
-   </header>
-   <table className="sa-print-table">
-     <thead><tr><th>Data</th><th>Laikas</th><th>Adresas</th><th>Darbas</th><th>Būsena</th><th>Durų kodas</th></tr></thead>
-     <tbody>{rows.map(job=>{
-       const addr=addressById.get(job.addressId);
-       return <tr key={job.id}>
-         <td>{job.date}</td>
-         <td>{scheduledTime(job)||"—"}</td>
-         <td>{addr?addr.street+", "+addr.city:"Nežinomas adresas"}</td>
-         <td>{JOB_TYPE_LABEL[job.type]}</td>
-         <td>{STATUS_LABEL[job.status]}</td>
-         <td>{addr?.accessCode?.trim()||"—"}</td>
-       </tr>;
-     })}</tbody>
-   </table>
-   {rows.length===0&&<p className="sa-print-empty">Šiam laikotarpiui darbų nėra.</p>}
-   <footer className="sa-print-footer">
-     KONFIDENCIALU · Durų kodai skirti tik įgaliotam darbuotojui.
-   </footer>
- </section>,document.body);
+export function EmployeeSchedulePrint({person,jobs,addresses,day,initialMode,onClose}:{person:Person;jobs:Job[];addresses:Address[];day:string;initialMode:CalendarMode;onClose:()=>void}){
+ const [mode,setMode]=useState(initialMode),[error,setError]=useState("");const range=calendarRange(day,mode),addressById=new Map(addresses.map(a=>[a.id,a])),rows=jobsWithinRange(jobs,range),period=range.from===range.to?range.from:range.from+" – "+range.to;
+ const values=rows.map(job=>{const addr=addressById.get(job.addressId);return [job.date,scheduledTime(job)||"—",addr?addr.street+", "+addr.city:"Nežinomas adresas",JOB_TYPE_LABEL[job.type],STATUS_LABEL[job.status],addr?.accessCode?.trim()||"—"]});
+ const summary="Iš viso: "+rows.length+" · Laiptinės: "+rows.filter(j=>j.type==="laiptine").length+" · Teritorijos: "+rows.filter(j=>j.type==="teritorija").length;
+ const content=<><header className="sa-print-heading"><div className="sa-print-brand">ŠVARI APLINKA · DARBO GRAFIKAS</div><h1>{person.name}</h1><p>{period}</p><p>{summary}</p></header><table className="sa-print-table"><thead><tr>{["Data","Laikas","Adresas","Darbas","Būsena","Durų kodas"].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{values.map((r,i)=><tr key={rows[i].id}>{r.map((v,k)=><td key={k}>{v}</td>)}</tr>)}</tbody></table>{!rows.length&&<p>Šiam laikotarpiui darbų nėra.</p>}<footer className="sa-print-footer">KONFIDENCIALU · Durų kodai skirti tik įgaliotam darbuotojui.</footer></>;
+ function pdf(){return new File([renderSchedulePdf({name:person.name,period,summary,rows:values})],"SA-grafikas-"+range.from+"-"+range.to+".pdf",{type:"application/pdf"});}
+ function save(){setError("");try{const file=pdf(),url=URL.createObjectURL(file),a=document.createElement("a");a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000)}catch{setError("PDF paruošti nepavyko. Bandykite spausdinimo funkciją.");}}
+ function share(){setError("");try{const file=pdf();if(!navigator.canShare?.({files:[file]})){setError("Bendrinimas nepalaikomas. Išsaugokite PDF.");return;}void navigator.share({files:[file],title:"Švari Aplinka – darbo grafikas"}).catch(e=>{if(e?.name!=="AbortError")setError("Bendrinti nepavyko. Išsaugokite PDF.")})}catch{setError("PDF paruošti nepavyko.");}}
+ return <><Dialog open onOpenChange={v=>{if(!v)onClose()}}><DialogContent className="max-h-[92dvh] w-[96vw] max-w-4xl overflow-y-auto rounded-xl p-3 sm:p-5"><DialogTitle>Darbuotojo grafikas</DialogTitle><DialogDescription>Pasirinktas kalendoriaus laikotarpis. Dokumentas konfidencialus.</DialogDescription><div className="flex flex-wrap gap-2">{(["diena","savaite","menuo"] as CalendarMode[]).map(m=><Button key={m} size="sm" variant={mode===m?"default":"outline"} onClick={()=>{setMode(m);setError("")}}>{m==="diena"?"Diena":m==="savaite"?"Savaitė":"Mėnuo"}</Button>)}</div><div className="sa-print-preview overflow-x-auto rounded border bg-white p-3 text-[#17291e]">{content}</div>{error&&<p role="alert" className="text-sm text-destructive">{error}</p>}<div className="flex flex-wrap gap-2"><Button onClick={()=>{setError("");try{window.print()}catch{setError("Spausdinimas nepalaikomas. Išsaugokite PDF.")}}}><Printer/> Spausdinti (A4)</Button><Button variant="outline" onClick={save}><Download/> Išsaugoti PDF</Button><Button variant="outline" onClick={share}><Share2/> Bendrinti</Button></div></DialogContent></Dialog>{createPortal(<section id="sa-print-document" aria-label="Individualus darbuotojo grafikas">{content}</section>,document.body)}</>;
 }

@@ -202,3 +202,6 @@
 @supports (width:100dvw) {
  .sa-job-dialog { width:calc(100dvw - 1.5rem); max-width:min(32rem,calc(100dvw - 1.5rem)); }
 }
+
+/* V4.4.31 preview shares A4 document content; print CSS remains isolated. */
+.sa-print-preview .sa-print-brand{font-weight:700;color:#205c41;font-size:12px}.sa-print-preview .sa-print-heading{border-bottom:2px solid #205c41;padding-bottom:12px;margin-bottom:12px}.sa-print-preview h1{font-size:20px;font-weight:700;margin:6px 0}.sa-print-preview .sa-print-table{width:100%;border-collapse:collapse;font-size:12px;min-width:520px}.sa-print-preview .sa-print-table th{background:#e8f1eb;text-align:left}.sa-print-preview .sa-print-table td,.sa-print-preview .sa-print-table th{border:1px solid #bfcac3;padding:6px;vertical-align:top;overflow-wrap:anywhere}.sa-print-preview .sa-print-footer{margin-top:12px;font-size:10px;color:#465e4e}

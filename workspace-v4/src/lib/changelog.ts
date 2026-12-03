@@ -7,7 +7,7 @@ export type ChangeEntry = {
 };
 export type PlannedEntry = { title: string; summary: string; status: "Laukia" | "Vėlesnis etapas"; stage: string };
 
-export const CHANGELOG: ChangeEntry[] = [
+export const LEGACY_CHANGELOG: ChangeEntry[] = [
   {date:"2026-10-29",version:"V2.3.26",category:"taisymas",
    title:"Nepasirinkta personalo grupė ir pareigos, be nereikalingų etikečių",
    details:[
@@ -563,7 +563,7 @@ export const CHANGELOG: ChangeEntry[] = [
     ],
   },
 ];
-export const ROADMAP: PlannedEntry[] = [
+export const LEGACY_ROADMAP: PlannedEntry[] = [
   {title:"Darbuotojo asmeninė paskyra",summary:"Pakvietimas ir saugus darbuotojo Auth paskyros susiejimas su Personalo profiliu; matomi tik jam paskirti darbai, be prieigos prie kitų darbuotojų ar durų kodų be leidimo.",status:"Vėlesnis etapas",stage:"Po V2.2.1"},
   {title:"Papildoma kalba",summary:"Antroji programėlės kalba – pridėti tik užbaigus pagrindines funkcijas. Standartinį iPhone datos pasirinkimo kalendorių palikti.",status:"Vėlesnis etapas",stage:"Vėliau"},
   {title:"Privati nuotraukų saugykla – Cloudflare R2",summary:"Saugus nuotraukų įkėlimas, peržiūra, GPS tikrinimas serveryje ir saugojimo politika. R2 dar neprijungta.",status:"Laukia",stage:"Atskiras patvirtintas etapas"},
@@ -574,4 +574,17 @@ export const ROADMAP: PlannedEntry[] = [
   {title:"Inventoriaus apskaita",summary:"Priemonių likučiai, išdavimas, perspėjimai ir sunaudojimo statistika.",status:"Vėlesnis etapas",stage:"Planuojama"},
   {title:"Automobiliai, kuras ir draudimai",summary:"Atskiras automobilių registras, rida, TA/draudimas ir priskyrimų detalizavimas. V2.1 kol kas saugo tik transporto būdą.",status:"Vėlesnis etapas",stage:"Planuojama"},
   {title:"Analitikos gilinimas",summary:"Kokybės rodikliai ir papildomi laikotarpiai bei eksporto galimybės. Esami analitikos duomenys veikia.",status:"Vėlesnis etapas",stage:"Planuojama"},
+];
+
+export const CHANGELOG:ChangeEntry[]=[
+ {date:"2026-12-03",version:"V4.4.2",category:"taisymas",title:"Nuotraukų, grafikų ir programėlės optimizavimas",details:["11 patvirtintų pataisymų; Preview ir LIVE 440/440 testų PASS.","Nepertraukiamas fotografavimas, laikina R2 įkėlimo eilė ir faktinis versijos numeris.","Automatinis grafikų papildymas, kompaktiška adreso forma, gatvė/numeris, miesto pasirinkimas ir laiptinių/kodo laukeliai.","Navigacijos žymeklis, faktinis nuotraukų skaičius, kompaktiška analitika, aukštos raiškos nuotraukų išankstinis užkrovimas."],commits:["003e0ca55ccbb29ca1c4907a4bf002643c702f82"]},
+ {date:"2026-12-03",version:"V4.4.1",category:"taisymas",title:"Nuotraukų ir PWA naudojimo patobulinimai",details:["Bendra nuotraukų galerija, laikinos peržiūros ir saugus įkėlimo pakartojimas.","PWA versijos patikra nepertraukiant aktyvių veiksmų."],commits:["c6494f21906a7ac55fd37b83d360c1bf2560ff86"]},
+ {date:"2026-12-02",version:"V4.4",category:"funkcija",title:"Saugykla, analitika ir pranešimai",details:["R2/D1 užimtumo rodikliai, WebP fotografavimo ir viso ekrano peržiūros pataisymai.","Analitika, patikrinimai, įvykių istorija ir vidiniai pranešimai. Fizinis nuotraukų šalinimas audituojamas."],commits:["e6a87205ceafac8bfe36213d58cf57cf95b58b22"]},
+ {date:"2026-12-02",version:"V4.3",category:"infrastruktūra",title:"Izoliuota Cloudflare darbo aplinka",details:["Privati D1/R2 saugykla, WebP įkėlimas, autorizuotos nuotraukų peržiūros ir saugus trynimas.","TEST ir Production atskyrimas; ankstesni duomenys neperkelti automatiškai."],commits:["b2a6538184a0df28c3ece78b0a0210a065f20b8c"]}
+];
+export const ROADMAP:PlannedEntry[]=[
+ {title:"Telefonų Push pranešimai",summary:"V4.4.31 skelbimų priminimai; pristatymą uždarius programėlę patvirtinti realiuose įrenginiuose.",status:"Laukia",stage:"V4.4.31"},
+ {title:"GPS bandymai realiuose telefonuose",summary:"iPhone ir Android GPS, leidimai bei serverio apsaugos.",status:"Laukia",stage:"Patikra"},
+ {title:"Ilgalaikių duomenų atsarginės kopijos",summary:"Patikrinti esamą atkūrimo ir atsarginių kopijų būseną.",status:"Laukia",stage:"Patikra"},
+ ...LEGACY_ROADMAP.filter(x=>["Papildoma kalba","Inventoriaus apskaita","Automobiliai, kuras ir draudimai","Analitikos gilinimas"].includes(x.title))
 ];

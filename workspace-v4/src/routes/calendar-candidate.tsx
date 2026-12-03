@@ -1,6 +1,6 @@
 import {CoreDataGate,useCoreData,type CoreJob} from "@/lib/core-data";
 import {parseSession,workspaceAllowed} from "@/lib/session-contract.mjs";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, Plus, Printer, Users } from "lucide-react";
 import {useRouteToast} from "@/lib/route-toast";
 import { Button } from "@/components/ui/button";
@@ -23,7 +23,7 @@ function CalendarView(){
  const [mode,setMode]=useState<CalendarMode>("savaite");
  const [create,setCreate]=useState(false);
  const [personId,setPersonId]=useState("");
- const [printing,setPrinting]=useState(false);
+ const [printing,setPrinting]=useState(false),[preparing,setPreparing]=useState(false);
 
  const workers=useMemo(()=>people.filter(p=>p.role==="darbuotojas").sort((a,b)=>a.name.localeCompare(b.name,"lt")),[people]);
  const chosen=workers.find(p=>p.id===personId);
@@ -49,22 +49,15 @@ function CalendarView(){
    else setDay(shiftCalendarMonth(day,n));
  };
  const print=async()=>{
-   if(!chosen||mode==="diena"||printing)return;
+   if(!chosen||printing||preparing)return;
+   setPreparing(true);const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
    try{
-     const response=await fetch("/api/auth/access",{cache:"no-store",credentials:"same-origin",redirect:"error",referrerPolicy:"no-referrer"});
+     const response=await fetch("/api/auth/access",{signal:controller.signal,cache:"no-store",credentials:"same-origin",redirect:"error",referrerPolicy:"no-referrer"});
      if(!response.ok||!workspaceAllowed(parseSession(await response.json())))throw Error("Spausdinimas prieinamas tik administratoriui");
-     setPrinting(true); // Render paper-only content AFTER role verification, not while browsing.
-   }catch(e){toast.error(e instanceof Error?e.message:"Nepavyko paruošti spausdinimo")}
+     setPrinting(true);
+   }catch(e){toast.error("Nepavyko paruošti spausdinimo. Patikrinkite prisijungimą ir bandykite dar kartą.");}
+   finally{clearTimeout(timer);setPreparing(false)}
  };
- useEffect(()=>{
-   if(!printing)return;
-   const clear=()=>setPrinting(false);
-   window.addEventListener("afterprint",clear);
-   const frame=window.requestAnimationFrame(()=>window.print());
-   // iOS may omit afterprint; remove sensitive paper-only DOM on return.
-   const timer=window.setTimeout(clear,30000);
-   return()=>{window.cancelAnimationFrame(frame);window.clearTimeout(timer);window.removeEventListener("afterprint",clear)};
- },[printing]);
  return <div>
    <PageHeader title="Kalendorius" subtitle="Dienos, savaitės ir mėnesio valymo grafikas" actions={<Button onClick={()=>setCreate(true)}><Plus/> Pridėti darbą</Button>}/>
 
@@ -79,11 +72,11 @@ function CalendarView(){
      {chosen&&<div className="space-y-2 rounded-lg border bg-muted/30 p-3">
        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
          <span><strong>{chosen.name}</strong> · {scheduled.length} suplanuoti darbai šiame laikotarpyje</span>
-         {mode==="diena"&&<span className="text-xs text-muted-foreground">Spausdinimui pasirinkite savaitę arba mėnesį</span>}
+         
        </div>
-       {mode!=="diena"&&<>
-         <Button type="button" variant="outline" disabled={printing} onClick={()=>void print()}>
-           <Printer className="size-4"/> {printing?"Ruošiama…":"Spausdinti grafiką (A4)"}
+       {<>
+         <Button type="button" variant="outline" disabled={printing||preparing} onClick={()=>void print()}>
+           <Printer className="size-4"/> {preparing?"Ruošiama…":"Spausdinti grafiką (A4)"}
          </Button>
          <p className="text-xs font-medium text-muted-foreground">Administratoriaus spausdinime automatiškai įtraukiami objekto durų kodai. Spausdintą lapą perduokite tik įgaliotam darbuotojui.</p>
        </>}
@@ -128,7 +121,6 @@ function CalendarView(){
    <div className="space-y-2">{selected.length?selected.map(j=><JobRow key={j.id} job={j} showDate/>):
      <div className="card-surface p-7 text-center text-sm text-muted-foreground">Šiai dienai darbų nėra.</div>}</div>
    <JobFormDialog open={create} onOpenChange={setCreate} defaultDate={day}/>
-   {printing&&chosen&&mode!=="diena"&&<EmployeeSchedulePrint
-      person={chosen} jobs={filteredJobs} addresses={addresses} range={range}/>}
+   {printing&&chosen&&<EmployeeSchedulePrint person={chosen} jobs={filteredJobs} addresses={addresses} day={day} initialMode={mode} onClose={()=>setPrinting(false)}/>}
  </div>;
 }
