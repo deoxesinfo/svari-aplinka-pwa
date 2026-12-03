@@ -9,6 +9,7 @@ export function schedulerConfig(env){const mode=env.SA_REMINDER_MODE,db=mode==="
 export async function runAdPush(env,send=sendPush,now=Date.now()){
  const config=schedulerConfig(env);if(!config)return {enabled:false};const {db}=config,stamp=new Date(now).toISOString();
  const schema=await db.prepare("SELECT version FROM sa_schema_versions WHERE version='0010'").first();if(schema?.version!=="0010")throw Error("REMINDER_SCHEMA_NOT_READY");
+ const stale=new Date(now-120000).toISOString();const abandoned=await db.prepare("UPDATE sa_ad_push_deliveries SET state='failed' WHERE state='claimed' AND claimed_at<?").bind(stale).run();if(abandoned.success!==true)throw Error("PUSH_STALE_CHECK_FAILED");
  const q=await db.prepare("SELECT r.organization_id,r.user_id,r.link_id,r.revision,p.id AS subscription_id,p.endpoint,p.p256dh,p.auth FROM sa_ad_reminders r JOIN sa_ad_push_subscriptions p ON "+identity+" WHERE "+current+" AND "+active+" AND "+pending+" ORDER BY r.next_due_at,r.link_id,p.id LIMIT 8").bind(stamp).all();if(q.success!==true)throw Error("PUSH_READ_FAILED");
  let claimed=0,accepted=0;
  for(const row of q.results){const ids=[row.organization_id,row.user_id,row.link_id,row.revision];
@@ -20,6 +21,6 @@ export async function runAdPush(env,send=sendPush,now=Date.now()){
  // Do not delete the delivery audit. Invalid endpoint stays claimed for this cycle only.
  }
  // Finalize attempted cycles, including abandoned claims; never resend an ambiguous request.
- const fin=await db.prepare("UPDATE sa_ad_reminders AS r SET notified_at=? WHERE "+current+" AND EXISTS(SELECT 1 FROM sa_ad_push_deliveries d WHERE d.organization_id=r.organization_id AND d.user_id=r.user_id AND d.link_id=r.link_id AND d.revision=r.revision) AND NOT EXISTS(SELECT 1 FROM sa_ad_push_subscriptions p WHERE "+identity+" AND "+active+" AND "+pending+")").bind(stamp,stamp).run();if(fin.success!==true)throw Error("PUSH_FINALIZE_FAILED");
+ const fin=await db.prepare("UPDATE sa_ad_reminders AS r SET notified_at=? WHERE "+current+" AND EXISTS(SELECT 1 FROM sa_ad_push_deliveries d WHERE d.organization_id=r.organization_id AND d.user_id=r.user_id AND d.link_id=r.link_id AND d.revision=r.revision) AND NOT EXISTS(SELECT 1 FROM sa_ad_push_subscriptions p WHERE "+identity+" AND "+active+" AND "+pending+") AND NOT EXISTS(SELECT 1 FROM sa_ad_push_deliveries d WHERE d.organization_id=r.organization_id AND d.user_id=r.user_id AND d.link_id=r.link_id AND d.revision=r.revision AND d.state='claimed')").bind(stamp,stamp).run();if(fin.success!==true)throw Error("PUSH_FINALIZE_FAILED");
  return {enabled:true,claimed,accepted};
 }

@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { CheckCircle2, Clock3, ExternalLink, History, ListTodo, Search } from "lucide-react";
 import { PageHeader } from "@/components/app/ui-bits";
+import {previewIndicator} from "@/lib/ux-contract.mjs";
 import {SA_RELEASE_VERSION} from "@/lib/release-version";
 import { CHANGELOG, ROADMAP, LEGACY_CHANGELOG, type ChangeEntry } from "@/lib/changelog";
 
@@ -34,7 +35,7 @@ export function ChangesCandidate(){
       <div className="space-y-3">
         {filtered.map(item=><details key={item.version} className="card-surface p-4 sm:p-5" open={item===CHANGELOG[0]}>
           <summary className="cursor-pointer"><div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-md bg-primary/10 px-2 py-1 text-xs font-bold text-primary">{item.version}</span>
+            <span className="rounded-md bg-primary/10 px-2 py-1 text-xs font-bold text-primary">{item.version}</span>{item.version===SA_RELEASE_VERSION&&<span className="text-xs font-medium text-primary">{previewIndicator(location.hostname)?"TEST kandidatas":"Dabartinė versija"}</span>}
             <span className="text-xs text-muted-foreground">{item.date}</span>
             <span className="rounded-md bg-muted px-2 py-1 text-xs">{categories[item.category]}</span>
           </div>
