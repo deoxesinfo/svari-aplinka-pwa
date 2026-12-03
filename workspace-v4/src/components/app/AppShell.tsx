@@ -11,6 +11,7 @@ import { canView,canEdit,moduleForPath,useSAAccess,SA_MODULES } from "@/lib/sa-a
 import { cn } from "@/lib/utils";
 import {previewIndicator} from "@/lib/ux-contract.mjs";
 import {SA_RELEASE_VERSION} from "@/lib/release-version";
+import {readTextSize} from "@/lib/display-size.mjs";
 import {pendingPhotos} from "@/lib/pwa-update-contract.mjs";
 
 export const NAV = [
@@ -86,6 +87,7 @@ function NavList({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate?: 
 
 export function AppShell({ children }: { children: ReactNode }) {
   const {logout,session}=useWorkspace();
+  useEffect(()=>{document.documentElement.dataset.saTextSize=String(readTextSize(session.user.id,window.localStorage));return()=>{delete document.documentElement.dataset.saTextSize;};},[session.user.id]);
   const [collapsed, setCollapsed] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const isActive = useActive();

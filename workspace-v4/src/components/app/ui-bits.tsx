@@ -76,8 +76,8 @@ export const inputCls =
 export const textareaCls =
   "min-h-24 w-full rounded-md border border-input bg-card px-3 py-2 text-base sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
-export function Confirm({open,onOpenChange,title,text,confirmLabel="Ištrinti",onConfirm,busy=false}:{open:boolean;onOpenChange:(o:boolean)=>void;title:string;text?:string;confirmLabel?:string;onConfirm:()=>void|Promise<void>;busy?:boolean}){
- return <AlertDialog open={open} onOpenChange={o=>{if(!busy)onOpenChange(o);}}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{title}</AlertDialogTitle>{text&&<AlertDialogDescription>{text}</AlertDialogDescription>}</AlertDialogHeader><AlertDialogFooter><AlertDialogCancel disabled={busy}>Atšaukti</AlertDialogCancel><AlertDialogAction disabled={busy} className={buttonVariants({variant:"destructive"})} onClick={e=>{e.preventDefault();void onConfirm();}}>{busy?"Saugoma…":confirmLabel}</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>;
+export function Confirm({open,onOpenChange,title,text,confirmLabel="Ištrinti",onConfirm,busy=false,confirmVariant="destructive"}:{open:boolean;onOpenChange:(o:boolean)=>void;title:string;text?:string;confirmLabel?:string;onConfirm:()=>void|Promise<void>;busy?:boolean;confirmVariant?:"default"|"destructive"}){
+ return <AlertDialog open={open} onOpenChange={o=>{if(!busy)onOpenChange(o);}}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{title}</AlertDialogTitle>{text&&<AlertDialogDescription>{text}</AlertDialogDescription>}</AlertDialogHeader><AlertDialogFooter><AlertDialogCancel disabled={busy}>Atšaukti</AlertDialogCancel><AlertDialogAction disabled={busy} className={buttonVariants({variant:confirmVariant})} onClick={e=>{e.preventDefault();void onConfirm();}}>{busy?"Saugoma…":confirmLabel}</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>;
 }
 
 export function AccessCode({code}:{code:string}){
