@@ -3,7 +3,7 @@ self.addEventListener("install",event=>event.waitUntil(self.skipWaiting()));
 self.addEventListener("activate",event=>event.waitUntil(self.clients.claim()));
 const uuid=v=>typeof v==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(v);
 function notification(p){if(!p)return null;
- if(p.kind==="test"&&typeof p.tag==="string"&&/^sa-test:[a-f0-9-]{36}:\d{1,12}$/.test(p.tag))return {body:"Bandomasis ŠA pranešimas",tag:p.tag,path:"/workspace/#/paskyra"};
+ if(p.kind==="test"&&uuid(p.tag))return {body:"Bandomasis ŠA pranešimas",tag:"sa-test-"+p.tag,path:"/workspace/#/paskyra"};
  if(p.kind==="ad-reminder"&&typeof p.tag==="string"){const [id,rev]=p.tag.split(":");if(uuid(id)&&/^\d+$/.test(rev))return {body:"Laikas atnaujinti skelbimą",tag:"sa-ad-"+p.tag,path:"/workspace/#/darbuotojai?skelbimai=1&skelbimas="+id};}
  if(["message","message-reply"].includes(p.kind)&&uuid(p.messageId)&&uuid(p.receiptId)){const reply=p.kind==="message-reply";return {body:reply?"Gautas atsakymas į ŠA pranešimą":"Gavote naują ŠA pranešimą",tag:"sa-"+p.kind+"-"+p.receiptId,path:"/workspace/#/pranesimai?tab="+(reply?"issiusti":"gauti")+"&message="+p.messageId+(reply?"&receipt="+p.receiptId:"")};}
  return null;}

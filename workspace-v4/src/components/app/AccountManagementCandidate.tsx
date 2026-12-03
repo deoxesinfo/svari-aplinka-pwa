@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import {useCoreData} from "@/lib/core-data";
 import { SA_MODULES, type SAAccess, type SAPermissionMap } from "@/lib/sa-access";
 import { accountDeletionConfirmed } from "@/lib/account-lifecycle";
+import {staffReadPlan} from "@/lib/staff-scope.mjs";
 import {activationReadiness} from "@/lib/staff-release-contract.mjs";
 
 
@@ -15,7 +16,7 @@ type ManagedAccount = {
   active:boolean;confirmed:boolean;createdAt:string;invitedAt:string|null;suspendedAt?:string|null;awaitingPassword?:boolean;
   permissions:SAPermissionMap;personId:string|null;revision:string;state:"pending"|"active"|"suspended"|"deleted";
 };
-type ApiResponse = {ok:boolean;code?:string;accounts?:ManagedAccount[];account?:ManagedAccount;deliveryEnabled?:boolean;manualLinksEnabled?:boolean;manualLink?:string;expiresAt?:string};
+type ApiResponse = {ok:boolean;code?:string;accounts?:ManagedAccount[];account?:ManagedAccount;deliveryEnabled?:boolean;manualLinksEnabled?:boolean;livePermissionsEnabled?:boolean;manualLink?:string;expiresAt?:string};
 const LEVELS:{value:SAAccess;label:string}[]=[
   {value:"none",label:"Nėra prieigos"},
   {value:"view",label:"Peržiūrėti"},
@@ -32,7 +33,7 @@ export function AccountManagementCandidate(){
   const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState("");
   const [accounts,setAccounts]=useState<ManagedAccount[]>([]),[expanded,setExpanded]=useState("");
   const [email,setEmail]=useState(""),[personId,setPersonId]=useState("");
-  const [initialRights,setInitialRights]=useState<SAPermissionMap>({}),[menuPreview,setMenuPreview]=useState(false),[manualEnabled,setManualEnabled]=useState(false),[link,setLink]=useState<{url:string;expiresAt:string}|null>(null);
+  const [initialRights,setInitialRights]=useState<SAPermissionMap>({}),[menuPreview,setMenuPreview]=useState(false),[manualEnabled,setManualEnabled]=useState(false),[livePermissions,setLivePermissions]=useState(false),[link,setLink]=useState<{url:string;expiresAt:string}|null>(null);
   const [drafts,setDrafts]=useState<Record<string,SAPermissionMap>>({});
   const [deleteTarget,setDeleteTarget]=useState<ManagedAccount|null>(null),[deleteConfirmation,setDeleteConfirmation]=useState("");
   const lock=useRef(false);
@@ -49,7 +50,7 @@ export function AccountManagementCandidate(){
   },[]);
   const reload=useCallback(async()=>{
     setLoading(true);setError("");setAccounts([]);setDrafts({});
-    try{const data=await invoke();const list=data.accounts!;setManualEnabled(data.manualLinksEnabled===true);
+    try{const data=await invoke();const list=data.accounts!;setManualEnabled(data.manualLinksEnabled===true);setLivePermissions(data.livePermissionsEnabled===true);
       setAccounts(list);setDrafts(Object.fromEntries(list.map(a=>[a.userId,{...a.permissions}])));
     }catch{setError("Paskyrų duomenys nepatvirtinti. Atnaujinkite.");}
     finally{setLoading(false);}
@@ -92,7 +93,7 @@ export function AccountManagementCandidate(){
   };
   const save=async(a:ManagedAccount)=>{
     const permissions=Object.fromEntries(SA_MODULES.filter(m=>m.key!=="account").map(m=>[m.key,drafts[a.userId]?.[m.key]??"none"]));
-    await run({action:"permissions",userId:a.userId,revision:a.revision,permissions},"Paskyros teisės išsaugotos. Ankstesnės sesijos atšauktos.");
+    await run({action:"permissions",userId:a.userId,revision:a.revision,permissions},livePermissions?"Paskyros teisės išsaugotos; atsinaujins naudotojo įrenginyje.":"Paskyros teisės išsaugotos. Ankstesnės sesijos atšauktos.");
   };
   const toggle=async(a:ManagedAccount)=>{
     if(a.state==="deleted"||a.role==="admin")return;
@@ -105,6 +106,9 @@ export function AccountManagementCandidate(){
     await run({action:"delete",userId:a.userId,revision:a.revision,confirmation:deleteConfirmation},"Prisijungimas išjungtas. Istorija ir personalo įrašas išsaugoti.",()=>{setDeleteTarget(null);setDeleteConfirmation("");setExpanded("");});
   };
   const selectable=people.filter(p=>["darbuotojas","vadybininkas"].includes(p.role)&&["aktyvus","atostogos"].includes(p.status)&&!accounts.some(a=>a.personId===p.id));
+  const personRole=people.find(p=>p.id===personId)?.role==="vadybininkas"?"manager":"worker";
+  const menuAllowed=(m:typeof SA_MODULES[number])=>m.key==="account"||initialRights[m.key]!=="none"&&Boolean(initialRights[m.key])&&(m.key==="messages"||Boolean(staffReadPlan({role:personRole,permissions:initialRights},m.path)));
+  const supported=(k:string)=>["overview","calendar","jobs","addresses","people","messages","photos","inspections"].includes(k);
   const stateLabel={pending:"Laukia aktyvavimo",active:"Aktyvi",suspended:"Sustabdyta",deleted:"Pašalinta"};
   return <div className="space-y-5">
     <section className="card-surface space-y-4 p-5">
@@ -122,7 +126,7 @@ export function AccountManagementCandidate(){
         </label>
         <div className="sm:col-span-2 space-y-2">
           <div className="flex flex-wrap gap-2"><Button type="button" variant={menuPreview?"outline":"default"} onClick={()=>setMenuPreview(false)}>Prieigos teisės</Button><Button type="button" variant={menuPreview?"default":"outline"} onClick={()=>setMenuPreview(true)}>Meniu peržiūra</Button></div>
-          {menuPreview?<div className="rounded-lg border p-3">{SA_MODULES.filter(m=>m.key==="account"||(initialRights[m.key]??"none")!=="none").map(m=><p key={m.key} className="py-1">{m.name}</p>)}</div>:SA_MODULES.filter(m=>!["account","history"].includes(m.key)).map(m=><label key={m.key} className="grid grid-cols-[minmax(0,1fr)_minmax(0,10rem)] items-center gap-2 border-b py-2 text-sm"><span>{m.name}</span><select className="min-w-0 rounded-lg border bg-background p-2" value={initialRights[m.key]??"none"} disabled={busy} onChange={e=>setInitialRights(d=>({...d,[m.key]:e.target.value as SAAccess}))}>{LEVELS.map(p=><option key={p.value} value={p.value}>{p.label}</option>)}</select></label>)}
+          {menuPreview?<div className="rounded-lg border p-3">{SA_MODULES.filter(menuAllowed).map(m=><p key={m.key} className="py-1">{m.name}</p>)}</div>:SA_MODULES.filter(m=>!["account","history"].includes(m.key)).map(m=><label key={m.key} className="grid grid-cols-[minmax(0,1fr)_minmax(0,10rem)] items-center gap-2 border-b py-2 text-sm"><span>{m.name}{!supported(m.key)&&<small className="block text-muted-foreground">Dar neprieinama personalui</small>}</span><select className="min-w-0 rounded-lg border bg-background p-2" value={initialRights[m.key]??"none"} disabled={busy||!supported(m.key)} onChange={e=>setInitialRights(d=>({...d,[m.key]:e.target.value as SAAccess}))}>{LEVELS.map(p=><option key={p.value} value={p.value}>{p.label}</option>)}</select></label>)}
         </div>
         <Button className="sm:col-span-2" disabled={busy||loading||Boolean(error)||!personId||!email.trim()} type="submit"><MailPlus className="size-4"/> {manualEnabled?"Sukurti kvietimo nuorodą":"Parengti neaktyvuotą paskyrą"}</Button>
       </form>
@@ -157,10 +161,10 @@ export function AccountManagementCandidate(){
               {a.state==="pending"&&<p className="text-xs text-muted-foreground">{activationReadiness(a,people.find(p=>p.id===a.personId)).eligible?"Paskyra tinkama vienkartiniam kvietimui.":"Aktyvavimui trūksta tinkamo personalo ryšio."}</p>}
               <div className="space-y-2">
                 {SA_MODULES.filter(m=>m.key!=="account").map(m=><div key={m.key} className="grid grid-cols-[1fr_minmax(130px,180px)] items-center gap-3 rounded-md border-b py-2">
-                  <label htmlFor={a.userId+"-"+m.key} className="text-sm font-medium">{m.name}</label>
+                  <label htmlFor={a.userId+"-"+m.key} className="text-sm font-medium">{m.name}{!supported(m.key)&&<small className="block text-muted-foreground">Dar neprieinama personalui</small>}</label>
                   <select id={a.userId+"-"+m.key} value={drafts[a.userId]?.[m.key]||"none"}
                     onChange={e=>setDrafts(d=>({...d,[a.userId]:{...(d[a.userId]||{}),[m.key]:e.target.value as SAAccess}}))}
-                    className="min-w-0 rounded-lg border bg-background px-2 py-2 text-sm" disabled={busy}>
+                    className="min-w-0 rounded-lg border bg-background px-2 py-2 text-sm" disabled={busy||!supported(m.key)}>
                     {LEVELS.map(p=><option key={p.value} value={p.value}>{p.label}</option>)}
                   </select>
                 </div>)}

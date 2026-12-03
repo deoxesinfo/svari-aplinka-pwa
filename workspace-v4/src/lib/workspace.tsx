@@ -37,6 +37,36 @@ export function WorkspaceGate({children}:{children:ReactNode}){
   }catch{if(alive&&current===epoch.current)setStatus("Sesijos patvirtinti nepavyko.");}})();
   return()=>{alive=false;clearSAAccess();};
  },[retry]);
+ // Recheck the same signed-in staff identity and current server permissions on wake and while visible.
+ // Backend guards remain authoritative on every read/write. Changes remount the protected workspace.
+ useEffect(()=>{
+  if(!session||session.role==="admin")return;
+  let alive=true,busy=false;const current=epoch.current;
+  const check=async()=>{
+   if(!alive||busy||document.visibilityState!=="visible")return;busy=true;
+   try{
+    const r=await request("/api/auth/access");
+    if(!alive||current!==epoch.current)return;
+    if(r.status===401){clearSAAccess();setSession(null);location.replace("/");return;}
+    if(!r.ok)throw Error("ACCESS_UNAVAILABLE");
+    const value=parseSession(await r.json());
+    if(!alive||current!==epoch.current)return;
+    if(!value||value.user.id!==session.user.id||value.organization.id!==session.organization.id||value.role!==session.role)throw Error("ACCESS_CHANGED");
+    const staff=await request("/api/workspace/staff-access");
+    if(!alive||current!==epoch.current)return;
+    if(staff.status===401){clearSAAccess();setSession(null);location.replace("/");return;}
+    if(!staff.ok)throw Error("STAFF_ACCESS_DENIED");
+    const eligible=await staff.json();
+    if(!alive||current!==epoch.current)return;
+    if(eligible?.ok!==true||eligible.role!==value.role||eligible.readOnly!==true)throw Error("STAFF_ACCESS_DENIED");
+    if(JSON.stringify(value.permissions)!==JSON.stringify(session.permissions)){setSAAccess(value.role,value.permissions as SAPermissionMap);setSession(value);}
+   }catch{if(alive&&current===epoch.current){clearSAAccess();setSession(null);setStatus("Sesijos arba teisių patikra nepatvirtinta. Patikrinkite ryšį ir sesiją.");}}
+   finally{busy=false;}
+  };
+  const timer=setInterval(()=>void check(),30000),wake=()=>void check();
+  window.addEventListener("focus",wake);document.addEventListener("visibilitychange",wake);
+  return()=>{alive=false;clearInterval(timer);window.removeEventListener("focus",wake);document.removeEventListener("visibilitychange",wake);};
+ },[session]);
  async function logout(){
   ++epoch.current;clearSAAccess();setSession(null);setStatus("loading");
   try{const r=await request("/api/auth/logout","POST");
@@ -47,5 +77,5 @@ export function WorkspaceGate({children}:{children:ReactNode}){
  }
  if(!session&&status==="loading")return <main className="grid min-h-dvh place-items-center"><LoadingIndicator compact/></main>;
  if(!session)return <main className="mx-auto max-w-xl p-6"><section className="card-surface space-y-4 p-6"><h1 className="text-xl font-semibold">Švari Aplinka</h1><p role="status">{status}</p><button className="text-primary underline" onClick={()=>setRetry(n=>n+1)}>Patikrinti sesiją</button><a className="ml-4 text-primary underline" href="/">Grįžti į prisijungimą</a></section></main>;
- return <Ctx.Provider value={{session,logout}}>{children}</Ctx.Provider>;
+ return <Ctx.Provider key={session.user.id+":"+JSON.stringify(session.permissions)} value={{session,logout}}>{children}</Ctx.Provider>;
 }

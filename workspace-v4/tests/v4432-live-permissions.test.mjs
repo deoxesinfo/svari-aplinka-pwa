@@ -1,0 +1,3 @@
+import test from "node:test";import assert from "node:assert/strict";import {buildAccountBatch} from "../server/account-write-sql.mjs";
+const p={action:"permissions",org:"o",actor:"a",user:"u",event:"e",now:"2026-12-03T08:00:00Z",role:"worker",expectedRevision:"rev",permissions:{jobs:"edit"}},a="SELECT ? AS token,'a' AS userId,'o' AS organizationId,'admin' AS role";
+test("old permission action still revokes sessions by default; enabled live mode preserves them",()=>{assert.ok(buildAccountBatch(p,"hash",a).some(s=>s.kind==="sessions"));assert.ok(!buildAccountBatch({...p,preserveSessions:true},"hash",a).some(s=>s.kind==="sessions"));assert.ok(buildAccountBatch({...p,action:"suspend",preserveSessions:true},"hash",a).some(s=>s.kind==="sessions"));});

@@ -23,7 +23,7 @@ export function buildAccountBatch(p,sessionHash,accessSQL){
   if(p.initialPermissions===true)b.push({kind:"permissions",sql:"INSERT INTO sa_user_permissions(organization_id,user_id,module,access,updated_at) SELECT ?,?,key,value,? FROM json_each(?) WHERE "+audit,args:[org,user,now,JSON.stringify(p.permissions),...aa]});
  }else if(action==="permissions"){
   b.push({kind:"permissions",sql:"INSERT INTO sa_user_permissions(organization_id,user_id,module,access,updated_at) SELECT ?,?,key,value,? FROM json_each(?) WHERE "+audit+" ON CONFLICT(organization_id,user_id,module) DO UPDATE SET access=excluded.access,updated_at=excluded.updated_at",args:[org,user,now,JSON.stringify(p.permissions),...aa]});
-  b.push({kind:"sessions",sql:"UPDATE sa_sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL AND "+audit,args:[now,user,...aa]});
+  if(p.preserveSessions!==true)b.push({kind:"sessions",sql:"UPDATE sa_sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL AND "+audit,args:[now,user,...aa]});
  }else{
   const suspend=action==="suspend",remove=action==="delete",restore=action==="restore";
   b.push({kind:"user",sql:"UPDATE sa_users SET suspended_at=?,deleted_at=? WHERE id=? AND "+audit,args:[restore?null:now,remove?now:null,user,...aa]});

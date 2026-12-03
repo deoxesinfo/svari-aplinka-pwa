@@ -27,7 +27,7 @@ export async function accountAdmin(ctx){
    if(new URL(r.url).search)return json(400,{ok:false,code:"ACCOUNT_QUERY_INVALID"});
    const out=await db.prepare(ACCOUNT_SELECT+" ORDER BY u.id LIMIT 501").bind(org).all();
    if(out.success!==true||!Array.isArray(out.results)||out.results.length>500)throw Error("ACCOUNT_LIST_UNCONFIRMED");
-   return json(200,{ok:true,accounts:out.results.map(readAccount),deliveryEnabled:false,manualLinksEnabled:e.SA_ACCOUNT_TOKEN_ISSUE_ENABLED==="true"});
+   return json(200,{ok:true,accounts:out.results.map(readAccount),deliveryEnabled:false,manualLinksEnabled:e.SA_ACCOUNT_TOKEN_ISSUE_ENABLED==="true",livePermissionsEnabled:e.SA_ACCOUNT_LIVE_PERMISSIONS_ENABLED==="true"});
   }
   let cmd;
   try{cmd=await body(r);if(!cmd||typeof cmd!=="object"||Array.isArray(cmd))throw Error("ACCOUNT_COMMAND_INVALID");}catch{return json(400,{ok:false,code:"ACCOUNT_COMMAND_INVALID"});}
@@ -48,6 +48,7 @@ export async function accountAdmin(ctx){
   let plan;
   try{plan=prepareAccount(cmd,{id:actor,org},target,person,{user:crypto.randomUUID(),event:crypto.randomUUID()},new Date().toISOString());}
   catch(err){const code=err instanceof Error&&/^ACCOUNT_[A-Z_]+$/.test(err.message)?err.message:"ACCOUNT_COMMAND_INVALID";return json(["ACCOUNT_CONFLICT","ACCOUNT_DELETED","ACCOUNT_STATE_INVALID"].includes(code)?409:400,{ok:false,code});}
+  if(plan.action==="permissions"&&e.SA_ACCOUNT_LIVE_PERMISSIONS_ENABLED==="true")plan={...plan,preserveSessions:true};
   const batch=buildAccountBatch(plan,await sha256(token),CURRENT_ACCESS_SQL);
   const out=await db.batch(batch.map(s=>db.prepare(s.sql).bind(...s.args)));
   const confirmed=confirmAccountBatch(batch,out,plan.action);

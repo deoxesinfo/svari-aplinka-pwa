@@ -1,0 +1,26 @@
+import {pushConfig} from "./push-common.mjs";
+import {dispatchMessagePush} from "./message-push.mjs";
+import {runAdPush} from "./ad-push-scheduler.mjs";
+export const SCHEDULER_ORIGINS=Object.freeze({test:"https://feat-sa-v4-photo-ui.svari-aplinka-pwa.pages.dev",production:"https://svari-aplinka-pwa.pages.dev"});
+export const SCHEDULER_PATH="/api/internal/push-tick";
+const key=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{43}$/.test(v);
+export async function schedulerAuthorized(request,env,mode){
+ const origin=SCHEDULER_ORIGINS[mode],url=new URL(request.url);
+ if(!origin||url.origin!==origin||url.pathname!==SCHEDULER_PATH||url.search||request.method!=="POST"||request.body!==null||request.headers.has("origin")||request.headers.has("cookie")||env.SA_V4_ORIGIN!==origin||env.SA_SCHEDULER_ENABLED!=="true"||!key(env.SA_SCHEDULER_SHARED_SECRET))return false;
+ const a=request.headers.get("authorization")??"";
+ if(!a.startsWith("Bearer ")||!key(a.slice(7)))return false;
+ const hash=async s=>new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s)));
+ const [x,y]=await Promise.all([hash(a.slice(7)),hash(env.SA_SCHEDULER_SHARED_SECRET)]);let diff=0;for(let i=0;i<x.length;i++)diff|=x[i]^y[i];return diff===0;
+}
+export async function runPagesTick(env,mode,{message=dispatchMessagePush,ads=runAdPush}={}){
+ const config=pushConfig(env);if(!config||!env.SA_DB||!SCHEDULER_ORIGINS[mode]||mode==="test"&&env.SA_PHOTOS||mode==="production"&&env.SA_TEST_R2)return {ok:false,code:"SCHEDULER_NOT_READY"};
+ let messages=null,ad=null,ok=true;
+ try{messages=await message(env.SA_DB,config,{limit:2});}catch{ok=false;}
+ try{const row=await env.SA_DB.prepare("SELECT version FROM sa_schema_versions WHERE version='0010'").first();if(row?.version==="0010")ad=await ads({...env,SA_REMINDER_MODE:mode,SA_REMINDERS_TEST_DB:mode==="test"?env.SA_DB:undefined,SA_REMINDERS_PROD_DB:mode==="production"?env.SA_DB:undefined});}catch{ok=false;}
+ return {ok,messages,ads:ad};
+}
+export async function workerTick(env,send=fetch){
+ const origin=SCHEDULER_ORIGINS[env.SA_REMINDER_MODE];if(!origin||!key(env.SA_SCHEDULER_SHARED_SECRET)||env.SA_SCHEDULER_ENABLED!=="true")return false;
+ const r=await send(origin+SCHEDULER_PATH,{method:"POST",redirect:"error",headers:{authorization:"Bearer "+env.SA_SCHEDULER_SHARED_SECRET}});
+ return r.ok;
+}
