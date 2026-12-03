@@ -1,4 +1,5 @@
 import {pushConfig} from "./push-common.mjs";
+import {blockedRedirect,networkFailure} from "./push-network.mjs";
 import {dispatchMessagePush} from "./message-push.mjs";
 import {runAdPush} from "./ad-push-scheduler.mjs";
 export const SCHEDULER_ORIGINS=Object.freeze({test:"https://feat-sa-v4-photo-ui.svari-aplinka-pwa.pages.dev",production:"https://svari-aplinka-pwa.pages.dev"});
@@ -19,8 +20,10 @@ export async function runPagesTick(env,mode,{message=dispatchMessagePush,ads=run
  try{const row=await env.SA_DB.prepare("SELECT version FROM sa_schema_versions WHERE version='0010'").first();if(row?.version==="0010")ad=await ads({...env,SA_REMINDER_MODE:mode,SA_REMINDERS_TEST_DB:mode==="test"?env.SA_DB:undefined,SA_REMINDERS_PROD_DB:mode==="production"?env.SA_DB:undefined});}catch{ok=false;}
  return {ok,messages,ads:ad};
 }
-export async function workerTick(env,send=fetch){
+export async function workerTick(env,send=fetch,report=()=>{}){
  const origin=SCHEDULER_ORIGINS[env.SA_REMINDER_MODE];if(!origin||!key(env.SA_SCHEDULER_SHARED_SECRET)||env.SA_SCHEDULER_ENABLED!=="true")return false;
- const r=await send(origin+SCHEDULER_PATH,{method:"POST",redirect:"error",headers:{authorization:"Bearer "+env.SA_SCHEDULER_SHARED_SECRET}});
- return r.ok;
+ try{const r=await send(origin+SCHEDULER_PATH,{method:"POST",redirect:"manual",headers:{authorization:"Bearer "+env.SA_SCHEDULER_SHARED_SECRET}});
+ if(blockedRedirect(r)){report("SCHEDULER_REDIRECT_BLOCKED");return false;}
+ if(r.ok!==true){report(Number.isInteger(r.status)&&r.status>=100&&r.status<=599?"SCHEDULER_HTTP_"+r.status:"SCHEDULER_UNCONFIRMED");return false;}return true;
+ }catch(e){report("SCHEDULER_"+networkFailure(e));return false;}
 }

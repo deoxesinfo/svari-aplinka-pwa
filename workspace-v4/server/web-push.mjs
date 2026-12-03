@@ -1,5 +1,6 @@
 // RFC 8291 aes128gcm and RFC 8292 VAPID. No provider SDK, no external script.
 import {pushEndpoint,validPushKey} from "./ad-reminder-contract.mjs";
+import {blockedRedirect,networkFailure} from "./push-network.mjs";
 const enc=new TextEncoder(),b=s=>enc.encode(s),subtle=()=>crypto.subtle;
 export const un64=s=>Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
 export const base64url=a=>btoa(String.fromCharCode(...new Uint8Array(a))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");
@@ -17,7 +18,7 @@ export async function encryptPush(payload,sub){
 // Isolate-local reuse only: never persist JWTs or secrets to D1/R2.
 const vapidCache=new Map(),CACHE_LIMIT=32,REUSE_MS=11*60*60*1000;
 const knownReasons=new Set(["BadTtl","BadUrgency","BadWebPushRequest","BadWebPushTopic","VapidPkHashMismatch","IdleTimeout","BadAuthorizationHeader","BadJwtToken","BadVapidPublicKey","BadPath","MethodNotAllowed","PayloadTooLarge","TooManyRequests","InternalServerError","ServiceUnavailable","Shutdown"]);
-const safeLocalCodes=new Set(["PUSH_ENDPOINT_INVALID","PUSH_PAYLOAD_INVALID","PUSH_AUTH_INVALID","VAPID_CONFIG_INVALID","VAPID_KEY_MISMATCH","VAPID_SIGNATURE_INVALID","PUSH_VAPID_FAILED","PUSH_ENCRYPTION_FAILED","PUSH_NETWORK_FAILED","PUSH_TIMEOUT","PUSH_SUBSCRIPTION_UNAVAILABLE","PUSH_TEST_UNCONFIRMED","PUSH_PARTIAL_OR_UNCONFIRMED"]);
+const safeLocalCodes=new Set(["PUSH_ENDPOINT_INVALID","PUSH_PAYLOAD_INVALID","PUSH_AUTH_INVALID","VAPID_CONFIG_INVALID","VAPID_KEY_MISMATCH","VAPID_SIGNATURE_INVALID","PUSH_VAPID_FAILED","PUSH_ENCRYPTION_FAILED","PUSH_NETWORK_FAILED","PUSH_NETWORK_DNS","PUSH_NETWORK_TLS","PUSH_NETWORK_CONNECTION","PUSH_NETWORK_TYPE_ERROR","PUSH_REDIRECT_BLOCKED","PUSH_TIMEOUT","PUSH_SUBSCRIPTION_UNAVAILABLE","PUSH_TEST_UNCONFIRMED","PUSH_PARTIAL_OR_UNCONFIRMED"]);
 export function pushFailureCode(value,fallback="PUSH_TEST_UNCONFIRMED"){
  if(typeof value!=="string")return fallback;
  if(safeLocalCodes.has(value))return value;
@@ -60,8 +61,9 @@ export async function sendPush(sub,payload,config,send=fetch){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
  const message=payload?.kind==="message"||payload?.kind==="message-reply";
  try{
-  const r=await send(sub.endpoint,{method:"POST",redirect:"error",signal:controller.signal,headers:{Authorization:authorization,TTL:message?"3600":"300",Urgency:["test","message","message-reply","ad-reminder"].includes(payload?.kind)?"high":"normal","Content-Encoding":"aes128gcm","Content-Type":"application/octet-stream"},body});
+  const r=await send(sub.endpoint,{method:"POST",redirect:"manual",signal:controller.signal,headers:{Authorization:authorization,TTL:message?"3600":"300",Urgency:["test","message","message-reply","ad-reminder"].includes(payload?.kind)?"high":"normal","Content-Encoding":"aes128gcm","Content-Type":"application/octet-stream"},body});
+  if(blockedRedirect(r))return fail("PUSH_REDIRECT_BLOCKED");
   if([200,201,202].includes(r.status))return {accepted:true,gone:false};
   return fail(await providerCode(r),r.status===404||r.status===410);
- }catch(e){return fail(controller.signal.aborted||e?.name==="AbortError"?"PUSH_TIMEOUT":"PUSH_NETWORK_FAILED");}finally{clearTimeout(timer);}
+ }catch(e){return fail(networkFailure(e,controller.signal.aborted));}finally{clearTimeout(timer);}
 }

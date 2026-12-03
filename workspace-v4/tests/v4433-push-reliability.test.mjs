@@ -23,7 +23,7 @@ test("VAPID signed key and audience independently verified; reuse and expiry",as
 test("send encrypts with independent receiver; message and test headers; no actual network",async()=>{
  const f=fixture(),payload={kind:"message",messageId:"synthetic"};
  const result=await sendPush(f.sub,payload,f.cfg,async(url,o)=>{
-  assert.equal(url,endpoint);assert.equal(o.method,"POST");assert.equal(o.redirect,"error");assert.equal(o.headers.TTL,"3600");assert.equal(o.headers.Urgency,"high");assert.equal(o.headers["Content-Encoding"],"aes128gcm");
+  assert.equal(url,endpoint);assert.equal(o.method,"POST");assert.equal(o.redirect,"manual");assert.equal(o.headers.TTL,"3600");assert.equal(o.headers.Urgency,"high");assert.equal(o.headers["Content-Encoding"],"aes128gcm");
   const e=Buffer.from(o.body),salt=e.subarray(0,16),sender=e.subarray(21,86);
   assert.equal(e.readUInt32BE(16),4096);assert.equal(e[20],65);
   const shared=f.receiver.computeSecret(sender),ikm=hkdfSync("sha256",shared,f.auth,Buffer.concat([Buffer.from("WebPush: info\0"),f.receiver.getPublicKey(),sender]),32);
@@ -52,3 +52,5 @@ test("VAPID mismatch, invalid secret and invalid subscription fail before extern
  assert.equal((await sendPush({...sub,auth:"bad"},{kind:"test"},cfg,no)).code,"PUSH_AUTH_INVALID");
  assert.equal((await sendPush({...sub,endpoint:"https://example.invalid/"},{kind:"test"},cfg,no)).code,"PUSH_ENDPOINT_INVALID");
 });
+
+test("push sends once and rejects redirects without exposing Location or raw exception",async()=>{const {sub,cfg}=fixture();for(const status of [301,302,303,307,308]){let calls=0;const r=await sendPush(sub,{kind:"test"},cfg,async(u,o)=>{calls++;assert.equal(u,endpoint);assert.equal(o.redirect,"manual");return new Response(null,{status,headers:{location:"https://private.invalid/secret"}});});assert.deepEqual(r,{accepted:false,gone:false,code:"PUSH_REDIRECT_BLOCKED"});assert.equal(calls,1);}assert.equal((await sendPush(sub,{kind:"test"},cfg,async()=>{throw new TypeError("DNS lookup failed: private");})).code,"PUSH_NETWORK_DNS");assert.equal(pushFailureCode("PUSH_NETWORK_DNS"),"PUSH_NETWORK_DNS");});
