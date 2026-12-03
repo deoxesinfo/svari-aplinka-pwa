@@ -1,0 +1,28 @@
+import {dispatch} from "../../server/sa-v4-auth.ts";
+import {json,cookieValue,sha256} from "../../server/sa-v3-access.ts";
+import {CURRENT_ACCESS_SQL} from "../../server/sa-v3-current-access.ts";
+import {sameOriginPost} from "../../server/security/request-origin.ts";
+import {staffEligibility,staffPreviewEnabled} from "./staff-preview-guard.ts";
+import {validateReminderCommand} from "./ad-reminder-contract.mjs";
+import {pushConfig,ACTIVE_PUSH,PUSH_PREFIX} from "./push-common.mjs";
+const fail=(s,c)=>json(s,{ok:false,code:c});
+async function body(r){if(r.headers.get("content-type")?.split(";")[0].trim()!=="application/json"||!r.body)throw Error("INVALID");const reader=r.body.getReader(),buffer=new Uint8Array(4096);let n=0;try{for(;;){const {done,value}=await reader.read();if(done)break;if(n+value.length>buffer.length){await reader.cancel();throw Error("INVALID")}buffer.set(value,n);n+=value.length;}return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(buffer.subarray(0,n)));}finally{reader.releaseLock();}}
+export async function pushDevices(ctx){
+ const r=ctx.request,e=ctx.env;if(!["GET","POST"].includes(r.method)||new URL(r.url).search)return fail(405,"METHOD_NOT_ALLOWED");if(r.method==="POST"&&!sameOriginPost(r))return fail(403,"ORIGIN_DENIED");
+ const token=cookieValue(r);if(!token)return fail(401,"LOGIN_REQUIRED");const access=await dispatch({...ctx,request:new Request(r.url,{method:"GET",headers:{cookie:r.headers.get("cookie")||""}})},"access");if(access.status!==200)return access;const a=await access.json();if(a?.ok!==true||!["view","edit"].includes(a.permissions?.messages))return fail(403,"PUSH_ACCESS_DENIED");
+ if(a.role!=="admin"){if(!staffPreviewEnabled(ctx))return fail(403,"PUSH_ACCESS_DENIED");const staff=await staffEligibility({...ctx,request:new Request(new URL("/api/workspace/staff-access",r.url),{headers:{cookie:r.headers.get("cookie")||""}})});if(staff.status!==200)return staff;}
+ const config=pushConfig(e),db=e.SA_DB,hash=await sha256(token),org=a.organization.id,user=a.user.id;
+ try{
+ // Disabled mode does not query or write Push tables.
+ if(!config)return r.method==="GET"?json(200,{ok:true,enabled:false,registered:false,publicKey:null}):fail(503,"PUSH_DISABLED");
+ const s=await db.prepare("SELECT s.id FROM sa_sessions s JOIN ("+CURRENT_ACCESS_SQL+") a ON a.userId=s.user_id WHERE s.session_token_hash=? AND a.organizationId=? AND a.userId=?").bind(hash,hash,org,user).first();if(!s?.id)return fail(401,"LOGIN_REQUIRED");const device=PUSH_PREFIX+s.id;
+ if(r.method==="GET"){const q=await db.prepare("SELECT p.id FROM sa_push_subscriptions p WHERE p.id=? AND p.organization_id=? AND p.user_id=? AND "+ACTIVE_PUSH).bind(device,org,user).first();return json(200,{ok:true,enabled:true,registered:!!q,publicKey:config.publicKey});}
+ let c;try{c=validateReminderCommand(await body(r));if(!["subscribe","unsubscribe"].includes(c.action))throw Error("INVALID")}catch{return fail(400,"PUSH_INVALID")}
+ const guard="EXISTS(SELECT 1 FROM ("+CURRENT_ACCESS_SQL+") x WHERE x.organizationId=? AND x.userId=? AND (x.role='admin' OR json_extract(x.permissions_json,'$.messages') IN ('view','edit')))";
+ const auth=[hash,org,user],now=new Date().toISOString();
+ if(c.action==="unsubscribe"){const q=await db.prepare("UPDATE sa_push_subscriptions SET revoked_at=?,updated_at=? WHERE id=? AND organization_id=? AND user_id=? AND endpoint=? AND "+guard).bind(now,now,device,org,user,c.endpoint,...auth).run();return q.success===true?json(200,{ok:true}):fail(503,"PUSH_UNCONFIRMED");}
+ // A device endpoint may never be reassigned to a different account. Rotate an expired session only on the same account.
+ const q=await db.prepare("INSERT INTO sa_push_subscriptions(id,organization_id,user_id,endpoint,p256dh,auth_secret,created_at,updated_at,revoked_at) SELECT ?,?,?,?,?,?,?,?,NULL WHERE "+guard+" AND NOT EXISTS(SELECT 1 FROM sa_push_subscriptions p WHERE p.endpoint=? AND (p.organization_id<>? OR p.user_id<>? OR (p.id<>? AND "+ACTIVE_PUSH+"))) ON CONFLICT(organization_id,user_id,endpoint) DO UPDATE SET id=excluded.id,p256dh=excluded.p256dh,auth_secret=excluded.auth_secret,updated_at=excluded.updated_at,revoked_at=NULL WHERE sa_push_subscriptions.id GLOB 'sa-device:*'").bind(device,org,user,c.endpoint,c.p256dh,c.auth,now,now,...auth,c.endpoint,org,user,device).run();
+ return q.success===true&&q.meta?.changes===1?json(200,{ok:true}):fail(409,"PUSH_DEVICE_CONFLICT");
+ }catch{return fail(503,"PUSH_UNCONFIRMED")}
+}

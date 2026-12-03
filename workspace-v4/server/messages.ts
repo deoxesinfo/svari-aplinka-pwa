@@ -3,6 +3,7 @@ import {json,cookieValue,sha256} from "../../server/sa-v3-access.ts";
 import {CURRENT_ACCESS_SQL} from "../../server/sa-v3-current-access.ts";
 import {sameOriginPost} from "../../server/security/request-origin.ts";
 import {staffPreviewEnabled,staffEligibility} from "./staff-preview-guard.ts";
+import {queueMessagePush} from "./message-push.mjs";
 import {messageCommand,messageReadQuery} from "./message-contract.mjs";
 const fail=(s:number,code:string)=>json(s,{ok:false,code});
 const nowSql="strftime('%Y-%m-%dT%H:%M:%fZ','now')";
@@ -76,6 +77,7 @@ export async function messages(ctx:any){
   const receipts=actor+"INSERT INTO sa_staff_message_receipts(id,organization_id,message_id,recipient_id,created_at) SELECT json_extract(j.value,'$.id'),a.organizationId,m.id,json_extract(j.value,'$.recipient'),? FROM actor a JOIN sa_staff_messages m ON m.organization_id=a.organizationId AND m.sender_id=a.userId AND m.id=? AND m.created_at=? CROSS JOIN json_each(?) j WHERE a.role='admin' AND NOT EXISTS(SELECT 1 FROM sa_staff_message_receipts old WHERE old.organization_id=m.organization_id AND old.message_id=m.id) AND NOT EXISTS(SELECT 1 FROM sa_staff_message_purge_audit old WHERE old.organization_id=m.organization_id AND old.message_id=m.id)";
   const out=await db.batch([stmt(insert,[v.requestId,v.title,v.body,v.kind,date,now.toISOString(),recipients,v.recipients.length]),stmt(receipts,[now.toISOString(),v.requestId,now.toISOString(),pairs])]);
   if(!Array.isArray(out)||out.length!==2||out.some((r:any)=>r.success!==true)||out[0].meta?.changes!==1||out[1].meta?.changes!==v.recipients.length)return fail(409,"MESSAGE_SEND_UNCONFIRMED");
+  queueMessagePush(ctx,org,v.requestId);
   return ok({id:v.requestId});
  }
  if(["hide","purge"].includes(v.action)&&!canEdit)return fail(403,"MESSAGE_EDIT_DENIED");
@@ -95,6 +97,6 @@ export async function messages(ctx:any){
  else if(v.action==="reply"){set="reply_text=?,replied_at=?,read_at=coalesce(read_at,?)";args=[v.text,time,time];extra=" AND r.hidden_at IS NULL AND r.reply_text IS NULL";}
  else{set=v.hide?"hidden_at=?":"hidden_at=NULL";args=v.hide?[time]:[];extra=" AND r.hidden_at IS "+(v.hide?"NULL":"NOT NULL");}
  const result=await stmt(actor+"UPDATE sa_staff_message_receipts AS r SET "+set+" WHERE "+own+extra,[...args,v.id]).run();
- if(result.success!==true||result.meta?.changes!==1)return fail(409,"MESSAGE_STATE_CONFLICT");return ok({id:v.id});
+ if(result.success!==true||result.meta?.changes!==1)return fail(409,"MESSAGE_STATE_CONFLICT");if(v.action==="reply")queueMessagePush(ctx,org,v.id,true);return ok({id:v.id});
  }catch{return fail(503,"MESSAGE_UNCONFIRMED");}
 }

@@ -1,2 +1,2 @@
-import {runAdPush} from "../../workspace-v4/server/ad-push-scheduler.mjs";
-export default {fetch(){return new Response("Not found",{status:404})},scheduled(_event,env,ctx){ctx.waitUntil(runAdPush(env));}};
+import {runAdPush,schedulerConfig} from "../../workspace-v4/server/ad-push-scheduler.mjs";import {dispatchMessagePush} from "../../workspace-v4/server/message-push.mjs";
+export default {fetch(){return new Response("Not found",{status:404})},scheduled(_event,env,ctx){ctx.waitUntil((async()=>{const cfg=schedulerConfig(env);if(!cfg)return;await dispatchMessagePush(cfg.db,cfg);const schema=await cfg.db.prepare("SELECT version FROM sa_schema_versions WHERE version='0010'").first();if(schema?.version==="0010")await runAdPush(env);})());}};

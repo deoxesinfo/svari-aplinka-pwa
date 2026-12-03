@@ -1,0 +1,1 @@
+import {pushDevices} from "../../../workspace-v4/server/push-devices.ts";import {previewOnly} from "../../../workspace-v4/server/core-preview-guard.ts";export const onRequest=previewOnly(pushDevices);
