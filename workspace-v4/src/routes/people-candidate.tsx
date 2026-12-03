@@ -1,6 +1,7 @@
 import { CoreDataGate, useCoreData, type CorePerson } from "@/lib/core-data";
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect,useMemo, useState, type FormEvent } from "react";
 import { Archive, BriefcaseBusiness, CalendarDays, ExternalLink, History, Pencil, Phone, Plus, RotateCcw, Search, Trash2, Users } from "lucide-react";
+import {AdReminderCards} from "@/components/app/AdReminderCards";
 import {useRouteToast} from "@/lib/route-toast";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -28,7 +29,8 @@ const newPerson=():PersonInput=>({
 function PeoplePage(){
  const toast=useRouteToast();
   const {data:{people,jobs,addresses,recruitmentLinks,schedules:workAssignments},busy,mutate}=useCoreData();
-  const [tab,setTab]=useState<Tab>("personalas");
+  const [tab,setTab]=useState<Tab>(()=>location.hash.includes("skelbimai=1")?"skelbimai":"personalas");
+  useEffect(()=>{const wake=()=>{if(location.hash.includes("skelbimai=1"))setTab("skelbimai")};window.addEventListener("hashchange",wake);return()=>window.removeEventListener("hashchange",wake)},[]);
   const [search,setSearch]=useState("");
   const [filter,setFilter]=useState("visi");
   const [editing,setEditing]=useState<CorePerson|null>(null);
@@ -156,16 +158,7 @@ function PeoplePage(){
           <div><Button type="submit" disabled={busy}><Plus/> Pridėti nuorodą</Button></div>
         </form>
       </div>
-      {recruitmentLinks.length ? <div className="space-y-2">
-        {recruitmentLinks.map(link=><article key={link.id} className="card-surface flex flex-wrap items-start gap-3 p-4">
-          <div className="min-w-0 flex-1"><p className="font-semibold">{link.title}</p>
-            <p className="truncate text-xs text-muted-foreground">{link.url}</p>
-            {link.notes&&<p className="mt-1 whitespace-pre-wrap text-sm">{link.notes}</p>}
-          </div>
-          <a className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground" href={link.url} target="_blank" rel="noopener noreferrer"><ExternalLink className="size-4"/> Atidaryti</a>
-          <Button size="icon" variant="ghost" title="Pašalinti nuorodą" onClick={()=>setRemoveLinkId(link.id)}><Trash2 className="size-4"/></Button>
-        </article>)}
-      </div>:<EmptyState icon={<BriefcaseBusiness className="size-8"/>} title="Skelbimų nuorodų dar nėra" text="Pridėkite naudojamos skelbimų platformos nuorodą."/>}
+      {recruitmentLinks.length?<AdReminderCards links={recruitmentLinks} onRemove={setRemoveLinkId}/>:<EmptyState icon={<BriefcaseBusiness className="size-8"/>} title="Skelbimų nuorodų dar nėra" text="Pridėkite naudojamos skelbimų platformos nuorodą."/>}
       <p className="mt-4 text-xs text-muted-foreground">Nuorodos saugomos įmonės D1 duomenų bazėje. Nepateikite slaptažodžių.</p>
     </>:<>
       <div className="mb-4 grid gap-2 sm:grid-cols-[2fr_1fr]">
