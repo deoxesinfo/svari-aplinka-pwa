@@ -15,7 +15,7 @@ type ManagedAccount = {
   active:boolean;confirmed:boolean;createdAt:string;invitedAt:string|null;suspendedAt?:string|null;awaitingPassword?:boolean;
   permissions:SAPermissionMap;personId:string|null;revision:string;state:"pending"|"active"|"suspended"|"deleted";
 };
-type ApiResponse = {ok:boolean;code?:string;accounts?:ManagedAccount[];account?:ManagedAccount;deliveryEnabled?:boolean};
+type ApiResponse = {ok:boolean;code?:string;accounts?:ManagedAccount[];account?:ManagedAccount;deliveryEnabled?:boolean;manualLinksEnabled?:boolean;manualLink?:string;expiresAt?:string};
 const LEVELS:{value:SAAccess;label:string}[]=[
   {value:"none",label:"Nėra prieigos"},
   {value:"view",label:"Peržiūrėti"},
@@ -32,6 +32,7 @@ export function AccountManagementCandidate(){
   const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState("");
   const [accounts,setAccounts]=useState<ManagedAccount[]>([]),[expanded,setExpanded]=useState("");
   const [email,setEmail]=useState(""),[personId,setPersonId]=useState("");
+  const [initialRights,setInitialRights]=useState<SAPermissionMap>({}),[menuPreview,setMenuPreview]=useState(false),[manualEnabled,setManualEnabled]=useState(false),[link,setLink]=useState<{url:string;expiresAt:string}|null>(null);
   const [drafts,setDrafts]=useState<Record<string,SAPermissionMap>>({});
   const [deleteTarget,setDeleteTarget]=useState<ManagedAccount|null>(null),[deleteConfirmation,setDeleteConfirmation]=useState("");
   const lock=useRef(false);
@@ -48,7 +49,7 @@ export function AccountManagementCandidate(){
   },[]);
   const reload=useCallback(async()=>{
     setLoading(true);setError("");setAccounts([]);setDrafts({});
-    try{const data=await invoke();const list=data.accounts!;
+    try{const data=await invoke();const list=data.accounts!;setManualEnabled(data.manualLinksEnabled===true);
       setAccounts(list);setDrafts(Object.fromEntries(list.map(a=>[a.userId,{...a.permissions}])));
     }catch{setError("Paskyrų duomenys nepatvirtinti. Atnaujinkite.");}
     finally{setLoading(false);}
@@ -63,7 +64,31 @@ export function AccountManagementCandidate(){
   };
   const prepare=async(e:FormEvent)=>{
     e.preventDefault();if(!personId||!email.trim())return;
-    await run({action:"prepare",personId,email:email.trim()},"Paskyros įrašas parengtas. Kvietimas neišsiųstas.",()=>{setPersonId("");setEmail("");});
+    if(lock.current)return;lock.current=true;setBusy(true);setLink(null);
+    let account:ManagedAccount|undefined;
+    try{
+      const permissions=Object.fromEntries(SA_MODULES.filter(m=>m.key!=="account").map(m=>[m.key,initialRights[m.key]??"none"]));
+      account=(await invoke({action:"prepare",personId,email:email.trim(),permissions})).account!;
+      setPersonId("");setEmail("");setInitialRights({});setExpanded(account.userId);
+      if(manualEnabled){const result=await invoke({action:"invite",userId:account.userId,revision:account.revision});showLink(result);}
+      else toast.success("Paskyra parengta; kvietimo nuorodų funkcija dar neaktyvi.");
+    }catch{toast.error(account?"Paskyra sukurta. Kvietimas nepatvirtintas; generuokite jį paskyros kortelėje.":"Paskyros sukūrimas nepatvirtintas. Patikrinkite sąrašą.");}
+    finally{await reload();lock.current=false;setBusy(false);}
+  };
+  function showLink(result:ApiResponse){
+    if(typeof result.manualLink!=="string"||typeof result.expiresAt!=="string")throw Error("LINK_UNCONFIRMED");
+    const u=new URL(result.manualLink);
+    if(u.origin!==location.origin||!["/account/activate","/account/reset"].includes(u.pathname)||!/^#token=[A-Za-z0-9_-]{43}$/.test(u.hash)||u.search||!Number.isFinite(Date.parse(result.expiresAt)))throw Error("LINK_UNCONFIRMED");
+    setLink({url:u.href,expiresAt:result.expiresAt});toast.success("Vienkartinė nuoroda sukurta");
+  }
+  async function generate(a:ManagedAccount){
+    if(lock.current||!manualEnabled)return;
+    if(!window.confirm("Sukurti naują vienkartinę nuorodą? Ankstesnė šios paskirties nuoroda nebegalios."))return;
+    lock.current=true;setBusy(true);setLink(null);
+    try{showLink(await invoke({action:a.state==="pending"?"invite":"reset_password",userId:a.userId,revision:a.revision}));}
+    catch{toast.error("Nuorodos sukūrimas nepatvirtintas. Patikrinkite paskyrą.");}
+    finally{await reload();lock.current=false;setBusy(false);}
+
   };
   const save=async(a:ManagedAccount)=>{
     const permissions=Object.fromEntries(SA_MODULES.filter(m=>m.key!=="account").map(m=>[m.key,drafts[a.userId]?.[m.key]??"none"]));
@@ -84,7 +109,7 @@ export function AccountManagementCandidate(){
   return <div className="space-y-5">
     <section className="card-surface space-y-4 p-5">
       <h2 className="flex items-center gap-2 text-lg font-semibold"><MailPlus className="size-5"/> Parengti naudotojo paskyrą</h2>
-      <p className="text-sm text-muted-foreground">Registracija nevieša. Paskyra susiejama su esamu personalo įrašu, rolė nustatoma pagal personalo rolę. Pradinės modulių teisės – „Nėra prieigos“. Kvietimai ir slaptažodžių aktyvavimas dar neprijungti.</p>
+      <p className="text-sm text-muted-foreground">Registracija nevieša. Paskyra susiejama su esamu personalo įrašu, rolė nustatoma pagal personalo rolę. Teises pasirinkite prieš sukurdami kvietimą. Nepasirinkti moduliai paslėpti.</p>
       <form onSubmit={prepare} className="grid gap-3 sm:grid-cols-2">
         <label className="space-y-1 text-sm font-medium">Darbuotojas arba vadybininkas
           <select required disabled={busy||loading||Boolean(error)} value={personId} onChange={e=>setPersonId(e.target.value)} className="w-full rounded-lg border bg-background p-3">
@@ -95,9 +120,13 @@ export function AccountManagementCandidate(){
         <label className="space-y-1 text-sm font-medium">El. paštas
           <input type="email" required disabled={busy} className="w-full rounded-lg border bg-background p-3" value={email} onChange={e=>setEmail(e.target.value)} autoComplete="off" placeholder="darbuotojas@example.com"/>
         </label>
-        <Button className="sm:col-span-2" disabled={busy||loading||Boolean(error)||!personId||!email.trim()} type="submit"><MailPlus className="size-4"/> Parengti neaktyvuotą paskyrą</Button>
+        <div className="sm:col-span-2 space-y-2">
+          <div className="flex flex-wrap gap-2"><Button type="button" variant={menuPreview?"outline":"default"} onClick={()=>setMenuPreview(false)}>Prieigos teisės</Button><Button type="button" variant={menuPreview?"default":"outline"} onClick={()=>setMenuPreview(true)}>Meniu peržiūra</Button></div>
+          {menuPreview?<div className="rounded-lg border p-3">{SA_MODULES.filter(m=>m.key==="account"||(initialRights[m.key]??"none")!=="none").map(m=><p key={m.key} className="py-1">{m.name}</p>)}</div>:SA_MODULES.filter(m=>!["account","history"].includes(m.key)).map(m=><label key={m.key} className="grid grid-cols-[minmax(0,1fr)_minmax(0,10rem)] items-center gap-2 border-b py-2 text-sm"><span>{m.name}</span><select className="min-w-0 rounded-lg border bg-background p-2" value={initialRights[m.key]??"none"} disabled={busy} onChange={e=>setInitialRights(d=>({...d,[m.key]:e.target.value as SAAccess}))}>{LEVELS.map(p=><option key={p.value} value={p.value}>{p.label}</option>)}</select></label>)}
+        </div>
+        <Button className="sm:col-span-2" disabled={busy||loading||Boolean(error)||!personId||!email.trim()} type="submit"><MailPlus className="size-4"/> {manualEnabled?"Sukurti kvietimo nuorodą":"Parengti neaktyvuotą paskyrą"}</Button>
       </form>
-      <p className="text-xs text-muted-foreground">Joks laiškas, aktyvavimo nuoroda ar slaptažodis nesukuriamas. Susietos paskyros pakartotinai kurti negalima.</p>
+      <p className="text-xs text-muted-foreground">Nuorodą persiųskite tik konkrečiam gavėjui. Laiškas automatiškai nesiunčiamas. Susietos paskyros pakartotinai kurti negalima.</p>
     </section>
 
     <section className="card-surface space-y-3 p-5">
@@ -125,7 +154,7 @@ export function AccountManagementCandidate(){
           </button>
           {expanded===a.userId&&<div className="space-y-3 border-t p-3">
             {a.role==="admin"?<p className="text-sm">Administratoriaus teisės pilnos ir čia nekeičiamos.</p>:a.state==="deleted"?<p className="text-sm">Prisijungimas pašalintas, istoriniai ryšiai išsaugoti. Šiame etape paskyros atkurti negalima.</p>:<>
-              {a.state==="pending"&&<p className="text-xs text-muted-foreground">{activationReadiness(a,people.find(p=>p.id===a.personId)).eligible?"Paskyra tinkama kvietimui. Kvietimų pristatymas dar neįjungtas.":"Aktyvavimui trūksta tinkamo personalo ryšio."}</p>}
+              {a.state==="pending"&&<p className="text-xs text-muted-foreground">{activationReadiness(a,people.find(p=>p.id===a.personId)).eligible?"Paskyra tinkama vienkartiniam kvietimui.":"Aktyvavimui trūksta tinkamo personalo ryšio."}</p>}
               <div className="space-y-2">
                 {SA_MODULES.filter(m=>m.key!=="account").map(m=><div key={m.key} className="grid grid-cols-[1fr_minmax(130px,180px)] items-center gap-3 rounded-md border-b py-2">
                   <label htmlFor={a.userId+"-"+m.key} className="text-sm font-medium">{m.name}</label>
@@ -137,6 +166,7 @@ export function AccountManagementCandidate(){
                 </div>)}
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                {manualEnabled&&["pending","active"].includes(a.state)&&<Button variant="outline" disabled={busy} onClick={()=>void generate(a)}><Copy className="size-4"/>{a.state==="pending"?"Sukurti kvietimo nuorodą":"Atkurti slaptažodį"}</Button>}
                 <Button onClick={()=>void save(a)} disabled={busy}><Check className="size-4"/> Išsaugoti teises</Button>
                 <Button variant="outline" disabled={busy} onClick={()=>void toggle(a)}>
                   {a.active?<Lock className="size-4"/>:<Unlock className="size-4"/>}
@@ -151,6 +181,7 @@ export function AccountManagementCandidate(){
         </div>)}</div>}
     </section>
 
+    <Dialog open={Boolean(link)} onOpenChange={open=>{if(!open)setLink(null)}}><DialogContent><DialogHeader><DialogTitle>Vienkartinė nuoroda</DialogTitle><DialogDescription>Galioja iki {link?new Date(link.expiresAt).toLocaleString("lt-LT"):""}. Siųskite tik numatytam gavėjui.</DialogDescription></DialogHeader><input aria-label="Kvietimo nuoroda" readOnly value={link?.url??""} onFocus={e=>e.target.select()} className="min-w-0 w-full rounded border p-2 text-sm"/><Button onClick={async()=>{if(!link)return;try{await navigator.clipboard.writeText(link.url);toast.success("Nuoroda nukopijuota");}catch{toast.error("Pažymėkite nuorodą ir nukopijuokite rankiniu būdu.");}}}><Copy className="size-4"/> Kopijuoti nuorodą</Button></DialogContent></Dialog>
     <Dialog open={Boolean(deleteTarget)} onOpenChange={open=>{if(!open&&!busy){setDeleteTarget(null);setDeleteConfirmation("");}}}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>

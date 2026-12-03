@@ -2,6 +2,7 @@ import {dispatch} from "../../server/sa-v4-auth.ts";
 import {json,cookieValue,sha256} from "../../server/sa-v3-access.ts";
 import {CURRENT_ACCESS_SQL} from "../../server/sa-v3-current-access.ts";
 import {configuredAuthOrigin,sameOriginPost} from "../../server/security/request-origin.ts";
+import {issueManualAccountToken} from "../../server/sa-v3-account-tokens.ts";
 import {targetRow} from "./core-target.mjs";
 import {prepareAccount,readAccount} from "./account-contract.mjs";
 import {ACCOUNT_SELECT,buildAccountBatch,confirmAccountBatch} from "./account-write-sql.mjs";
@@ -26,7 +27,7 @@ export async function accountAdmin(ctx){
    if(new URL(r.url).search)return json(400,{ok:false,code:"ACCOUNT_QUERY_INVALID"});
    const out=await db.prepare(ACCOUNT_SELECT+" ORDER BY u.id LIMIT 501").bind(org).all();
    if(out.success!==true||!Array.isArray(out.results)||out.results.length>500)throw Error("ACCOUNT_LIST_UNCONFIRMED");
-   return json(200,{ok:true,accounts:out.results.map(readAccount),deliveryEnabled:false});
+   return json(200,{ok:true,accounts:out.results.map(readAccount),deliveryEnabled:false,manualLinksEnabled:e.SA_ACCOUNT_TOKEN_ISSUE_ENABLED==="true"});
   }
   let cmd;
   try{cmd=await body(r);if(!cmd||typeof cmd!=="object"||Array.isArray(cmd))throw Error("ACCOUNT_COMMAND_INVALID");}catch{return json(400,{ok:false,code:"ACCOUNT_COMMAND_INVALID"});}
@@ -36,6 +37,13 @@ export async function accountAdmin(ctx){
    const out=await db.prepare(ACCOUNT_SELECT+" AND m.user_id=? LIMIT 2").bind(org,cmd.userId).all();
    if(out.success!==true||!Array.isArray(out.results)||out.results.length>1)throw Error("ACCOUNT_TARGET_UNCONFIRMED");
    if(out.results.length)target=readAccount(out.results[0]);
+  }
+  if(cmd.action==="invite"||cmd.action==="reset_password"){
+   if(Object.keys(cmd).sort().join(",")!=="action,revision,userId"||!target||target.revision!==cmd.revision||target.role==="admin"||target.state!==(cmd.action==="invite"?"pending":"active"))return json(409,{ok:false,code:"ACCOUNT_CONFLICT"});
+   const link=await issueManualAccountToken(ctx,org,target.userId,cmd.action,cmd.revision);
+   if(!link.ok)return json(409,{ok:false,code:"TOKEN_NOT_ISSUED"});
+   const url=new URL(cmd.action==="invite"?"/account/activate":"/account/reset",r.url);url.hash="token="+link.token;
+   return json(200,{ok:true,account:target,deliveryEnabled:false,manualLink:url.href,expiresAt:link.expiresAt});
   }
   let plan;
   try{plan=prepareAccount(cmd,{id:actor,org},target,person,{user:crypto.randomUUID(),event:crypto.randomUUID()},new Date().toISOString());}

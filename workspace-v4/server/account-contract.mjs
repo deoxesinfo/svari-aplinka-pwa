@@ -24,9 +24,10 @@ export function readAccount(row){
 export function prepareAccount(command,actor,target,person,ids,now){
  if(!obj(command)||!uuid(actor?.id)||!uuid(actor?.org)||!uuid(ids?.event)||typeof now!=="string"||!Number.isFinite(Date.parse(now)))throw Error("ACCOUNT_COMMAND_INVALID");
  if(command.action==="prepare"){
-  strictKeys(command,["action","personId","email"]);
+  const initialPermissions=Object.hasOwn(command,"permissions");
+  strictKeys(command,initialPermissions?["action","personId","email","permissions"]:["action","personId","email"]);
   if(!uuid(command.personId)||!uuid(ids.user)||ids.user===actor.id||!person||person.id!==command.personId||!["darbuotojas","vadybininkas"].includes(person.role)||!["aktyvus","atostogos"].includes(person.status)||typeof person.updatedAt!=="string"||typeof person.name!=="string"||!person.name.trim())throw Error("ACCOUNT_PERSON_INVALID");
-  return {action:"prepare",org:actor.org,actor:actor.id,user:ids.user,event:ids.event,now,personId:person.id,personRevision:person.updatedAt,personRole:person.role,personStatus:person.status,email:normalizeEmail(command.email),name:person.name,role:person.role==="darbuotojas"?"worker":"manager",permissions:permissions()};
+  return {action:"prepare",org:actor.org,actor:actor.id,user:ids.user,event:ids.event,now,personId:person.id,personRevision:person.updatedAt,personRole:person.role,personStatus:person.status,email:normalizeEmail(command.email),name:person.name,role:person.role==="darbuotojas"?"worker":"manager",permissions:permissions(initialPermissions?command.permissions:{}),initialPermissions};
  }
  if(!["permissions","suspend","restore","delete"].includes(command.action))throw Error("ACCOUNT_COMMAND_INVALID");
  strictKeys(command,command.action==="permissions"?["action","userId","revision","permissions"]:command.action==="delete"?["action","userId","revision","confirmation"]:["action","userId","revision"]);

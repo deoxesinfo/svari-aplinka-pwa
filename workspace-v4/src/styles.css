@@ -178,7 +178,7 @@
 /* Mobile charts and dates must retain spacing/width on Safari. */
 /* V2.3.22: iOS form controls have intrinsic min-content widths; constrain both fields. */
 .sa-analytics-dates { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); column-gap:16px; width:100%; max-width:100%; min-width:0; }
-.sa-analytics-dates label {display:flex;flex-direction:column;min-width:0;max-width:100%;overflow:hidden;}
+.sa-analytics-dates label {display:flex;flex-direction:column;min-width:0;max-width:100%;overflow:visible;}
 .sa-analytics-dates input {display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;min-height:44px;font-size:16px; padding:8px;overflow:hidden;}
 .sa-analytics-dates input::-webkit-date-and-time-value {min-width:0;max-width:100%;text-align:left;}
 .sa-analytics-dates input::-webkit-datetime-edit {min-width:0;max-width:100%;}
@@ -205,3 +205,5 @@
 
 /* V4.4.31 preview shares A4 document content; print CSS remains isolated. */
 .sa-print-preview .sa-print-brand{font-weight:700;color:#205c41;font-size:12px}.sa-print-preview .sa-print-heading{border-bottom:2px solid #205c41;padding-bottom:12px;margin-bottom:12px}.sa-print-preview h1{font-size:20px;font-weight:700;margin:6px 0}.sa-print-preview .sa-print-table{width:100%;border-collapse:collapse;font-size:12px;min-width:520px}.sa-print-preview .sa-print-table th{background:#e8f1eb;text-align:left}.sa-print-preview .sa-print-table td,.sa-print-preview .sa-print-table th{border:1px solid #bfcac3;padding:6px;vertical-align:top;overflow-wrap:anywhere}.sa-print-preview .sa-print-footer{margin-top:12px;font-size:10px;color:#465e4e}
+
+.sa-analytics-dates input[type=date]{-webkit-appearance:none;appearance:none;display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;border-radius:.5rem;}

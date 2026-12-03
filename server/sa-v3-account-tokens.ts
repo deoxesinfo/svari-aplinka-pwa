@@ -29,3 +29,23 @@ export async function issueAccountToken(ctx:TokenContext, organizationId:string,
   return {ok:true,token:material.token,expiresAt,tokenId:material.id};
  }catch{return {ok:false,code:"TOKEN_ISSUE_UNCONFIRMED"};}
 }
+
+// Explicit administrator-only manual handoff; old non-rotating issuance remains unchanged.
+// Insert and invalidate previous links atomically. No token plaintext is persisted.
+export async function issueManualAccountToken(ctx:any,organizationId:string,userId:string,purpose:TokenPurpose,revision:string):Promise<Result>{
+ const denied:Result={ok:false,code:"TOKEN_NOT_ISSUED"};
+ if(!ctx.env?.SA_DB||ctx.env.SA_ACCOUNT_TOKEN_ISSUE_ENABLED!=="true"||!sameOriginPost(ctx.request)||!UUID.test(organizationId)||!UUID.test(userId)||!UUID.test(revision)||!["invite","reset_password"].includes(purpose))return denied;
+ const adminSession=cookieValue(ctx.request);if(!adminSession)return denied;
+ try{
+  const material=await newSessionMaterial(),expiresAt=new Date(Date.now()+(purpose==="invite"?1440:30)*60000).toISOString();
+  const sql=ISSUE_ACCOUNT_TOKEN_SQL.replace("AND NOT EXISTS (SELECT 1 FROM sa_account_tokens t WHERE t.user_id=m.user_id\n AND t.purpose=? AND t.used_at IS NULL AND t.expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now'))","AND EXISTS (SELECT 1 FROM sa_person_accounts pa JOIN sa_people p ON p.organization_id=pa.organization_id AND p.id=pa.person_id WHERE pa.organization_id=m.organization_id AND pa.user_id=m.user_id AND p.deleted_at IS NULL AND p.status IN ('aktyvus','atostogos') AND json_extract(p.data_json,'$.role')=CASE m.role WHEN 'manager' THEN 'vadybininkas' ELSE 'darbuotojas' END) AND COALESCE((SELECT e.id FROM sa_account_lifecycle_events e WHERE e.organization_id=m.organization_id AND e.subject_user_id=m.user_id ORDER BY e.rowid DESC LIMIT 1),'')=?");
+  if(sql===ISSUE_ACCOUNT_TOKEN_SQL)return denied;
+  const db=ctx.env.SA_DB,now=new Date().toISOString();
+  const out=await db.batch([
+   db.prepare(sql).bind(material.id,purpose,material.tokenHash,expiresAt,organizationId,userId,purpose,purpose,revision,await sha256(adminSession)),
+   db.prepare("UPDATE sa_account_tokens SET used_at=? WHERE organization_id=? AND user_id=? AND purpose=? AND id<>? AND used_at IS NULL AND EXISTS (SELECT 1 FROM sa_account_tokens fresh WHERE fresh.id=? AND fresh.organization_id=? AND fresh.user_id=? AND fresh.purpose=? AND fresh.token_hash=? AND fresh.used_at IS NULL)").bind(now,organizationId,userId,purpose,material.id,material.id,organizationId,userId,purpose,material.tokenHash)
+  ]);
+  if(!Array.isArray(out)||out.length!==2||out.some(r=>r?.success!==true)||out[0]?.meta?.changes!==1||out[0]?.results?.[0]?.id!==material.id)return denied;
+  return {ok:true,token:material.token,expiresAt,tokenId:material.id};
+ }catch{return {ok:false,code:"TOKEN_ISSUE_UNCONFIRMED"};}
+}

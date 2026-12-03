@@ -62,7 +62,7 @@ function NavList({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate?: 
   const allowed=new Set(SA_MODULES.filter(m=>canView(m.key)&&(session.role==="admin"||m.key==="account"||m.key==="messages"||staffReadPlan(session,m.path))).map(m=>m.path));
   return (
     <nav className="flex flex-col gap-1" aria-label="Pagrindinė navigacija">
-      {NAV.filter(n=>allowed.has(n.to)||n.to==="/siuksliadeze"&&session.role==="admin"&&canView("storage")).map((n) => (
+      {NAV.filter(n=>n.to!=="/istorija"&&(allowed.has(n.to)||n.to==="/siuksliadeze"&&session.role==="admin"&&canView("storage"))).map((n) => (
         <Link
           key={n.to}
           to={n.to}

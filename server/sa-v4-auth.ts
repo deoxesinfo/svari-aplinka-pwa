@@ -11,7 +11,7 @@ import {envAdminMode,envAdminConfigured,envAdminExists,envAdminLogin,adminConfig
 const fail=(status,code)=>json(status,{ok:false,code});
 const TOKEN=/^[A-Za-z0-9_-]{43}$/;
 // Query parameters are ignored for normal authentication; invitation/bootstrap stays strict.
-const originOK=(r,e,action)=>configuredAuthOrigin(r,e.SA_V4_ORIGIN)&&(!['bootstrap','redeem'].includes(action)||!new URL(r.url).search);
+const originOK=(r,e,action)=>configuredAuthOrigin(r,e.SA_V4_ORIGIN)&&(!['bootstrap','redeem','reset'].includes(action)||!new URL(r.url).search);
 async function readRedeem(r){
  if(r.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase()!=='application/json'||!r.body)return null;
  const reader=r.body.getReader(),buffer=new Uint8Array(4096);let offset=0;
@@ -23,7 +23,7 @@ async function readRedeem(r){
 export async function dispatch(ctx,action){
  const {request:r,env:e}=ctx;
  if(!originOK(r,e,action))return action==='status'&&r.method==='GET'?json(403,{ok:false,code:'ORIGIN_DENIED',originDiagnostic:originDiagnostic(r,e)}):fail(403,'ORIGIN_DENIED');
- if(!['bootstrap','status','login','admin-login','access','logout','redeem'].includes(action))return fail(404,'NOT_FOUND');
+ if(!['bootstrap','status','login','admin-login','access','logout','redeem','reset'].includes(action))return fail(404,'NOT_FOUND');
  const envMode=envAdminMode(e);
  if(action==='admin-login')return envMode?envAdminLogin(ctx):fail(404,'NOT_FOUND');
  if(action==='bootstrap')return envMode?fail(503,'BOOTSTRAP_DISABLED'):bootstrap(ctx);
@@ -31,7 +31,7 @@ export async function dispatch(ctx,action){
  try{
   enabled=envMode?envAdminConfigured(e):await authValidated(e);
   if(action==='status'&&r.method==='GET')return json(200,{ok:true,enabled,bootstrapAvailable:envMode?false:await bootstrapAvailable(e),...(envMode&&!enabled?{code:adminConfigIssue(e)||'ADMIN_CONFIG_INVALID'}:{})});
-  if(envMode&&enabled&&['login','redeem'].includes(action)&&!await envAdminExists(e)&&!await authValidated(e))return fail(503,'AUTH_DISABLED');
+  if(envMode&&enabled&&['login','redeem','reset'].includes(action)&&!await envAdminExists(e)&&!await authValidated(e))return fail(503,'AUTH_DISABLED');
  }catch{return fail(503,'AUTH_STATUS_UNCONFIRMED');}
  if(!enabled)return fail(503,'AUTH_DISABLED');
  if(action==='status')return fail(405,'METHOD_NOT_ALLOWED');
@@ -43,9 +43,10 @@ export async function dispatch(ctx,action){
  try{
   const digest=await sha256(input.token),budget=await reserveLoginBudget(e.SA_DB,e.SA_LOGIN_RATE_SECRET,r.headers.get('cf-connecting-ip')||'','redeem-'+digest);
   if(!budget.allowed)return fail(budget.status,'TRY_LATER');
-  const target=await e.SA_DB.prepare(ELIGIBLE_TOKEN_SQL).bind(digest,'invite').first();
+  const purpose=action==='reset'?'reset_password':'invite';
+  const target=await e.SA_DB.prepare(ELIGIBLE_TOKEN_SQL).bind(digest,purpose).first();
   if(!target)return fail(400,'TOKEN_INVALID');
-  const result=await redeemAccountToken(e.SA_DB,'true','invite',input.token,input.password);
+  const result=await redeemAccountToken(e.SA_DB,'true',purpose,input.token,input.password);
   return result.ok?json(200,{ok:true,email:target.email}):fail(result.code==='TOKEN_INVALID'?400:503,'REDEMPTION_UNCONFIRMED');
  }catch{return fail(503,'REDEMPTION_UNCONFIRMED');}
 }

@@ -20,6 +20,7 @@ export function buildAccountBatch(p,sessionHash,accessSQL){
   b.push({kind:"membership",sql:"INSERT INTO sa_memberships(organization_id,user_id,role,active) SELECT ?,?,?,1 WHERE "+audit,args:[org,user,p.role,...aa]});
   b.push({kind:"directory",sql:"INSERT INTO sa_account_directory(organization_id,user_id,email,display_name,invited_by,activation_required,activation_completed_at) SELECT ?,?,?,?,?,1,NULL WHERE "+audit,args:[org,user,p.email,p.name,actor,...aa]});
   b.push({kind:"personLink",sql:"INSERT INTO sa_person_accounts(organization_id,person_id,user_id) SELECT ?,?,? WHERE "+audit,args:[org,p.personId,user,...aa]});
+  if(p.initialPermissions===true)b.push({kind:"permissions",sql:"INSERT INTO sa_user_permissions(organization_id,user_id,module,access,updated_at) SELECT ?,?,key,value,? FROM json_each(?) WHERE "+audit,args:[org,user,now,JSON.stringify(p.permissions),...aa]});
  }else if(action==="permissions"){
   b.push({kind:"permissions",sql:"INSERT INTO sa_user_permissions(organization_id,user_id,module,access,updated_at) SELECT ?,?,key,value,? FROM json_each(?) WHERE "+audit+" ON CONFLICT(organization_id,user_id,module) DO UPDATE SET access=excluded.access,updated_at=excluded.updated_at",args:[org,user,now,JSON.stringify(p.permissions),...aa]});
   b.push({kind:"sessions",sql:"UPDATE sa_sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL AND "+audit,args:[now,user,...aa]});
