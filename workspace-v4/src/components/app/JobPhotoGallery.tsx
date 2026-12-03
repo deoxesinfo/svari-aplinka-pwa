@@ -96,13 +96,14 @@ function GalleryBody({jobId,addressId,allowCapture,initialTrash,showTitle}:{jobI
 }
 const storageSize=(n:number|null|undefined)=>n==null?"Nepasiekiama":n>=1e9?(n/1e9).toFixed(2)+" GB":n>=1e6?(n/1e6).toFixed(2)+" MB":(n/1000).toFixed(1)+" KB";
 function StorageMeter({title,bytes,limit,reference=false}:{title:string;bytes?:number|null;limit:number;reference?:boolean}){
- const known=bytes!=null&&Number.isFinite(bytes)&&bytes>=0;
- const ratio=known?Math.min(100,bytes/limit*100):0;
+ const measured=typeof bytes==="number"&&Number.isFinite(bytes)&&bytes>=0?bytes:null;
+ const known=measured!==null;
+ const ratio=known?Math.min(100,measured/limit*100):0;
  const color=ratio>=95?"bg-destructive":ratio>=85?"bg-warning":"bg-primary";
  return <div className="sa-storage-meter rounded-lg border p-3 space-y-2">
  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1"><strong>{title}</strong><strong className="tabular-nums">{storageSize(bytes)}{known?" / "+(reference?"10 GB":"500 MB"):""}</strong></div>
  {known?<><div className="h-2.5 w-full overflow-hidden rounded-full bg-muted" role="progressbar" aria-label={title+" užimtumas"} aria-valuemin={0} aria-valuemax={100} aria-valuenow={ratio}><div className={"h-full rounded-full "+color} style={{width:ratio+"%",minWidth:ratio>0?2:0}}/></div>
- <p className="text-xs text-muted-foreground">{reference?"Naudojama "+(bytes/limit*100).toFixed(2).replace(".",",")+" % nuo 10 GB orientyro":"Laisva vieta: "+storageSize(Math.max(0,limit-bytes))}</p>
+ <p className="text-xs text-muted-foreground">{reference?"Naudojama "+(measured/limit*100).toFixed(2).replace(".",",")+" % nuo 10 GB orientyro":"Laisva vieta: "+storageSize(Math.max(0,limit-measured))}</p>
  {!reference&&ratio>=70&&<p role="status" className="text-sm font-medium">{ratio>=95?"Pasiekta 95 %":ratio>=85?"Pasiekta 85 %":"Pasiekta 70 %"} duomenų bazės talpos.</p>}</>:<p className="text-xs text-muted-foreground">Užimtumo patvirtinti nepavyko.</p>}
  </div>;
 }
