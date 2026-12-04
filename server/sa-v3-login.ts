@@ -2,7 +2,7 @@ import { json, type SAContext } from "./sa-v3-access.ts";
 import { sameOriginPost } from "./security/request-origin.ts";
 import { readLoginInput } from "./security/login-input.ts";
 import { reserveLoginBudget } from "./security/login-throttle.ts";
-import { verifyPassword, PASSWORD_ALGORITHM } from "./security/password-kdf.ts";
+import { verifyPassword, PASSWORD_ALGORITHM, supportedPasswordAlgorithm } from "./security/password-kdf.ts";
 import { newSessionMaterial, sessionCookie } from "./security/session-material.ts";
 
 // Pages route is staged. Default disabled; activate only after runtime validation.
@@ -31,11 +31,13 @@ export async function login(ctx: LoginContext): Promise<Response> {
   }
   try {
     const user=await db.prepare(CREDENTIAL_SQL).bind(input.email).first<Credential>();
-    const record=user?.password_algorithm===PASSWORD_ALGORITHM && typeof user.password_hash==="string" && RECORD.test(user.password_hash) ? user.password_hash : null;
-    const matches=await verifyPassword(input.password,PASSWORD_ALGORITHM,record??DUMMY);
+    const record=supportedPasswordAlgorithm(user?.password_algorithm) && typeof user.password_hash==="string" && RECORD.test(user.password_hash) ? user.password_hash : null;
+    const algorithm=record&&user?.password_algorithm?user.password_algorithm:PASSWORD_ALGORITHM;
+    let matches=false;
+    try{matches=await verifyPassword(input.password,algorithm,record??DUMMY);}catch{return fail(503,"LOGIN_KDF_UNAVAILABLE");}
     if(!user||!record||!matches)return fail(401,"INVALID_CREDENTIALS");
     const session=await newSessionMaterial();
-    const inserted=await db.prepare(SESSION_SQL).bind(session.id,session.tokenHash,session.expiresAt,user.id,record,PASSWORD_ALGORITHM).first<{id:string}>();
+    const inserted=await db.prepare(SESSION_SQL).bind(session.id,session.tokenHash,session.expiresAt,user.id,record,algorithm).first<{id:string}>();
     if(!inserted||inserted.id!==session.id)return fail(401,"INVALID_CREDENTIALS");
     const response=json(200,{ok:true});
     response.headers.set("set-cookie",sessionCookie(session.token));

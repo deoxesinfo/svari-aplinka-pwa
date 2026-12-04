@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { pbkdf2Sync, createHash } from 'node:crypto';
 import { login } from '../../server/sa-v3-login.ts';
 import { sessionUser } from '../../server/sa-v3-access.ts';
-import { PASSWORD_ALGORITHM } from '../../server/security/password-kdf.ts';
+import { LEGACY_PASSWORD_ALGORITHM as PASSWORD_ALGORITHM } from '../../server/security/password-kdf.ts';
 const password='synthetic test phrase ž 🌳', email='worker@example.invalid', salt=Buffer.alloc(32,42);
 const hash=salt.toString('hex')+':'+pbkdf2Sync(password,salt,600000,32,'sha256').toString('hex');
 const origin='https://test.pages.dev';

@@ -53,7 +53,7 @@ export async function dispatch(ctx,action){
    return json(200,{ok:true,email:target.email,displayName:target.display_name});
   }
   const result=await redeemAccountToken(e.SA_DB,'true',purpose,input.token,input.password,true);
-  if(!result.ok)return fail(result.code==='TOKEN_INVALID'?400:503,'REDEMPTION_UNCONFIRMED');
+  if(!result.ok)return fail(result.code==='TOKEN_INVALID'?400:503,['TOKEN_INVALID','REDEMPTION_KDF_UNAVAILABLE','REDEMPTION_D1_UNCONFIRMED'].includes(result.code)?result.code:'REDEMPTION_UNCONFIRMED');
   if(!result.sessionToken||!result.email)return fail(503,'REDEMPTION_UNCONFIRMED');
   const response=json(200,{ok:true,email:result.email});response.headers.set('set-cookie',sessionCookie(result.sessionToken));return response;
  }catch{return fail(503,'REDEMPTION_UNCONFIRMED');}

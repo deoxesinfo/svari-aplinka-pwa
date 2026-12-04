@@ -25,7 +25,8 @@ export async function redeemAccountToken(db:RedemptionDB|undefined,enabled:strin
   const digest=await sha256(token);
   const target=await db.prepare(ELIGIBLE_TOKEN_SQL).bind(digest,purpose).first<Eligible>();
   if(!target)return DENIED;
-  const credential=await hashNewPassword(password);
+  let credential:Awaited<ReturnType<typeof hashNewPassword>>;
+  try{credential=await hashNewPassword(password);}catch{return {ok:false,code:"REDEMPTION_KDF_UNAVAILABLE"};}
   const eventId=crypto.randomUUID(),session=issueSession?await newSessionMaterial():null;
   const statements=[
    db.prepare(REDEEM_GUARD_SQL).bind(digest,purpose,target.id,target.organization_id,target.user_id,target.email,target.password_hash,target.password_algorithm,eventId,target.organization_id,target.user_id,target.user_id,purpose==="invite"?"invite_redeemed":"password_reset_redeemed"),
@@ -35,7 +36,8 @@ export async function redeemAccountToken(db:RedemptionDB|undefined,enabled:strin
    db.prepare(REDEEM_CONSUME_SQL).bind(target.user_id),
    ...(session?[db.prepare("INSERT INTO sa_sessions(id,user_id,session_token_hash,expires_at) VALUES(?,?,?,?)").bind(session.id,target.user_id,session.tokenHash,session.expiresAt)]:[]),
   ];
-  const result=await db.batch(statements);
+  let result:Awaited<ReturnType<RedemptionDB["batch"]>>;
+  try{result=await db.batch(statements);}catch{return {ok:false,code:"REDEMPTION_D1_UNCONFIRMED"};}
   if(result.length!==statements.length||result.some(r=>r.success!==true)||result[0]?.meta?.changes!==1||result[1]?.meta?.changes!==1||(purpose==="invite"&&result[2]?.meta?.changes!==1)||(result.at(session?-2:-1)?.meta?.changes??0)<1||session&&result.at(-1)?.meta?.changes!==1)return {ok:false,code:"REDEMPTION_UNCONFIRMED"};
   return session?{ok:true,sessionToken:session.token,email:target.email}:{ok:true};
  }catch{return {ok:false,code:"REDEMPTION_UNCONFIRMED"};}
