@@ -4,7 +4,7 @@ import {CURRENT_ACCESS_SQL} from "../../server/sa-v3-current-access.ts";
 import {configuredAuthOrigin,sameOriginPost} from "../../server/security/request-origin.ts";
 import {issueManualAccountToken} from "../../server/sa-v3-account-tokens.ts";
 import {targetRow} from "./core-target.mjs";
-import {prepareAccount,readAccount} from "./account-contract.mjs";
+import {prepareAccount,readAccount,accessTemplate} from "./account-contract.mjs";
 import {ACCOUNT_SELECT,buildAccountBatch,confirmAccountBatch} from "./account-write-sql.mjs";
 async function body(r){
  if(r.headers.get("content-type")?.split(";")[0].trim().toLowerCase()!=="application/json"||!r.body)throw Error("ACCOUNT_COMMAND_INVALID");
@@ -22,15 +22,28 @@ export async function accountAdmin(ctx){
  if(access.status!==200)return access;
  const p=await access.json();if(p.ok!==true||p.role!=="admin"||p.permissions?.account!=="edit"||typeof p.organization?.id!=="string"||typeof p.user?.id!=="string")return json(403,{ok:false,code:"ACCOUNT_ACCESS_DENIED"});
  const org=p.organization.id,actor=p.user.id,db=e.SA_DB;
+ const templateAuth="EXISTS(SELECT 1 FROM ("+CURRENT_ACCESS_SQL+") a WHERE a.organizationId=? AND a.userId=? AND a.role='admin')";
  try{
   if(r.method==="GET"){
    if(new URL(r.url).search)return json(400,{ok:false,code:"ACCOUNT_QUERY_INVALID"});
    const out=await db.prepare(ACCOUNT_SELECT+" ORDER BY u.id LIMIT 501").bind(org).all();
    if(out.success!==true||!Array.isArray(out.results)||out.results.length>500)throw Error("ACCOUNT_LIST_UNCONFIRMED");
-   return json(200,{ok:true,accounts:out.results.map(readAccount),deliveryEnabled:false,manualLinksEnabled:e.SA_ACCOUNT_TOKEN_ISSUE_ENABLED==="true",livePermissionsEnabled:e.SA_ACCOUNT_LIVE_PERMISSIONS_ENABLED==="true"});
+   const templates=await db.prepare("SELECT role,permissions_json FROM sa_account_access_templates WHERE organization_id=? AND "+templateAuth).bind(org,await sha256(token),org,actor).all();
+   if(templates.success!==true||!Array.isArray(templates.results)||templates.results.length>2)throw Error("ACCOUNT_TEMPLATE_LIST_UNCONFIRMED");
+   const map=Object.fromEntries(templates.results.map(t=>{const v=accessTemplate({action:"save_template",role:t.role,permissions:JSON.parse(t.permissions_json)});return [v.role,v.permissions];}));
+   return json(200,{ok:true,templates:map,accounts:out.results.map(readAccount),deliveryEnabled:false,manualLinksEnabled:e.SA_ACCOUNT_TOKEN_ISSUE_ENABLED==="true",livePermissionsEnabled:e.SA_ACCOUNT_LIVE_PERMISSIONS_ENABLED==="true"});
   }
   let cmd;
   try{cmd=await body(r);if(!cmd||typeof cmd!=="object"||Array.isArray(cmd))throw Error("ACCOUNT_COMMAND_INVALID");}catch{return json(400,{ok:false,code:"ACCOUNT_COMMAND_INVALID"});}
+  if(cmd.action==="save_template"){
+   let template;try{template=accessTemplate(cmd);}catch{return json(400,{ok:false,code:"ACCOUNT_TEMPLATE_INVALID"});}
+   const hash=await sha256(token),rights=JSON.stringify(template.permissions);
+   const saved=await db.prepare("INSERT INTO sa_account_access_templates(organization_id,role,permissions_json,updated_at) SELECT ?,?,?,? WHERE "+templateAuth+" ON CONFLICT(organization_id,role) DO UPDATE SET permissions_json=excluded.permissions_json,updated_at=excluded.updated_at").bind(org,template.role,rights,new Date().toISOString(),hash,org,actor).run();
+   if(saved.success!==true||saved.meta?.changes!==1)throw Error("ACCOUNT_TEMPLATE_UNCONFIRMED");
+   const verify=await db.prepare("SELECT permissions_json FROM sa_account_access_templates WHERE organization_id=? AND role=? AND "+templateAuth).bind(org,template.role,hash,org,actor).first();
+   if(verify?.permissions_json!==rights)throw Error("ACCOUNT_TEMPLATE_UNCONFIRMED");
+   return json(200,{ok:true,template,deliveryEnabled:false});
+  }
   const person=cmd.action==="prepare"?await targetRow(db,"people",org,cmd.personId):null;
   let target=null;
   if(cmd.action!=="prepare"&&typeof cmd.userId==="string"&&cmd.userId.length<=128){
