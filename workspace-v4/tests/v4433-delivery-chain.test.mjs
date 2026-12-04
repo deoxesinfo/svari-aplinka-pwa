@@ -146,3 +146,21 @@ test("V4.5.19 recipient purge retains already-authored Push delivery to the rema
  assert.equal(f.get("SELECT count(*) n FROM sa_staff_message_purge_audit").n,1);
  }finally{f.sqlite.close();}
 });
+
+test("V4.5.19 archived terminal Push events cannot be requeued after the original queue row is removed",async()=>{
+ const f=fixture();try{
+ f.sqlite.exec("PRAGMA foreign_keys=ON");
+ const reply=id(43);
+ f.run("INSERT INTO sa_staff_messages VALUES(?,?,?,?,?,NULL)",msg,org,admin,f.stamp(0),f.stamp(0));
+ f.run("INSERT INTO sa_staff_message_receipts(id,organization_id,message_id,recipient_id) VALUES(?,?,?,?)",receipt,org,msg,worker);
+ f.run("INSERT INTO sa_message_thread_replies(id,receipt_id,organization_id,message_id,author_id,side,slot,text,created_at) VALUES(?,?,?,?,?,'recipient',1,'Reply',?)",reply,receipt,org,msg,worker,f.stamp(0));
+ assert.equal((await queueThreadPush({env:f.env},org,reply)).queued,true);
+ assert.deepEqual(await dispatchMessagePush(f.db,f.cfg,{now:f.now,send:async()=>({accepted:true,gone:false})}),{claimed:1,accepted:1});
+ f.run("UPDATE sa_staff_message_receipts SET hidden_at=? WHERE id=?",f.stamp(0),receipt);
+ f.run("INSERT INTO sa_staff_message_purge_audit(id,organization_id,message_id,recipient_id,purged_at) VALUES(?,?,?,?,?)",receipt,org,msg,worker,f.stamp(0));
+ f.run("DELETE FROM sa_staff_message_receipts WHERE id=?",receipt);
+ assert.equal(f.get("SELECT count(*) n FROM sa_push_outbox").n,0);
+ assert.equal((await queueThreadPush({env:f.env},org,reply)).queued,false);
+ assert.equal(f.get("SELECT count(*) n FROM sa_push_outbox").n,0);
+ }finally{f.sqlite.close();}
+});

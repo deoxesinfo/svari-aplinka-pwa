@@ -68,3 +68,18 @@ test("sender bulk commands require unique exact IDs and explicit purge confirmat
  assert.deepEqual(messageReadQuery([["action","outbox"],["view","trash"]]),{action:"outbox",view:"trash"});
  assert.throws(()=>messageReadQuery([["action","outbox"],["view","all"]]));
 });
+
+test("scheduled messages and wrong-tenant or read-only actions are excluded from sender bulk mutations",()=>{const f=fixture();try{
+ const future=id(77),dueTime="2026-12-05T10:00:00.000Z";
+ f.run("INSERT INTO sa_staff_messages(id,organization_id,sender_id,title,body,kind,created_at,scheduled_for) VALUES(?,?,?,?,?,'info',?,?)",future,org,a,"Scheduled","Text",now,dueTime);
+ assert.equal(f.sender("hide_sent",[m,future]),0);
+ assert.equal(f.sender("hide_sent",[future]),0);
+ assert.equal(f.sender("hide_sent",[m],a,id(99)),0);
+ assert.equal(f.sender("hide_sent",[m],a,org,"worker"),0);
+ assert.equal(f.count("sa_message_sender_hidden"),0);
+ assert.equal(f.sender("hide_sent",[m]),1);
+ assert.equal(f.sender("restore_sent",[m,future]),0);
+ assert.equal(f.sender("purge_sent",[m,future]),0);
+ assert.equal(f.sender("restore_sent",[m]),1);
+ assert.equal(f.count("sa_staff_messages"),2);
+ }finally{f.db.close();}});
