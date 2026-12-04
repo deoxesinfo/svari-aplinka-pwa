@@ -59,9 +59,9 @@ export async function sendPush(sub,payload,config,send=fetch){
  try{authorization=await vapidAuthorization(sub.endpoint,config);}catch(e){return fail(pushFailureCode(e?.message,"PUSH_VAPID_FAILED"));}
  try{body=await encryptPush(payload,sub);}catch(e){return fail(pushFailureCode(e?.message,"PUSH_ENCRYPTION_FAILED"));}
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
- const message=payload?.kind==="message"||payload?.kind==="message-reply";
+ const message=payload?.kind==="message"||payload?.kind==="message-reply"||payload?.kind==="message-thread";
  try{
-  const r=await send(sub.endpoint,{method:"POST",redirect:"manual",signal:controller.signal,headers:{Authorization:authorization,TTL:message?"3600":"300",Urgency:["test","message","message-reply","ad-reminder"].includes(payload?.kind)?"high":"normal","Content-Encoding":"aes128gcm","Content-Type":"application/octet-stream"},body});
+  const r=await send(sub.endpoint,{method:"POST",redirect:"manual",signal:controller.signal,headers:{Authorization:authorization,TTL:message?"3600":"300",Urgency:["test","message","message-reply","message-thread","ad-reminder"].includes(payload?.kind)?"high":"normal","Content-Encoding":"aes128gcm","Content-Type":"application/octet-stream"},body});
   if(blockedRedirect(r))return fail("PUSH_REDIRECT_BLOCKED");
   if([200,201,202].includes(r.status))return {accepted:true,gone:false};
   return fail(await providerCode(r),r.status===404||r.status===410);
