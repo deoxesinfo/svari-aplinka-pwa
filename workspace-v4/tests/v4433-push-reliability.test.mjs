@@ -37,7 +37,7 @@ test("send encrypts with independent receiver; message and test headers; no actu
 });
 test("known Apple reason, bounded privacy, expired endpoints and network failure",async()=>{
  const {sub,cfg}=fixture(),p={kind:"test"};
- for(const [status,reason,code,gone] of [[403,"BadJwtToken","PUSH_HTTP_403_BadJwtToken",false],[403,"VapidPkHashMismatch","PUSH_HTTP_403_VapidPkHashMismatch",false],[410,"private endpoint or secret","PUSH_HTTP_410",true],[429,"TooManyRequests","PUSH_HTTP_429_TooManyRequests",false],[503,"ServiceUnavailable","PUSH_HTTP_503_ServiceUnavailable",false]]){
+ for(const [status,reason,code,gone] of [[403,"BadJwtToken","PUSH_HTTP_403_BadJwtToken",false],[403,"VapidPkHashMismatch","PUSH_HTTP_403_VapidPkHashMismatch",false],[404,"private endpoint or secret","PUSH_HTTP_404",true],[410,"private endpoint or secret","PUSH_HTTP_410",true],[429,"TooManyRequests","PUSH_HTTP_429_TooManyRequests",false],[503,"ServiceUnavailable","PUSH_HTTP_503_ServiceUnavailable",false]]){
   assert.deepEqual(await sendPush(sub,p,cfg,async()=>Response.json({reason,secret:"not exposed"},{status})),{accepted:false,gone,code});
  }
  assert.equal((await sendPush(sub,p,cfg,async()=>new Response("x".repeat(4096),{status:400}))).code,"PUSH_HTTP_400");
