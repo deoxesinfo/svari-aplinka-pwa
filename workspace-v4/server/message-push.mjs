@@ -1,3 +1,4 @@
+import {writeMailboxBatch,writeMailboxStatement} from "./mailbox-fence-writer.mjs";
 import {sendPush,pushFailureCode} from "./web-push.mjs";import {ACTIVE_PUSH,pushConfig} from "./push-common.mjs";import {messageId} from "./message-contract.mjs";
 const messageTitle="Gavote naują ŠA pranešimą",replyTitle="Gautas atsakymas į ŠA pranešimą";
 // Archived receipts retain only the other party’s existing conversation and queued replies.
@@ -27,7 +28,7 @@ export async function dispatchMessagePush(db,config,{org=null,message=null,recei
  const rows=await db.prepare("SELECT o.id,o.organization_id,o.recipient_id,o.message_id FROM sa_push_outbox o WHERE "+where+" ORDER BY o.available_at,o.id LIMIT ?").bind(...args,limit).all();if(rows.success!==true)throw Error("PUSH_READ_FAILED");
  let claimed=0,accepted=0;
  for(const row of rows.results){
- const c=await db.prepare("UPDATE sa_push_outbox AS o SET status='processing',attempt_count=attempt_count+1,processed_at=? WHERE o.id=? AND o.organization_id=? AND "+where).bind(stamp,row.id,row.organization_id,...args).run();if(c.success!==true)throw Error("PUSH_CLAIM_FAILED");if(c.meta?.changes!==1)continue;claimed++;
+ const c=await writeMailboxStatement(db,db.prepare("UPDATE sa_push_outbox AS o SET status='processing',attempt_count=attempt_count+1,processed_at=? WHERE o.id=? AND o.organization_id=? AND "+where).bind(stamp,row.id,row.organization_id,...args));if(c.success!==true)throw Error("PUSH_CLAIM_FAILED");if(c.meta?.changes!==1)continue;claimed++;
  let n=0,complete=true,errorCode="PUSH_PARTIAL_OR_UNCONFIRMED";
  try{
  const devices=await db.prepare("SELECT p.id,p.endpoint,p.p256dh,p.auth_secret AS auth FROM sa_push_subscriptions p JOIN sa_push_outbox o ON "+scope+" WHERE o.id=? AND o.organization_id=? AND o.status='processing' AND "+deliverable+" AND "+ACTIVE_PUSH+" ORDER BY p.updated_at DESC LIMIT 4").bind(row.id,row.organization_id,stamp).all();if(devices.success!==true||devices.results.length>3)throw Error("PUSH_DEVICE_LIMIT");
@@ -44,7 +45,7 @@ export async function dispatchMessagePush(db,config,{org=null,message=null,recei
  }
  }catch{complete=false;}
  if(n)accepted++;
- const result=await db.prepare("UPDATE sa_push_outbox SET status=?,last_error_code=?,processed_at=? WHERE id=? AND organization_id=? AND status='processing'").bind(n?"sent":"failed",complete&&n?null:errorCode,stamp,row.id,row.organization_id).run();if(result.success!==true)throw Error("PUSH_RESULT_FAILED");
+ const result=await writeMailboxStatement(db,db.prepare("UPDATE sa_push_outbox SET status=?,last_error_code=?,processed_at=? WHERE id=? AND organization_id=? AND status='processing'").bind(n?"sent":"failed",complete&&n?null:errorCode,stamp,row.id,row.organization_id));if(result.success!==true)throw Error("PUSH_RESULT_FAILED");
  }
  return {claimed,accepted};
 }
@@ -52,7 +53,7 @@ export async function dispatchMessagePush(db,config,{org=null,message=null,recei
 export async function queueMessagePush(ctx,org,id,reply=false,{dispatch=dispatchMessagePush}={}){
  const config=pushConfig(ctx.env);if(!config)return {queued:false,code:"PUSH_DISABLED"};
  try{
-  const q=enqueueMessageSql(org,id,reply),r=await ctx.env.SA_DB.prepare(q.sql).bind(...q.args).run();
+  const q=enqueueMessageSql(org,id,reply),r=await writeMailboxStatement(ctx.env.SA_DB,ctx.env.SA_DB.prepare(q.sql).bind(...q.args));
   if(r.success!==true||!Number.isInteger(r.meta?.changes))throw Error("PUSH_QUEUE_FAILED");
   if(r.meta.changes===0)return {queued:false,code:"PUSH_NO_NEW_EVENT"};
  }catch{console.warn("SA_PUSH_QUEUE_UNCONFIRMED");return {queued:false,code:"PUSH_QUEUE_FAILED"};}
@@ -67,7 +68,7 @@ export async function queueThreadPush(ctx,org,id,{dispatch=dispatchMessagePush}=
  const config=pushConfig(ctx.env);if(!config)return {queued:false,code:"PUSH_DISABLED"};
  try{
   const sql="INSERT OR IGNORE INTO sa_push_outbox(id,organization_id,recipient_id,message_id,title,body,target_path,available_at) SELECT 'sa-thread:'||t.id,t.organization_id,CASE WHEN t.side='sender' THEN r.recipient_id ELSE m.sender_id END,t.message_id,'Gautas atsakymas į ŠA pranešimą','',CASE WHEN t.side='sender' THEN '/pranesimai?tab=gauti' ELSE '/pranesimai?tab=issiusti' END,t.created_at FROM sa_message_thread_replies t JOIN sa_staff_message_receipts r ON r.id=t.receipt_id AND r.organization_id=t.organization_id AND r.message_id=t.message_id JOIN sa_staff_messages m ON m.organization_id=t.organization_id AND m.id=t.message_id WHERE t.organization_id=? AND t.id=? AND m.deleted_at IS NULL AND t.author_id<>CASE WHEN t.side='sender' THEN r.recipient_id ELSE m.sender_id END AND ((t.side='sender' AND r.hidden_at IS NULL) OR (t.side='recipient' AND NOT EXISTS(SELECT 1 FROM sa_message_sender_hidden h WHERE h.organization_id=m.organization_id AND h.message_id=m.id AND h.sender_id=m.sender_id))) UNION ALL SELECT 'sa-thread:'||json_extract(j.value,'$.id'),a.organization_id,m.sender_id,m.id,'Gautas atsakymas į ŠA pranešimą','','/pranesimai?tab=issiusti',json_extract(j.value,'$.created_at') FROM "+archivedFrom+" JOIN json_each(a.retained_thread_json) j WHERE a.organization_id=? AND json_extract(j.value,'$.id')=? AND "+archivedSenderActive+" AND "+archivedThreadQueue;
-  const result=await ctx.env.SA_DB.prepare(sql).bind(org,id,org,id).run();
+  const result=await writeMailboxStatement(ctx.env.SA_DB,ctx.env.SA_DB.prepare(sql).bind(org,id,org,id));
   if(result.success!==true||!Number.isInteger(result.meta?.changes))throw Error("PUSH_QUEUE_FAILED");
   if(result.meta.changes===0)return {queued:false,code:"PUSH_NO_NEW_EVENT"};
  }catch{return {queued:false,code:"PUSH_QUEUE_FAILED"};}

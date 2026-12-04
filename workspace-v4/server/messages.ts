@@ -1,3 +1,4 @@
+import {writeMailboxBatch,writeMailboxStatement} from "./mailbox-fence-writer.mjs";
 import {dispatch} from "../../server/sa-v4-auth.ts";
 import {json,cookieValue,sha256} from "../../server/sa-v3-access.ts";
 import {CURRENT_ACCESS_SQL} from "../../server/sa-v3-current-access.ts";
@@ -102,7 +103,7 @@ export async function messages(ctx:any){
   const recipients=JSON.stringify(v.recipients),pairs=JSON.stringify(v.recipients.map((id:string)=>({id:crypto.randomUUID(),recipient:id})));
   const insert=actor+"INSERT INTO sa_staff_messages(id,organization_id,sender_id,title,body,kind,scheduled_for,created_at) SELECT ?,a.organizationId,a.userId,?,?,?,?,? FROM actor a WHERE "+edit+" AND (SELECT count(*) FROM sa_memberships e"+eligible+recipientAllowed+" AND e.organization_id=a.organizationId AND e.user_id IN (SELECT value FROM json_each(?)))=?";
   const receipts=actor+"INSERT INTO sa_staff_message_receipts(id,organization_id,message_id,recipient_id,created_at) SELECT json_extract(j.value,'$.id'),a.organizationId,m.id,json_extract(j.value,'$.recipient'),? FROM actor a JOIN sa_staff_messages m ON m.organization_id=a.organizationId AND m.sender_id=a.userId AND m.id=? AND m.created_at=? CROSS JOIN json_each(?) j WHERE "+edit+" AND NOT EXISTS(SELECT 1 FROM sa_staff_message_receipts old WHERE old.organization_id=m.organization_id AND old.message_id=m.id) AND NOT EXISTS(SELECT 1 FROM sa_staff_message_purge_audit old WHERE old.organization_id=m.organization_id AND old.message_id=m.id)";
-  const out=await db.batch([stmt(insert,[v.requestId,v.title,v.body,v.kind,date,now.toISOString(),recipients,v.recipients.length]),stmt(receipts,[now.toISOString(),v.requestId,now.toISOString(),pairs])]);
+  const out=await writeMailboxBatch(db,[stmt(insert,[v.requestId,v.title,v.body,v.kind,date,now.toISOString(),recipients,v.recipients.length]),stmt(receipts,[now.toISOString(),v.requestId,now.toISOString(),pairs])]);
   if(!Array.isArray(out)||out.length!==2||out.some((r:any)=>r.success!==true)||out[0].meta?.changes!==1||out[1].meta?.changes!==v.recipients.length)return fail(409,"MESSAGE_SEND_UNCONFIRMED");
   const push=await queueMessagePush(ctx,org,v.requestId);
   return ok({id:v.requestId,push});
@@ -110,7 +111,7 @@ export async function messages(ctx:any){
  if(["hide_sent","restore_sent","purge_sent"].includes(v.action)){
   if(!canEdit)return fail(403,"MESSAGE_EDIT_DENIED");
   const q=senderMailboxSql(actor,edit,due,v.action,v.ids,new Date().toISOString());
-  const result=await stmt(q.sql,q.args).run();
+  const result=await writeMailboxStatement(db,stmt(q.sql,q.args));
   if(result.success!==true)return fail(409,"MESSAGE_STATE_CONFLICT");
   if(v.action==="hide_sent"){
    const confirmed=await rows(actor+"SELECT h.message_id AS id FROM actor a JOIN sa_message_sender_hidden h ON h.organization_id=a.organizationId AND h.sender_id=a.userId WHERE "+edit+" AND h.purged_at IS NULL AND h.message_id IN (SELECT value FROM json_each(?))",[JSON.stringify(v.ids)],100);
@@ -125,21 +126,21 @@ export async function messages(ctx:any){
   const thread=actor+", thread AS (SELECT r.id,r.organization_id,r.message_id,r.recipient_id,r.reply_text,a.userId AS author_id FROM actor a JOIN sa_staff_message_receipts r ON r.organization_id=a.organizationId JOIN sa_staff_messages m ON m.organization_id=r.organization_id AND m.id=r.message_id WHERE r.id=? AND "+view+" AND "+party+" AND m.deleted_at IS NULL AND "+due+") ";
   if(v.action==="thread_read"){
    const ids=JSON.stringify(v.ids);
-   const result=await stmt(thread+", targets AS (SELECT t.id FROM thread q JOIN sa_message_thread_replies t ON t.receipt_id=q.id AND t.organization_id=q.organization_id AND t.message_id=q.message_id WHERE t.side=? AND t.id IN (SELECT value FROM json_each(?))) UPDATE sa_message_thread_replies SET read_at=coalesce(read_at,?) WHERE id IN (SELECT id FROM targets) AND (SELECT count(*) FROM targets)=?",[v.id,other,ids,new Date().toISOString(),v.ids.length]).run();
+   const result=await writeMailboxStatement(db,stmt(thread+", targets AS (SELECT t.id FROM thread q JOIN sa_message_thread_replies t ON t.receipt_id=q.id AND t.organization_id=q.organization_id AND t.message_id=q.message_id WHERE t.side=? AND t.id IN (SELECT value FROM json_each(?))) UPDATE sa_message_thread_replies SET read_at=coalesce(read_at,?) WHERE id IN (SELECT id FROM targets) AND (SELECT count(*) FROM targets)=?",[v.id,other,ids,new Date().toISOString(),v.ids.length]));
    if(result.success!==true)return fail(409,"MESSAGE_STATE_CONFLICT");
    const found=await rows(thread+"SELECT t.id FROM thread q JOIN sa_message_thread_replies t ON t.receipt_id=q.id AND t.organization_id=q.organization_id AND t.message_id=q.message_id WHERE t.side=? AND t.read_at IS NOT NULL AND t.id IN (SELECT value FROM json_each(?))",[v.id,other,JSON.stringify(v.ids)],4);
-   if(found.length!==v.ids.length){if(side!=="sender"||found.length!==0)return fail(409,"MESSAGE_STATE_CONFLICT");const q=archivedReadSql(actor,edit,due,v.id,v.ids,new Date().toISOString());const archived=await stmt(q.sql,q.args).run();if(archived.success!==true||archived.meta?.changes!==1)return fail(409,"MESSAGE_STATE_CONFLICT");}
+   if(found.length!==v.ids.length){if(side!=="sender"||found.length!==0)return fail(409,"MESSAGE_STATE_CONFLICT");const q=archivedReadSql(actor,edit,due,v.id,v.ids,new Date().toISOString());const archived=await writeMailboxStatement(db,stmt(q.sql,q.args));if(archived.success!==true||archived.meta?.changes!==1)return fail(409,"MESSAGE_STATE_CONFLICT");}
    return ok({id:v.id});
   }
   const time=new Date().toISOString();
   const insert=thread+", candidate AS (SELECT q.*,1+coalesce((SELECT max(t.slot) FROM sa_message_thread_replies t WHERE t.receipt_id=q.id AND t.side=?),CASE WHEN ?='recipient' AND q.reply_text IS NOT NULL THEN 1 ELSE 0 END) AS slot FROM thread q) INSERT OR IGNORE INTO sa_message_thread_replies(id,receipt_id,organization_id,message_id,author_id,side,slot,text,created_at) SELECT ?,id,organization_id,message_id,author_id,?,slot,?,? FROM candidate WHERE slot<=2";
-  const result=await stmt(insert,[v.id,side,side,v.requestId,side,v.text,time]).run();
+  const result=await writeMailboxStatement(db,stmt(insert,[v.id,side,side,v.requestId,side,v.text,time]));
   if(result.success!==true)return fail(409,"MESSAGE_STATE_CONFLICT");
   const saved=await rows(thread+"SELECT t.id,t.text,t.side FROM thread q JOIN sa_message_thread_replies t ON t.receipt_id=q.id AND t.organization_id=q.organization_id AND t.message_id=q.message_id AND t.author_id=q.author_id WHERE t.id=?",[v.id,v.requestId],1);
   if(saved.length!==1||saved[0].text!==v.text||saved[0].side!==side)return fail(409,"MESSAGE_STATE_CONFLICT");
   // Preserve the original read confirmation and never send a duplicate Push for a replay.
   if(side==="recipient"){
-   const read=await stmt(thread+"UPDATE sa_staff_message_receipts SET read_at=coalesce(read_at,?) WHERE id IN (SELECT id FROM thread)",[v.id,time]).run();
+   const read=await writeMailboxStatement(db,stmt(thread+"UPDATE sa_staff_message_receipts SET read_at=coalesce(read_at,?) WHERE id IN (SELECT id FROM thread)",[v.id,time]));
    if(read.success!==true)return fail(409,"MESSAGE_STATE_CONFLICT");
   }
   const push=await queueThreadPush(ctx,org,v.requestId);
@@ -153,7 +154,7 @@ export async function messages(ctx:any){
   const guard=own+" AND r.hidden_at IS NOT NULL";
   const audit=actor+"INSERT INTO sa_staff_message_purge_audit(id,organization_id,message_id,recipient_id,read_at,response,responded_at,replied_at,purged_at) SELECT r.id,r.organization_id,r.message_id,r.recipient_id,r.read_at,r.response,r.responded_at,r.replied_at,? FROM sa_staff_message_receipts r WHERE "+guard;
   const del=actor+"DELETE FROM sa_staff_message_receipts AS r WHERE "+guard+" AND EXISTS(SELECT 1 FROM sa_staff_message_purge_audit t WHERE t.id=r.id AND t.organization_id=r.organization_id AND t.recipient_id=r.recipient_id AND t.message_id=r.message_id)";
-  const out=await db.batch([stmt(audit,[time,v.id]),stmt(del,[v.id])]);
+  const out=await writeMailboxBatch(db,[stmt(audit,[time,v.id]),stmt(del,[v.id])]);
   if(!Array.isArray(out)||out.length!==2||out.some((r:any)=>r.success!==true||r.meta?.changes!==1))return fail(409,"MESSAGE_PURGE_UNCONFIRMED");
   return ok({id:v.id});
  }
@@ -161,7 +162,7 @@ export async function messages(ctx:any){
  if(v.action==="ack"){set="read_at=coalesce(read_at,?)";args=[time];extra=" AND r.hidden_at IS NULL";if(v.response!==null){set+=",response=?,responded_at=?";args.push(v.response,time);extra+=" AND r.response IS NULL AND EXISTS(SELECT 1 FROM sa_staff_messages m WHERE m.organization_id=r.organization_id AND m.id=r.message_id AND m.kind='response')";}}
  else if(v.action==="reply"){set="reply_text=?,replied_at=?,read_at=coalesce(read_at,?)";args=[v.text,time,time];extra=" AND r.hidden_at IS NULL AND r.reply_text IS NULL AND NOT EXISTS(SELECT 1 FROM sa_message_thread_replies t WHERE t.receipt_id=r.id AND t.side='recipient') AND NOT EXISTS(SELECT 1 FROM sa_message_sender_hidden h WHERE h.organization_id=r.organization_id AND h.message_id=r.message_id AND h.purged_at IS NOT NULL)";}
  else{set=v.hide?"hidden_at=?":"hidden_at=NULL";args=v.hide?[time]:[];extra=" AND r.hidden_at IS "+(v.hide?"NULL":"NOT NULL");}
- const result=await stmt(actor+"UPDATE sa_staff_message_receipts AS r SET "+set+" WHERE "+own+extra,[...args,v.id]).run();
+ const result=await writeMailboxStatement(db,stmt(actor+"UPDATE sa_staff_message_receipts AS r SET "+set+" WHERE "+own+extra,[...args,v.id]));
  if(result.success!==true||result.meta?.changes!==1)return fail(409,"MESSAGE_STATE_CONFLICT");if(v.action==="reply"){const push=await queueMessagePush(ctx,org,v.id,true);return ok({id:v.id,push});}return ok({id:v.id});
  }catch{return fail(503,"MESSAGE_"+stage.toUpperCase()+"_UNCONFIRMED");}
 }
