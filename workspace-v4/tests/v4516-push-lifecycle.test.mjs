@@ -114,3 +114,42 @@ test("V4.5.18 late 404 must not revoke a renewed subscription with changed keys"
  assert.equal(row.status,"failed");assert.equal(row.last_error_code,"PUSH_HTTP_404");
  }finally{db.close();}
 });
+
+test("V4.5.18.1 two consecutive replies from each party survive read-before-queue and read-before-dispatch independently",async()=>{
+ const {db,binding,add}=fixture();try{
+ const cfg={SA_PUSH_ENABLED:"true",SA_PUSH_VAPID_PUBLIC_KEY:base64url(Uint8Array.from({length:65},(_,i)=>i===0?4:1)),SA_PUSH_VAPID_PRIVATE_JWK:"fixture-only",SA_PUSH_VAPID_SUBJECT:"https://example.invalid",SA_DB:binding};
+ const mark=tid=>db.prepare("UPDATE sa_message_thread_replies SET read_at=? WHERE id=?").run(now,tid);
+ const expected=[];
+ for(const [n,side,slot] of [[61,"recipient",1],[62,"recipient",2],[63,"sender",1],[64,"sender",2]]){
+  const tid=add(n,side,slot);
+  if(slot===1)mark(tid);
+  assert.equal((await queueThreadPush({env:cfg},org,tid)).queued,true);
+  if(slot===2)mark(tid);
+  assert.equal((await queueThreadPush({env:cfg},org,tid)).queued,false);
+  expected.push({eventId:tid,endpoint:"https://example.invalid/"+(side==="sender"?worker:admin),tab:side==="sender"?"gauti":"issiusti"});
+ }
+ const before=db.prepare("SELECT t.id,"+THREAD_PUSH_STATUS+" AS status FROM sa_message_thread_replies t JOIN sa_staff_message_receipts r ON r.id=t.receipt_id JOIN sa_staff_messages m ON m.id=t.message_id"+THREAD_PUSH_JOIN+" ORDER BY t.id").all();
+ assert.deepEqual(before.map(x=>x.status),["pending","pending","pending","pending"]);
+ const seen=[],send=async(sub,payload)=>{
+  assert.equal(payload.messageId,message);assert.equal(payload.receiptId,receipt);assert.equal(payload.kind,"message-thread");
+  seen.push({eventId:payload.eventId,endpoint:sub.endpoint,tab:payload.tab});return {accepted:true,gone:false};
+ };
+ assert.deepEqual(await dispatchMessagePush(binding,{}, {org,limit:8,send}),{claimed:4,accepted:4});
+ assert.deepEqual(seen,expected);
+ assert.deepEqual(await dispatchMessagePush(binding,{}, {org,limit:8,send}),{claimed:0,accepted:0});
+ assert.equal(db.prepare("SELECT count(*) n FROM sa_push_outbox WHERE status='sent'").get().n,4);
+ }finally{db.close();}
+});
+test("V4.5.18.1 read reply still respects recipient mailbox deletion and subscription revocation",async()=>{
+ const {db,binding,add}=fixture();try{
+ const cfg={SA_PUSH_ENABLED:"true",SA_PUSH_VAPID_PUBLIC_KEY:base64url(Uint8Array.from({length:65},(_,i)=>i===0?4:1)),SA_PUSH_VAPID_PRIVATE_JWK:"fixture-only",SA_PUSH_VAPID_SUBJECT:"https://example.invalid",SA_DB:binding};
+ const incoming=add(65,"recipient",1),outgoing=add(66,"sender",1);
+ for(const tid of [incoming,outgoing]){
+  db.prepare("UPDATE sa_message_thread_replies SET read_at=? WHERE id=?").run(now,tid);
+  assert.equal((await queueThreadPush({env:cfg},org,tid)).queued,true);
+ }
+ db.prepare("INSERT INTO sa_message_sender_hidden(organization_id,message_id,sender_id,hidden_at) VALUES(?,?,?,?)").run(org,message,admin,now);
+ db.prepare("UPDATE sa_push_subscriptions SET revoked_at=? WHERE user_id=?").run(now,worker);
+ assert.deepEqual(await dispatchMessagePush(binding,{}, {org,limit:8,send:async()=>assert.fail("deleted or revoked target")}),{claimed:0,accepted:0});
+ }finally{db.close();}
+});
