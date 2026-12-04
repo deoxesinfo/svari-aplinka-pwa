@@ -16,6 +16,9 @@ const workRelations=[
  ["PERSON_LINKED_RULES","sa_schedule_rules"]
 ].map(([code,t])=>({code,sql:"NOT EXISTS(SELECT 1 FROM "+t+" rel WHERE rel.organization_id=p.organization_id AND rel.person_id=p.id)"}));
 workRelations.push({code:"PERSON_LINKED_MANAGER_JOBS",sql:"NOT EXISTS(SELECT 1 FROM sa_jobs j WHERE j.organization_id=p.organization_id AND json_extract(j.data_json,'$.managerId')=p.id)"});
+// Account-only presence is not an assignment; actual user-scoped work relations remain protected.
+workRelations.push({code:"PERSON_LINKED_ACCOUNT_ADDRESSES",sql:"NOT EXISTS(SELECT 1 FROM sa_person_accounts pa JOIN sa_address_account_access a ON a.organization_id=pa.organization_id AND a.user_id=pa.user_id WHERE pa.organization_id=p.organization_id AND pa.person_id=p.id)"});
+workRelations.push({code:"PERSON_LINKED_ACCOUNT_JOBS",sql:"NOT EXISTS(SELECT 1 FROM sa_person_accounts pa JOIN sa_job_account_assignments a ON a.organization_id=pa.organization_id AND (a.user_id=pa.user_id OR a.manager_user_id=pa.user_id) WHERE pa.organization_id=p.organization_id AND pa.person_id=p.id)"});
 const workGuard=workRelations.map(x=>x.sql).join(" AND ");
 const accountGuard="NOT EXISTS(SELECT 1 FROM sa_person_accounts rel WHERE rel.organization_id=p.organization_id AND rel.person_id=p.id)";
 const linkedGuard=accountGuard+" AND "+workGuard;
