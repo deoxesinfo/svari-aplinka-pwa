@@ -1,14 +1,16 @@
 import {useCallback,useEffect,useMemo,useRef,useState,type FormEvent} from "react";
-import {Send,Clock,MessageSquare,RefreshCw} from "lucide-react";
+import {Send,Clock,MessageSquare,RefreshCw,Trash2} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {vilniusInstant} from "@/lib/vilnius-time.mjs";
 import {safeDiagnosticCode} from "@/lib/push-diagnostics.mjs";
 import {SA_RELEASE_VERSION} from "@/lib/release-version";
 import {PageHeader,inputCls,textareaCls} from "@/components/app/ui-bits";
 import {StaffInbox} from "@/components/app/StaffInbox";
+import {MessageThread} from "@/components/app/MessageThread";
+import {Confirm} from "@/components/app/ui-bits";
 import {canEdit,useSAAccess} from "@/lib/sa-access";
 import {useWorkspace} from "@/lib/workspace";
-import {listSentStaffMessages,listStaffRecipients,listStaffParticipants,sendStaffMessage,
+import {listSentStaffMessages,listStaffRecipients,listStaffParticipants,sendStaffMessage,hideSentStaffMessages,
  type StaffRecipient,type StaffMessage,type MessageReceipt,type MessageKind} from "@/lib/staff-messages";
 
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -38,6 +40,10 @@ export function MessagesCandidate(){
  const [success,setSuccess]=useState("");
  const [messages,setMessages]=useState<StaffMessage[]>([]);
  const [receipts,setReceipts]=useState<MessageReceipt[]>([]);
+ const [markedSent,setMarkedSent]=useState<string[]>([]),[confirmSent,setConfirmSent]=useState(false),[hidingSent,setHidingSent]=useState(false);
+ const hideLock=useRef(false);
+ const removable=messages.filter(m=>m.sender_id===session.user.id&&Date.parse(m.scheduled_for)<=Date.now()).map(m=>m.id);
+ const marked=markedSent.filter(id=>removable.includes(id));
  const [tab,setTab]=useState<"gauti"|"kurti"|"issiusti">(search.tab||"gauti");
  const pendingSend=useRef<{key:string;id:string}|null>(null);
  useEffect(()=>{if(search.tab)setTab(search.tab)},[search.tab,search.message]);
@@ -78,6 +84,13 @@ export function MessagesCandidate(){
    document.removeEventListener("visibilitychange",update);
   };
  },[tab,canSend,refresh]);
+ const hideSent=async()=>{
+  if(!canSend||hideLock.current||!marked.length)return;
+  hideLock.current=true;setHidingSent(true);setError("");setSuccess("");
+  try{await hideSentStaffMessages(org,marked);setSuccess("Pašalinta iš jūsų išsiųstų pranešimų sąrašo: "+marked.length);setMarkedSent([]);await refresh();}
+  catch(e){await refresh();setError(e instanceof Error?e.message:"Pašalinimas nepatvirtintas");}
+  finally{hideLock.current=false;setHidingSent(false);setConfirmSent(false);}
+ };
  const send=async(e:FormEvent)=>{
   e.preventDefault();
   if(!org||!canSend||sending)return;
@@ -163,6 +176,10 @@ export function MessagesCandidate(){
    </section>}
    {tab==="issiusti"&&<section className="space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="flex items-center gap-2 text-lg font-bold"><MessageSquare className="size-5"/> Išsiųsti ir suplanuoti</h2><span role="status" className="text-xs text-muted-foreground">Atsakymai atnaujinami automatiškai</span></div>
+    {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
+    {success&&<p role="status" className="text-sm text-primary">{success}</p>}
+    {removable.length>0&&<div className="flex flex-wrap items-center gap-3 rounded-xl border p-3"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={removable.every(id=>marked.includes(id))} disabled={hidingSent} onChange={e=>setMarkedSent(e.target.checked?removable:[])}/> Pažymėti visus ({removable.length})</label><Button type="button" variant="outline" size="sm" disabled={hidingSent||!marked.length} onClick={()=>setConfirmSent(true)}><Trash2 className="size-4"/> Ištrinti pažymėtus ({marked.length})</Button></div>}
+    <Confirm open={confirmSent} onOpenChange={v=>{if(!hidingSent)setConfirmSent(v)}} title={"Pašalinti "+marked.length+" išsiųstus pranešimus?"} text="Pranešimai bus pašalinti tik iš jūsų išsiųstų sąrašo. Gavėjų kopijos, suplanuoti pranešimai ir atsakymų istorija išliks." confirmLabel="Pašalinti" busy={hidingSent} onConfirm={()=>void hideSent()}/>
     {messages.length===0?<p className="rounded-xl border p-4 text-sm text-muted-foreground">Pranešimų istorija tuščia.</p>:
      messages.map(m=>{
       const own=receipts.filter(r=>r.message_id===m.id);
@@ -170,7 +187,7 @@ export function MessagesCandidate(){
       return <article key={m.id} id={"sa-message-"+m.id}
        className={"rounded-xl border bg-card p-4 "+(search.message===m.id?"ring-2 ring-primary/50":"")}>
        <div className="flex flex-wrap items-start justify-between gap-2">
-        <strong>{m.title}</strong>
+        <label className="flex min-w-0 items-center gap-2">{removable.includes(m.id)&&<input type="checkbox" aria-label={"Pažymėti "+m.title} checked={marked.includes(m.id)} disabled={hidingSent} onChange={e=>setMarkedSent(prev=>e.target.checked?[...new Set([...prev,m.id])]:prev.filter(id=>id!==m.id))}/>}<strong>{m.title}</strong></label>
         <span className="rounded-full bg-muted px-2 py-1 text-xs">{delivered?"Išsiųsta programėlėje":"Suplanuota"}</span>
        </div>
        <p className="mt-2 text-xs text-muted-foreground">Nuo: <strong>{labels.get(m.sender_id)||"Paskyra "+m.sender_id.slice(0,8)}</strong></p>
@@ -178,13 +195,14 @@ export function MessagesCandidate(){
        <p className="mt-2 whitespace-pre-wrap break-words text-sm">{m.body}</p>
        <p className="mt-2 text-xs text-muted-foreground">Laikas: {new Date(m.scheduled_for).toLocaleString("lt-LT",{timeZone:"Europe/Vilnius"})}</p>
        <div className="mt-3 space-y-1">
-        {own.map(r=><p key={r.id} id={"sa-reply-"+r.id}
+        {own.map(r=><div key={r.id} id={"sa-reply-"+r.id}
           className={"text-sm "+(search.receipt===r.id?"rounded-md bg-primary/5 p-2 ring-2 ring-primary/40":"")}>
          {labels.get(r.recipient_id)||"Gavėjas"}: <strong>{r.response?r.response==="sutinku"?"Sutiko":"Nesutiko":r.read_at?"Perskaitė":delivered?"Neperskaitė":"Laukia siuntimo"}</strong>
          {r.responded_at?" · "+new Date(r.responded_at).toLocaleString("lt-LT"):r.read_at?" · "+new Date(r.read_at).toLocaleString("lt-LT"):""}
          {!r.purged_at&&<PushStatus status={r.push_status} code={r.push_code}/>}
-         {r.reply_text&&<span className="mt-1 block whitespace-pre-wrap break-words rounded-md bg-muted/50 p-2"><strong>Gautas atsakymas iš {labels.get(r.recipient_id)||"paskyros "+r.recipient_id.slice(0,8)}:</strong> {r.reply_text}{r.replied_at&&" · "+new Date(r.replied_at).toLocaleString("lt-LT")}<PushStatus status={r.reply_push_status} code={r.reply_push_code}/></span>}
-        </p>)}
+         {r.reply_text&&<PushStatus status={r.reply_push_status} code={r.reply_push_code}/>}
+         {!r.purged_at&&<MessageThread org={org} receipt={r} side="sender" allowed={delivered&&m.sender_id===session.user.id&&!r.hidden_at} onRefresh={refresh}/>} 
+        </div>)}
        </div>
       </article>;
      })}
