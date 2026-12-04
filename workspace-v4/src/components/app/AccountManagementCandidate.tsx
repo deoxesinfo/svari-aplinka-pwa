@@ -137,6 +137,12 @@ export function AccountManagementCandidate(){
   const menuAllowed=(m:typeof SA_MODULES[number])=>m.key==="account"||initialRights[m.key]!=="none"&&Boolean(initialRights[m.key])&&(m.key==="messages"||Boolean(staffReadPlan({role:personRole,permissions:initialRights},m.path)));
   const supported=(k:string)=>["overview","calendar","jobs","addresses","people","messages","photos","inspections"].includes(k);
   const limitNote=(k:string)=>({overview:"Priskirtų darbų suvestinė",calendar:"Priskirtų darbų grafikas; redagavimas – pradžios laikas",jobs:"Priskirti darbai; instrukcijos, atlikimas arba vadybininko patikra",addresses:"Leidžiami objektai; instrukcijų redagavimas",people:"Savo personalo profilis; telefono numerio redagavimas",messages:"Peržiūra ir atsakymai; redagavimas – kurti ir siųsti",photos:"Priskirtų darbų nuotraukos; taip pat būtina darbų prieiga",inspections:"Priskirti darbai; patikra pagal vadybininko ir darbų teises"} as Record<string,string>)[k]??"Rezervuota administratoriui";
+  useEffect(()=>{
+   if(loading||busy||expanded||link||deleteTarget||personId||email||newName||Object.keys(initialRights).length)return;
+   const wake=()=>{if(document.visibilityState==="visible"&&!lock.current&&!document.querySelector('[role="dialog"],[aria-modal="true"]')&&!document.activeElement?.matches("input,textarea,select"))void reload();};
+   window.addEventListener("focus",wake);document.addEventListener("visibilitychange",wake);
+   return()=>{window.removeEventListener("focus",wake);document.removeEventListener("visibilitychange",wake);};
+  },[loading,busy,expanded,link,deleteTarget,personId,email,newName,initialRights,reload]);
   const stateLabel={pending:"Laukia aktyvavimo",active:"Aktyvi",suspended:"Sustabdyta",deleted:"Pašalinta"};
   return <div className="space-y-5">
     {location.hostname==="feat-sa-v4-photo-ui.svari-aplinka-pwa.pages.dev"&&<section className="card-surface space-y-2 p-4"><h2 className="font-semibold">Preview · slaptažodžio KDF runtime patikra</h2><p className="text-xs text-muted-foreground">Tik fiksuotas sintetinis žinomo atsakymo testas; tikrų paskyrų duomenų nekeičia.</p><div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy} onClick={()=>void runProbe("legacy")}>PBKDF2 600k</Button><Button variant="outline" disabled={busy} onClick={()=>void runProbe("candidate")}>scrypt</Button></div>{probe&&<p role="status" className="text-sm break-all">{probe}</p>}</section>}
@@ -172,9 +178,9 @@ export function AccountManagementCandidate(){
     <section className="card-surface space-y-3 p-5">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">Paskyros ir funkcijų teisės</h2>
-        <Button disabled={loading||busy} variant="outline" size="sm" onClick={()=>void reload()}>
-          <RefreshCcw className="size-4"/> Atnaujinti
-        </Button>
+        {error&&<Button disabled={loading||busy} variant="outline" size="sm" onClick={()=>void reload()}>
+          <RefreshCcw className="size-4"/> Bandyti dar kartą
+        </Button>}
       </div>
       <p className="text-sm text-muted-foreground">Leidimus galite bet kada papildyti arba sumažinti. „Nėra prieigos“ visiškai paslepia funkciją. Paskyrą galima laikinai sustabdyti arba pažymėti pašalinta, išsaugant istoriją. Darbų archyvavimas ir trynimas lieka administratoriui.</p>
       {loading?<LoadingIndicator compact/>:error?<p role="alert" className="text-destructive">{error}</p>:visibleAccounts.length===0?
