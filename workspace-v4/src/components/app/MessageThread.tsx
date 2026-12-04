@@ -2,12 +2,12 @@ import {useRef,useState} from "react";
 import {Send,Check,MessageCircle} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {sendThreadReply,readThreadReplies,type MessageReceipt,type ThreadReply,type ThreadSide} from "@/lib/staff-messages";
-const fmt=(v:string)=>new Date(v).toLocaleString("lt-LT",{timeZone:"Europe/Vilnius"});
+const fmt=(v:string)=>!v?"Laikas nežinomas":new Date(v).toLocaleString("lt-LT",{timeZone:"Europe/Vilnius"});
 export function MessageThread({org,receipt,side,allowed,onRefresh}:{org:string;receipt:MessageReceipt;side:ThreadSide;allowed:boolean;onRefresh:()=>Promise<void>}){
  const [open,setOpen]=useState(false),[text,setText]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState("");
  const pending=useRef<{text:string;id:string}|null>(null),lock=useRef(false);
  const replies:ThreadReply[]=[...(receipt.thread_replies??[])];
- const legacy=receipt.reply_text&&receipt.replied_at?{id:"legacy",side:"recipient" as const,text:receipt.reply_text,created_at:receipt.replied_at,read_at:null}:null;
+ const legacy=receipt.reply_text?{id:"legacy",side:"recipient" as const,text:receipt.reply_text,created_at:receipt.replied_at??receipt.read_at??"",read_at:null}:null;
  if(legacy)replies.push(legacy);
  replies.sort((a,b)=>a.created_at.localeCompare(b.created_at)||a.id.localeCompare(b.id));
  const used=replies.filter(r=>r.side===side).length,remaining=Math.max(0,2-used);
