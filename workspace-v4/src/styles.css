@@ -239,3 +239,15 @@ body{font-size:calc(1rem * var(--sa-text-scale,1));}
 .sa-storage-meter{min-width:0;overflow-wrap:anywhere;}
 @media(max-width:380px){.sa-address-dates{gap:.375rem;}.sa-address-dates input[type=date]{padding-inline:.25rem;font-size:14px;}}
 @media(max-width:300px){.sa-address-pair{grid-template-columns:minmax(0,1fr);}}
+
+/* V4.5.12: bounded native datetime control and contrast-safe photo toolbar. */
+.sa-reminder-datetime{box-sizing:border-box;min-width:0;max-width:100%;width:100%;-webkit-appearance:none;appearance:none;}
+.sa-reminder-datetime::-webkit-date-and-time-value{min-width:0;max-width:100%;text-align:left;}
+.sa-reminder-datetime::-webkit-datetime-edit{min-width:0;max-width:100%;padding:0;}
+.sa-photo-nav,.sa-photo-zoom,.sa-photo-action{display:flex;align-items:center;justify-content:center;gap:.375rem;min-width:0;min-height:44px;border:1px solid oklch(.45 0 0);background:oklch(.24 0 0);color:oklch(.98 0 0);font-weight:500;}
+.sa-photo-nav,.sa-photo-zoom{width:44px;height:44px;flex:none;border-radius:999px;}
+.sa-photo-action{border-radius:999px;padding:.5rem .625rem;font-size:var(--text-xs);line-height:1.25;overflow-wrap:anywhere;}
+.sa-photo-zoom-plus{background:oklch(.36 .10 152);border-color:oklch(.75 .19 150);}
+.sa-photo-controls button:disabled{opacity:.42;cursor:not-allowed;}
+.sa-photo-controls button:not(:disabled):hover{background:oklch(.34 0 0);}
+.sa-photo-controls button:focus-visible,.sa-photo-controls input:focus-visible{outline:2px solid oklch(.75 .19 150);outline-offset:2px;}
