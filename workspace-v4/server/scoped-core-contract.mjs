@@ -18,12 +18,12 @@ export function scopeRequest(entries){
  if(!Object.hasOwn(policies,kind)||!policies[kind].includes(module)||after!==null&&!valid(after)||id!==null&&!valid(id)||after!==null&&id!==null||kind==="overview"&&(after!==null||id!==null))throw Error("SCOPE_QUERY_INVALID");
  return {kind,module,after,id};
 }
-export function scopedQuery(principal,input,sessionHash,accessSQL,today){
+export function scopedQuery(principal,input,sessionHash,accessSQL,today,requiredAccess="view"){
  const {kind,module,after,id}=input;
- if(!canScopedRead(principal,kind,module)||typeof sessionHash!=="string"||!sessionHash||typeof accessSQL!=="string"||!accessSQL)throw Error("SCOPE_DENIED");
+ if(!["view","edit"].includes(requiredAccess)||requiredAccess==="edit"&&principal?.permissions?.[module]!=="edit"||!canScopedRead(principal,kind,module)||typeof sessionHash!=="string"||!sessionHash||typeof accessSQL!=="string"||!accessSQL)throw Error("SCOPE_DENIED");
  const role=principal.role,personRole=role==="worker"?"darbuotojas":"vadybininkas";
  // Recheck the session, exact role, permissions and personnel state in the very SELECT returning data.
- const cte="WITH actor AS (SELECT x.userId AS user_id,x.organizationId AS org,pa.person_id FROM ("+accessSQL+") x JOIN sa_person_accounts pa ON pa.organization_id=x.organizationId AND pa.user_id=x.userId JOIN sa_people p ON p.organization_id=pa.organization_id AND p.id=pa.person_id WHERE x.userId=? AND x.organizationId=? AND x.role=? AND json_extract(x.permissions_json,?) IN('view','edit') AND p.deleted_at IS NULL AND p.status IN('aktyvus','atostogos') AND json_extract(p.data_json,'$.role')=?) ";
+ const cte="WITH actor AS (SELECT x.userId AS user_id,x.organizationId AS org,pa.person_id FROM ("+accessSQL+") x JOIN sa_person_accounts pa ON pa.organization_id=x.organizationId AND pa.user_id=x.userId JOIN sa_people p ON p.organization_id=pa.organization_id AND p.id=pa.person_id WHERE x.userId=? AND x.organizationId=? AND x.role=? AND json_extract(x.permissions_json,?) "+(requiredAccess==="edit"?"='edit'":"IN('view','edit')")+" AND p.deleted_at IS NULL AND p.status IN('aktyvus','atostogos') AND json_extract(p.data_json,'$.role')=?) ";
  const args=[sessionHash,principal.user.id,principal.organization.id,role,"$."+module,personRole];
  let query,alias;
  if(kind==="jobs"||kind==="overview"){
@@ -64,7 +64,7 @@ export function scopePage(input,result,parseRow,today,principal=null){
   const done=jobs.filter(j=>j.status==="atlikta").length;
   return {ok:true,date:today,summary:{all:jobs.length,done,pending:jobs.length-done,overdue:jobs.filter(j=>j.status==="laukia"&&j.date<today).length}};
  }
- const items=result.results.slice(0,100).map(r=>{const parsed=parseRow(kind,r),item=projectScoped(kind,parsed);return kind==="jobs"&&moduleIsJobDetail(input)&&principal?.role==="manager"?{...item,...reviewProjection(parsed,["view","edit"].includes(principal.permissions?.inspections))}:item;});
+ const items=result.results.slice(0,100).map(r=>{const parsed=parseRow(kind,r),item=projectScoped(kind,parsed);if(kind==="people"&&principal?.permissions?.people==="edit")item.phone=parsed.phone??"";return kind==="jobs"&&moduleIsJobDetail(input)&&principal?.role==="manager"?{...item,...reviewProjection(parsed,["view","edit"].includes(principal.permissions?.inspections))}:item;});
  return {ok:true,collection:kind,items,next:result.results.length===101?items.at(-1).id:null};
 }
 
