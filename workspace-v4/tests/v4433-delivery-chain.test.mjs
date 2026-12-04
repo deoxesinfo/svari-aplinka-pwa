@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
 import vm from "node:vm";
-import {dispatchMessagePush,enqueueMessageSql} from "../server/message-push.mjs";
+import {dispatchMessagePush,enqueueMessageSql,queueThreadPush} from "../server/message-push.mjs";
 import {runPagesTick,schedulerAuthorized,SCHEDULER_ORIGINS,SCHEDULER_PATH} from "../server/scheduler-bridge.mjs";
 import {runAdPush} from "../server/ad-push-scheduler.mjs";
 import {base64url} from "../server/web-push.mjs";
@@ -11,23 +11,26 @@ const id=n=>"10000000-0000-4000-8000-"+String(n).padStart(12,"0");
 const org=id(1),admin=id(2),worker=id(3),foreign=id(4),msg=id(5),receipt=id(6),link=id(7);
 function fixture(){
  const sqlite=new DatabaseSync(":memory:"),now=Date.now(),stamp=n=>new Date(now+n).toISOString();
- // Deliberately minimal, isolated SQL fixture; full migrations run separately in Preview.
+ // Isolated minimal legacy fixture with the actual V4.5.12 additive migration.
  sqlite.exec(`CREATE TABLE sa_sessions(id TEXT,user_id TEXT,revoked_at TEXT,expires_at TEXT);
  CREATE TABLE sa_users(id TEXT,suspended_at TEXT,deleted_at TEXT);
- CREATE TABLE sa_memberships(user_id TEXT,organization_id TEXT,active INT,role TEXT);
+ CREATE TABLE sa_memberships(user_id TEXT,organization_id TEXT,active INT,role TEXT,UNIQUE(organization_id,user_id));
+ CREATE TABLE sa_organizations(id TEXT PRIMARY KEY);
  CREATE TABLE sa_account_directory(organization_id TEXT,user_id TEXT,suspended_at TEXT,deleted_at TEXT,activation_required INT,activation_completed_at TEXT);
  CREATE TABLE sa_user_permissions(organization_id TEXT,user_id TEXT,module TEXT,access TEXT);
  CREATE TABLE sa_person_accounts(organization_id TEXT,user_id TEXT,person_id TEXT);
  CREATE TABLE sa_people(organization_id TEXT,id TEXT,deleted_at TEXT,status TEXT,data_json TEXT);
  CREATE TABLE sa_push_subscriptions(id TEXT,organization_id TEXT,user_id TEXT,endpoint TEXT,p256dh TEXT,auth_secret TEXT,updated_at TEXT,revoked_at TEXT);
- CREATE TABLE sa_staff_messages(id TEXT,organization_id TEXT,sender_id TEXT,scheduled_for TEXT,created_at TEXT,deleted_at TEXT);
- CREATE TABLE sa_staff_message_receipts(id TEXT,organization_id TEXT,message_id TEXT,recipient_id TEXT,read_at TEXT,replied_at TEXT,hidden_at TEXT);
+ CREATE TABLE sa_staff_messages(id TEXT,organization_id TEXT,sender_id TEXT,scheduled_for TEXT,created_at TEXT,deleted_at TEXT,UNIQUE(organization_id,id));
+ CREATE TABLE sa_staff_message_receipts(id TEXT PRIMARY KEY,organization_id TEXT,message_id TEXT,recipient_id TEXT,read_at TEXT,replied_at TEXT,hidden_at TEXT,reply_text TEXT);
  CREATE TABLE sa_push_outbox(id TEXT PRIMARY KEY,organization_id TEXT,recipient_id TEXT,message_id TEXT,title TEXT,body TEXT,target_path TEXT,available_at TEXT,status TEXT DEFAULT 'pending',attempt_count INT DEFAULT 0,processed_at TEXT,last_error_code TEXT);
  CREATE TABLE sa_schema_versions(version TEXT); INSERT INTO sa_schema_versions VALUES('0010');
  CREATE TABLE sa_ad_reminders(organization_id TEXT,user_id TEXT,link_id TEXT,revision INT,enabled INT,next_due_at TEXT,notified_at TEXT);
  CREATE TABLE sa_ad_push_deliveries(organization_id TEXT,user_id TEXT,link_id TEXT,revision INT,subscription_id TEXT,state TEXT,claimed_at TEXT,PRIMARY KEY(organization_id,user_id,link_id,revision,subscription_id));
  CREATE TABLE sa_recruitment_links(organization_id TEXT,id TEXT);`);
+ sqlite.exec(readFileSync(new URL("../../db/migrations/0011_sa_v4512_threads_templates.sql",import.meta.url),"utf8"));
  const run=(s,...a)=>sqlite.prepare(s).run(...a),get=(s,...a)=>sqlite.prepare(s).get(...a);
+ run("INSERT INTO sa_organizations VALUES(?)",org);
  for(const [u,o,r] of [[admin,org,"admin"],[worker,org,"worker"],[foreign,id(99),"admin"]]){
   run("INSERT INTO sa_users VALUES(?,NULL,NULL)",u);run("INSERT INTO sa_memberships VALUES(?,?,1,?)",u,o,r);
   run("INSERT INTO sa_account_directory VALUES(?,?,NULL,NULL,0,NULL)",o,u);run("INSERT INTO sa_sessions VALUES(?,?,NULL,?)",u,u,stamp(3600000));
@@ -45,7 +48,7 @@ function fixture(){
 test("scheduled message only reaches authorized recipient at due time, once; failure remains diagnosable",async()=>{
  const f=fixture();try{
  f.run("INSERT INTO sa_staff_messages VALUES(?,?,?,?,?,NULL)",msg,org,admin,f.stamp(60000),f.stamp(0));
- f.run("INSERT INTO sa_staff_message_receipts VALUES(?,?,?,?,NULL,NULL,NULL)",receipt,org,msg,worker);
+ f.run("INSERT INTO sa_staff_message_receipts(id,organization_id,message_id,recipient_id,read_at,replied_at,hidden_at) VALUES(?,?,?,?,NULL,NULL,NULL)",receipt,org,msg,worker);
  const q=enqueueMessageSql(org,msg);f.run(q.sql,...q.args);f.run(q.sql,...q.args);
  const sent=[],send=async(sub,payload)=>{sent.push({sub,payload});return {accepted:false,gone:false,code:"PUSH_HTTP_403_BadJwtToken"};};
  assert.deepEqual(await dispatchMessagePush(f.db,f.cfg,{now:f.now,send}),{claimed:0,accepted:0});
@@ -54,6 +57,30 @@ test("scheduled message only reaches authorized recipient at due time, once; fai
  assert.equal(f.get("SELECT last_error_code FROM sa_push_outbox").last_error_code,"PUSH_HTTP_403_BadJwtToken");
  assert.deepEqual(await dispatchMessagePush(f.db,f.cfg,{now:f.now+61000,send}),{claimed:0,accepted:0});
  assert.equal(f.get("SELECT count(*) n FROM sa_staff_messages").n,1);
+ }finally{f.sqlite.close();}
+});
+test("V4.5.12 thread delivery uses migrated tables, deduplicates, respects sender hide and preserves recipient history",async()=>{
+ const f=fixture();try{
+ const outgoing=id(10),incoming=id(11);
+ assert.equal(f.get("SELECT version FROM sa_schema_versions WHERE version='0011'").version,"0011");
+ f.run("INSERT INTO sa_staff_messages VALUES(?,?,?,?,?,NULL)",msg,org,admin,f.stamp(0),f.stamp(0));
+ f.run("INSERT INTO sa_staff_message_receipts(id,organization_id,message_id,recipient_id) VALUES(?,?,?,?)",receipt,org,msg,worker);
+ const insert="INSERT INTO sa_message_thread_replies(id,receipt_id,organization_id,message_id,author_id,side,slot,text,created_at) VALUES(?,?,?,?,?,?,1,?,?)";
+ f.run(insert,outgoing,receipt,org,msg,admin,"sender","Synthetic sender reply",f.stamp(0));
+ f.run(insert,incoming,receipt,org,msg,worker,"recipient","Synthetic recipient reply",f.stamp(0));
+ const ctx={env:f.env},sent=[],send=async(sub,payload)=>{sent.push({sub,payload});return {accepted:true,gone:false};};
+ assert.equal((await queueThreadPush(ctx,org,outgoing)).queued,true);
+ assert.equal((await queueThreadPush(ctx,org,outgoing)).queued,false);
+ assert.equal((await queueThreadPush(ctx,org,incoming)).queued,true);
+ f.run("INSERT INTO sa_message_sender_hidden VALUES(?,?,?,?)",org,msg,admin,f.stamp(0));
+ assert.deepEqual(await dispatchMessagePush(f.db,f.cfg,{now:f.now,send}),{claimed:1,accepted:1});
+ assert.equal(sent.length,1);
+ assert.equal(sent[0].sub.endpoint,"https://web.push.apple.com/"+worker);
+ assert.deepEqual(sent[0].payload,{kind:"message-thread",messageId:msg,receiptId:receipt,eventId:outgoing,tab:"gauti"});
+ assert.deepEqual(await dispatchMessagePush(f.db,f.cfg,{now:f.now+1000,send}),{claimed:0,accepted:0});
+ assert.equal(f.get("SELECT count(*) n FROM sa_message_thread_replies").n,2);
+ assert.equal(f.get("SELECT count(*) n FROM sa_staff_message_receipts").n,1);
+ assert.equal(f.get("SELECT status FROM sa_push_outbox WHERE id=?","sa-thread:"+incoming).status,"pending");
  }finally{f.sqlite.close();}
 });
 test("ad reminder requires due admin and no duplicate; same isolated scheduler calls both routes",async()=>{
