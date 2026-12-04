@@ -64,7 +64,7 @@ export function AccountManagementCandidate(){
     if(lock.current)return;
     lock.current=true;setBusy(true);
     try{await invoke(command);toast.success(success);after?.();}
-    catch{toast.error("Veiksmo rezultatas nepatvirtintas. Patikrinkite paskyrų sąrašą prieš kartodami.");}
+    catch(error){toast.error(command.action==="restore"&&error instanceof Error&&error.message==="ACCOUNT_CONFLICT"?"Pirmiausia atkurkite darbuotojo aktyvų personalo įrašą arba atnaujinkite paskyrų sąrašą.":"Veiksmo rezultatas nepatvirtintas. Patikrinkite paskyrų sąrašą prieš kartodami.");}
     finally{await reload();lock.current=false;setBusy(false);}
   };
   const prepare=async(e:FormEvent)=>{
@@ -117,7 +117,7 @@ export function AccountManagementCandidate(){
   };
   const deleteAccount=async()=>{
     const a=deleteTarget;if(!a||!accountDeletionConfirmed(a.email,deleteConfirmation))return;
-    await run({action:"delete",userId:a.userId,revision:a.revision,confirmation:deleteConfirmation},"Prisijungimas išjungtas. Istorija ir personalo įrašas išsaugoti.",()=>{setDeleteTarget(null);setDeleteConfirmation("");setExpanded("");});
+    await run({action:"delete",userId:a.userId,revision:a.revision,confirmation:deleteConfirmation},"Paskyra pašalinta, el. paštas atlaisvintas. Istorija ir personalo įrašas išsaugoti.",()=>{setDeleteTarget(null);setDeleteConfirmation("");setExpanded("");setLink(null);setPersonId("");setEmail("");setInitialRights({});});
   };
   const selectable=people.filter(p=>["darbuotojas","vadybininkas"].includes(p.role)&&["aktyvus","atostogos"].includes(p.status));
   const selectedAccount=mode==="existing"?accounts.find(a=>a.personId===personId||"account:"+a.userId===personId):undefined;
@@ -186,7 +186,7 @@ export function AccountManagementCandidate(){
             {expanded===a.userId?<ChevronUp className="size-5 shrink-0"/>:<ChevronDown className="size-5 shrink-0"/>}
           </button>
           {expanded===a.userId&&<div className="space-y-3 border-t p-3">
-            {a.role==="admin"?<p className="text-sm">Administratoriaus teisės pilnos ir čia nekeičiamos.</p>:a.state==="deleted"?<p className="text-sm">Prisijungimas pašalintas, istoriniai ryšiai išsaugoti. Šiame etape paskyros atkurti negalima.</p>:<>
+            {a.role==="admin"?<p className="text-sm">Administratoriaus teisės pilnos ir čia nekeičiamos.</p>:a.state==="deleted"?<div className="space-y-2"><p className="text-sm">{a.email?"Sena pašalinta paskyra dar rezervuoja el. paštą.":"Prisijungimas pašalintas, el. paštas atlaisvintas. Istorija išsaugota."}</p>{a.email&&<Button variant="destructive" disabled={busy} onClick={()=>{setDeleteTarget(a);setDeleteConfirmation("");}}><Trash2 className="size-4"/> Atlaisvinti el. paštą</Button>}</div>:<>
               {a.state==="pending"&&<p className="text-xs text-muted-foreground">{activationReadiness(a,people.find(p=>p.id===a.personId)).eligible?"Paskyra tinkama vienkartiniam kvietimui.":"Aktyvavimui trūksta tinkamo personalo ryšio."}</p>}
               <div className="space-y-2">
                 {SA_MODULES.filter(m=>m.key!=="account").map(m=><div key={m.key} className="grid grid-cols-[1fr_minmax(130px,180px)] items-center gap-3 rounded-md border-b py-2">

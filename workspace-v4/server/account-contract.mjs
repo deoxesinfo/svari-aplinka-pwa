@@ -32,7 +32,7 @@ export function prepareAccount(command,actor,target,person,ids,now){
  if(!["permissions","suspend","restore","delete"].includes(command.action))throw Error("ACCOUNT_COMMAND_INVALID");
  strictKeys(command,command.action==="permissions"?["action","userId","revision","permissions"]:command.action==="delete"?["action","userId","revision","confirmation"]:["action","userId","revision"]);
  if(!uuid(command.userId)||command.userId===actor.id||!target||target.userId!==command.userId||!["worker","manager"].includes(target.role)||target.revision!==command.revision)throw Error("ACCOUNT_CONFLICT");
- if(target.state==="deleted")throw Error("ACCOUNT_DELETED");
+ if(target.state==="deleted"&&(command.action!=="delete"||!target.email))throw Error("ACCOUNT_DELETED");
  if(command.action==="suspend"&&target.state==="suspended"||command.action==="restore"&&target.state!=="suspended")throw Error("ACCOUNT_STATE_INVALID");
  if(command.action==="delete"&&(typeof command.confirmation!=="string"||command.confirmation.trim().toLowerCase()!==target.email.toLowerCase()))throw Error("ACCOUNT_CONFIRMATION_INVALID");
  return {action:command.action,org:actor.org,actor:actor.id,user:target.userId,event:ids.event,now,expectedRevision:target.revision,expectedState:target.state,role:target.role,...(command.action==="permissions"?{permissions:permissions(command.permissions)}:{})};

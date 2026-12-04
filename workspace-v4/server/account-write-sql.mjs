@@ -2,7 +2,7 @@ export const ACCOUNT_SELECT="SELECT u.id AS user_id,u.email,u.display_name,u.cre
 export function buildAccountBatch(p,sessionHash,accessSQL){
  if(!p||!["prepare","permissions","suspend","restore","delete"].includes(p.action))throw Error("ACCOUNT_PLAN_INVALID");
  const {org,actor,user,event,now,action}=p;
- const creating=action==="prepare";
+ const creating=action==="prepare",remove=action==="delete",legacy=remove&&p.expectedState==="deleted";
  const auth="EXISTS(SELECT 1 FROM ("+accessSQL+") a WHERE a.userId=? AND a.organizationId=? AND a.role='admin')";
  const audit="EXISTS(SELECT 1 FROM sa_activity_log a WHERE a.id=? AND a.organization_id=? AND a.actor_id=? AND a.subject_type='account' AND a.subject_id=?)",aa=[event,org,actor,user];
  const guards=[auth],args=[sessionHash,actor,org];
@@ -10,7 +10,7 @@ export function buildAccountBatch(p,sessionHash,accessSQL){
   guards.push("NOT EXISTS(SELECT 1 FROM sa_users WHERE id=? OR email=? COLLATE NOCASE)","EXISTS(SELECT 1 FROM sa_people p WHERE p.organization_id=? AND p.id=? AND p.updated_at=? AND p.deleted_at IS NULL AND p.status=? AND json_extract(p.data_json,'$.role')=? AND NOT EXISTS(SELECT 1 FROM sa_person_accounts pa WHERE pa.organization_id=p.organization_id AND pa.person_id=p.id))");
   args.push(user,p.email,org,p.personId,p.personRevision,p.personStatus,p.personRole);
  }else{
-  guards.push("EXISTS(SELECT 1 FROM sa_memberships m JOIN sa_users u ON u.id=m.user_id JOIN sa_account_directory d ON d.organization_id=m.organization_id AND d.user_id=m.user_id WHERE m.organization_id=? AND m.user_id=? AND m.user_id<>? AND m.role=? AND m.role IN('worker','manager') AND (SELECT count(*) FROM sa_memberships WHERE user_id=u.id)=1 AND d.email=u.email COLLATE NOCASE AND d.deleted_at IS NULL AND u.deleted_at IS NULL AND COALESCE((SELECT e.id FROM sa_account_lifecycle_events e WHERE e.organization_id=m.organization_id AND e.subject_user_id=m.user_id ORDER BY e.rowid DESC LIMIT 1),'')=?"+(action==="restore"?" AND (m.active=0 OR d.suspended_at IS NOT NULL OR u.suspended_at IS NOT NULL)":action==="suspend"?" AND m.active=1 AND d.suspended_at IS NULL AND u.suspended_at IS NULL":"")+")");
+  guards.push("EXISTS(SELECT 1 FROM sa_memberships m JOIN sa_users u ON u.id=m.user_id JOIN sa_account_directory d ON d.organization_id=m.organization_id AND d.user_id=m.user_id WHERE m.organization_id=? AND m.user_id=? AND m.user_id<>? AND m.role=? AND m.role IN('worker','manager') AND (SELECT count(*) FROM sa_memberships WHERE user_id=u.id)=1 AND d.email=u.email COLLATE NOCASE AND "+(legacy?"d.deleted_at IS NOT NULL AND u.deleted_at IS NOT NULL AND u.email<>('removed-'||u.id||'@sa.invalid')":"d.deleted_at IS NULL AND u.deleted_at IS NULL")+" AND COALESCE((SELECT e.id FROM sa_account_lifecycle_events e WHERE e.organization_id=m.organization_id AND e.subject_user_id=m.user_id ORDER BY e.rowid DESC LIMIT 1),'')=?"+(action==="restore"?" AND (m.active=0 OR d.suspended_at IS NOT NULL OR u.suspended_at IS NOT NULL) AND EXISTS(SELECT 1 FROM sa_person_accounts pa JOIN sa_people p ON p.organization_id=pa.organization_id AND p.id=pa.person_id WHERE pa.organization_id=m.organization_id AND pa.user_id=m.user_id AND p.deleted_at IS NULL AND p.status IN('aktyvus','atostogos') AND json_extract(p.data_json,'$.role')=CASE m.role WHEN 'worker' THEN 'darbuotojas' ELSE 'vadybininkas' END)":action==="suspend"?" AND m.active=1 AND d.suspended_at IS NULL AND u.suspended_at IS NULL":"")+")");
   args.push(org,user,actor,p.role,p.expectedRevision);
  }
  // The audit gate is checked by every subsequent statement. The batch is atomic on SQL errors.
@@ -25,16 +25,18 @@ export function buildAccountBatch(p,sessionHash,accessSQL){
   b.push({kind:"permissions",sql:"INSERT INTO sa_user_permissions(organization_id,user_id,module,access,updated_at) SELECT ?,?,key,value,? FROM json_each(?) WHERE "+audit+" ON CONFLICT(organization_id,user_id,module) DO UPDATE SET access=excluded.access,updated_at=excluded.updated_at",args:[org,user,now,JSON.stringify(p.permissions),...aa]});
   if(p.preserveSessions!==true)b.push({kind:"sessions",sql:"UPDATE sa_sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL AND "+audit,args:[now,user,...aa]});
  }else{
-  const suspend=action==="suspend",remove=action==="delete",restore=action==="restore";
-  b.push({kind:"user",sql:"UPDATE sa_users SET suspended_at=?,deleted_at=? WHERE id=? AND "+audit,args:[restore?null:now,remove?now:null,user,...aa]});
+  const restore=action==="restore";
+  b.push({kind:"user",sql:"UPDATE sa_users SET suspended_at=?,deleted_at=?"+(remove?",email='removed-'||id||'@sa.invalid',password_hash=NULL,password_algorithm=NULL":"")+" WHERE id=? AND "+audit,args:[restore?null:now,remove?now:null,user,...aa]});
   b.push({kind:"membership",sql:"UPDATE sa_memberships SET active=? WHERE organization_id=? AND user_id=? AND "+audit,args:[restore?1:0,org,user,...aa]});
-  b.push({kind:"directory",sql:"UPDATE sa_account_directory SET suspended_at=?,deleted_at=?,state_changed_by=? WHERE organization_id=? AND user_id=? AND "+audit,args:[restore?null:now,remove?now:null,actor,org,user,...aa]});
+  b.push({kind:"directory",sql:"UPDATE sa_account_directory SET suspended_at=?,deleted_at=?,state_changed_by=?"+(remove?",email='removed-'||user_id||'@sa.invalid'":"")+" WHERE organization_id=? AND user_id=? AND "+audit,args:[restore?null:now,remove?now:null,actor,org,user,...aa]});
   b.push({kind:"sessions",sql:"UPDATE sa_sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL AND "+audit,args:[now,user,...aa]});
   b.push({kind:"tokens",sql:"UPDATE sa_account_tokens SET used_at=? WHERE organization_id=? AND user_id=? AND used_at IS NULL AND "+audit,args:[now,org,user,...aa]});
  }
- b.push({kind:"lifecycle",sql:"INSERT INTO sa_account_lifecycle_events(id,organization_id,subject_user_id,actor_user_id,event_type,details_json) SELECT ?,?,?,?,?,'{}' WHERE "+audit,args:[event,org,user,actor,"account_"+action,...aa]});
+ if(remove)b.push({kind:"push",sql:"UPDATE sa_push_subscriptions SET revoked_at=? WHERE organization_id=? AND user_id=? AND revoked_at IS NULL AND "+audit,args:[now,org,user,...aa]});
+ b.push({kind:"lifecycle",sql:"INSERT INTO sa_account_lifecycle_events(id,organization_id,subject_user_id,actor_user_id,event_type,details_json) SELECT ?,?,?,?,?,json_object('personId',(SELECT person_id FROM sa_person_accounts WHERE organization_id=? AND user_id=?)) WHERE "+audit,args:[event,org,user,actor,"account_"+action,org,user,...aa]});
+ if(remove)b.push({kind:"detach",sql:"DELETE FROM sa_person_accounts WHERE organization_id=? AND user_id=? AND "+audit,args:[org,user,...aa]});
  b.push({kind:"readback",sql:ACCOUNT_SELECT+" AND m.user_id=? AND "+audit,args:[org,user,...aa]});
- if(b.length>8||b.some(s=>s.args.some(v=>v===undefined)||s.args.length>100||(s.sql.match(/\?/g)||[]).length!==s.args.length))throw Error("ACCOUNT_BATCH_INVALID");
+ if(b.length>10||b.some(s=>s.args.some(v=>v===undefined)||s.args.length>100||(s.sql.match(/\?/g)||[]).length!==s.args.length))throw Error("ACCOUNT_BATCH_INVALID");
  return b;
 }
 export function confirmAccountBatch(batch,out,action){
@@ -43,7 +45,7 @@ export function confirmAccountBatch(batch,out,action){
  if(changes(0)===0&&out.slice(1).every((r,i)=>batch[i+1].kind==="readback"?Array.isArray(r.results)&&r.results.length===0:r.meta?.changes===0))return {conflict:true};
  for(let i=0;i<batch.length-1;i++){
   const k=batch[i].kind,n=changes(i);
-  if(k==="permissions"?n!==13:["sessions","tokens"].includes(k)?!Number.isSafeInteger(n)||n<0:n!==1)throw Error("ACCOUNT_WRITE_UNCONFIRMED");
+  if(k==="permissions"?n!==13:["sessions","tokens","push","detach"].includes(k)?!Number.isSafeInteger(n)||n<0:n!==1)throw Error("ACCOUNT_WRITE_UNCONFIRMED");
  }
  const rows=out.at(-1).results;if(!Array.isArray(rows)||rows.length!==1)throw Error("ACCOUNT_WRITE_UNCONFIRMED");
  return {conflict:false,row:rows[0]};
