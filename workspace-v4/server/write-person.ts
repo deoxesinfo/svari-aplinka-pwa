@@ -4,18 +4,36 @@ import {CURRENT_ACCESS_SQL} from "../../server/sa-v3-current-access.ts";
 import {configuredAuthOrigin,sameOriginPost} from "../../server/security/request-origin.ts";
 import {rowOf} from "./core-contract.mjs";
 import {targetRow} from "./core-target.mjs";
-import {preparePerson,linkedProfileEditAllowed} from "./person-contract.mjs";
+import {preparePerson,linkedProfileEditAllowed,linkedDeparture,linkedRehire} from "./person-contract.mjs";
 import {lifecycleGuard,personLifecycleStatements} from "./person-lifecycle-sql.mjs";
 // Staged only. No Pages route. Linked profiles are gated until assignment/account lifecycle is ready.
 const authGuard="EXISTS(SELECT 1 FROM ("+CURRENT_ACCESS_SQL+") actor WHERE actor.userId=? AND actor.organizationId=? AND actor.role='admin')";
 const duplicateGuard="NOT EXISTS(SELECT 1 FROM sa_people peer WHERE peer.organization_id=? AND peer.deleted_at IS NULL AND peer.id<>? AND (json_extract(peer.data_json,'$.normalizedName')=? OR lower(trim(json_extract(peer.data_json,'$.name')))=lower(?) OR (?<>'' AND json_extract(peer.data_json,'$.employeeCode')=?)))";
-const linkedGuard=["sa_person_accounts","sa_address_assignments","sa_job_account_assignments","sa_work_schedules","sa_schedule_rules"].map(t=>"NOT EXISTS(SELECT 1 FROM "+t+" rel WHERE rel.organization_id=p.organization_id AND rel.person_id=p.id)").concat("NOT EXISTS(SELECT 1 FROM sa_jobs j WHERE j.organization_id=p.organization_id AND json_extract(j.data_json,'$.managerId')=p.id)").join(" AND ");
+const workRelations=[
+ ["PERSON_LINKED_ADDRESSES","sa_address_assignments"],
+ ["PERSON_LINKED_JOBS","sa_job_account_assignments"],
+ ["PERSON_LINKED_SCHEDULES","sa_work_schedules"],
+ ["PERSON_LINKED_RULES","sa_schedule_rules"]
+].map(([code,t])=>({code,sql:"NOT EXISTS(SELECT 1 FROM "+t+" rel WHERE rel.organization_id=p.organization_id AND rel.person_id=p.id)"}));
+workRelations.push({code:"PERSON_LINKED_MANAGER_JOBS",sql:"NOT EXISTS(SELECT 1 FROM sa_jobs j WHERE j.organization_id=p.organization_id AND json_extract(j.data_json,'$.managerId')=p.id)"});
+const workGuard=workRelations.map(x=>x.sql).join(" AND ");
+const accountGuard="NOT EXISTS(SELECT 1 FROM sa_person_accounts rel WHERE rel.organization_id=p.organization_id AND rel.person_id=p.id)";
+const linkedGuard=accountGuard+" AND "+workGuard;
+const departureGuard="EXISTS(SELECT 1 FROM sa_people p WHERE p.organization_id=? AND p.id=? AND p.updated_at=? AND p.deleted_at IS NULL AND p.status=? AND "+workGuard+" AND "+lifecycleGuard+")";
+async function conflictReason(db,org,person,departure){
+ if(!person)return "PERSON_CONFLICT";
+ const checks=[...workRelations,{code:"PERSON_ACCOUNT_LINK_INVALID",sql:lifecycleGuard},...(!departure?[{code:"PERSON_LINKED_ACCOUNT",sql:accountGuard}]:[])];
+ const row=await db.prepare("SELECT p.updated_at,"+checks.map((x,i)=>"(NOT ("+x.sql+")) AS b"+i).join(",")+" FROM sa_people p WHERE p.organization_id=? AND p.id=? AND p.deleted_at IS NULL").bind(org,person.id).first();
+ if(!row||row.updated_at!==person.updatedAt)return "PERSON_CONFLICT";
+ return checks.find((x,i)=>row["b"+i]===1)?.code||"PERSON_CONFLICT";
+}
 const existingGuard="EXISTS(SELECT 1 FROM sa_people p WHERE p.organization_id=? AND p.id=? AND p.updated_at=? AND p.deleted_at IS NULL AND (?=1 OR ("+linkedGuard+")))";
 const auditInsert="INSERT INTO sa_activity_log(id,organization_id,actor_id,action,subject_type,subject_id,details_json) SELECT ?,?,?,?,'person',?,'{}' WHERE ";
 const auditExists="EXISTS(SELECT 1 FROM sa_activity_log a WHERE a.id=? AND a.organization_id=? AND a.subject_type='person' AND a.subject_id=?)";
 export const PERSON_SQL={
  createAudit:auditInsert+authGuard+" AND NOT EXISTS(SELECT 1 FROM sa_people WHERE id=?) AND "+duplicateGuard,
  updateAudit:auditInsert+authGuard+" AND "+existingGuard+" AND "+duplicateGuard,
+ departureAudit:auditInsert+authGuard+" AND "+departureGuard+" AND "+duplicateGuard,
  purgeAudit:auditInsert+authGuard+" AND EXISTS(SELECT 1 FROM sa_people p WHERE p.organization_id=? AND p.id=? AND p.updated_at=? AND p.deleted_at IS NULL AND p.status='nebedirba' AND "+lifecycleGuard+")",
  purge:"UPDATE sa_people SET deleted_at=?,updated_at=? WHERE organization_id=? AND id=? AND updated_at=? AND status='nebedirba' AND deleted_at IS NULL AND "+auditExists,
  create:"INSERT INTO sa_people(id,organization_id,data_json,status,updated_at) SELECT ?,?,?,?,? WHERE "+auditExists,
@@ -60,17 +78,19 @@ export async function writePerson(ctx){
    if(out[0].meta?.changes!==1||out[1].meta?.changes!==1||out.at(-1).results?.length!==1||out.at(-1).results[0].deleted_at!==p.updatedAt)throw Error("PERSON_WRITE_UNCONFIRMED");
    return json(200,{ok:true,id:p.id,removed:true});
   }
-  const auditId=crypto.randomUUID(),creating=p.action==="create",serialized=JSON.stringify(p.data),auth=[await sha256(token),actor,org];
+  const auditId=crypto.randomUUID(),creating=p.action==="create",departure=linkedDeparture(previous,p),rehire=linkedRehire(previous,p),serialized=JSON.stringify(p.data),auth=[await sha256(token),actor,org];
   const duplicate=[org,p.id,p.data.normalizedName,p.data.name,p.data.employeeCode,p.data.employeeCode],audit=[auditId,org,p.id];
-  const statement=db.prepare(creating?PERSON_SQL.createAudit:PERSON_SQL.updateAudit).bind(auditId,org,actor,"person."+p.action,p.id,...auth,...(creating?[p.id]:[org,p.id,p.expectedUpdatedAt,linkedProfileEditAllowed(previous,p)?1:0]),...duplicate);
+  const statement=departure||rehire?db.prepare(PERSON_SQL.departureAudit).bind(auditId,org,actor,departure?"person.lifecycle.archive":"person.lifecycle.rehire",p.id,...auth,org,p.id,p.expectedUpdatedAt,previous.status,...duplicate):db.prepare(creating?PERSON_SQL.createAudit:PERSON_SQL.updateAudit).bind(auditId,org,actor,"person."+p.action,p.id,...auth,...(creating?[p.id]:[org,p.id,p.expectedUpdatedAt,linkedProfileEditAllowed(previous,p)?1:0]),...duplicate);
   const write=creating?db.prepare(PERSON_SQL.create).bind(p.id,org,serialized,p.status,p.updatedAt,...audit):db.prepare(PERSON_SQL.update).bind(serialized,p.status,p.updatedAt,org,p.id,p.expectedUpdatedAt,...audit);
   const read=db.prepare(PERSON_SQL.readback).bind(org,p.id,p.updatedAt,...audit);
   // D1 batch is transactional. The audit guard must succeed before any profile row can change.
-  const out=await db.batch([statement,write,read]);
-  if(!Array.isArray(out)||out.length!==3||out.some(r=>r.success!==true))throw Error("PERSON_WRITE_UNCONFIRMED");
+  const lifecycle=departure?personLifecycleStatements("archive",{org,person:p.id,actor,now:p.updatedAt,auditId}):[];
+  const out=await db.batch([statement,write,...lifecycle.map(s=>db.prepare(s.sql).bind(...s.args)),read]);
+  if(!Array.isArray(out)||out.length!==3+lifecycle.length||out.some(r=>r.success!==true))throw Error("PERSON_WRITE_UNCONFIRMED");
   const a=out[0].meta?.changes,w=out[1].meta?.changes;
-  if(a===0&&w===0)return json(409,{ok:false,code:"PERSON_CONFLICT_OR_LINKED"});
-  if(a!==1||w!==1||!Array.isArray(out[2].results)||out[2].results.length!==1)throw Error("PERSON_WRITE_UNCONFIRMED");
-  return json(creating?201:200,{ok:true,person:rowOf("people",out[2].results[0])});
+  if(a===0&&w===0&&out.slice(2,-1).every(r=>r.meta?.changes===0))return json(409,{ok:false,code:await conflictReason(db,org,previous,departure||rehire)});
+  const rows=out.at(-1).results;
+  if(a!==1||w!==1||!Array.isArray(rows)||rows.length!==1)throw Error("PERSON_WRITE_UNCONFIRMED");
+  return json(creating?201:200,{ok:true,person:rowOf("people",rows[0])});
  }catch{return json(503,{ok:false,code:"PERSON_WRITE_UNCONFIRMED"});}
 }

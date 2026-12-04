@@ -1,5 +1,5 @@
 import test from 'node:test';
-import {preparePerson,linkedProfileEditAllowed} from '../server/person-contract.mjs';
+import {preparePerson,linkedProfileEditAllowed,linkedDeparture,linkedRehire} from '../server/person-contract.mjs';
 const now="2026-12-01T10:00:00.000Z",draft={"name":"  Žana  ","role":"darbuotojas","status":"aktyvus","position":"valytojas","showPersonnelGroup":false,"employeeCode":"0012","phone":"+370 600 00000","startedAt":"2026-01-01"},old={"id":"p1","name":"Žana","role":"darbuotojas","status":"aktyvus","position":"valytojas","showPersonnelGroup":false,"employeeCode":"0012","phone":"+370 600 00000","startedAt":"2026-01-01","createdAt":"2025-01-01T00:00:00.000Z","updatedAt":"2026-12-01T10:00:00.000Z","employmentPeriods":[{"startedAt":"2026-01-01"}]},archived={"id":"p1","name":"Žana","role":"darbuotojas","status":"nebedirba","position":"valytojas","showPersonnelGroup":false,"employeeCode":"0012","phone":"+370 600 00000","startedAt":"2026-01-01","createdAt":"2025-01-01T00:00:00.000Z","updatedAt":"2026-12-01T10:00:00.000Z","employmentPeriods":[{"startedAt":"2026-01-01","endedAt":"2026-11-01"}],"endedAt":"2026-11-01"};
 function expect(v){if(!v)throw Error("assertion failed");}
 function fails(fn,code){let error;try{fn()}catch(e){error=e;}expect(error?.message===code);}
@@ -35,3 +35,5 @@ test("purge only archived with explicit confirmation",()=>{
  fails(()=>preparePerson(cmd,[old],"unused",now),"PERSON_PURGE_INVALID");
  fails(()=>preparePerson({...cmd,confirmation:""},[archived],"unused",now),"PERSON_PURGE_INVALID");
 });
+
+test("account-only departure permits explicit archive and status update; identity changes still blocked",()=>{const a=preparePerson({action:"archive",id:old.id,expectedUpdatedAt:now,endedAt:"2026-12-01"},[old],"unused",now);expect(linkedDeparture(old,a));const b=preparePerson({action:"update",id:old.id,expectedUpdatedAt:now,data:{...draft,status:"nebedirba"}},[old],"unused",now);expect(linkedDeparture(old,b)&&!!b.data.endedAt);expect(!linkedDeparture(old,{...b,data:{...b.data,name:"Changed"}}));});

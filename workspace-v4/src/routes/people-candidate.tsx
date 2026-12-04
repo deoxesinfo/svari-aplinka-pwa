@@ -35,6 +35,11 @@ function PeoplePage(){
   const [filter,setFilter]=useState("visi");
   const [editing,setEditing]=useState<CorePerson|null>(null);
   const [opened,setOpened]=useState(false);
+  const relationMessage=(error:unknown,fallback:string)=>{
+    const code=error instanceof Error?error.message:"";
+    const messages:Record<string,string>={PERSON_LINKED_ADDRESSES:"Darbuotojas turi susietų adresų ar objektų. Panaikinkite arba perkelkite priskyrimus.",PERSON_LINKED_JOBS:"Darbuotojas turi susietų darbų. Patikrinkite darbų istoriją ir priskyrimus.",PERSON_LINKED_SCHEDULES:"Darbuotojas turi susietų darbo grafikų.",PERSON_LINKED_RULES:"Darbuotojas turi nuolatinių grafikų priskyrimų.",PERSON_LINKED_MANAGER_JOBS:"Vadybininkas turi susietų darbų.",PERSON_LINKED_ACCOUNT:"Pakeitimas nesuderinamas su esamos paskyros tapatybe.",PERSON_ACCOUNT_LINK_INVALID:"Netinkamas paskyros ryšys. Patikrinkite paskyrų valdymą.",PERSON_CONFLICT:"Įrašas pasikeitė arba dubliuojasi. Atnaujinkite."};
+    return messages[code]||fallback;
+  };
   const [archiving,setArchiving]=useState<CorePerson|null>(null);
   const [purging,setPurging]=useState<CorePerson|null>(null);
   const [archiveDate,setArchiveDate]=useState(todayISO());
@@ -108,7 +113,7 @@ function PeoplePage(){
     if(busy)return;
     try{await mutate("people",editing?{action:"update",id:editing.id,expectedUpdatedAt:editing.updatedAt,data:input}:{action:"create",data:input});
       toast.success(editing?"Darbuotojo istorija išsaugota":"Asmuo įtrauktas į registrą");setOpened(false);
-    }catch(error){toast.error(error instanceof Error&&error.message.includes("CONFLICT")?"Įrašas pasikeitė arba turi susietų duomenų. Atnaujinkite.":"Išsaugojimas nepatvirtintas. Patikrinkite duomenis.");}
+    }catch(error){toast.error(relationMessage(error,"Išsaugojimas nepatvirtintas. Patikrinkite duomenis."));}
   };
   const addAd=async(event:FormEvent)=>{
     event.preventDefault();
@@ -271,11 +276,11 @@ function PeoplePage(){
       </DialogContent>
     </Dialog>
     <Confirm open={!!archiving} onOpenChange={o=>!busy&&!o&&setArchiving(null)} title="Perkelti darbuotoją į archyvą?"
-      text="Profilis nebus ištrintas. Išliks darbo laikotarpiai ir ankstesni darbai. Pabaigos data bus šiandienos."
+      text="Profilis nebus ištrintas. Išliks darbo laikotarpiai ir ankstesni darbai. Pabaigos data bus šiandienos. Susietos paskyros prisijungimas bus sustabdytas."
       confirmLabel="Archyvuoti" busy={busy} onConfirm={async()=>{
         if(!archiving||busy)return;
         const date=archiving.startedAt&&archiveDate<archiving.startedAt?archiving.startedAt:archiveDate;
-        try{await mutate("people",{action:"archive",id:archiving.id,expectedUpdatedAt:archiving.updatedAt,endedAt:date});toast.success("Perkelta į archyvą");setArchiving(null);}catch{toast.error("Archyvavimas nepatvirtintas. Patikrinkite susietus duomenis.");}
+        try{await mutate("people",{action:"archive",id:archiving.id,expectedUpdatedAt:archiving.updatedAt,endedAt:date});toast.success("Perkelta į archyvą");setArchiving(null);}catch(error){toast.error(relationMessage(error,"Archyvavimas nepatvirtintas. Patikrinkite duomenis."));}
       }}/>
     <Confirm open={!!purging} onOpenChange={o=>!busy&&!o&&setPurging(null)} title="Galutinai pašalinti darbuotoją iš archyvo?"
       text="Paskyra ir prisijungimas bus panaikinti, el. paštas atlaisvintas. Ankstesni darbai, nuotraukos ir darbo laikotarpių istorija išliks. Šio veiksmo atšaukti negalima."

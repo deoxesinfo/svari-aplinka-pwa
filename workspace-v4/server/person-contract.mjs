@@ -51,6 +51,10 @@ export function preparePerson(command,people,id,now){
  if(archiving&&!day(command.endedAt))throw Error("PERSON_END_REQUIRED");
  let input=command.data;
  if(archiving){input=Object.fromEntries(personFields.filter(k=>Object.hasOwn(previous,k)).map(k=>[k,previous[k]]));input={...input,status:"nebedirba",endedAt:command.endedAt};}
+ if(previous&&working(previous.status)&&input?.status==="nebedirba"&&!input.endedAt){
+  const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Vilnius",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(now));
+  input={...input,endedAt:input.startedAt&&input.startedAt>today?input.startedAt:today};
+ }
  const draft=validatePersonDraft(input,previous);
  const normalizedName=nameKey(draft.name);
  if(people.some(p=>p.id!==previous?.id&&nameKey(p.name)===normalizedName))throw Error("PERSON_DUPLICATE_NAME");
@@ -68,4 +72,12 @@ export function preparePerson(command,people,id,now){
 export function linkedProfileEditAllowed(previous,plan){
  if(!previous||plan?.action!=="update"||plan.id!==previous.id||plan.expectedUpdatedAt!==previous.updatedAt||!plan.data)return false;
  return previous.status===plan.status&&["name","role","startedAt","endedAt"].every(k=>(previous[k]??null)===(plan.data[k]??null));
+}
+
+// A status-only departure may suspend the linked login, not change identity.
+export function linkedDeparture(previous,plan){
+ return !!previous&&working(previous.status)&&plan?.status==="nebedirba"&&["archive","update"].includes(plan.action)&&plan.id===previous.id&&plan.expectedUpdatedAt===previous.updatedAt&&!!plan.data&&["name","role","startedAt"].every(k=>(previous[k]??null)===(plan.data[k]??null));
+}
+export function linkedRehire(previous,plan){
+ return !!previous&&previous.status==="nebedirba"&&working(plan?.status)&&plan.action==="update"&&plan.id===previous.id&&plan.expectedUpdatedAt===previous.updatedAt&&!!plan.data&&["name","role"].every(k=>previous[k]===plan.data[k]);
 }
