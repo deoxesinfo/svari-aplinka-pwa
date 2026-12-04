@@ -2,7 +2,7 @@ import {useCallback,useEffect,useMemo,useRef,useState,type FormEvent} from "reac
 import {Send,Clock,MessageSquare,RefreshCw,Trash2} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {vilniusInstant} from "@/lib/vilnius-time.mjs";
-import {safeDiagnosticCode} from "@/lib/push-diagnostics.mjs";
+import {safeDiagnosticCode,pushDeliveryLabel} from "@/lib/push-diagnostics.mjs";
 import {SA_RELEASE_VERSION} from "@/lib/release-version";
 import {PageHeader,inputCls,textareaCls} from "@/components/app/ui-bits";
 import {StaffInbox} from "@/components/app/StaffInbox";
@@ -18,7 +18,7 @@ const KINDS:Record<MessageKind,string>={
  info:"Informuoti",read:"Reikia patvirtinti, kad perskaitė",response:"Reikia atsakymo",
 };
 const pushLabels:Record<string,string>={sent:"Push paslauga priėmė",failed:"Push nepavyko",processing:"Vykdomas siuntimas",processing_unconfirmed:"Siuntimas nepatvirtintas; automatiškai nekartojamas",expired:"Pasibaigė siuntimo laikas",not_required:"Siuntimas nebereikalingas",no_queue:"Siuntimo eilės įrašo nėra",scheduled:"Suplanuota",no_active_device:"Nėra aktyvaus gavėjo įrenginio",pending:"Laukia siuntimo"};
-function PushStatus({status,code}:{status?:string;code?:string|null}){const [copied,setCopied]=useState("");const label=status&&Object.hasOwn(pushLabels,status)?pushLabels[status]:"Būsena nepatvirtinta";const safe=code?safeDiagnosticCode(code):null;const diagnostic="ŠA "+SA_RELEASE_VERSION+" | "+label+(safe?" | "+safe:"");return <span className="mt-1 block text-xs text-muted-foreground">Push: {label}{safe&&" · "+safe}{status==="sent"&&" (gavimas telefone nepatvirtintas)"}{status&&status!=="sent"&&status!=="not_required"&&<><Button type="button" size="sm" variant="outline" className="ml-1" onClick={()=>void (async()=>{try{await navigator.clipboard.writeText(diagnostic);setCopied("Nukopijuota.");}catch{setCopied(diagnostic);}})()}>Kopijuoti diagnostiką</Button>{copied&&<span role="status" className="block break-all select-all">{copied}</span>}</>}</span>}
+function PushStatus({status,code}:{status?:string;code?:string|null}){const [copied,setCopied]=useState("");const label=pushDeliveryLabel(status,code,pushLabels);const safe=code?safeDiagnosticCode(code):null;const diagnostic="ŠA "+SA_RELEASE_VERSION+" | "+label+(safe?" | "+safe:"");return <span className="mt-1 block text-xs text-muted-foreground">Push: {label}{safe&&" · "+safe}{status==="sent"&&" (gavimas telefone nepatvirtintas)"}{status&&(status!=="sent"||Boolean(safe))&&status!=="not_required"&&<><Button type="button" size="sm" variant="outline" className="ml-1" onClick={()=>void (async()=>{try{await navigator.clipboard.writeText(diagnostic);setCopied("Nukopijuota.");}catch{setCopied(diagnostic);}})()}>Kopijuoti diagnostiką</Button>{copied&&<span role="status" className="block break-all select-all">{copied}</span>}</>}</span>}
 export function MessagesCandidate(){
  const {session}=useWorkspace();
  const org=session.organization.id;
