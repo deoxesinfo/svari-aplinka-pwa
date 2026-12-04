@@ -1,6 +1,8 @@
 export type MessageKind="info"|"read"|"response";
 export type StaffMessage={id:string;organization_id:string;sender_id:string;title:string;body:string;kind:MessageKind;scheduled_for:string;created_at:string;};
-export type MessageReceipt={id:string;organization_id:string;message_id:string;recipient_id:string;read_at:string|null;response:"sutinku"|"nesutinku"|null;responded_at:string|null;reply_text?:string|null;replied_at?:string|null;hidden_at?:string|null;purged_at?:string|null;push_status?:string;push_code?:string|null;reply_push_status?:string;reply_push_code?:string|null;};
+export type ThreadSide="sender"|"recipient";
+export type ThreadReply={id:string;side:ThreadSide;text:string;created_at:string;read_at:string|null};
+export type MessageReceipt={id:string;organization_id:string;message_id:string;recipient_id:string;read_at:string|null;response:"sutinku"|"nesutinku"|null;responded_at:string|null;reply_text?:string|null;replied_at?:string|null;hidden_at?:string|null;purged_at?:string|null;push_status?:string;push_code?:string|null;reply_push_status?:string;reply_push_code?:string|null;thread_replies?:ThreadReply[];};
 export type InboxMessage={message:StaffMessage;receipt:MessageReceipt};
 export type StaffRecipient={userId:string;name:string;role:string};
 async function api(org:string,query?:Record<string,string>,body?:Record<string,unknown>){
@@ -18,3 +20,7 @@ export async function acknowledgeStaffMessage(org:string,id:string,reply?:"sutin
 export async function replyToStaffMessage(org:string,id:string,text:string){await mutate(org,id,{action:"reply",id,text});}
 export async function hideStaffMessage(org:string,id:string,hide=true){await mutate(org,id,{action:"hide",id,hide});}
 export async function purgeOwnStaffMessage(org:string,id:string){await mutate(org,id,{action:"purge",id,confirmed:true});}
+
+export async function hideSentStaffMessages(org:string,ids:string[]){const r=await api(org,undefined,{action:"hide_sent",ids});if(!Array.isArray(r.ids)||JSON.stringify([...r.ids].sort())!==JSON.stringify([...ids].sort()))throw Error("Pašalinimas nepatvirtintas. Atnaujinkite sąrašą.");}
+export async function sendThreadReply(org:string,id:string,side:ThreadSide,requestId:string,text:string){await mutate(org,id,{action:"thread_reply",id,side,requestId,text});}
+export async function readThreadReplies(org:string,id:string,side:ThreadSide,ids:string[]){await mutate(org,id,{action:"thread_read",id,side,ids});}
