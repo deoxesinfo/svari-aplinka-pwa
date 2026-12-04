@@ -1,7 +1,9 @@
 import {useRef,useState} from "react";
 import {Send,Check,MessageCircle} from "lucide-react";
+import {safeDiagnosticCode} from "@/lib/push-diagnostics.mjs";
 import {Button} from "@/components/ui/button";
 import {sendThreadReply,readThreadReplies,type MessageReceipt,type ThreadReply,type ThreadSide} from "@/lib/staff-messages";
+const pushLabels:Record<string,string>={sent:"Push paslauga priėmė (gavimas telefone nepatvirtintas)",failed:"Push nepavyko",processing:"Siunčiama",processing_unconfirmed:"Siuntimas nepatvirtintas",expired:"Siuntimo laikas pasibaigė",not_required:"Push nebereikalingas",no_queue:"Eilės įrašo nėra",scheduled:"Suplanuota",no_active_device:"Nėra aktyvaus įrenginio",pending:"Laukia siuntimo"};
 const fmt=(v:string)=>!v?"Laikas nežinomas":new Date(v).toLocaleString("lt-LT",{timeZone:"Europe/Vilnius"});
 export function MessageThread({org,receipt,side,allowed,onRefresh}:{org:string;receipt:MessageReceipt;side:ThreadSide;allowed:boolean;onRefresh:()=>Promise<void>}){
  const [open,setOpen]=useState(false),[text,setText]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState("");
@@ -31,6 +33,7 @@ export function MessageThread({org,receipt,side,allowed,onRefresh}:{org:string;r
   <div className="flex flex-wrap items-center justify-between gap-2"><strong className="flex items-center gap-1 text-sm"><MessageCircle className="size-4"/> Susirašinėjimas</strong><span className="text-xs text-muted-foreground">{used}/2 jūsų atsakymai</span></div>
   {replies.map(r=><div key={r.id} className={"flex "+(r.side===side?"justify-end":"justify-start")}><div className={"max-w-[88%] min-w-0 rounded-xl px-3 py-2 text-sm "+(r.side===side?"bg-primary text-primary-foreground":"bg-muted")}>
    <p className="text-xs opacity-80">{r.side===side?"Jūs":r.side==="sender"?"Siuntėjas":"Gavėjas"}</p><p className="whitespace-pre-wrap break-words">{r.text}</p><p className="mt-1 text-xs opacity-80">{fmt(r.created_at)}{r.id==="legacy"?"":r.read_at?" · Perskaityta "+fmt(r.read_at):" · Išsaugota"}</p>
+   {r.push_status&&<p className="mt-1 text-xs opacity-90">Push: {pushLabels[r.push_status]??"Būsena nepatvirtinta"}{r.push_code&&" · "+safeDiagnosticCode(r.push_code)}</p>}
   </div></div>)}
   {allowed&&unread.length>0&&<Button type="button" variant="outline" size="sm" disabled={busy} onClick={()=>void read()}><Check className="size-4"/> Perskaičiau atsakymus ({unread.length})</Button>}
   {allowed&&remaining>0&&<><Button type="button" variant="outline" size="sm" disabled={busy} onClick={()=>setOpen(v=>!v)}>Atsakyti ({remaining} liko)</Button>{open&&<div className="space-y-2"><textarea aria-label="Atsakymas" className="w-full rounded-lg border bg-card p-3 text-base" rows={2} maxLength={300} value={text} disabled={busy||!!pending.current} onChange={e=>setText(e.target.value)}/><Button type="button" size="sm" disabled={busy||!text.trim()} onClick={()=>void send()}><Send className="size-4"/> Siųsti atsakymą</Button></div>}</>}

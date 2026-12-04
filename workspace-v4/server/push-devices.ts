@@ -5,7 +5,7 @@ import {sameOriginPost} from "../../server/security/request-origin.ts";
 import {staffEligibility,staffPreviewEnabled} from "./staff-preview-guard.ts";
 import {validateReminderCommand} from "./ad-reminder-contract.mjs";
 import {sendPush,pushFailureCode} from "./web-push.mjs";
-import {pushConfig,ACTIVE_PUSH,PUSH_PREFIX} from "./push-common.mjs";
+import {pushConfig,ACTIVE_PUSH,DEVICE_OWNER,PUSH_PREFIX} from "./push-common.mjs";
 const fail=(s,c)=>json(s,{ok:false,code:c});
 async function body(r){if(r.headers.get("content-type")?.split(";")[0].trim()!=="application/json"||!r.body)throw Error("INVALID");const reader=r.body.getReader(),buffer=new Uint8Array(4096);let n=0;try{for(;;){const {done,value}=await reader.read();if(done)break;if(n+value.length>buffer.length){await reader.cancel();throw Error("INVALID")}buffer.set(value,n);n+=value.length;}return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(buffer.subarray(0,n)));}finally{reader.releaseLock();}}
 export async function pushDevices(ctx){
@@ -17,7 +17,7 @@ export async function pushDevices(ctx){
  // Disabled mode does not query or write Push tables.
  if(!config)return r.method==="GET"?json(200,{ok:true,enabled:false,registered:false,publicKey:null}):fail(503,"PUSH_DISABLED");
  const s=await db.prepare("SELECT s.id FROM sa_sessions s JOIN ("+CURRENT_ACCESS_SQL+") a ON a.userId=s.user_id WHERE s.session_token_hash=? AND a.organizationId=? AND a.userId=?").bind(hash,hash,org,user).first();if(!s?.id)return fail(401,"LOGIN_REQUIRED");const device=PUSH_PREFIX+s.id;
- if(r.method==="GET"){const q=await db.prepare("SELECT p.id FROM sa_push_subscriptions p WHERE p.id=? AND p.organization_id=? AND p.user_id=? AND "+ACTIVE_PUSH).bind(device,org,user).first();return json(200,{ok:true,enabled:true,registered:!!q,publicKey:config.publicKey});}
+ if(r.method==="GET"){const q=await db.prepare("SELECT p.id FROM sa_push_subscriptions p WHERE p.id IN (?,?) AND p.organization_id=? AND p.user_id=? AND "+ACTIVE_PUSH).bind(device,"sa-device:"+s.id,org,user).first();return json(200,{ok:true,enabled:true,registered:!!q,publicKey:config.publicKey});}
  const raw=await body(r).catch(()=>null);
  if(raw&&raw.action==="test"&&Object.keys(raw).join(",")==="action"){
   const now=new Date().toISOString(),event="sa-test:"+s.id+":"+Math.floor(Date.now()/60000);
@@ -33,7 +33,7 @@ export async function pushDevices(ctx){
  const auth=[hash,org,user],now=new Date().toISOString();
  // Silent renewal is limited to the exact already-authorized endpoint and keys of this user.
  if(rebind){
-  const q=await db.prepare("UPDATE sa_push_subscriptions AS p SET id=?,updated_at=? WHERE p.organization_id=? AND p.user_id=? AND p.endpoint=? AND p.p256dh=? AND p.auth_secret=? AND "+ACTIVE_PUSH+" AND "+guard+" AND NOT EXISTS(SELECT 1 FROM sa_push_subscriptions other WHERE other.id=? AND other.endpoint<>p.endpoint)").bind(device,now,org,user,c.endpoint,c.p256dh,c.auth,...auth,device).run();
+  const q=await db.prepare("UPDATE sa_push_subscriptions AS p SET id=?,updated_at=? WHERE p.organization_id=? AND p.user_id=? AND p.endpoint=? AND p.p256dh=? AND p.auth_secret=? AND "+DEVICE_OWNER+" AND "+guard+" AND NOT EXISTS(SELECT 1 FROM sa_push_subscriptions other WHERE other.id=? AND other.endpoint<>p.endpoint)").bind(device,now,org,user,c.endpoint,c.p256dh,c.auth,...auth,device).run();
   return q.success===true&&q.meta?.changes===1?json(200,{ok:true}):fail(409,"PUSH_DEVICE_CONFLICT");
  }
  if(c.action==="unsubscribe"){const q=await db.prepare("UPDATE sa_push_subscriptions SET revoked_at=?,updated_at=? WHERE organization_id=? AND user_id=? AND endpoint=? AND id GLOB 'sa-device:*' AND "+guard).bind(now,now,org,user,c.endpoint,...auth).run();return q.success===true?json(200,{ok:true}):fail(503,"PUSH_UNCONFIRMED");}
