@@ -13,10 +13,16 @@ const VERSIONS10="(SELECT count(*) FROM sa_schema_versions)=10 AND (SELECT count
 const AD_OBJECTS="(SELECT count(*) FROM sqlite_master WHERE name GLOB 'sa_ad_*' AND type IN ('table','index','trigger'))";
 const AD_EXPECTED="(SELECT count(*) FROM sqlite_master WHERE (type='table' AND name IN ('sa_ad_reminders','sa_ad_reminder_events','sa_ad_push_deliveries')) OR (type='index' AND name IN ('sa_ad_reminders_due','sa_ad_reminder_events_owner')) OR (type='trigger' AND name='sa_ad_push_delivery_scope' AND tbl_name='sa_ad_push_deliveries'))";
 export const EMPTY_BOOTSTRAP_10=EMPTY_BOOTSTRAP_9.replace(VERSIONS9,VERSIONS10)+" AND "+AD_OBJECTS+"=6 AND "+AD_EXPECTED+"=6 AND NOT EXISTS(SELECT 1 FROM sa_ad_reminders) AND NOT EXISTS(SELECT 1 FROM sa_ad_reminder_events) AND NOT EXISTS(SELECT 1 FROM sa_ad_push_deliveries)";
+const VERSIONS11="(SELECT count(*) FROM sa_schema_versions)=11 AND (SELECT count(*) FROM sa_schema_versions WHERE version IN ('0001','0002','0003','0004','0005','0006','0007','0008','0009','0010','0011'))=11";
+const NEW_OBJECTS="(SELECT count(*) FROM sqlite_master WHERE name IN ('sa_message_thread_replies','sa_message_thread_scope','sa_message_sender_hidden','sa_account_access_templates') AND type IN ('table','index','trigger'))";
+const NEW_EXPECTED="(SELECT count(*) FROM sqlite_master WHERE (type='table' AND name IN ('sa_message_thread_replies','sa_message_sender_hidden','sa_account_access_templates') AND name=tbl_name) OR (type='trigger' AND name='sa_message_thread_scope' AND tbl_name='sa_message_thread_replies'))";
+export const EMPTY_BOOTSTRAP_11=EMPTY_BOOTSTRAP_10.replace(VERSIONS10,VERSIONS11)+" AND "+NEW_OBJECTS+"=4 AND "+NEW_EXPECTED+"=4 AND NOT EXISTS(SELECT 1 FROM sa_message_thread_replies) AND NOT EXISTS(SELECT 1 FROM sa_message_sender_hidden) AND NOT EXISTS(SELECT 1 FROM sa_account_access_templates)";
 export async function emptyBootstrapPredicate(db){
+ const newer=await db.prepare("SELECT "+NEW_OBJECTS+" AS n, "+NEW_EXPECTED+" AS expected").first();
+ if(newer?.n!==0&&!(newer?.n===4&&newer.expected===4))throw Error("BOOTSTRAP_SCHEMA_INCOMPLETE");
  const row=await db.prepare("SELECT "+MEDIA_OBJECTS+" AS n, "+MEDIA_EXPECTED+" AS expected, "+LEASE_EXPECTED+" AS leases").first();
- if(row?.n===0&&row.expected===0)return EMPTY_BOOTSTRAP_7;
- if(row?.n===8&&row.expected===8)return EMPTY_BOOTSTRAP_8;
- if(row?.n===10&&row.expected===8&&row.leases===2){const extra=await db.prepare("SELECT "+AD_OBJECTS+" AS n, "+AD_EXPECTED+" AS expected").first();if(extra?.n===0&&extra.expected===0)return EMPTY_BOOTSTRAP_9;if(extra?.n===6&&extra.expected===6)return EMPTY_BOOTSTRAP_10;}
+ if(row?.n===0&&row.expected===0&&newer.n===0)return EMPTY_BOOTSTRAP_7;
+ if(row?.n===8&&row.expected===8&&newer.n===0)return EMPTY_BOOTSTRAP_8;
+ if(row?.n===10&&row.expected===8&&row.leases===2){const extra=await db.prepare("SELECT "+AD_OBJECTS+" AS n, "+AD_EXPECTED+" AS expected").first();if(extra?.n===0&&extra.expected===0&&newer.n===0)return EMPTY_BOOTSTRAP_9;if(extra?.n===6&&extra.expected===6){if(newer.n===0)return EMPTY_BOOTSTRAP_10;if(newer.n===4&&newer.expected===4)return EMPTY_BOOTSTRAP_11;}}
  throw Error("BOOTSTRAP_SCHEMA_INCOMPLETE");
 }
