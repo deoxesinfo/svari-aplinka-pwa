@@ -32,7 +32,7 @@ export async function dispatchMessagePush(db,config,{org=null,message=null,recei
   if(!t||!messageId(t.receipt_id)||!messageId(t.id)||!["sender","recipient"].includes(t.side))throw Error("PUSH_EVENT_INVALID");
   payload={kind:"message-thread",messageId:row.message_id,receiptId:t.receipt_id,eventId:t.id,tab:t.side==="sender"?"gauti":"issiusti"};
  }else payload={kind:reply?"message-reply":"message",messageId:row.message_id,receiptId:row.id.split(":")[1]};
- const r=await send(active,payload,config);if(r.accepted)n++;else{complete=false;errorCode=pushFailureCode(r.code,"PUSH_PARTIAL_OR_UNCONFIRMED");}if(r.gone)await db.prepare("UPDATE sa_push_subscriptions SET revoked_at=?,updated_at=? WHERE id=? AND organization_id=? AND user_id=? AND endpoint=?").bind(stamp,stamp,d.id,row.organization_id,row.recipient_id,active.endpoint).run();}catch{complete=false;}
+ const r=await send(active,payload,config);if(r.accepted)n++;else{complete=false;errorCode=pushFailureCode(r.code,"PUSH_PARTIAL_OR_UNCONFIRMED");}if(r.gone)await db.prepare("UPDATE sa_push_subscriptions SET revoked_at=?,updated_at=? WHERE id=? AND organization_id=? AND user_id=? AND endpoint=? AND p256dh=? AND auth_secret=? AND revoked_at IS NULL").bind(stamp,stamp,d.id,row.organization_id,row.recipient_id,active.endpoint,active.p256dh,active.auth).run();}catch{complete=false;}
  }
  }catch{complete=false;}
  if(n)accepted++;
