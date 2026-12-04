@@ -45,7 +45,7 @@ export async function accountAdmin(ctx){
    const budget=await reserveLoginBudget(db,e.SA_LOGIN_RATE_SECRET,r.headers.get("cf-connecting-ip")||"","preview-kdf-"+actor);
    if(!budget.allowed)return json(budget.status,{ok:false,code:"PROBE_RATE_LIMITED"});
    const candidate=cmd.algorithm==="candidate",algorithm=candidate?PASSWORD_ALGORITHM:LEGACY_PASSWORD_ALGORITHM;
-   const salt="2a".repeat(32),expected=candidate?"4e62ea35476853c1a2c7efaf601be7dd472da9525e3e64778dd3ba8ceaf0986d":"LEGACY_VECTOR";
+   const salt="2a".repeat(32),expected=candidate?"4e62ea35476853c1a2c7efaf601be7dd472da9525e3e64778dd3ba8ceaf0986d":"af7bcf16cde11c64a524813f04b1dd91afc115950938fe6d67868c50e83ba8b0";
    const start=Date.now();
    try{const pass=await verifyPassword("SA runtime KDF synthetic only",algorithm,salt+":"+expected);return json(200,{ok:true,probe:{algorithm,pass,elapsedMs:Date.now()-start,code:pass?"PASS":"VECTOR_MISMATCH"},deliveryEnabled:false});}
    catch(error){return json(200,{ok:true,probe:{algorithm,pass:false,elapsedMs:Date.now()-start,code:error instanceof Error&&(/iteration counts above|not supported/i.test(error.message))?"KDF_RUNTIME_UNSUPPORTED":"KDF_RUNTIME_FAILED"},deliveryEnabled:false});}

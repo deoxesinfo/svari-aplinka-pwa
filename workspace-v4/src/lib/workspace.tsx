@@ -1,6 +1,7 @@
 import {createContext,useContext,useEffect,useState,useRef,type ReactNode} from "react";
 import {clearSAAccess,setSAAccess,type SAPermissionMap} from "@/lib/sa-access";
 import {parseSession,workspaceAllowed} from "./session-contract.mjs";
+import {rebindExistingPush,disconnectLocalPush} from "./push-session";
 import {LoadingIndicator} from "@/components/app/LoadingIndicator";
 type Session=NonNullable<ReturnType<typeof parseSession>>;
 const Ctx=createContext<{session:Session;logout:()=>Promise<void>}|null>(null);
@@ -34,6 +35,7 @@ export function WorkspaceGate({children}:{children:ReactNode}){
     if(eligibility?.ok!==true||eligibility.readOnly!==true||eligibility.role!==value.role)throw Error("STAFF_ACCESS_INVALID");
    }
    setSAAccess(value.role,value.permissions as SAPermissionMap);setSession(value);
+   void rebindExistingPush(value.role==="admin"||["view","edit"].includes(value.permissions.messages));
   }catch{if(alive&&current===epoch.current)setStatus("Sesijos patvirtinti nepavyko.");}})();
   return()=>{alive=false;clearSAAccess();};
  },[retry]);
@@ -71,6 +73,7 @@ export function WorkspaceGate({children}:{children:ReactNode}){
   ++epoch.current;clearSAAccess();setSession(null);setStatus("loading");
   try{const r=await request("/api/auth/logout","POST");
    if(!r.ok||(await r.json()).ok!==true)throw Error("LOGOUT_UNCONFIRMED");
+   await disconnectLocalPush();
    const check=await request("/api/auth/access");if(check.status!==401)throw Error("LOGOUT_UNCONFIRMED");
    location.replace("/");
   }catch{setStatus("Atsijungimas nepatvirtintas. Patikrinkite sesiją dar kartą.");}
