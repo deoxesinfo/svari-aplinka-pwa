@@ -260,7 +260,7 @@ export function StaffInbox({targetMessageId}:{targetMessageId?:string|undefined}
    text={"Pažymėta pranešimų: "+selectedReceived.length+". Pasirinktos žinutės bus paslėptos tik jūsų gautų pranešimų sąraše. Šiukšlinėje jas galima atkurti. Kiti gavėjai nepaveikiami."}
    confirmLabel="Į šiukšlinę" onConfirm={()=>void moveSelectedToTrash()}/>
   <Confirm open={purgeConfirm} onOpenChange={setPurgeConfirm} title={"Galutinai ištrinti "+marked.length+" pranešimų?"}
-   text="Šių asmeninių pranešimų kopijų atkurti nebegalėsite. Jūsų gavėjo įrašai ir atsakymų tekstai bus pašalinti. Siuntėjo originalai, kitų gavėjų pranešimai ir minimalus administratoriaus įvykių auditas liks."
+   text="Šių asmeninių pranešimų kopijų atkurti nebegalėsite. Jūsų gavėjo įrašai ir su jais susijęs individualus susirašinėjimas bus pašalinti. Siuntėjo originalai, kitų gavėjų pranešimai ir minimalus administratoriaus įvykių auditas liks."
    confirmLabel="Taip, ištrinti visam laikui" onConfirm={()=>void permanentlyRemove()}/>
  </section>;
 }
