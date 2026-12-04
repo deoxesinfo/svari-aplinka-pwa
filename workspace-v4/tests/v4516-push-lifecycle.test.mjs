@@ -83,3 +83,34 @@ test("personnel email sourced only from admin account API, no writable personal 
  assert.ok(ui.includes('value={registeredEmail(editing)}'));assert.ok(ui.includes('readOnly className={inputCls}'));
  assert.ok(ui.includes('Paskyra nesukurta'));assert.ok(ui.includes("El. pašto patikra nepasiekiama"));
 });
+
+test("V4.5.18 mixed provider acceptance and 410 retire only the invalid recipient device",async()=>{
+ const {db,binding,add}=fixture();try{
+ const second=id(50),endpoint="https://example.invalid/second";
+ db.prepare("INSERT INTO sa_sessions(id,user_id,session_token_hash,expires_at) VALUES(?,?,?,?)").run(second,worker,"hash-"+second,"2000-01-01T00:00:00.000Z");
+ db.prepare("INSERT INTO sa_push_subscriptions(id,organization_id,user_id,endpoint,p256dh,auth_secret) VALUES(?,?,?,?,?,?)").run("sa-device:durable:"+second,org,worker,endpoint,"p","a");
+ const tid=add(30,"sender",1);
+ const cfg={SA_PUSH_ENABLED:"true",SA_PUSH_VAPID_PUBLIC_KEY:base64url(Uint8Array.from({length:65},(_,i)=>i===0?4:1)),SA_PUSH_VAPID_PRIVATE_JWK:"fixture-only",SA_PUSH_VAPID_SUBJECT:"https://example.invalid",SA_DB:binding};
+ assert.equal((await queueThreadPush({env:cfg},org,tid)).queued,true);
+ const sends=[];
+ const result=await dispatchMessagePush(binding,{}, {org,thread:tid,send:async(sub)=>{sends.push(sub.endpoint);return sub.endpoint===endpoint?{accepted:false,gone:true,code:"PUSH_HTTP_410"}:{accepted:true,gone:false};}});
+ assert.equal(result.accepted,1);assert.equal(sends.length,2);
+ const row=db.prepare("SELECT status,last_error_code FROM sa_push_outbox WHERE id=?").get("sa-thread:"+tid);
+ assert.equal(row.status,"sent");assert.equal(row.last_error_code,"PUSH_HTTP_410");
+ assert.ok(db.prepare("SELECT revoked_at FROM sa_push_subscriptions WHERE endpoint=?").get(endpoint).revoked_at);
+ assert.equal(db.prepare("SELECT revoked_at FROM sa_push_subscriptions WHERE user_id=? AND endpoint<>?").get(worker,endpoint).revoked_at,null);
+ assert.equal((await dispatchMessagePush(binding,{}, {org,thread:tid,send:async()=>{throw Error("no duplicate");}})).claimed,0);
+ }finally{db.close();}
+});
+test("V4.5.18 late 404 must not revoke a renewed subscription with changed keys",async()=>{
+ const {db,binding,add}=fixture();try{
+ const tid=add(31,"sender",1),endpoint="https://example.invalid/"+worker;
+ const cfg={SA_PUSH_ENABLED:"true",SA_PUSH_VAPID_PUBLIC_KEY:base64url(Uint8Array.from({length:65},(_,i)=>i===0?4:1)),SA_PUSH_VAPID_PRIVATE_JWK:"fixture-only",SA_PUSH_VAPID_SUBJECT:"https://example.invalid",SA_DB:binding};
+ assert.equal((await queueThreadPush({env:cfg},org,tid)).queued,true);
+ await dispatchMessagePush(binding,{}, {org,thread:tid,send:async()=>{db.prepare("UPDATE sa_push_subscriptions SET p256dh=? WHERE endpoint=?").run("renewed",endpoint);return {accepted:false,gone:true,code:"PUSH_HTTP_404"};}});
+ const sub=db.prepare("SELECT p256dh,revoked_at FROM sa_push_subscriptions WHERE endpoint=?").get(endpoint);
+ assert.equal(sub.p256dh,"renewed");assert.equal(sub.revoked_at,null);
+ const row=db.prepare("SELECT status,last_error_code FROM sa_push_outbox WHERE id=?").get("sa-thread:"+tid);
+ assert.equal(row.status,"failed");assert.equal(row.last_error_code,"PUSH_HTTP_404");
+ }finally{db.close();}
+});
