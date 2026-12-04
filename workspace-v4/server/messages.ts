@@ -3,7 +3,7 @@ import {json,cookieValue,sha256} from "../../server/sa-v3-access.ts";
 import {CURRENT_ACCESS_SQL} from "../../server/sa-v3-current-access.ts";
 import {sameOriginPost} from "../../server/security/request-origin.ts";
 import {staffPreviewEnabled,staffEligibility} from "./staff-preview-guard.ts";
-import {queueMessagePush} from "./message-push.mjs";
+import {queueMessagePush,queueThreadPush} from "./message-push.mjs";
 import {messagePushFields} from "./message-push-status.mjs";
 import {pushFailureCode} from "./web-push.mjs";
 import {messageCommand,messageReadQuery} from "./message-contract.mjs";
@@ -17,7 +17,8 @@ const mcols="m.id,m.organization_id,m.sender_id,m.title,m.body,m.kind,coalesce(m
 const rcols="r.id,r.organization_id,r.message_id,r.recipient_id,r.read_at,r.response,r.responded_at,r.reply_text,r.replied_at,r.hidden_at";
 // Only administrator outbox receipts; never expose endpoint or keys.
 const eligible=" JOIN sa_users u ON u.id=e.user_id JOIN sa_account_directory d ON d.organization_id=e.organization_id AND d.user_id=e.user_id WHERE e.active=1 AND e.role IN ('admin','manager','worker') AND u.deleted_at IS NULL AND u.suspended_at IS NULL AND d.deleted_at IS NULL AND d.suspended_at IS NULL AND (d.activation_required=0 OR d.activation_completed_at IS NOT NULL) AND (SELECT count(*) FROM sa_memberships x WHERE x.user_id=e.user_id)=1";
-const outbox="selected AS (SELECT m.* FROM actor a JOIN sa_staff_messages m ON m.organization_id=a.organizationId WHERE a.role='admin' AND m.deleted_at IS NULL ORDER BY m.created_at DESC,m.id DESC LIMIT 100) ";
+const threadFields="(SELECT coalesce(json_group_array(json_object('id',t.id,'side',t.side,'text',t.text,'created_at',t.created_at,'read_at',t.read_at)),'[]') FROM sa_message_thread_replies t WHERE t.receipt_id=r.id AND t.organization_id=r.organization_id AND t.message_id=r.message_id) AS thread_json";
+const outbox="selected AS (SELECT m.* FROM actor a JOIN sa_staff_messages m ON m.organization_id=a.organizationId WHERE a.role='admin' AND m.deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM sa_message_sender_hidden h WHERE h.organization_id=m.organization_id AND h.message_id=m.id AND h.sender_id=a.userId) ORDER BY m.created_at DESC,m.id DESC LIMIT 100) ";
 async function boundedBody(request:Request){
  if(request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase()!=="application/json"||!request.body)throw Error("MESSAGE_INVALID");
  const reader=request.body.getReader(),buffer=new Uint8Array(16384);let n=0;
@@ -53,14 +54,14 @@ export async function messages(ctx:any){
    const prefix=actor+", "+outbox;
    const result=await db.batch([
     stmt(prefix+"SELECT "+mcols+" FROM selected m ORDER BY m.created_at DESC,m.id DESC"),
-    stmt(prefix+"SELECT "+rcols+",NULL AS purged_at,"+messagePushFields()+","+messagePushFields(true)+" FROM selected m JOIN sa_staff_message_receipts r ON r.organization_id=m.organization_id AND r.message_id=m.id LEFT JOIN sa_push_outbox o ON o.id='sa-msg:'||r.id AND o.organization_id=r.organization_id AND o.recipient_id=r.recipient_id AND o.message_id=m.id LEFT JOIN sa_push_outbox rp ON rp.id='sa-reply:'||r.id AND rp.organization_id=r.organization_id AND rp.recipient_id=m.sender_id AND rp.message_id=m.id LIMIT 5001"),
+    stmt(prefix+"SELECT "+rcols+","+threadFields+",NULL AS purged_at,"+messagePushFields()+","+messagePushFields(true)+" FROM selected m JOIN sa_staff_message_receipts r ON r.organization_id=m.organization_id AND r.message_id=m.id LEFT JOIN sa_push_outbox o ON o.id='sa-msg:'||r.id AND o.organization_id=r.organization_id AND o.recipient_id=r.recipient_id AND o.message_id=m.id LEFT JOIN sa_push_outbox rp ON rp.id='sa-reply:'||r.id AND rp.organization_id=r.organization_id AND rp.recipient_id=m.sender_id AND rp.message_id=m.id LIMIT 5001"),
     stmt(prefix+"SELECT r.id,r.organization_id,r.message_id,r.recipient_id,r.read_at,r.response,r.responded_at,NULL AS reply_text,r.replied_at,NULL AS hidden_at,r.purged_at FROM selected m JOIN sa_staff_message_purge_audit r ON r.organization_id=m.organization_id AND r.message_id=m.id LIMIT 5001")]);
    if(!Array.isArray(result)||result.length!==3||result.some((r:any)=>r?.success!==true||!Array.isArray(r.results))||result[0].results.length>100||result[1].results.length+result[2].results.length>5000)throw Error("MESSAGE_READ_UNCONFIRMED");
-   const receipts=result[1].results.map((r:any)=>({...r,push_code:r.push_code?pushFailureCode(r.push_code):null,reply_push_code:r.reply_push_code?pushFailureCode(r.reply_push_code):null}));return ok({messages:result[0].results,receipts:[...receipts,...result[2].results]});
+   const receipts=result[1].results.map((r:any)=>({...r,thread_replies:JSON.parse(r.thread_json),thread_json:undefined,push_code:r.push_code?pushFailureCode(r.push_code):null,reply_push_code:r.reply_push_code?pushFailureCode(r.reply_push_code):null}));return ok({messages:result[0].results,receipts:[...receipts,...result[2].results]});
   }
-  const sql=actor+"SELECT "+mcols+",r.id AS receipt_id,r.recipient_id,r.read_at,r.response,r.responded_at,r.reply_text,r.replied_at,r.hidden_at FROM actor a JOIN sa_staff_message_receipts r ON r.organization_id=a.organizationId AND r.recipient_id=a.userId JOIN sa_staff_messages m ON m.organization_id=r.organization_id AND m.id=r.message_id WHERE "+view+" AND m.deleted_at IS NULL AND "+due+" AND r.hidden_at IS "+(q.view==="trash"?"NOT NULL":"NULL")+" ORDER BY coalesce(m.scheduled_for,m.created_at) DESC,m.id DESC LIMIT 1001";
+  const sql=actor+"SELECT "+mcols+",r.id AS receipt_id,r.recipient_id,r.read_at,r.response,r.responded_at,r.reply_text,r.replied_at,r.hidden_at,"+threadFields+" FROM actor a JOIN sa_staff_message_receipts r ON r.organization_id=a.organizationId AND r.recipient_id=a.userId JOIN sa_staff_messages m ON m.organization_id=r.organization_id AND m.id=r.message_id WHERE "+view+" AND m.deleted_at IS NULL AND "+due+" AND r.hidden_at IS "+(q.view==="trash"?"NOT NULL":"NULL")+" ORDER BY coalesce(m.scheduled_for,m.created_at) DESC,m.id DESC LIMIT 1001";
   const list=await rows(sql);
-  return ok({items:list.map((r:any)=>({message:{id:r.id,organization_id:r.organization_id,sender_id:r.sender_id,title:r.title,body:r.body,kind:r.kind,scheduled_for:r.scheduled_for,created_at:r.created_at},receipt:{id:r.receipt_id,organization_id:r.organization_id,message_id:r.id,recipient_id:r.recipient_id,read_at:r.read_at,response:r.response,responded_at:r.responded_at,reply_text:r.reply_text,replied_at:r.replied_at,hidden_at:r.hidden_at}}))});
+  return ok({items:list.map((r:any)=>({message:{id:r.id,organization_id:r.organization_id,sender_id:r.sender_id,title:r.title,body:r.body,kind:r.kind,scheduled_for:r.scheduled_for,created_at:r.created_at},receipt:{id:r.receipt_id,organization_id:r.organization_id,message_id:r.id,recipient_id:r.recipient_id,read_at:r.read_at,response:r.response,responded_at:r.responded_at,reply_text:r.reply_text,replied_at:r.replied_at,hidden_at:r.hidden_at,thread_replies:JSON.parse(r.thread_json)}}))});
  }
  if(new URL(request.url).search)return fail(400,"MESSAGE_QUERY_INVALID");
  let v;try{v=messageCommand(await boundedBody(request));}catch{return fail(400,"MESSAGE_INVALID");}
@@ -83,6 +84,43 @@ export async function messages(ctx:any){
   const push=await queueMessagePush(ctx,org,v.requestId);
   return ok({id:v.requestId,push});
  }
+ if(v.action==="hide_sent"){
+  if(!admin)return fail(403,"MESSAGE_ACCESS_DENIED");
+  const ids=JSON.stringify(v.ids),time=new Date().toISOString();
+  const eligibleSent="m.organization_id=a.organizationId AND m.sender_id=a.userId AND a.role='admin' AND m.deleted_at IS NULL AND "+due;
+  const sql=actor+", targets AS (SELECT m.organization_id,m.id,m.sender_id FROM actor a JOIN sa_staff_messages m ON "+eligibleSent+" WHERE m.id IN (SELECT value FROM json_each(?))) INSERT OR IGNORE INTO sa_message_sender_hidden(organization_id,message_id,sender_id,hidden_at) SELECT organization_id,id,sender_id,? FROM targets WHERE (SELECT count(*) FROM targets)=?";
+  const result=await stmt(sql,[ids,time,v.ids.length]).run();
+  if(result.success!==true)return fail(409,"MESSAGE_STATE_CONFLICT");
+  const confirmed=await rows(actor+"SELECT h.message_id AS id FROM actor a JOIN sa_message_sender_hidden h ON h.organization_id=a.organizationId AND h.sender_id=a.userId WHERE a.role='admin' AND h.message_id IN (SELECT value FROM json_each(?))",[ids],100);
+  if(confirmed.length!==v.ids.length)return fail(409,"MESSAGE_STATE_CONFLICT");
+  return ok({ids:v.ids});
+ }
+ if(v.action==="thread_reply"||v.action==="thread_read"){
+  const side=v.side,other=side==="sender"?"recipient":"sender";
+  // The requested side selects a fixed predicate only; authenticated actor owns that side.
+  const party=side==="sender"?"a.role='admin' AND a.userId=m.sender_id AND NOT EXISTS(SELECT 1 FROM sa_message_sender_hidden h WHERE h.organization_id=m.organization_id AND h.message_id=m.id AND h.sender_id=a.userId)":"a.userId=r.recipient_id";
+  const thread=actor+", thread AS (SELECT r.id,r.organization_id,r.message_id,r.recipient_id,r.reply_text,a.userId AS author_id FROM actor a JOIN sa_staff_message_receipts r ON r.organization_id=a.organizationId JOIN sa_staff_messages m ON m.organization_id=r.organization_id AND m.id=r.message_id WHERE r.id=? AND "+view+" AND "+party+" AND r.hidden_at IS NULL AND m.deleted_at IS NULL AND "+due+") ";
+  if(v.action==="thread_read"){
+   const result=await stmt(thread+"UPDATE sa_message_thread_replies SET read_at=coalesce(read_at,?) WHERE receipt_id IN (SELECT id FROM thread) AND side=? AND id IN (SELECT value FROM json_each(?))",[v.id,new Date().toISOString(),other,JSON.stringify(v.ids)]).run();
+   if(result.success!==true)return fail(409,"MESSAGE_STATE_CONFLICT");
+   const found=await rows(thread+"SELECT t.id FROM thread q JOIN sa_message_thread_replies t ON t.receipt_id=q.id AND t.organization_id=q.organization_id AND t.message_id=q.message_id WHERE t.side=? AND t.read_at IS NOT NULL AND t.id IN (SELECT value FROM json_each(?))",[v.id,other,JSON.stringify(v.ids)],4);
+   if(found.length!==v.ids.length)return fail(409,"MESSAGE_STATE_CONFLICT");
+   return ok({id:v.id});
+  }
+  const time=new Date().toISOString();
+  const insert=thread+", candidate AS (SELECT q.*,1+coalesce((SELECT max(t.slot) FROM sa_message_thread_replies t WHERE t.receipt_id=q.id AND t.side=?),CASE WHEN ?='recipient' AND q.reply_text IS NOT NULL THEN 1 ELSE 0 END) AS slot FROM thread q) INSERT OR IGNORE INTO sa_message_thread_replies(id,receipt_id,organization_id,message_id,author_id,side,slot,text,created_at) SELECT ?,id,organization_id,message_id,author_id,?,slot,?,? FROM candidate WHERE slot<=2";
+  const result=await stmt(insert,[v.id,side,side,v.requestId,side,v.text,time]).run();
+  if(result.success!==true)return fail(409,"MESSAGE_STATE_CONFLICT");
+  const saved=await rows(thread+"SELECT t.id,t.text,t.side FROM thread q JOIN sa_message_thread_replies t ON t.receipt_id=q.id AND t.organization_id=q.organization_id AND t.message_id=q.message_id AND t.author_id=q.author_id WHERE t.id=?",[v.id,v.requestId],1);
+  if(saved.length!==1||saved[0].text!==v.text||saved[0].side!==side)return fail(409,"MESSAGE_STATE_CONFLICT");
+  // Preserve the original read confirmation and never send a duplicate Push for a replay.
+  if(side==="recipient"){
+   const read=await stmt(thread+"UPDATE sa_staff_message_receipts SET read_at=coalesce(read_at,?) WHERE id IN (SELECT id FROM thread)",[v.id,time]).run();
+   if(read.success!==true)return fail(409,"MESSAGE_STATE_CONFLICT");
+  }
+  const push=await queueThreadPush(ctx,org,v.requestId);
+  return ok({id:v.id,push});
+ }
  if(["hide","purge"].includes(v.action)&&!canEdit)return fail(403,"MESSAGE_EDIT_DENIED");
  const permission=["hide","purge"].includes(v.action)?edit:view;
  const own="r.id=? AND EXISTS(SELECT 1 FROM actor a WHERE a.organizationId=r.organization_id AND a.userId=r.recipient_id AND "+permission+") AND EXISTS(SELECT 1 FROM sa_staff_messages m WHERE m.organization_id=r.organization_id AND m.id=r.message_id AND m.deleted_at IS NULL AND "+due+")";
@@ -97,7 +135,7 @@ export async function messages(ctx:any){
  }
  let set:string,extra:string,args:any[];
  if(v.action==="ack"){set="read_at=coalesce(read_at,?)";args=[time];extra=" AND r.hidden_at IS NULL";if(v.response!==null){set+=",response=?,responded_at=?";args.push(v.response,time);extra+=" AND r.response IS NULL AND EXISTS(SELECT 1 FROM sa_staff_messages m WHERE m.organization_id=r.organization_id AND m.id=r.message_id AND m.kind='response')";}}
- else if(v.action==="reply"){set="reply_text=?,replied_at=?,read_at=coalesce(read_at,?)";args=[v.text,time,time];extra=" AND r.hidden_at IS NULL AND r.reply_text IS NULL";}
+ else if(v.action==="reply"){set="reply_text=?,replied_at=?,read_at=coalesce(read_at,?)";args=[v.text,time,time];extra=" AND r.hidden_at IS NULL AND r.reply_text IS NULL AND NOT EXISTS(SELECT 1 FROM sa_message_thread_replies t WHERE t.receipt_id=r.id AND t.side='recipient')";}
  else{set=v.hide?"hidden_at=?":"hidden_at=NULL";args=v.hide?[time]:[];extra=" AND r.hidden_at IS "+(v.hide?"NULL":"NOT NULL");}
  const result=await stmt(actor+"UPDATE sa_staff_message_receipts AS r SET "+set+" WHERE "+own+extra,[...args,v.id]).run();
  if(result.success!==true||result.meta?.changes!==1)return fail(409,"MESSAGE_STATE_CONFLICT");if(v.action==="reply"){const push=await queueMessagePush(ctx,org,v.id,true);return ok({id:v.id,push});}return ok({id:v.id});
