@@ -101,7 +101,8 @@ export async function messages(ctx:any){
   const party=side==="sender"?"a.role='admin' AND a.userId=m.sender_id AND NOT EXISTS(SELECT 1 FROM sa_message_sender_hidden h WHERE h.organization_id=m.organization_id AND h.message_id=m.id AND h.sender_id=a.userId)":"a.userId=r.recipient_id";
   const thread=actor+", thread AS (SELECT r.id,r.organization_id,r.message_id,r.recipient_id,r.reply_text,a.userId AS author_id FROM actor a JOIN sa_staff_message_receipts r ON r.organization_id=a.organizationId JOIN sa_staff_messages m ON m.organization_id=r.organization_id AND m.id=r.message_id WHERE r.id=? AND "+view+" AND "+party+" AND r.hidden_at IS NULL AND m.deleted_at IS NULL AND "+due+") ";
   if(v.action==="thread_read"){
-   const result=await stmt(thread+"UPDATE sa_message_thread_replies SET read_at=coalesce(read_at,?) WHERE receipt_id IN (SELECT id FROM thread) AND side=? AND id IN (SELECT value FROM json_each(?))",[v.id,new Date().toISOString(),other,JSON.stringify(v.ids)]).run();
+   const ids=JSON.stringify(v.ids);
+   const result=await stmt(thread+", targets AS (SELECT t.id FROM thread q JOIN sa_message_thread_replies t ON t.receipt_id=q.id AND t.organization_id=q.organization_id AND t.message_id=q.message_id WHERE t.side=? AND t.id IN (SELECT value FROM json_each(?))) UPDATE sa_message_thread_replies SET read_at=coalesce(read_at,?) WHERE id IN (SELECT id FROM targets) AND (SELECT count(*) FROM targets)=?",[v.id,other,ids,new Date().toISOString(),v.ids.length]).run();
    if(result.success!==true)return fail(409,"MESSAGE_STATE_CONFLICT");
    const found=await rows(thread+"SELECT t.id FROM thread q JOIN sa_message_thread_replies t ON t.receipt_id=q.id AND t.organization_id=q.organization_id AND t.message_id=q.message_id WHERE t.side=? AND t.read_at IS NOT NULL AND t.id IN (SELECT value FROM json_each(?))",[v.id,other,JSON.stringify(v.ids)],4);
    if(found.length!==v.ids.length)return fail(409,"MESSAGE_STATE_CONFLICT");
