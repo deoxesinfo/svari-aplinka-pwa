@@ -1,6 +1,6 @@
 import { CoreDataGate, useCoreData, type CorePerson } from "@/lib/core-data";
 import { useEffect,useMemo, useState, type FormEvent } from "react";
-import { Archive, BriefcaseBusiness, CalendarDays, ExternalLink, History, Pencil, Phone, Plus, RotateCcw, Search, Trash2, Users } from "lucide-react";
+import { Archive, BriefcaseBusiness, CalendarDays, ExternalLink, History, Mail, Pencil, Phone, Plus, RotateCcw, Search, Trash2, Users } from "lucide-react";
 import {AdReminderCards} from "@/components/app/AdReminderCards";
 import {useRouteToast} from "@/lib/route-toast";
 import { Button } from "@/components/ui/button";
@@ -29,6 +29,10 @@ const newPerson=():PersonInput=>({
 function PeoplePage(){
  const toast=useRouteToast();
   const {data:{people,jobs,addresses,recruitmentLinks,schedules:workAssignments},busy,mutate}=useCoreData();
+  // This page is behind the admin-only CoreDataGate; the account API independently checks admin access.
+  const [accountEmails,setAccountEmails]=useState<Record<string,string>|null>(null),[emailError,setEmailError]=useState(false);
+  useEffect(()=>{const c=new AbortController();let live=true;const load=async()=>{try{const r=await fetch("/api/workspace/accounts",{signal:c.signal,credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer"});const v=await r.json();if(!r.ok||v?.ok!==true||!Array.isArray(v.accounts))throw Error("ACCOUNT_EMAIL_UNCONFIRMED");if(live){setAccountEmails(Object.fromEntries(v.accounts.filter((a:any)=>a?.state!=="deleted"&&typeof a.personId==="string"&&typeof a.email==="string"&&a.email).map((a:any)=>[a.personId,a.email])));setEmailError(false);}}catch{if(live){setAccountEmails(null);setEmailError(true);}}};void load();return()=>{live=false;c.abort();};},[]);
+  const registeredEmail=(p:CorePerson)=>accountEmails?.[p.id]??(emailError?"El. pašto patikra nepasiekiama":accountEmails===null?"Tikrinama…":"Paskyra nesukurta");
   const [tab,setTab]=useState<Tab>(()=>location.hash.includes("skelbimai=1")?"skelbimai":"personalas");
   useEffect(()=>{const wake=()=>{if(location.hash.includes("skelbimai=1"))setTab("skelbimai")};window.addEventListener("hashchange",wake);return()=>window.removeEventListener("hashchange",wake)},[]);
   const [search,setSearch]=useState("");
@@ -200,6 +204,7 @@ function PeoplePage(){
               </div>
               <p className="text-xs leading-relaxed text-muted-foreground">{assigned.length} darbai · {buildingCount} objektai · {permanent.length} priskyrimai</p>
               {p.phone&&<a href={"tel:"+p.phone.replace(/[^+\d]/g,"")} className="inline-flex items-center gap-1 text-sm font-semibold text-primary underline"><Phone className="size-4"/> {p.phone}</a>}
+              {p.role!=="kandidatas"&&<div className="flex items-center gap-1 min-w-0 text-sm text-muted-foreground"><Mail className="size-4 shrink-0"/><span className="break-all">{registeredEmail(p)}</span></div>}
               <p className="text-xs leading-relaxed text-muted-foreground">Dirba nuo: {p.startedAt||"Nežinoma"}{p.endedAt&&p.status==="nebedirba"?" · Baigė: "+p.endedAt:""}</p>
             </div>
             <div className="col-span-2 grid grid-cols-2 gap-2 pt-1 sm:col-span-1 sm:flex sm:items-start sm:justify-end sm:pt-0">
@@ -267,6 +272,7 @@ function PeoplePage(){
               value={draft.endedAt}
               onChange={date=>setDraft(d=>({...d,endedAt:date}))} clearable/>
           </div>
+          {editing&&editing.role!=="kandidatas"&&<Field label="Registruotas el. paštas"><input readOnly className={inputCls} value={registeredEmail(editing)}/><p className="text-xs text-muted-foreground">El. pašto adresas valdomas paskyrų valdymo skiltyje.</p></Field>}
           {editing && <PersonAvatarEditor person={people.find(p=>p.id===editing.id)||editing}/>}
           {!editing && <p className="text-xs text-muted-foreground">Profilio nuotraukos bus įjungiamos prijungus privačią R2 saugyklą.</p>}
           {editing&&<p className="text-xs text-muted-foreground">Profilis sukurtas: {editing.createdAt.slice(0,10)}. Šios datos keisti negalima. Ankstesni darbo laikotarpiai lieka istorijoje.</p>}

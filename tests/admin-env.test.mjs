@@ -645,3 +645,5 @@ check('V4.5.15 explicitly releases a legacy deleted account email, no automatic 
  const released=await req({action:'delete',userId:a.userId,revision:a.revision,confirmation:cmd.email});assert.equal(released.status,200);assert.equal((await released.json()).account.email,'');
  assert.equal((await req(cmd)).status,201);assert.equal(f.db.prepare('PRAGMA foreign_key_check').all().length,0);
 });
+
+check("V4.5.16 runtime probe forbidden outside exact Preview, even for admin",async f=>{const r=await attempt(f);const cookie=r.headers.get("set-cookie").split(";")[0];const p=await accountAdmin({request:new Request(origin+"/api/workspace/accounts",{method:"POST",headers:{cookie,origin,"content-type":"application/json"},body:JSON.stringify({action:"runtime_kdf_probe",algorithm:"candidate"})}),env:{...f.env,...envCfg}});assert.equal(p.status,403);});

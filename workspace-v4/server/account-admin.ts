@@ -2,6 +2,9 @@ import {dispatch} from "../../server/sa-v4-auth.ts";
 import {json,cookieValue,sha256} from "../../server/sa-v3-access.ts";
 import {CURRENT_ACCESS_SQL} from "../../server/sa-v3-current-access.ts";
 import {configuredAuthOrigin,sameOriginPost} from "../../server/security/request-origin.ts";
+import {corePreviewAllowed} from "./core-preview-guard.ts";
+import {verifyPassword,PASSWORD_ALGORITHM,LEGACY_PASSWORD_ALGORITHM} from "../../server/security/password-kdf.ts";
+import {reserveLoginBudget} from "../../server/security/login-throttle.ts";
 import {issueManualAccountToken} from "../../server/sa-v3-account-tokens.ts";
 import {targetRow} from "./core-target.mjs";
 import {prepareAccount,readAccount,accessTemplate} from "./account-contract.mjs";
@@ -35,6 +38,18 @@ export async function accountAdmin(ctx){
   }
   let cmd;
   try{cmd=await body(r);if(!cmd||typeof cmd!=="object"||Array.isArray(cmd))throw Error("ACCOUNT_COMMAND_INVALID");}catch{return json(400,{ok:false,code:"ACCOUNT_COMMAND_INVALID"});}
+  // Preview-only, authenticated fixed KDF known-answer check; no real credential or account mutation.
+  if(cmd.action==="runtime_kdf_probe"){
+   if(!corePreviewAllowed(r,e))return json(403,{ok:false,code:"PREVIEW_ONLY"});
+   if(Object.keys(cmd).sort().join(",")!=="action,algorithm"||!["legacy","candidate"].includes(cmd.algorithm))return json(400,{ok:false,code:"ACCOUNT_COMMAND_INVALID"});
+   const budget=await reserveLoginBudget(db,e.SA_LOGIN_RATE_SECRET,r.headers.get("cf-connecting-ip")||"","preview-kdf-"+actor);
+   if(!budget.allowed)return json(budget.status,{ok:false,code:"PROBE_RATE_LIMITED"});
+   const candidate=cmd.algorithm==="candidate",algorithm=candidate?PASSWORD_ALGORITHM:LEGACY_PASSWORD_ALGORITHM;
+   const salt="2a".repeat(32),expected=candidate?"4e62ea35476853c1a2c7efaf601be7dd472da9525e3e64778dd3ba8ceaf0986d":"LEGACY_VECTOR";
+   const start=Date.now();
+   try{const pass=await verifyPassword("SA runtime KDF synthetic only",algorithm,salt+":"+expected);return json(200,{ok:true,probe:{algorithm,pass,elapsedMs:Date.now()-start,code:pass?"PASS":"VECTOR_MISMATCH"},deliveryEnabled:false});}
+   catch(error){return json(200,{ok:true,probe:{algorithm,pass:false,elapsedMs:Date.now()-start,code:error instanceof Error&&(/iteration counts above|not supported/i.test(error.message))?"KDF_RUNTIME_UNSUPPORTED":"KDF_RUNTIME_FAILED"},deliveryEnabled:false});}
+  }
   if(cmd.action==="save_template"){
    let template;try{template=accessTemplate(cmd);}catch{return json(400,{ok:false,code:"ACCOUNT_TEMPLATE_INVALID"});}
    const hash=await sha256(token),rights=JSON.stringify(template.permissions);

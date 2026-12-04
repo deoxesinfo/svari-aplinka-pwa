@@ -19,7 +19,7 @@ type ManagedAccount = {
 };
 type StaffRole="worker"|"manager";
 type Templates=Partial<Record<StaffRole,SAPermissionMap>>;
-type ApiResponse = {ok:boolean;code?:string;accounts?:ManagedAccount[];account?:ManagedAccount;deliveryEnabled?:boolean;manualLinksEnabled?:boolean;livePermissionsEnabled?:boolean;manualLink?:string;expiresAt?:string;templates?:Templates;template?:{role:StaffRole;permissions:SAPermissionMap}};
+type ApiResponse = {probe?:{algorithm:string;pass:boolean;elapsedMs:number;code:string};ok:boolean;code?:string;accounts?:ManagedAccount[];account?:ManagedAccount;deliveryEnabled?:boolean;manualLinksEnabled?:boolean;livePermissionsEnabled?:boolean;manualLink?:string;expiresAt?:string;templates?:Templates;template?:{role:StaffRole;permissions:SAPermissionMap}};
 const LEVELS:{value:SAAccess;label:string}[]=[
   {value:"none",label:"Nėra prieigos"},
   {value:"view",label:"Peržiūrėti"},
@@ -41,6 +41,8 @@ export function AccountManagementCandidate(){
   const [drafts,setDrafts]=useState<Record<string,SAPermissionMap>>({});
   const [deleteTarget,setDeleteTarget]=useState<ManagedAccount|null>(null),[deleteConfirmation,setDeleteConfirmation]=useState("");
   const lock=useRef(false);
+  const [probe,setProbe]=useState("");
+  const runProbe=async(algorithm:"legacy"|"candidate")=>{if(lock.current)return;lock.current=true;setBusy(true);setProbe("Tikrinama Cloudflare vykdymo aplinka…");try{const r=await invoke({action:"runtime_kdf_probe",algorithm});setProbe(`${r.probe!.algorithm} · ${r.probe!.code} · ${r.probe!.elapsedMs} ms`);}catch(error){setProbe("Patikra nepatvirtinta: "+(error instanceof Error&&/^[A-Z_]+$/.test(error.message)?error.message:"RUNTIME_UNCONFIRMED"));}finally{lock.current=false;setBusy(false);}};
   const invoke=useCallback(async(command?:Record<string,unknown>):Promise<ApiResponse>=>{
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
     try{
@@ -48,7 +50,7 @@ export function AccountManagementCandidate(){
      if(response.status===401){location.replace("/");throw Error("LOGIN_REQUIRED");}
      const result=await response.json();
      if(!response.ok||result?.ok!==true||result.deliveryEnabled!==false)throw Error(typeof result?.code==="string"?result.code:"ACCOUNT_UNCONFIRMED");
-     if(command?.action==="save_template"?(result.template?.role!==command.role||!result.template?.permissions):command?(!result.account||typeof result.account.revision!=="string"||(command.userId&&result.account.userId!==command.userId)):!Array.isArray(result.accounts))throw Error("ACCOUNT_UNCONFIRMED");
+     if(command?.action==="runtime_kdf_probe"?(!result.probe||typeof result.probe.pass!=="boolean"):command?.action==="save_template"?(result.template?.role!==command.role||!result.template?.permissions):command?(!result.account||typeof result.account.revision!=="string"||(command.userId&&result.account.userId!==command.userId)):!Array.isArray(result.accounts))throw Error("ACCOUNT_UNCONFIRMED");
      return result;
     }finally{clearTimeout(timer);}
   },[]);
@@ -134,6 +136,8 @@ export function AccountManagementCandidate(){
   const supported=(k:string)=>["overview","calendar","jobs","addresses","people","messages","photos","inspections"].includes(k);
   const stateLabel={pending:"Laukia aktyvavimo",active:"Aktyvi",suspended:"Sustabdyta",deleted:"Pašalinta"};
   return <div className="space-y-5">
+    {location.hostname==="feat-sa-v4-photo-ui.svari-aplinka-pwa.pages.dev"&&<section className="card-surface space-y-2 p-4"><h2 className="font-semibold">Preview · slaptažodžio KDF runtime patikra</h2><p className="text-xs text-muted-foreground">Tik fiksuotas sintetinis žinomo atsakymo testas; tikrų paskyrų duomenų nekeičia.</p><div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy} onClick={()=>void runProbe("legacy")}>PBKDF2 600k</Button><Button variant="outline" disabled={busy} onClick={()=>void runProbe("candidate")}>scrypt</Button></div>{probe&&<p role="status" className="text-sm break-all">{probe}</p>}</section>}
+
     <section className="card-surface space-y-4 p-5">
       <h2 className="flex items-center gap-2 text-lg font-semibold"><MailPlus className="size-5"/> Parengti naudotojo paskyrą</h2>
       <p className="text-sm text-muted-foreground">Registracija nevieša. Pasirinkite esamą personalą arba naują kvietimą. Naujam žmogui pirmiausia sukuriamas personalo įrašas, tuomet susiejama paskyra. Nepasirinkti moduliai paslėpti.</p>
