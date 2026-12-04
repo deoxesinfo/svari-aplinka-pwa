@@ -509,13 +509,42 @@ check('V4.4 messages real migration schema: send, schedule, receipt isolation, r
  assert.equal((await call('',{action:'ack',id:item.receipt.id,response:'sutinku'},other.cookie)).status,409);
  assert.equal((await call('',{action:'ack',id:item.receipt.id,response:'sutinku'},worker.cookie)).status,200);
  assert.equal((await call('',{action:'reply',id:item.receipt.id,text:'Synthetic reply'},worker.cookie)).status,200);
+ // Legacy reply remains slot 1; only one further recipient reply is possible.
+ const reply=(n,side,text='Synthetic follow-up')=>({action:'thread_reply',id:item.receipt.id,side,requestId:id(n),text});
+ assert.equal((await call('',reply(60,'recipient'),other.cookie)).status,409);
+ assert.equal((await call('',reply(60,'recipient'),foreign.cookie)).status,409);
+ assert.equal((await call('',reply(60,'sender'),worker.cookie)).status,409);
+ assert.equal((await call('',reply(60,'recipient'),worker.cookie)).status,200);
+ assert.equal((await call('',reply(60,'recipient'),worker.cookie)).status,200);
+ assert.equal((await call('',reply(60,'recipient','different'),worker.cookie)).status,409);
+ assert.equal((await call('',reply(61,'recipient'),worker.cookie)).status,409);
+ assert.equal((await call('',reply(62,'sender'))).status,200);
+ assert.equal((await call('',reply(63,'sender'))).status,200);
+ assert.equal((await call('',reply(64,'sender'))).status,409);
+ assert.equal(count(f,'sa_message_thread_replies'),3);
+ const thread=(await (await call('action=inbox&view=gauti',undefined,worker.cookie)).json()).items[0].receipt;
+ assert.equal(thread.reply_text,'Synthetic reply');assert.equal(thread.thread_replies.length,3);
+ assert.equal((await call('',{action:'thread_read',id:item.receipt.id,side:'recipient',ids:[id(60)]},worker.cookie)).status,409);
+ assert.equal((await call('',{action:'thread_read',id:item.receipt.id,side:'recipient',ids:[id(62)]},other.cookie)).status,409);
+ assert.equal((await call('',{action:'thread_read',id:item.receipt.id,side:'recipient',ids:[id(62),id(63)]},worker.cookie)).status,200);
+ assert.equal(f.db.prepare("SELECT count(*) AS n FROM sa_message_thread_replies WHERE side='sender' AND read_at IS NOT NULL").get().n,2);
+
  assert.equal((await call('',{action:'purge',id:item.receipt.id,confirmed:true},worker.cookie)).status,409);
  assert.equal((await call('',{action:'hide',id:item.receipt.id,hide:true},worker.cookie)).status,200);
  assert.equal((await call('',{action:'purge',id:item.receipt.id,confirmed:true},worker.cookie)).status,200);
- assert.equal(count(f,'sa_staff_message_receipts'),1);assert.equal(count(f,'sa_staff_message_purge_audit'),1);
+ assert.equal(count(f,'sa_staff_message_receipts'),1);assert.equal(count(f,'sa_staff_message_purge_audit'),1);assert.equal(count(f,'sa_message_thread_replies'),0);
  const archived=await (await call('action=outbox')).json();assert.equal(archived.receipts.length,2);assert.equal(archived.receipts.find(x=>x.recipient_id===worker.u).reply_text,null);
  const future=new Date(Date.now()+3600000).toISOString();
  assert.equal((await call('',{...cmd,requestId:id(51),recipients:[worker.u],sendAt:future})).status,200);
+ assert.equal((await call('',{action:'hide_sent',ids:[id(50)]},worker.cookie)).status,403);
+ assert.equal((await call('',{action:'hide_sent',ids:[id(50),id(51)]})).status,409);
+ assert.equal(count(f,'sa_message_sender_hidden'),0);
+ assert.equal((await call('',{action:'hide_sent',ids:[id(50)]})).status,200);
+ assert.equal((await call('',{action:'hide_sent',ids:[id(50)]})).status,200);
+ const hidden=(await (await call('action=outbox')).json()).messages;assert.equal(hidden.length,1);assert.equal(hidden[0].id,id(51));
+ assert.equal((await (await call('action=inbox&view=gauti')).json()).items[0].message.id,id(50));
+ assert.equal(count(f,'sa_staff_messages'),2);
+
  assert.deepEqual((await (await call('action=inbox&view=gauti',undefined,worker.cookie)).json()).items,[]);
  f.db.prepare("UPDATE sa_user_permissions SET access='none' WHERE organization_id=? AND user_id=? AND module='messages'").run(org,worker.u);
  assert.equal((await call('action=inbox&view=gauti',undefined,worker.cookie)).status,403);
@@ -529,4 +558,15 @@ check('V4.4 history returns only current admin tenant and never details_json',as
  const call=(query)=>previewOnly(readHistory)({request:new Request(CORE_PREVIEW_ORIGIN+'/api/workspace/history?'+query,{headers:{cookie}}),env:{...f.env,...envCfg,SA_V4_ORIGIN:CORE_PREVIEW_ORIGIN}});
  const r=await call('from=&to=&page=0');assert.equal(r.status,200);const v=await r.json();assert.ok(v.events.some(e=>e.id==='own-history'));assert.ok(!JSON.stringify(v).includes('foreign-history'));assert.ok(!JSON.stringify(v).includes('fixture-secret'));assert.equal((await call('from=&to=&page=1000')).status,400);
  f.db.exec("UPDATE sa_sessions SET revoked_at='2026-12-01T00:00:00Z'");assert.equal((await call('from=&to=&page=0')).status,401);
+});
+
+check('V4.5.12 persisted templates are organization scoped and never elevate roles',async f=>{
+ const login=await attempt(f);assert.equal(login.status,200);const cookie=login.headers.get('set-cookie').split(';')[0];
+ const call=(body)=>previewOnly(accountAdmin)({request:new Request(CORE_PREVIEW_ORIGIN+'/api/workspace/accounts',{method:body?'POST':'GET',headers:{cookie,...(body?{origin:CORE_PREVIEW_ORIGIN,'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})}),env:{...f.env,...envCfg,SA_V4_ORIGIN:CORE_PREVIEW_ORIGIN}});
+ assert.equal((await call({action:'save_template',role:'admin',permissions:{jobs:'edit'}})).status,400);
+ assert.equal((await call({action:'save_template',role:'manager',permissions:{settings:'edit'}})).status,400);
+ assert.equal((await call({action:'save_template',role:'manager',permissions:{jobs:'edit'},organizationId:'foreign'})).status,400);
+ const result=await call({action:'save_template',role:'manager',permissions:{jobs:'edit',messages:'view'}});assert.equal(result.status,200);
+ const templates=(await (await call()).json()).templates;assert.equal(templates.manager.jobs,'edit');assert.equal(templates.manager.messages,'view');assert.equal(templates.manager.settings,'none');assert.equal(templates.worker,undefined);
+ assert.equal(count(f,'sa_account_access_templates'),1);
 });
