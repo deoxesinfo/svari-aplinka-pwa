@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {APP_TABLES,MAILBOX_TABLES,BEFORE_VERSIONS,freezeStatements,inspectFenceSnapshot,migrationRehearsalSql,openStatements,cancelBeforeMigrationStatements,validateMigrationText} from './mailbox-fence-transition.mjs';
+import {writeMailboxBatch} from '../../workspace-v4/server/mailbox-fence-writer.mjs';
+const sql=readFileSync(new URL('../../db/migrations/0012_sa_v4519_mailbox_isolation.sql',import.meta.url),'utf8');
+function fixture(){
+ const d=new DatabaseSync(':memory:');d.exec(readFileSync(new URL('./fixture.sql',import.meta.url),'utf8'));
+ for(const v of BEFORE_VERSIONS.slice(0,9))d.prepare('INSERT INTO sa_schema_versions VALUES(?)').run(v);
+ const tables=()=>d.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all().map(r=>r.name);
+ for(const t of APP_TABLES.filter(t=>!tables().includes(t)))d.exec(`CREATE TABLE ${t}(id INTEGER PRIMARY KEY,body TEXT); INSERT INTO ${t} VALUES(1,'fixture')`);
+ const versions=()=>d.prepare('SELECT version FROM sa_schema_versions').all();
+ const snapshot=()=>({objects:d.prepare("SELECT type,name,sql FROM sqlite_master WHERE type IN ('table','index','trigger')").all(),versionRows:versions(),stateRows:d.prepare('SELECT * FROM sa_mailbox_fence_state').all(),permitRows:d.prepare('SELECT * FROM sa_mailbox_fence_permit').all()});
+ const atomic=fn=>{d.exec('BEGIN IMMEDIATE');try{const x=fn();d.exec('COMMIT');return x}catch(e){d.exec('ROLLBACK');throw e}};
+ const exec=q=>atomic(()=>q.forEach(s=>d.exec(s)));
+ const freeze=()=>exec(freezeStatements(tables(),versions()));
+ const migrate=(injectFailure=false)=>{const m=migrationRehearsalSql(snapshot(),sql);atomic(()=>{m.before.forEach(s=>d.exec(s));d.exec(m.migration);if(injectFailure)throw Error('injected failure');m.after.forEach(s=>d.exec(s))})};
+ const open=()=>exec(openStatements(snapshot()));
+ const prep=(query,args=[])=>({query,args,bind(...a){return prep(query,a)}});
+ const db={prepare:prep,async batch(stmts){return atomic(()=>stmts.map(s=>{const r=d.prepare(s.query).run(...s.args);return {success:true,meta:{changes:Number(r.changes)}}}))}};
+ return {d,tables,versions,snapshot,freeze,migrate,open,exec,db};
+}
+const withFixture=fn=>async()=>{const f=fixture();try{await fn(f)}finally{f.d.close()}};
+test('exact table inventory, version list and 0012 bytes required',withFixture(f=>{assert.equal(APP_TABLES.length,41);assert.equal(MAILBOX_TABLES.length,8);assert.throws(()=>freezeStatements([...f.tables(),'sa_unexpected'],f.versions()),/INVENTORY_MISMATCH/);assert.throws(()=>validateMigrationText(sql+' '),/DIGEST_MISMATCH/);assert.equal(validateMigrationText(sql),sql)}));
+test('freeze installs and verifies all 123 table triggers plus permit guard',withFixture(f=>{f.freeze();assert.deepEqual(inspectFenceSnapshot(f.snapshot(),'frozen-before'),{phase:'frozen-before',tableCount:41,verifiedFenceTriggers:124,permitEmpty:true});assert.throws(()=>f.d.exec("UPDATE sa_jobs SET body='blocked'"),/SA_FENCE_WRITER_DENIED/);assert.throws(()=>f.d.exec("UPDATE sa_staff_message_receipts SET hidden_at='blocked'"),/SA_FENCE_WRITER_DENIED/)}));
+test('missing or altered fence trigger fails closed',withFixture(f=>{f.freeze();f.d.exec('DROP TRIGGER sa_mf_jobs_update');assert.throws(()=>inspectFenceSnapshot(f.snapshot(),'frozen-before'),/OBJECT_COUNT_MISMATCH/);f.d.exec('CREATE TRIGGER sa_mf_jobs_update BEFORE UPDATE ON sa_jobs BEGIN SELECT 1; END');assert.throws(()=>inspectFenceSnapshot(f.snapshot(),'frozen-before'),/DEFINITION_MISMATCH/)}));
+test('premature open refused; failed migration leaves original schema and full fence',withFixture(f=>{f.freeze();assert.throws(()=>openStatements(f.snapshot()),/VERSION_MISMATCH/);assert.throws(()=>f.migrate(true),/injected failure/);assert.equal(inspectFenceSnapshot(f.snapshot(),'frozen-before').verifiedFenceTriggers,124);assert.equal(f.d.prepare("SELECT count(*) n FROM pragma_table_info('sa_message_sender_hidden') WHERE name='purged_at'").get().n,0)}));
+test('exact 0012 migration preserves message data and full freeze',withFixture(f=>{f.freeze();const count=t=>f.d.prepare('SELECT count(*) n FROM '+t).get().n;const before=['sa_staff_messages','sa_staff_message_receipts','sa_message_thread_replies','sa_push_outbox'].map(count);f.migrate();assert.equal(inspectFenceSnapshot(f.snapshot(),'frozen-after').verifiedFenceTriggers,124);assert.deepEqual(['sa_staff_messages','sa_staff_message_receipts','sa_message_thread_replies','sa_push_outbox'].map(count),before);assert.deepEqual(f.d.prepare('PRAGMA foreign_key_check').all(),[])}));
+test('opening after 0012 resumes non-mailbox writes but rejects legacy mailbox writes',withFixture(async f=>{f.freeze();f.migrate();f.open();assert.equal(inspectFenceSnapshot(f.snapshot(),'open').verifiedFenceTriggers,25);f.d.exec("UPDATE sa_jobs SET body='normal'");assert.equal(f.d.prepare('SELECT body FROM sa_jobs').get().body,'normal');assert.throws(()=>f.d.exec("UPDATE sa_staff_message_receipts SET hidden_at='legacy' WHERE id='r'"),/SA_FENCE_WRITER_DENIED/);await writeMailboxBatch(f.db,[f.db.prepare("UPDATE sa_staff_message_receipts SET hidden_at=? WHERE id='r'").bind('new')]);assert.equal(f.d.prepare("SELECT hidden_at FROM sa_staff_message_receipts WHERE id='r'").get().hidden_at,'new');assert.equal(f.snapshot().permitRows.length,0)}));
+test('scoped new writer allows archival trigger and preserves other recipient',withFixture(async f=>{f.freeze();f.migrate();f.open();await writeMailboxBatch(f.db,[f.db.prepare("INSERT INTO sa_staff_message_purge_audit(id,organization_id,message_id,recipient_id,purged_at) VALUES('r','o','m','b','now')"),f.db.prepare("DELETE FROM sa_staff_message_receipts WHERE id='r'")]);assert.equal(f.d.prepare("SELECT retained_reply_text FROM sa_staff_message_purge_audit WHERE id='r'").get().retained_reply_text,'legacy');assert.equal(f.d.prepare("SELECT count(*) n FROM sa_staff_message_receipts WHERE id='r2'").get().n,1);assert.equal(f.snapshot().permitRows.length,0)}));
+test('pre-migration cancellation restores original writer access only before 0012',withFixture(f=>{f.freeze();f.exec(cancelBeforeMigrationStatements(f.snapshot()));assert.deepEqual(f.tables().sort(),[...APP_TABLES].sort());f.d.exec("UPDATE sa_jobs SET body='normal'");f.freeze();f.migrate();assert.throws(()=>cancelBeforeMigrationStatements(f.snapshot()),/VERSION_MISMATCH/)}));
