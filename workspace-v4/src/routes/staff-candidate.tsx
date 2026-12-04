@@ -23,6 +23,7 @@ async function fetchScoped(query:string,signal:AbortSignal){
   const r=await fetch("/api/workspace/scoped?"+query,{signal:controller.signal,credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer"});
   if(r.status===401){location.replace("/");throw Error("LOGIN_REQUIRED");}
   if(r.status===404)return {ok:false,notFound:true};
+  if(r.status===403)throw Error("STAFF_SCOPE_DENIED");
   if(!r.ok)throw Error("STAFF_SCOPE_UNAVAILABLE");
   const v=await r.json();if(v?.ok!==true)throw Error("STAFF_SCOPE_UNCONFIRMED");return v;
  }finally{clearTimeout(timer);signal.removeEventListener("abort",abort);}
@@ -61,7 +62,7 @@ function StaffReader({plan}:{plan:any}){
      const items=await collectPages(plan.kind,(_kind,after)=>fetchScoped(staffReadQuery(plan,after),c.signal));result={items};
     }
     if(alive&&!c.signal.aborted)setState(result);
-   }catch{if(alive&&!c.signal.aborted)setError("Nepavyko įkelti naujausių duomenų.");}
+   }catch(e){if(alive&&!c.signal.aborted){if(e instanceof Error&&e.message==="STAFF_SCOPE_DENIED")setState(null);setError("Nepavyko įkelti naujausių duomenų.");}}
    finally{if(alive){loading.current=false;lastLoad.current=Date.now();}}
   })();
   return()=>{alive=false;c.abort();loading.current=false;};
@@ -83,6 +84,8 @@ function StaffReader({plan}:{plan:any}){
  {item.date&&<p className="text-sm">{item.date}{item.startTime?" · "+item.startTime:""}</p>}
  <p className="text-sm text-muted-foreground">{({laukia:"Laukia",atlikta:"Atlikta",aktyvus:"Aktyvus",atostogos:"Atostogos",naujas:"Naujas"} as Record<string,string>)[item.status]||item.status}</p>
  {item.instructions&&<p className="whitespace-pre-wrap text-sm">{item.instructions}</p>}
+ {plan.kind==="people"&&item.phone&&<p className="text-sm">{item.phone}</p>}
+ {session.permissions[plan.module]==="edit"&&["jobs","calendar","addresses","people"].includes(plan.module)&&(plan.kind!=="jobs"||item.status==="laukia")&&<ScopedEditor key={item.id+":"+item.updatedAt} item={item} module={plan.module} refresh={()=>setRetry(x=>x+1)}/>}
  {plan.kind==="jobs"&&!plan.id&&["view","edit"].includes(session.permissions.jobs)&&<Link className="text-primary text-sm underline mr-3" to="/darbai/$jobId" params={{jobId:item.id}}>Darbo informacija</Link>}
  {plan.kind==="jobs"&&plan.id&&plan.module==="jobs"&&session.role==="manager"&&<ManagerReview key={item.id+":"+item.updatedAt} item={item} refresh={()=>{if(!pendingPhotos())setRetry(x=>x+1);}}/>}
  {plan.kind==="jobs"&&plan.id&&item.addressId&&<JobPhotoGallery jobId={item.id} addressId={item.addressId}/>}
@@ -92,6 +95,27 @@ function StaffReader({plan}:{plan:any}){
  function sessionAllowsAddress(_plan:any,item:any){return Boolean(item.addressId)&&["view","edit"].includes(session.permissions.addresses); }
 }
 
+const editFields:Record<string,{field:string;label:string;type:string;max:number}>={jobs:{field:"instructions",label:"Darbo instrukcijos",type:"text",max:8000},calendar:{field:"startTime",label:"Darbo pradžios laikas",type:"time",max:5},addresses:{field:"instructions",label:"Objekto instrukcijos",type:"text",max:8000},people:{field:"phone",label:"Telefono numeris",type:"tel",max:22}};
+function ScopedEditor({item,module,refresh}:{item:any;module:string;refresh:()=>void}){
+ const policy=editFields[module],toast=useRouteToast();
+ const [open,setOpen]=useState(false),[value,setValue]=useState(String(item[policy.field]??"")),[busy,setBusy]=useState(false),[error,setError]=useState(""),[uncertain,setUncertain]=useState(false);
+ const lock=useRef(false),pending=usePendingPhotos();
+ async function save(){
+  if(lock.current||pendingPhotos()||uncertain)return;
+  lock.current=true;setBusy(true);setError("");const release=holdUpdate(),c=new AbortController(),timer=setTimeout(()=>c.abort(),20000);
+  try{
+   const r=await fetch("/api/workspace/scoped",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id:item.id,module,field:policy.field,value,expectedUpdatedAt:item.updatedAt}),signal:c.signal,credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer"});
+   if(r.status===401){location.replace("/");return;}
+   const v=await r.json();
+   if(r.status===400){setError("Patikrinkite įvestą reikšmę.");return;}
+   if(r.status===403||r.status===409){setError("Teisės arba įrašas pasikeitė. Patikrinkite įrašą prieš kartodami.");setUncertain(true);return;}
+   if(!r.ok||v?.ok!==true||v.item?.id!==item.id||v.item?.updatedAt===item.updatedAt||v.item?.[policy.field]!==value.trim())throw Error("UNCONFIRMED");
+   setOpen(false);toast.success("Pakeitimas išsaugotas");refresh();
+  }catch{setUncertain(true);setError("Išsaugojimas nepatvirtintas. Patikrinkite įrašą prieš kartodami.");}
+  finally{clearTimeout(timer);release();lock.current=false;setBusy(false);}
+ }
+ return <div data-sa-editing={open||busy} className="space-y-2">{!open?<Button type="button" size="sm" variant="outline" disabled={pending>0} onClick={()=>setOpen(true)}>Redaguoti {policy.label.toLocaleLowerCase("lt")}</Button>:<div className="space-y-2 border-t pt-2"><label className="block text-sm font-medium">{policy.label}{policy.type==="text"?<textarea className="mt-1 w-full rounded-lg border bg-card p-2" rows={3} maxLength={policy.max} value={value} disabled={busy||uncertain} onChange={e=>setValue(e.target.value)}/>:<input className="mt-1 block rounded-lg border bg-card p-2" type={policy.type} maxLength={policy.max} value={value} disabled={busy||uncertain} onChange={e=>setValue(e.target.value)}/>}</label>{error&&<p role="alert" className="text-sm text-destructive">{error}</p>}<div className="flex flex-wrap gap-2">{uncertain?<Button variant="outline" onClick={()=>{setOpen(false);setUncertain(false);refresh();}}>Patikrinti įrašą</Button>:<><Button size="sm" disabled={busy||pending>0||value.trim()===String(item[policy.field]??"")} onClick={()=>void save()}>Išsaugoti</Button><Button variant="outline" size="sm" disabled={busy} onClick={()=>{setOpen(false);setValue(String(item[policy.field]??""));setError("");}}>Atšaukti</Button></>}</div></div>}</div>;
+}
 function ManagerReview({item,refresh}:{item:any;refresh:()=>void}){
  const {session}=useWorkspace(),toast=useRouteToast(),[draft,setDraft]=useState(""),[busy,setBusy]=useState(false),[uncertain,setUncertain]=useState(false),lock=useRef(false),controller=useRef<AbortController|null>(null);
  useEffect(()=>()=>controller.current?.abort(),[]);
