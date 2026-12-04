@@ -164,3 +164,18 @@ test("V4.5.19 archived terminal Push events cannot be requeued after the origina
  assert.equal(f.get("SELECT count(*) n FROM sa_push_outbox").n,0);
  }finally{f.sqlite.close();}
 });
+
+test("V4.5.19 consecutive thread notifications have unique tags and open exact conversation in both directions",async()=>{
+ const listeners={},shown=[],opened=[];
+ const self={location:{origin:"https://example.invalid"},addEventListener:(n,fn)=>listeners[n]=fn,registration:{showNotification:async(title,options)=>shown.push({title,options})},clients:{matchAll:async()=>[],openWindow:async path=>opened.push(path)}};
+ vm.runInNewContext(readFileSync(new URL("../../site/sw.js",import.meta.url),"utf8"),{self,URL});
+ for(const [n,tab] of [[71,"issiusti"],[72,"issiusti"],[73,"gauti"],[74,"gauti"]]){
+  const eventId=id(n),payload={kind:"message-thread",messageId:msg,receiptId:receipt,eventId,tab};
+  let work;listeners.push({data:{json:()=>payload},waitUntil:p=>work=p});await work;
+  const options=shown.at(-1).options;
+  assert.equal(options.tag,"sa-thread-"+eventId);
+  listeners.notificationclick({notification:{...options,close(){}},waitUntil:p=>work=p});await work;
+  assert.equal(opened.at(-1),"/workspace/#/pranesimai?tab="+tab+"&message="+msg+"&receipt="+receipt);
+ }
+ assert.equal(shown.length,4);assert.equal(new Set(shown.map(x=>x.options.tag)).size,4);
+});
