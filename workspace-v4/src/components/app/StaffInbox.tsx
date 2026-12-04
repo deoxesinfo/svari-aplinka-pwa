@@ -11,10 +11,12 @@ export function StaffInbox({targetMessageId}:{targetMessageId?:string|undefined}
  const {session}=useWorkspace();const org=session.organization.id;
  useSAAccess();
  const canModify=canEdit("messages");
- const [items,setItems]=useState<InboxMessage[]>([]),[loaded,setLoaded]=useState(false);
+ const [rawItems,setItems]=useState<InboxMessage[]>([]),[loaded,setLoaded]=useState(false);
+ const [loadedScope,setLoadedScope]=useState("");
  const loadEpoch=useRef(0);
  const [participantNames,setParticipantNames]=useState<Map<string,string>>(new Map());
  const [view,setView]=useState<"gauti"|"trash">("gauti");
+ const scopeKey=org+":"+session.user.id+":"+view,items=loadedScope===scopeKey?rawItems:[];
  const [marked,setMarked]=useState<string[]>([]);
  const [selectedReceived,setSelectedReceived]=useState<string[]>([]);
  const [confirmBulkHide,setConfirmBulkHide]=useState(false);
@@ -35,11 +37,11 @@ export function StaffInbox({targetMessageId}:{targetMessageId?:string|undefined}
     listStaffParticipants(org).catch(()=>[]),
    ]);
    if(requestId!==loadEpoch.current)return;
-   setItems(inbox);setLoaded(true);setParticipantNames(new Map(participants.map(p=>[p.userId,p.name])));
+   setItems(inbox);setLoadedScope(scopeKey);setLoaded(true);setParticipantNames(new Map(participants.map(p=>[p.userId,p.name])));
    setError("");
   }
   catch(e){if(requestId!==loadEpoch.current)return;setLoaded(false);if(e instanceof Error&&/\b(401|403)\b/.test(e.message))setItems([]);setError(e instanceof Error?e.message:"Pranešimų nepavyko įkelti")}
- },[org,view]);
+ },[org,view,scopeKey]);
  useEffect(()=>{
   void load();
   // Keep the inbox fresh without an explicit refresh button. Follow focus,
@@ -113,6 +115,12 @@ export function StaffInbox({targetMessageId}:{targetMessageId?:string|undefined}
    await refreshed();
   }finally{setBusy("")}
  };
+ const restoreSelected=async()=>{
+  if(!org||busy||!marked.length)return;const ids=[...marked];let restored=0;setBusy("restore-bulk");setError("");
+  try{for(const id of ids){await hideStaffMessage(org,id,false);restored++;}setMarked([]);await refreshed();}
+  catch(e){setMarked([]);await refreshed();setError((e instanceof Error?e.message:"Atkurti nepavyko")+" ("+restored+"/"+ids.length+")");}
+  finally{setBusy("");}
+ };
  const permanentlyRemove=async()=>{
   if(!org||busy||!marked.length)return;
   const ids=[...marked];setBusy("purging");setError("");
@@ -159,7 +167,7 @@ export function StaffInbox({targetMessageId}:{targetMessageId?:string|undefined}
        <Button type="button" size="sm" disabled={!!busy} onClick={()=>void ack(item,"sutinku")}>Sutinku</Button>
        <Button type="button" size="sm" variant="outline" disabled={!!busy} onClick={()=>void ack(item,"nesutinku")}>Nesutinku</Button>
       </div>}
-      <MessageThread org={org} receipt={item.receipt} side="recipient" allowed={!item.receipt.hidden_at} onRefresh={refreshed}/>
+      <MessageThread org={org} receipt={item.receipt} side="recipient" allowed={!item.receipt.hidden_at} canReply={!item.receipt.hidden_at&&!item.receipt.sender_purged} onRefresh={refreshed}/>
    </article>)}
  </section>;
  return <section className="space-y-3">
@@ -196,6 +204,7 @@ export function StaffInbox({targetMessageId}:{targetMessageId?:string|undefined}
      onChange={e=>setMarked(e.target.checked?items.map(x=>x.receipt.id):[])}/>
     Pažymėti visus ({items.length})
    </label>
+   <Button size="sm" variant="outline" disabled={!!busy||!marked.length} onClick={()=>void restoreSelected()}><Undo2 className="size-4"/> Atkurti pažymėtus ({marked.length})</Button>
    <Button size="sm" variant="destructive" disabled={!!busy||!marked.length} onClick={()=>setPurgeConfirm(true)}>
     <Trash2 className="size-4"/> Ištrinti pažymėtus visam laikui ({marked.length})
    </Button>
@@ -251,7 +260,7 @@ export function StaffInbox({targetMessageId}:{targetMessageId?:string|undefined}
       <Button type="button" size="sm" variant="ghost" className="sm:hidden"
        onClick={()=>setToHide({message,receipt})}><Trash2 className="size-4"/> Į šiukšlinę</Button>
      </div>}
-     <MessageThread org={org} receipt={receipt} side="recipient" allowed={view==="gauti"&&!receipt.hidden_at} onRefresh={refreshed}/>
+     <MessageThread org={org} receipt={receipt} side="recipient" allowed={view==="gauti"&&!receipt.hidden_at} canReply={view==="gauti"&&!receipt.hidden_at&&!receipt.sender_purged} onRefresh={refreshed}/>
      {receipt.read_at&&<p className="mt-2 text-xs text-muted-foreground">Perskaityta: {new Date(receipt.read_at).toLocaleString("lt-LT")}</p>}
      {receipt.responded_at&&<p className="text-xs text-muted-foreground">Atsakyta: {new Date(receipt.responded_at).toLocaleString("lt-LT")}</p>}
     </article>
@@ -265,7 +274,7 @@ export function StaffInbox({targetMessageId}:{targetMessageId?:string|undefined}
    text={"Pažymėta pranešimų: "+selectedReceived.length+". Pasirinktos žinutės bus paslėptos tik jūsų gautų pranešimų sąraše. Šiukšlinėje jas galima atkurti. Kiti gavėjai nepaveikiami."}
    confirmLabel="Į šiukšlinę" onConfirm={()=>void moveSelectedToTrash()}/>
   <Confirm open={purgeConfirm} onOpenChange={setPurgeConfirm} title={"Galutinai ištrinti "+marked.length+" pranešimų?"}
-   text="Šių asmeninių pranešimų kopijų atkurti nebegalėsite. Jūsų gavėjo įrašai ir su jais susijęs individualus susirašinėjimas bus pašalinti. Siuntėjo originalai, kitų gavėjų pranešimai ir minimalus administratoriaus įvykių auditas liks."
+   text="Šių asmeninių pranešimų kopijų atkurti nebegalėsite. Bus pašalinta tik jūsų kopija. Siuntėjo istorija ir kitų gavėjų kopijos išliks. Bendri duomenys išvalomi, kai jų nebereikia nė vienam dalyviui."
    confirmLabel="Taip, ištrinti visam laikui" onConfirm={()=>void permanentlyRemove()}/>
  </section>;
 }

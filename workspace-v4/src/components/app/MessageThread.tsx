@@ -5,7 +5,7 @@ import {Button} from "@/components/ui/button";
 import {sendThreadReply,readThreadReplies,type MessageReceipt,type ThreadReply,type ThreadSide} from "@/lib/staff-messages";
 const pushLabels:Record<string,string>={sent:"Push paslauga priėmė (gavimas telefone nepatvirtintas)",failed:"Push nepavyko",processing:"Siunčiama",processing_unconfirmed:"Siuntimas nepatvirtintas",expired:"Siuntimo laikas pasibaigė",not_required:"Push nebereikalingas",no_queue:"Eilės įrašo nėra",scheduled:"Suplanuota",no_active_device:"Nėra aktyvaus įrenginio",pending:"Laukia siuntimo"};
 const fmt=(v:string)=>!v?"Laikas nežinomas":new Date(v).toLocaleString("lt-LT",{timeZone:"Europe/Vilnius"});
-export function MessageThread({org,receipt,side,allowed,onRefresh}:{org:string;receipt:MessageReceipt;side:ThreadSide;allowed:boolean;onRefresh:()=>Promise<void>}){
+export function MessageThread({org,receipt,side,allowed,canReply=allowed,onRefresh}:{org:string;receipt:MessageReceipt;side:ThreadSide;allowed:boolean;canReply?:boolean;onRefresh:()=>Promise<void>}){
  const [open,setOpen]=useState(false),[text,setText]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState("");
  const pending=useRef<{text:string;id:string}|null>(null),lock=useRef(false);
  const replies:ThreadReply[]=[...(receipt.thread_replies??[])];
@@ -15,7 +15,7 @@ export function MessageThread({org,receipt,side,allowed,onRefresh}:{org:string;r
  const used=replies.filter(r=>r.side===side).length,remaining=Math.max(0,2-used);
  const unread=replies.filter(r=>r.id!=="legacy"&&r.side!==side&&!r.read_at).map(r=>r.id);
  async function send(){
-  const value=text.trim();if(lock.current||!allowed||!remaining||!value||value.length>300)return;
+  const value=text.trim();if(lock.current||!canReply||!remaining||!value||value.length>300)return;
   if(pending.current&&pending.current.text!==value){setError("Ankstesnis siuntimas nepatvirtintas. Pirma atnaujinkite pokalbį.");return;}
   lock.current=true;setBusy(true);setError("");
   if(!pending.current)pending.current={text:value,id:crypto.randomUUID()};
@@ -36,8 +36,9 @@ export function MessageThread({org,receipt,side,allowed,onRefresh}:{org:string;r
    {r.push_status&&<p className="mt-1 text-xs opacity-90">Push: {pushDeliveryLabel(r.push_status,r.push_code,pushLabels)}{r.push_code&&" · "+safeDiagnosticCode(r.push_code)}</p>}
   </div></div>)}
   {allowed&&unread.length>0&&<Button type="button" variant="outline" size="sm" disabled={busy} onClick={()=>void read()}><Check className="size-4"/> Perskaičiau atsakymus ({unread.length})</Button>}
-  {allowed&&remaining>0&&<><Button type="button" variant="outline" size="sm" disabled={busy} onClick={()=>setOpen(v=>!v)}>Atsakyti ({remaining} liko)</Button>{open&&<div className="space-y-2"><textarea aria-label="Atsakymas" className="w-full rounded-lg border bg-card p-3 text-base" rows={2} maxLength={300} value={text} disabled={busy||!!pending.current} onChange={e=>setText(e.target.value)}/><Button type="button" size="sm" disabled={busy||!text.trim()} onClick={()=>void send()}><Send className="size-4"/> Siųsti atsakymą</Button></div>}</>}
-  {allowed&&!remaining&&<p className="text-xs text-muted-foreground">Panaudoti abu atsakymai.</p>}
+  {canReply&&remaining>0&&<><Button type="button" variant="outline" size="sm" disabled={busy} onClick={()=>setOpen(v=>!v)}>Atsakyti ({remaining} liko)</Button>{open&&<div className="space-y-2"><textarea aria-label="Atsakymas" className="w-full rounded-lg border bg-card p-3 text-base" rows={2} maxLength={300} value={text} disabled={busy||!!pending.current} onChange={e=>setText(e.target.value)}/><Button type="button" size="sm" disabled={busy||!text.trim()} onClick={()=>void send()}><Send className="size-4"/> Siųsti atsakymą</Button></div>}</>}
+  {canReply&&!remaining&&<p className="text-xs text-muted-foreground">Panaudoti abu atsakymai.</p>}
+  {allowed&&!canReply&&<p className="text-xs text-muted-foreground">Istorija išsaugota. Kitas dalyvis savo kopiją pašalino visam laikui; nauji atsakymai nebesiunčiami.</p>}
   {error&&<p role="alert" className="text-xs text-destructive">{error}</p>}
  </div>;
 }

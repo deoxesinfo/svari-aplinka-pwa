@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useMemo,useRef,useState,type FormEvent} from "react";
-import {Send,Clock,MessageSquare,RefreshCw,Trash2} from "lucide-react";
+import {Send,Clock,MessageSquare,RefreshCw,Trash2,Undo2,Inbox} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {vilniusInstant} from "@/lib/vilnius-time.mjs";
 import {safeDiagnosticCode,pushDeliveryLabel} from "@/lib/push-diagnostics.mjs";
@@ -10,7 +10,7 @@ import {MessageThread} from "@/components/app/MessageThread";
 import {Confirm} from "@/components/app/ui-bits";
 import {canEdit,useSAAccess} from "@/lib/sa-access";
 import {useWorkspace} from "@/lib/workspace";
-import {listSentStaffMessages,listStaffRecipients,listStaffParticipants,sendStaffMessage,hideSentStaffMessages,
+import {listSentStaffMessages,listStaffRecipients,listStaffParticipants,sendStaffMessage,hideSentStaffMessages,restoreSentStaffMessages,purgeSentStaffMessages,
  type StaffRecipient,type StaffMessage,type MessageReceipt,type MessageKind} from "@/lib/staff-messages";
 
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -38,8 +38,12 @@ export function MessagesCandidate(){
  const [sending,setSending]=useState(false);
  const [error,setError]=useState("");
  const [success,setSuccess]=useState("");
- const [messages,setMessages]=useState<StaffMessage[]>([]);
- const [receipts,setReceipts]=useState<MessageReceipt[]>([]);
+ const [rawMessages,setMessages]=useState<StaffMessage[]>([]);
+ const [rawReceipts,setReceipts]=useState<MessageReceipt[]>([]);
+ const [sentView,setSentView]=useState<"sent"|"trash">("sent"),[loadedScope,setLoadedScope]=useState("");
+ const scopeKey=org+":"+session.user.id+":"+sentView;
+ const messages=scopeKey===loadedScope?rawMessages:[],receipts=scopeKey===loadedScope?rawReceipts:[];
+ const loadEpoch=useRef(0);
  const [markedSent,setMarkedSent]=useState<string[]>([]),[confirmSent,setConfirmSent]=useState(false),[hidingSent,setHidingSent]=useState(false);
  const hideLock=useRef(false);
  const removable=messages.filter(m=>m.sender_id===session.user.id&&Date.parse(m.scheduled_for)<=Date.now()).map(m=>m.id);
@@ -61,13 +65,13 @@ export function MessagesCandidate(){
  },[tab,org,search.message,search.receipt,messages,receipts]);
  const labels=useMemo(()=>new Map([...participants,...recipients].map(p=>[p.userId,p.name])),[participants,recipients]);
  const refresh=useCallback(async()=>{
-  if(!org||!canSend)return;
+  if(!org||!canSend)return;const epoch=++loadEpoch.current;
   try{
-   const [people,outbox,historyNames]=await Promise.all([listStaffRecipients(org),listSentStaffMessages(org),listStaffParticipants(org).catch(()=>[])]);
-   setRecipients(people);setParticipants(historyNames);setMessages(outbox.messages);setReceipts(outbox.receipts);setError("");
-  }catch(e){setError(e instanceof Error?e.message:"Duomenų nepavyko atnaujinti")}
- },[org,canSend]);
- useEffect(()=>{void refresh();},[refresh]);
+   const [people,outbox,historyNames]=await Promise.all([listStaffRecipients(org),listSentStaffMessages(org,sentView),listStaffParticipants(org).catch(()=>[])]);
+   if(epoch!==loadEpoch.current)return;setRecipients(people);setParticipants(historyNames);setMessages(outbox.messages);setReceipts(outbox.receipts);setLoadedScope(scopeKey);setError("");
+  }catch(e){if(epoch===loadEpoch.current)setError(e instanceof Error?e.message:"Duomenų nepavyko atnaujinti")}
+ },[org,canSend,sentView,scopeKey]);
+ useEffect(()=>{void refresh();return()=>{++loadEpoch.current;};},[refresh]);
  // A reply updates an existing receipt rather than creating a new sent message:
  // refresh the sender's view while visible, without discarding any compose form edits.
  useEffect(()=>{
@@ -84,10 +88,11 @@ export function MessagesCandidate(){
    document.removeEventListener("visibilitychange",update);
   };
  },[tab,canSend,refresh]);
- const hideSent=async()=>{
+ const changeSentView=(next:"sent"|"trash")=>{++loadEpoch.current;setSentView(next);setMarkedSent([]);setError("");setSuccess("");};
+ const hideSent=async(restore=false)=>{
   if(!canSend||hideLock.current||!marked.length)return;
   hideLock.current=true;setHidingSent(true);setError("");setSuccess("");
-  try{await hideSentStaffMessages(org,marked);setSuccess("Pašalinta iš jūsų išsiųstų pranešimų sąrašo: "+marked.length);setMarkedSent([]);await refresh();}
+  try{if(restore)await restoreSentStaffMessages(org,marked);else if(sentView==="trash")await purgeSentStaffMessages(org,marked);else await hideSentStaffMessages(org,marked);setSuccess((restore?"Atkurta: ":sentView==="trash"?"Visam laikui pašalinta tik jūsų paskyroje: ":"Perkelta į jūsų šiukšlinę: ")+marked.length);setMarkedSent([]);await refresh();window.dispatchEvent(new Event("sa-message-updated"));}
   catch(e){await refresh();setError(e instanceof Error?e.message:"Pašalinimas nepatvirtintas");}
   finally{hideLock.current=false;setHidingSent(false);setConfirmSent(false);}
  };
@@ -107,7 +112,7 @@ export function MessagesCandidate(){
    setSuccess(scheduled?"Pranešimas suplanuotas":"Pranešimas įrašytas ir pasiekiamas gavėjams");
    setTitle("");setBody("");setSelected([]);setScheduled(false);setSchedule("");
    await refresh();
-   setTab("issiusti");
+   setSentView("sent");setTab("issiusti");
   }catch(e){setError(e instanceof Error?e.message:"Pranešimo išsiųsti nepavyko")}
   finally{setSending(false)}
  };
@@ -175,12 +180,12 @@ export function MessagesCandidate(){
     </form>
    </section>}
    {tab==="issiusti"&&<section className="space-y-3">
-    <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="flex items-center gap-2 text-lg font-bold"><MessageSquare className="size-5"/> Išsiųsti ir suplanuoti</h2><span role="status" className="text-xs text-muted-foreground">Atsakymai atnaujinami automatiškai</span></div>
+    <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="flex items-center gap-2 text-lg font-bold"><MessageSquare className="size-5"/> {sentView==="trash"?"Išsiųstų pranešimų šiukšlinė":"Išsiųsti ir suplanuoti"}</h2><Button type="button" variant="outline" size="sm" disabled={hidingSent} onClick={()=>changeSentView(sentView==="trash"?"sent":"trash")}>{sentView==="trash"?<><Inbox className="size-4"/> Išsiųsti</>:<><Trash2 className="size-4"/> Šiukšlinė</>}</Button></div>
     {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
     {success&&<p role="status" className="text-sm text-primary">{success}</p>}
-    {removable.length>0&&<div className="flex flex-wrap items-center gap-3 rounded-xl border p-3"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={removable.every(id=>marked.includes(id))} disabled={hidingSent} onChange={e=>setMarkedSent(e.target.checked?removable:[])}/> Pažymėti visus ({removable.length})</label><Button type="button" variant="outline" size="sm" disabled={hidingSent||!marked.length} onClick={()=>setConfirmSent(true)}><Trash2 className="size-4"/> Ištrinti pažymėtus ({marked.length})</Button></div>}
-    <Confirm open={confirmSent} onOpenChange={v=>{if(!hidingSent)setConfirmSent(v)}} title={"Pašalinti "+marked.length+" išsiųstus pranešimus?"} text="Pranešimai bus pašalinti tik iš jūsų išsiųstų sąrašo. Gavėjų kopijos, suplanuoti pranešimai ir atsakymų istorija išliks." confirmLabel="Pašalinti" busy={hidingSent} onConfirm={()=>void hideSent()}/>
-    {messages.length===0?<p className="rounded-xl border p-4 text-sm text-muted-foreground">Pranešimų istorija tuščia.</p>:
+    {removable.length>0&&<div className="flex flex-wrap items-center gap-3 rounded-xl border p-3"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={removable.every(id=>marked.includes(id))} disabled={hidingSent} onChange={e=>setMarkedSent(e.target.checked?removable:[])}/> Pažymėti visus ({removable.length})</label>{sentView==="trash"&&<Button type="button" variant="outline" size="sm" disabled={hidingSent||!marked.length} onClick={()=>void hideSent(true)}><Undo2 className="size-4"/> Atkurti ({marked.length})</Button>}<Button type="button" variant={sentView==="trash"?"destructive":"outline"} size="sm" disabled={hidingSent||!marked.length} onClick={()=>setConfirmSent(true)}><Trash2 className="size-4"/> {sentView==="trash"?"Ištrinti visam laikui":"Į šiukšlinę"} ({marked.length})</Button></div>}
+    <Confirm open={confirmSent} onOpenChange={v=>{if(!hidingSent)setConfirmSent(v)}} title={(sentView==="trash"?"Galutinai ištrinti ":"Perkelti į šiukšlinę ")+marked.length+" išsiųstus pranešimus?"} text={sentView==="trash"?"Jūsų kopijos atkurti nebegalėsite. Gavėjų kopijos ir jų pokalbio istorija išliks. Bendri duomenys pašalinami tik kai jų nebereikia nė vienam dalyviui.":"Pranešimai bus perkelti tik į jūsų šiukšlinę. Gavėjų kopijos ir suplanuoti pranešimai nepaveikiami."} confirmLabel={sentView==="trash"?"Ištrinti visam laikui":"Į šiukšlinę"} busy={hidingSent} onConfirm={()=>void hideSent()}/>
+    {messages.length===0?<p className="rounded-xl border p-4 text-sm text-muted-foreground">{sentView==="trash"?"Šiukšlinė tuščia.":"Pranešimų istorija tuščia."}</p>:
      messages.map(m=>{
       const own=receipts.filter(r=>r.message_id===m.id);
       const delivered=new Date(m.scheduled_for).getTime()<=Date.now();
@@ -199,9 +204,9 @@ export function MessagesCandidate(){
           className={"text-sm "+(search.receipt===r.id?"rounded-md bg-primary/5 p-2 ring-2 ring-primary/40":"")}>
          {labels.get(r.recipient_id)||"Gavėjas"}: <strong>{r.response?r.response==="sutinku"?"Sutiko":"Nesutiko":r.read_at?"Perskaitė":delivered?"Neperskaitė":"Laukia siuntimo"}</strong>
          {r.responded_at?" · "+new Date(r.responded_at).toLocaleString("lt-LT"):r.read_at?" · "+new Date(r.read_at).toLocaleString("lt-LT"):""}
-         {!r.purged_at&&<PushStatus status={r.push_status} code={r.push_code}/>}
+         {r.push_status&&<PushStatus status={r.push_status} code={r.push_code}/>}
          {r.reply_text&&<PushStatus status={r.reply_push_status} code={r.reply_push_code}/>}
-         {!r.purged_at&&<MessageThread org={org} receipt={r} side="sender" allowed={delivered&&m.sender_id===session.user.id&&!r.hidden_at} onRefresh={refresh}/>} 
+         <MessageThread org={org} receipt={r} side="sender" allowed={delivered&&m.sender_id===session.user.id&&sentView==="sent"} canReply={delivered&&m.sender_id===session.user.id&&sentView==="sent"&&!r.purged_at} onRefresh={refresh}/> 
         </div>)}
        </div>
       </article>;
