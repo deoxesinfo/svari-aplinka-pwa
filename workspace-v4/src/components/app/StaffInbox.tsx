@@ -138,8 +138,8 @@ export function StaffInbox({targetMessageId}:{targetMessageId?:string|undefined}
    <h2 className="text-lg font-bold">Gauti pranešimai</h2>
    <span className="text-xs text-muted-foreground" role="status">Atnaujinama automatiškai</span>
   </div>
-  {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
-  {items.length===0?<p className="rounded-xl border p-6 text-sm text-muted-foreground">Šiuo metu pranešimų nėra.</p>
+  {error&&<div role="alert" className="text-sm text-destructive">{error} <Button size="sm" variant="outline" onClick={()=>void load()}>Bandyti dar kartą</Button></div>}
+  {!error&&items.length===0?<p className="rounded-xl border p-6 text-sm text-muted-foreground">Šiuo metu pranešimų nėra.</p>
    :items.filter(({receipt})=>!receipt.hidden_at).map(item=><article key={item.receipt.id} id={"sa-receipt-"+item.receipt.id}
     className={"rounded-xl border bg-card p-4 "+(targetMessageId===item.message.id?"ring-2 ring-primary/50":"")}>
       <div className="flex flex-wrap justify-between gap-2">
@@ -169,7 +169,7 @@ export function StaffInbox({targetMessageId}:{targetMessageId?:string|undefined}
     </Button>
    </div>
   </div>
-  {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
+  {error&&<div role="alert" className="text-sm text-destructive">{error} <Button size="sm" variant="outline" onClick={()=>void load()}>Bandyti dar kartą</Button></div>}
   {view==="gauti"&&undo&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/50 p-3 text-sm" role="status">
    <span>Pranešimas „{undo.title}“ paslėptas tik tavo sąraše.</span>
    <Button variant="outline" size="sm" disabled={!!busy} onClick={()=>void restore()}><Undo2 className="size-4"/> Atkurti</Button>

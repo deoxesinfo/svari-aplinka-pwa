@@ -526,7 +526,9 @@ check('V4.4 messages real migration schema: send, schedule, receipt isolation, r
  const call=(query,body,cookie=adminCookie,flag='true')=>previewOnly(messages)({request:new Request(CORE_PREVIEW_ORIGIN+'/api/workspace/messages'+(query?'?'+query:''),{method:body?'POST':'GET',headers:{cookie,...(body?{origin:CORE_PREVIEW_ORIGIN,'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})}),env:{...f.env,...envCfg,SA_V4_ORIGIN:CORE_PREVIEW_ORIGIN,SA_V4_STAFF_PREVIEW_ENABLED:flag}});
  const cmd={action:'send',requestId:id(50),title:'Synthetic only',body:'Fixture only',kind:'response',recipients:[admin,worker.u],sendAt:null};
  assert.equal((await call('',{...cmd,recipients:[foreign.u]})).status,409);assert.equal(count(f,'sa_staff_messages'),0);
+ f.db.prepare("UPDATE sa_user_permissions SET access='view' WHERE organization_id=? AND user_id=? AND module='messages'").run(org,worker.u);
  assert.equal((await call('',cmd,worker.cookie)).status,403);
+ f.db.prepare("UPDATE sa_user_permissions SET access='edit' WHERE organization_id=? AND user_id=? AND module='messages'").run(org,worker.u);
  assert.equal((await call('',cmd)).status,200);assert.equal(count(f,'sa_staff_messages'),1);assert.equal(count(f,'sa_staff_message_receipts'),2);
  assert.equal((await call('',cmd)).status,200);assert.equal(count(f,'sa_staff_message_receipts'),2);
  assert.equal((await call('',{...cmd,title:'changed'})).status,409);
@@ -564,7 +566,7 @@ check('V4.4 messages real migration schema: send, schedule, receipt isolation, r
  const archived=await (await call('action=outbox')).json();assert.equal(archived.receipts.length,2);assert.equal(archived.receipts.find(x=>x.recipient_id===worker.u).reply_text,null);
  const future=new Date(Date.now()+3600000).toISOString();
  assert.equal((await call('',{...cmd,requestId:id(51),recipients:[worker.u],sendAt:future})).status,200);
- assert.equal((await call('',{action:'hide_sent',ids:[id(50)]},worker.cookie)).status,403);
+ assert.equal((await call('',{action:'hide_sent',ids:[id(50)]},worker.cookie)).status,409);
  assert.equal((await call('',{action:'hide_sent',ids:[id(50),id(51)]})).status,409);
  assert.equal(count(f,'sa_message_sender_hidden'),0);
  assert.equal((await call('',{action:'hide_sent',ids:[id(50)]})).status,200);
@@ -577,6 +579,20 @@ check('V4.4 messages real migration schema: send, schedule, receipt isolation, r
  f.db.prepare("UPDATE sa_user_permissions SET access='none' WHERE organization_id=? AND user_id=? AND module='messages'").run(org,worker.u);
  assert.equal((await call('action=inbox&view=gauti',undefined,worker.cookie)).status,403);
  assert.equal(count(f,'sa_push_outbox'),0);
+ f.db.prepare("UPDATE sa_user_permissions SET access='edit' WHERE organization_id=? AND user_id=? AND module='messages'").run(org,worker.u);
+ const contacts=await (await call('action=recipients',undefined,worker.cookie)).json();assert.ok(contacts.items.some(x=>x.userId===admin));assert.ok(!contacts.items.some(x=>x.userId===foreign.u));
+ assert.equal((await call('',{...cmd,requestId:id(70),recipients:[foreign.u]},worker.cookie)).status,409);
+ assert.equal((await call('',{...cmd,requestId:id(70),recipients:[admin,other.u]},worker.cookie)).status,200);
+ const ownSent=await (await call('action=outbox',undefined,worker.cookie)).json();assert.deepEqual(ownSent.messages.map(x=>x.id),[id(70)]);
+ assert.equal((await (await call('action=outbox',undefined,other.cookie)).json()).messages.length,0);
+ const ownInbox=(await (await call('action=inbox&view=gauti',undefined,other.cookie)).json()).items.find(x=>x.message.id===id(70));assert.ok(ownInbox);
+ const receipt=ownInbox.receipt.id;
+ assert.equal((await call('',{action:'thread_reply',id:receipt,side:'recipient',requestId:id(71),text:'Received'},other.cookie)).status,200);
+ assert.equal((await call('',{action:'thread_reply',id:receipt,side:'sender',requestId:id(72),text:'Reply'},worker.cookie)).status,200);
+ const ownAfter=await (await call('action=outbox',undefined,worker.cookie)).json();assert.equal(ownAfter.receipts.find(x=>x.id===receipt).thread_replies.length,2);
+ f.db.prepare("UPDATE sa_user_permissions SET access='view' WHERE organization_id=? AND user_id=? AND module='messages'").run(org,worker.u);
+ assert.equal((await call('action=outbox',undefined,worker.cookie)).status,403);
+ assert.equal((await call('',{...cmd,requestId:id(73),recipients:[admin]},worker.cookie)).status,403);
 });
 check('V4.4 history returns only current admin tenant and never details_json',async f=>{
  const login=await attempt(f);assert.equal(login.status,200);const cookie=login.headers.get('set-cookie').split(';')[0],org=f.db.prepare('select id from sa_organizations').get().id,user=f.db.prepare('select id from sa_users').get().id;

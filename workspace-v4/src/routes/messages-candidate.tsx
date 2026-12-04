@@ -26,7 +26,7 @@ export function MessagesCandidate(){
  const tabParam=raw.get("tab"),messageParam=raw.get("message"),receiptParam=raw.get("receipt");
  const search={tab:tabParam==="issiusti"||tabParam==="gauti"?tabParam:undefined,message:messageParam&&uuid.test(messageParam)?messageParam:undefined,receipt:receiptParam&&uuid.test(receiptParam)?receiptParam:undefined} as {tab?:"issiusti"|"gauti";message?:string;receipt?:string};
  useSAAccess();
- const canSend=session.role==="admin"&&canEdit("messages");
+ const canSend=canEdit("messages");
  const [recipients,setRecipients]=useState<StaffRecipient[]>([]);
  const [participants,setParticipants]=useState<StaffRecipient[]>([]);
  const [selected,setSelected]=useState<string[]>([]);

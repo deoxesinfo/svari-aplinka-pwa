@@ -7,7 +7,7 @@ export type InboxMessage={message:StaffMessage;receipt:MessageReceipt};
 export type StaffRecipient={userId:string;name:string;role:string};
 async function api(org:string,query?:Record<string,string>,body?:Record<string,unknown>){
  const c=new AbortController(),timer=setTimeout(()=>c.abort(),20000);
- try{const r=await fetch("/api/workspace/messages"+(query?"?"+new URLSearchParams(query):""),{method:body?"POST":"GET",...(body?{headers:{"content-type":"application/json"},body:JSON.stringify(body)}:{}),signal:c.signal,credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer"});const v=await r.json();if(!r.ok||v?.ok!==true||v.organizationId!==org)throw Error("Pranešimo veiksmas nepatvirtintas. Atnaujinkite duomenis.");return v;}finally{clearTimeout(timer);}
+ try{const r=await fetch("/api/workspace/messages"+(query?"?"+new URLSearchParams(query):""),{method:body?"POST":"GET",...(body?{headers:{"content-type":"application/json"},body:JSON.stringify(body)}:{}),signal:c.signal,credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer"});const v=await r.json();if(!r.ok||v?.ok!==true||v.organizationId!==org){const code=typeof v?.code==="string"&&/^[A-Z_]{1,70}$/.test(v.code)?v.code:"MESSAGE_RESPONSE_UNCONFIRMED";throw Error((body?"Pranešimo veiksmas nepatvirtintas":"Pranešimų įkelti nepavyko")+" ("+r.status+" · "+code+").");}return v;}finally{clearTimeout(timer);}
 }
 function items<T>(v:any):T[]{if(!Array.isArray(v.items))throw Error("Pranešimų nuskaityti nepavyko");return v.items;}
 export async function listStaffRecipients(org:string):Promise<StaffRecipient[]>{return items(await api(org,{action:"recipients"}));}
