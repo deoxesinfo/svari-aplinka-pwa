@@ -50,7 +50,7 @@ export function MessagesCandidate(){
  const marked=markedSent.filter(id=>removable.includes(id));
  const [tab,setTab]=useState<"gauti"|"kurti"|"issiusti">(search.tab||"gauti");
  const pendingSend=useRef<{key:string;id:string}|null>(null);
- useEffect(()=>{if(search.tab)setTab(search.tab)},[search.tab,search.message]);
+ useEffect(()=>{if(search.tab)setTab(search.tab);if(search.tab==="issiusti"&&search.message)setSentView("sent");},[search.tab,search.message]);
  // Deep links only select items already visible through existing RLS policies.
  useEffect(()=>{
   if(tab!=="issiusti"||!search.message||!messages.some(m=>m.id===search.message))return;
