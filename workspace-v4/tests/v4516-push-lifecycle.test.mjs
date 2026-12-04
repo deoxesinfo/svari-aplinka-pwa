@@ -26,7 +26,17 @@ function fixture(){
  db.prepare("INSERT INTO sa_user_permissions(organization_id,user_id,module,access) VALUES(?,?,'messages','view')").run(org,worker);
  db.prepare("INSERT INTO sa_staff_messages(id,organization_id,sender_id,title,body,kind,created_at) VALUES(?,?,?,?,?,'info',?)").run(message,org,admin,"Test","Test",now);
  db.prepare("INSERT INTO sa_staff_message_receipts(id,organization_id,message_id,recipient_id) VALUES(?,?,?,?)").run(receipt,org,message,worker);
- const binding={prepare(sql){return {bind(...args){return {first:async()=>db.prepare(sql).get(...args),all:async()=>({success:true,results:db.prepare(sql).all(...args)}),run:async()=>({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}})}}}};
+ const binding={
+  prepare(sql){
+   return {bind(...args){
+    return {
+     first:async()=>db.prepare(sql).get(...args),
+     all:async()=>({success:true,results:db.prepare(sql).all(...args)}),
+     run:async()=>({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}})
+    };
+   }};
+  }
+ };
  const add=(n,side,slot)=>{const tid=id(n);db.prepare("INSERT INTO sa_message_thread_replies(id,receipt_id,organization_id,message_id,author_id,side,slot,text,created_at) VALUES(?,?,?,?,?,?,?,?,?)").run(tid,receipt,org,message,side==="sender"?admin:worker,side,slot,"Synthetic",now);return tid;};
  return {db,binding,add};
 }
