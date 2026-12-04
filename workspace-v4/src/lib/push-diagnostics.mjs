@@ -34,6 +34,10 @@ export function safeDiagnosticCode(value){
 }
 export function formatPushDiagnostic(value,gone=false){
  const code=safeDiagnosticCode(value),http=/^PUSH_HTTP_([1-5]\d\d)/.exec(code);
- const explanation=gone?"Prenumerata nebegalioja. Išjunkite ir vėl įjunkite pranešimus.":descriptions[code]??(http?"Push paslauga atmetė užklausą (HTTP "+http[1]+").":"Push siuntimas nepatvirtintas.");
+ const explanation=gone?"Prenumerata nebegalioja. Pasirinkite „Atkurti pranešimus“ šiame įrenginyje.":descriptions[code]??(http?"Push paslauga atmetė užklausą (HTTP "+http[1]+").":"Push siuntimas nepatvirtintas.");
  return "Push siuntimas nepatvirtintas. Diagnostikos kodas: "+code+". "+explanation;
 }
+
+// A sent row with a diagnostic means at least one provider accepted, not all devices.
+export function pushDeliveryLabel(status,code,labels){return status==="sent"&&code?"Dalinis Push siuntimas – ne visi įrenginiai patvirtinti":status&&Object.hasOwn(labels,status)?labels[status]:"Būsena nepatvirtinta";}
+export function isExpiredPushCode(code){return typeof code==="string"&&/^PUSH_HTTP_(404|410)(?:_|$)/.test(code);}
