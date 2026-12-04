@@ -521,6 +521,10 @@ check('staged non-admin scoped reads enforce current session, module, assignment
  assert.equal((await patch({...cmd,id:"j-other",expectedUpdatedAt:revision("j-other")},manager.cookie)).status,409);
  assert.equal((await patch({...cmd,expectedUpdatedAt:revision("j-own"),value:"Manager fixture"},manager.cookie)).status,200);
  assert.equal((await patch({...cmd,id:"foreign-j",expectedUpdatedAt:revision("foreign-j")})).status,409);
+ for(const m of ['photos','inspections'])f.db.prepare("INSERT INTO sa_user_permissions(organization_id,user_id,module,access) VALUES(?,?,?,'view')").run(org,manager.u,m);
+ assert.deepEqual(await ids('collection=jobs&module=photos',manager.cookie),['j-own']);
+ assert.deepEqual(await ids('collection=jobs&module=inspections',manager.cookie),[]);
+ assert.equal((await read('collection=jobs&module=photos',w.cookie)).status,403);
  const ov=await (await read('collection=overview&module=overview')).json();assert.equal(ov.summary.all,1);assert.equal(Object.hasOwn(ov,'jobs'),false);
  f.db.prepare("UPDATE sa_user_permissions SET access='none' WHERE organization_id=? AND user_id=? AND module='jobs'").run(org,w.u);
  assert.equal((await read('collection=jobs&module=jobs')).status,403);
@@ -537,18 +541,18 @@ check('V4.4 messages real migration schema: send, schedule, receipt isolation, r
  const login=await attempt(f);assert.equal(login.status,200);const adminCookie=login.headers.get('set-cookie').split(';')[0];
  const org=f.db.prepare('select id from sa_organizations').get().id,admin=f.db.prepare('select id from sa_users').get().id;
  const id=n=>'10000000-0000-4000-8000-'+String(n).padStart(12,'0'),stamp='2026-12-01T10:00:00.000Z';
- function staff(n,o=org){
+ function staff(n,o=org,role='worker'){
   const u=id(n),p=id(n+20),token=String.fromCharCode(65+n).repeat(43),mail='message'+n+'@example.invalid';
-  f.db.prepare('INSERT INTO sa_people(id,organization_id,data_json,status) VALUES(?,?,?,?)').run(p,o,JSON.stringify({name:'Synthetic worker',role:'darbuotojas',createdAt:stamp}),'aktyvus');
+  f.db.prepare('INSERT INTO sa_people(id,organization_id,data_json,status) VALUES(?,?,?,?)').run(p,o,JSON.stringify({name:'Synthetic staff',role:role==='manager'?'vadybininkas':'darbuotojas',createdAt:stamp}),'aktyvus');
   f.db.prepare('INSERT INTO sa_users(id,email,display_name) VALUES(?,?,?)').run(u,mail,'Synthetic worker');
-  f.db.prepare('INSERT INTO sa_memberships(organization_id,user_id,role,active) VALUES(?,?,?,1)').run(o,u,'worker');
+  f.db.prepare('INSERT INTO sa_memberships(organization_id,user_id,role,active) VALUES(?,?,?,1)').run(o,u,role);
   f.db.prepare('INSERT INTO sa_account_directory(organization_id,user_id,email,display_name,activation_required,activation_completed_at) VALUES(?,?,?,?,1,?)').run(o,u,mail,'Synthetic worker',stamp);
   f.db.prepare('INSERT INTO sa_person_accounts(organization_id,person_id,user_id) VALUES(?,?,?)').run(o,p,u);
   f.db.prepare('INSERT INTO sa_sessions(id,user_id,session_token_hash,expires_at) VALUES(?,?,?,?)').run(id(n+100),u,hash(token),'2099-01-01T00:00:00.000Z');
   f.db.prepare("INSERT INTO sa_user_permissions(organization_id,user_id,module,access) VALUES(?,?,?,'edit')").run(o,u,'messages');
   return {u,cookie:'__Host-sa_session='+token};
  }
- const worker=staff(4),other=staff(5);f.db.prepare('INSERT INTO sa_organizations(id,name) VALUES(?,?)').run(id(99),'Foreign');const foreign=staff(6,id(99));
+ const worker=staff(4),other=staff(5),manager=staff(7,org,'manager');f.db.prepare('INSERT INTO sa_organizations(id,name) VALUES(?,?)').run(id(99),'Foreign');const foreign=staff(6,id(99));
  const call=(query,body,cookie=adminCookie,flag='true')=>previewOnly(messages)({request:new Request(CORE_PREVIEW_ORIGIN+'/api/workspace/messages'+(query?'?'+query:''),{method:body?'POST':'GET',headers:{cookie,...(body?{origin:CORE_PREVIEW_ORIGIN,'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})}),env:{...f.env,...envCfg,SA_V4_ORIGIN:CORE_PREVIEW_ORIGIN,SA_V4_STAFF_PREVIEW_ENABLED:flag}});
  const cmd={action:'send',requestId:id(50),title:'Synthetic only',body:'Fixture only',kind:'response',recipients:[admin,worker.u],sendAt:null};
  assert.equal((await call('',{...cmd,recipients:[foreign.u]})).status,409);assert.equal(count(f,'sa_staff_messages'),0);
@@ -619,6 +623,13 @@ check('V4.4 messages real migration schema: send, schedule, receipt isolation, r
  f.db.prepare("UPDATE sa_user_permissions SET access='view' WHERE organization_id=? AND user_id=? AND module='messages'").run(org,worker.u);
  assert.equal((await call('action=outbox',undefined,worker.cookie)).status,403);
  assert.equal((await call('',{...cmd,requestId:id(73),recipients:[admin]},worker.cookie)).status,403);
+ const mgrCmd={...cmd,requestId:id(74),recipients:[admin,worker.u]};
+ assert.equal((await call('',mgrCmd,manager.cookie)).status,200);
+ assert.deepEqual((await (await call('action=outbox',undefined,manager.cookie)).json()).messages.map(x=>x.id),[id(74)]);
+ assert.ok((await (await call('action=inbox&view=gauti',undefined,worker.cookie)).json()).items.some(x=>x.message.id===id(74)));
+ f.db.prepare("UPDATE sa_user_permissions SET access='none' WHERE organization_id=? AND user_id=? AND module='messages'").run(org,manager.u);
+ assert.equal((await call('action=inbox&view=gauti',undefined,manager.cookie)).status,403);
+ assert.equal((await call('',{...mgrCmd,requestId:id(75)},manager.cookie)).status,403);
 });
 check('V4.4 history returns only current admin tenant and never details_json',async f=>{
  const login=await attempt(f);assert.equal(login.status,200);const cookie=login.headers.get('set-cookie').split(';')[0],org=f.db.prepare('select id from sa_organizations').get().id,user=f.db.prepare('select id from sa_users').get().id;

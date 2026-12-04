@@ -86,7 +86,7 @@ function StaffReader({plan}:{plan:any}){
  {item.instructions&&<p className="whitespace-pre-wrap text-sm">{item.instructions}</p>}
  {plan.kind==="people"&&item.phone&&<p className="text-sm">{item.phone}</p>}
  {session.permissions[plan.module]==="edit"&&["jobs","calendar","addresses","people"].includes(plan.module)&&(plan.kind!=="jobs"||item.status==="laukia")&&<ScopedEditor key={item.id+":"+item.updatedAt} item={item} module={plan.module} refresh={()=>setRetry(x=>x+1)}/>}
- {plan.kind==="jobs"&&!plan.id&&["view","edit"].includes(session.permissions.jobs)&&<Link className="text-primary text-sm underline mr-3" to="/darbai/$jobId" params={{jobId:item.id}}>Darbo informacija</Link>}
+ {plan.kind==="jobs"&&!plan.id&&["view","edit"].includes(session.permissions.jobs)&&<Link className="text-primary text-sm underline mr-3" to="/darbai/$jobId" params={{jobId:item.id}}>{plan.module==="photos"?"Peržiūrėti nuotraukas":plan.module==="inspections"?"Peržiūrėti patikrinimą":"Darbo informacija"}</Link>}
  {plan.kind==="jobs"&&plan.id&&plan.module==="jobs"&&session.role==="manager"&&<ManagerReview key={item.id+":"+item.updatedAt} item={item} refresh={()=>{if(!pendingPhotos())setRetry(x=>x+1);}}/>}
  {plan.module==="inspections"&&<p className="text-sm">{item.inspection==="patikrinta"?"Patikrinta":item.inspection==="taisyti"?"Reikia taisyti":"Neįvertinta"}</p>}
  {plan.kind==="jobs"&&plan.id&&item.addressId&&<JobPhotoGallery jobId={item.id} addressId={item.addressId}/>}
