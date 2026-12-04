@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState,type PointerEvent as ReactPointerEvent} from "react";
-import {ChevronLeft,ChevronRight,Minus,Plus,Maximize2,Minimize2,RotateCcw} from "lucide-react";
+import {ChevronLeft,ChevronRight,Minus,Plus,Maximize2,Minimize2,RotateCcw,Images} from "lucide-react";
 import {Dialog,DialogContent,DialogTitle,DialogDescription} from "@/components/ui/dialog";
 import {Button} from "@/components/ui/button";
 import {PHOTO_TAG_LABEL} from "@/lib/types";
@@ -77,14 +77,22 @@ function PhotoStage({photo,fullUrl,failed,onRetry,fullScreen,toggleFull,index,to
   {!ready&&<div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center text-sm text-white" role="status">{!unavailable&&<span aria-hidden="true" className="size-7 animate-spin rounded-full border-2 border-white/30 border-t-white"/>}{unavailable?"Pilnos kokybės nuotrauka nepasiekiama":"Kraunama aukštos raiškos nuotrauka…"}</div>}
  </div>
  {!ready&&unavailable&&<Button size="sm" variant="outline" className="shrink-0 self-center" onClick={()=>{setDecodeFailed("");onRetry();}}>Bandyti dar kartą</Button>}
- <div className={"flex shrink-0 items-center justify-between gap-2 "+(fullScreen?"px-3":"")}>
-  <Button size="sm" variant="outline" aria-label="Ankstesnė nuotrauka" disabled={index<=0} onClick={()=>navigate(-1)}><ChevronLeft/></Button>
-  <span className={"text-sm tabular-nums "+(fullScreen?"text-white/80":"text-muted-foreground")}>{index+1} / {total}</span>
-  <Button size="sm" variant="outline" aria-label="Kita nuotrauka" disabled={index>=total-1} onClick={()=>navigate(1)}><ChevronRight/></Button>
- </div>
- <div className={"shrink-0 space-y-2 border-t pt-2 "+(fullScreen?"px-3 border-white/20":"")}>
-  <div className="flex items-center gap-2"><Button size="sm" variant="outline" aria-label="Sumažinti" disabled={!ready||view.zoom<=1} onClick={()=>zoomTo(view.zoom-.25)}><Minus/></Button><input aria-label="Nuotraukos didinimas" type="range" disabled={!ready} min={100} max={500} step={25} value={Math.round(view.zoom*100)} onChange={e=>zoomTo(Number(e.target.value)/100)} className="min-w-0 flex-1 accent-primary"/><Button size="sm" variant="outline" aria-label="Padidinti" disabled={!ready||view.zoom>=5} onClick={()=>zoomTo(view.zoom+.25)}><Plus/></Button><span className="min-w-[48px] text-right text-sm font-semibold tabular-nums">{Math.round(view.zoom*100)}%</span></div>
-  <div className="flex justify-between gap-2"><Button variant="ghost" className={fullScreen?"text-white":undefined} size="sm" onClick={()=>apply(1,0,0)}><RotateCcw/> 100 %</Button><Button size="sm" variant="ghost" className={fullScreen?"text-white":undefined} onClick={toggleFull}>{fullScreen?<Minimize2/>:<Maximize2/>}{fullScreen?"Įprasta peržiūra":"Visas ekranas"}</Button></div>
+ <div aria-label="Nuotraukos valdymas" className="sa-photo-controls shrink-0 space-y-2 rounded-2xl border border-white/15 bg-neutral-950 p-2.5 text-white sm:p-3">
+  <div className="flex items-center justify-between gap-2">
+   <button type="button" className="sa-photo-nav" aria-label="Ankstesnė nuotrauka" disabled={index<=0} onClick={()=>navigate(-1)}><ChevronLeft className="size-6"/></button>
+   <span className="flex items-center gap-2 rounded-full bg-white/10 px-3 py-2 text-sm font-semibold tabular-nums"><Images className="size-4" aria-hidden="true"/>{index+1} / {total}</span>
+   <button type="button" className="sa-photo-nav" aria-label="Kita nuotrauka" disabled={index>=total-1} onClick={()=>navigate(1)}><ChevronRight className="size-6"/></button>
+  </div>
+  <div className="flex min-w-0 items-center gap-2 rounded-2xl border border-white/15 p-1.5">
+   <button type="button" className="sa-photo-zoom" aria-label="Sumažinti" disabled={!ready||view.zoom<=1} onClick={()=>zoomTo(view.zoom-.25)}><Minus className="size-5"/></button>
+   <input aria-label="Nuotraukos didinimas" type="range" disabled={!ready} min={100} max={500} step={25} value={Math.round(view.zoom*100)} onChange={e=>zoomTo(Number(e.target.value)/100)} className="min-w-0 flex-1 accent-green-500"/>
+   <button type="button" className="sa-photo-zoom sa-photo-zoom-plus" aria-label="Padidinti" disabled={!ready||view.zoom>=5} onClick={()=>zoomTo(view.zoom+.25)}><Plus className="size-5"/></button>
+   <span className="shrink-0 text-right text-sm font-semibold tabular-nums">{Math.round(view.zoom*100)} %</span>
+  </div>
+  <div className="grid grid-cols-2 gap-2">
+   <button type="button" className="sa-photo-action" onClick={()=>apply(1,0,0)}><RotateCcw className="size-4 shrink-0"/>Atkurti (100 %)</button>
+   <button type="button" className="sa-photo-action" onClick={toggleFull}>{fullScreen?<Minimize2 className="size-4 shrink-0"/>:<Maximize2 className="size-4 shrink-0"/>}{fullScreen?"Įprasta peržiūra":"Visas ekranas"}</button>
+  </div>
  </div>
  </>;
 }
