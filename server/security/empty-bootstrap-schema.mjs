@@ -17,12 +17,23 @@ const VERSIONS11="(SELECT count(*) FROM sa_schema_versions)=11 AND (SELECT count
 const NEW_OBJECTS="(SELECT count(*) FROM sqlite_master WHERE name IN ('sa_message_thread_replies','sa_message_thread_scope','sa_message_sender_hidden','sa_account_access_templates') AND type IN ('table','index','trigger'))";
 const NEW_EXPECTED="(SELECT count(*) FROM sqlite_master WHERE (type='table' AND name IN ('sa_message_thread_replies','sa_message_sender_hidden','sa_account_access_templates') AND name=tbl_name) OR (type='trigger' AND name='sa_message_thread_scope' AND tbl_name='sa_message_thread_replies'))";
 export const EMPTY_BOOTSTRAP_11=EMPTY_BOOTSTRAP_10.replace(VERSIONS10,VERSIONS11)+" AND "+NEW_OBJECTS+"=4 AND "+NEW_EXPECTED+"=4 AND NOT EXISTS(SELECT 1 FROM sa_message_thread_replies) AND NOT EXISTS(SELECT 1 FROM sa_message_sender_hidden) AND NOT EXISTS(SELECT 1 FROM sa_account_access_templates)";
+const VERSIONS12="(SELECT count(*) FROM sa_schema_versions)=12 AND (SELECT count(*) FROM sa_schema_versions WHERE version IN ('0001','0002','0003','0004','0005','0006','0007','0008','0009','0010','0011','0012'))=12";
+// A new empty install may bootstrap only with the complete reviewed mailbox schema.
+export const MAILBOX_OBJECTS="(SELECT count(*) FROM sqlite_master WHERE name IN ('sa_message_purge_message','sa_mailbox_archive_receipt','sa_mailbox_message_gc','sa_mailbox_receipt_gc','sa_mailbox_sender_gc','sa_mailbox_sender_permanent'))";
+export const MAILBOX_EXPECTED="(SELECT count(*) FROM sqlite_master WHERE (type='index' AND name='sa_message_purge_message' AND tbl_name='sa_staff_message_purge_audit') OR (type='trigger' AND name='sa_mailbox_archive_receipt' AND tbl_name='sa_staff_message_receipts') OR (type='trigger' AND name='sa_mailbox_message_gc' AND tbl_name='sa_staff_messages') OR (type='trigger' AND name='sa_mailbox_receipt_gc' AND tbl_name='sa_staff_message_receipts') OR (type='trigger' AND name='sa_mailbox_sender_gc' AND tbl_name='sa_message_sender_hidden') OR (type='trigger' AND name='sa_mailbox_sender_permanent' AND tbl_name='sa_message_sender_hidden'))";
+export const MAILBOX_COLUMNS="((SELECT count(*) FROM pragma_table_info('sa_message_sender_hidden') WHERE name='purged_at' AND upper(type)='TEXT' AND \"notnull\"=0)+(SELECT count(*) FROM pragma_table_info('sa_staff_message_purge_audit') WHERE name IN ('retained_reply_text','retained_thread_json','retained_push_json') AND upper(type)='TEXT' AND \"notnull\"=0))";
+export const MAILBOX_RAW_COLUMNS="((SELECT count(*) FROM pragma_table_info('sa_message_sender_hidden') WHERE name='purged_at')+(SELECT count(*) FROM pragma_table_info('sa_staff_message_purge_audit') WHERE name IN ('retained_reply_text','retained_thread_json','retained_push_json')))";
+export const EMPTY_BOOTSTRAP_12=EMPTY_BOOTSTRAP_11.replace(VERSIONS11,VERSIONS12)+" AND "+MAILBOX_OBJECTS+"=6 AND "+MAILBOX_EXPECTED+"=6 AND "+MAILBOX_COLUMNS+"=4 AND NOT EXISTS(SELECT 1 FROM sa_staff_message_purge_audit)";
 export async function emptyBootstrapPredicate(db){
+ const mailbox=await db.prepare("SELECT "+MAILBOX_OBJECTS+" AS n, "+MAILBOX_EXPECTED+" AS expected, "+MAILBOX_RAW_COLUMNS+" AS rawColumns, "+MAILBOX_COLUMNS+" AS columns").first();
+ const oldMailbox=mailbox?.n===0&&mailbox.expected===0&&mailbox.rawColumns===0&&mailbox.columns===0;
+ const newMailbox=mailbox?.n===6&&mailbox.expected===6&&mailbox.rawColumns===4&&mailbox.columns===4;
+ if(!oldMailbox&&!newMailbox)throw Error("BOOTSTRAP_SCHEMA_INCOMPLETE");
  const newer=await db.prepare("SELECT "+NEW_OBJECTS+" AS n, "+NEW_EXPECTED+" AS expected").first();
- if(newer?.n!==0&&!(newer?.n===4&&newer.expected===4))throw Error("BOOTSTRAP_SCHEMA_INCOMPLETE");
+ if(newer?.n!==0&&!(newer?.n===4&&newer.expected===4)||newMailbox&&newer?.n!==4)throw Error("BOOTSTRAP_SCHEMA_INCOMPLETE");
  const row=await db.prepare("SELECT "+MEDIA_OBJECTS+" AS n, "+MEDIA_EXPECTED+" AS expected, "+LEASE_EXPECTED+" AS leases").first();
  if(row?.n===0&&row.expected===0&&newer.n===0)return EMPTY_BOOTSTRAP_7;
  if(row?.n===8&&row.expected===8&&newer.n===0)return EMPTY_BOOTSTRAP_8;
- if(row?.n===10&&row.expected===8&&row.leases===2){const extra=await db.prepare("SELECT "+AD_OBJECTS+" AS n, "+AD_EXPECTED+" AS expected").first();if(extra?.n===0&&extra.expected===0&&newer.n===0)return EMPTY_BOOTSTRAP_9;if(extra?.n===6&&extra.expected===6){if(newer.n===0)return EMPTY_BOOTSTRAP_10;if(newer.n===4&&newer.expected===4)return EMPTY_BOOTSTRAP_11;}}
+ if(row?.n===10&&row.expected===8&&row.leases===2){const extra=await db.prepare("SELECT "+AD_OBJECTS+" AS n, "+AD_EXPECTED+" AS expected").first();if(extra?.n===0&&extra.expected===0&&newer.n===0)return EMPTY_BOOTSTRAP_9;if(extra?.n===6&&extra.expected===6){if(newer.n===0)return EMPTY_BOOTSTRAP_10;if(newer.n===4&&newer.expected===4)return newMailbox?EMPTY_BOOTSTRAP_12:EMPTY_BOOTSTRAP_11;}}
  throw Error("BOOTSTRAP_SCHEMA_INCOMPLETE");
 }
