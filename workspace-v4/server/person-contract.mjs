@@ -36,13 +36,17 @@ export function derivePeriods(previous,input){
  return periods;
 }
 export function preparePerson(command,people,id,now){
- if(!object(command)||!Array.isArray(people)||!["create","update","archive"].includes(command.action)||typeof now!=="string"||!Number.isFinite(Date.parse(now)))throw Error("PERSON_COMMAND_INVALID");
- const creating=command.action==="create",archiving=command.action==="archive";
- const keys=creating?["action","data"]:archiving?["action","id","expectedUpdatedAt","endedAt"]:["action","id","expectedUpdatedAt","data"];
+ if(!object(command)||!Array.isArray(people)||!["create","update","archive","purge"].includes(command.action)||typeof now!=="string"||!Number.isFinite(Date.parse(now)))throw Error("PERSON_COMMAND_INVALID");
+ const creating=command.action==="create",archiving=command.action==="archive",purging=command.action==="purge";
+ const keys=creating?["action","data"]:archiving?["action","id","expectedUpdatedAt","endedAt"]:purging?["action","id","expectedUpdatedAt","confirmation"]:["action","id","expectedUpdatedAt","data"];
  if(Object.keys(command).sort().join(",")!==keys.sort().join(","))throw Error("PERSON_COMMAND_INVALID");
  if(!creating&&(typeof command.id!=="string"||typeof command.expectedUpdatedAt!=="string"))throw Error("PERSON_COMMAND_INVALID");
  const previous=creating?null:people.find(p=>p.id===command.id);
  if(!creating&&(!previous||previous.updatedAt!==command.expectedUpdatedAt))throw Error("PERSON_CONFLICT");
+ if(purging){
+  if(previous.status!=="nebedirba"||command.confirmation!=="PAŠALINTI")throw Error("PERSON_PURGE_INVALID");
+  return {id:previous.id,action:"purge",status:previous.status,updatedAt:new Date(Math.max(Date.parse(now),Date.parse(previous.updatedAt)+1)).toISOString(),expectedUpdatedAt:previous.updatedAt};
+ }
  if(archiving&&(previous.status==="nebedirba"||previous.status==="kandidatas"||previous.role==="kandidatas"))throw Error("PERSON_ARCHIVE_INVALID");
  if(archiving&&!day(command.endedAt))throw Error("PERSON_END_REQUIRED");
  let input=command.data;
@@ -64,4 +68,13 @@ export function preparePerson(command,people,id,now){
 export function linkedProfileEditAllowed(previous,plan){
  if(!previous||plan?.action!=="update"||plan.id!==previous.id||plan.expectedUpdatedAt!==previous.updatedAt||!plan.data)return false;
  return previous.status===plan.status&&["name","role","startedAt","endedAt"].every(k=>(previous[k]??null)===(plan.data[k]??null));
+}
+
+export function personLifecycle(previous,plan){
+ if(!previous||!plan||plan.id!==previous.id||plan.expectedUpdatedAt!==previous.updatedAt)return null;
+ if(plan.action==="purge"&&previous.status==="nebedirba")return "purge";
+ if(!plan.data||previous.name!==plan.data.name||previous.role!==plan.data.role)return null;
+ if(working(previous.status)&&plan.status==="nebedirba"&&plan.data.endedAt&&plan.data.startedAt===previous.startedAt)return "archive";
+ if(previous.status==="nebedirba"&&working(plan.status)&&plan.data.startedAt&&(!previous.endedAt||plan.data.startedAt>previous.endedAt)&&!plan.data.endedAt)return "rehire";
+ return null;
 }

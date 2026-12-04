@@ -36,6 +36,7 @@ function PeoplePage(){
   const [editing,setEditing]=useState<CorePerson|null>(null);
   const [opened,setOpened]=useState(false);
   const [archiving,setArchiving]=useState<CorePerson|null>(null);
+  const [purging,setPurging]=useState<CorePerson|null>(null);
   const [archiveDate,setArchiveDate]=useState(todayISO());
   const [draft,setDraft]=useState<PersonInput>(newPerson);
   const [adTitle,setAdTitle]=useState("");
@@ -172,7 +173,7 @@ function PeoplePage(){
         </select>
       </div>
       {tab==="archyvas"&&<p className="mb-3 rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
-        Išėję darbuotojai saugomi archyve su darbo laikotarpiais. Sugrįžus spaudžiama „Grįžo“ – neprarandama ankstesnė istorija.
+        Išėję darbuotojai saugomi archyve su darbo laikotarpiais. Sugrįžus spaudžiama „Grįžo“ – neprarandama ankstesnė istorija. Prisijungimą po grįžimo administratorius atkuria paskyrų valdyme.
       </p>}
       <div className="space-y-2">{filtered.length?filtered.map(p=>{
         const workerJobs=jobs.filter(j=>!j.archivedAt&&!j.deletedAt&&p.role==="darbuotojas"&&j.assignedPersonId===p.id);
@@ -199,6 +200,7 @@ function PeoplePage(){
             <div className="col-span-2 grid grid-cols-2 gap-2 pt-1 sm:col-span-1 sm:flex sm:items-start sm:justify-end sm:pt-0">
               {tab==="archyvas"?<Button variant="outline" size="sm" className="min-h-10 w-full gap-1.5 sm:w-auto" onClick={()=>startRehire(p)}><RotateCcw className="size-4"/> Grįžo</Button>
                 :<Button variant="outline" size="sm" className="min-h-10 w-full gap-1.5 sm:w-auto" onClick={()=>{setArchiving(p);setArchiveDate(todayISO())}}><Archive className="size-4"/> Į archyvą</Button>}
+              {tab==="archyvas"&&<Button variant="destructive" size="sm" disabled={busy} onClick={()=>setPurging(p)}><Trash2 className="size-4"/> Pašalinti</Button>}
               <Button variant="outline" size="sm" className="min-h-10 w-full gap-1.5 sm:w-auto" onClick={()=>openForm(p)}><Pencil className="size-4"/> Redaguoti</Button>
             </div>
           </div>
@@ -269,12 +271,15 @@ function PeoplePage(){
       </DialogContent>
     </Dialog>
     <Confirm open={!!archiving} onOpenChange={o=>!busy&&!o&&setArchiving(null)} title="Perkelti darbuotoją į archyvą?"
-      text="Profilis nebus ištrintas. Išliks darbo laikotarpiai ir ankstesni darbai. Pabaigos data bus šiandienos."
+      text="Profilis nebus ištrintas. Išliks darbo laikotarpiai ir ankstesni darbai. Prisijungimas bus sustabdytas. Pabaigos data bus šiandienos."
       confirmLabel="Archyvuoti" busy={busy} onConfirm={async()=>{
         if(!archiving||busy)return;
         const date=archiving.startedAt&&archiveDate<archiving.startedAt?archiving.startedAt:archiveDate;
         try{await mutate("people",{action:"archive",id:archiving.id,expectedUpdatedAt:archiving.updatedAt,endedAt:date});toast.success("Perkelta į archyvą");setArchiving(null);}catch{toast.error("Archyvavimas nepatvirtintas. Patikrinkite susietus duomenis.");}
       }}/>
+    <Confirm open={!!purging} onOpenChange={o=>!busy&&!o&&setPurging(null)} title="Galutinai pašalinti darbuotoją iš archyvo?"
+      text="Paskyra ir prisijungimas bus panaikinti, el. paštas atlaisvintas. Ankstesni darbai, nuotraukos ir darbo laikotarpių istorija išliks. Šio veiksmo atšaukti negalima."
+      confirmLabel="Galutinai pašalinti" busy={busy} onConfirm={async()=>{if(!purging||busy)return;try{await mutate("people",{action:"purge",id:purging.id,expectedUpdatedAt:purging.updatedAt,confirmation:"PAŠALINTI"});setPurging(null);toast.success("Darbuotojas pašalintas; el. paštas atlaisvintas.");}catch{toast.error("Pašalinimas nepatvirtintas. Patikrinkite duomenis.");}}}/>
     <Confirm open={!!removeLinkId} onOpenChange={o=>!busy&&!o&&setRemoveLinkId(null)} title="Pašalinti skelbimo nuorodą?"
       text="Bus pašalinta tik iš įmonės nuorodų sąrašo. Skelbimo svetainėje niekas nebus ištrinta."
       busy={busy} onConfirm={async()=>{if(!removeLinkId||busy)return;try{await mutate("recruitmentLinks",{action:"delete",id:removeLinkId});setRemoveLinkId(null);toast.success("Nuoroda pašalinta");}catch{toast.error("Pašalinimas nepatvirtintas.");}}}/>

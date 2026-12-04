@@ -21,6 +21,7 @@ export async function collectPages(kind,fetchPage,max=MAX_PAGES){
 export function confirmMutation(kind,command,value){
  if(value?.ok!==true)throw Error("CORE_MUTATION_UNCONFIRMED");
  const item=kind==="people"?value.person:kind==="schedules"?value.schedule:value.item;
+ if(kind==="people"&&command.action==="purge"){if(value.id!==command.id||value.removed!==true)throw Error("CORE_MUTATION_UNCONFIRMED");return value;}
  if(kind==="recruitmentLinks"&&command.action==="delete"){if(value.id!==command.id)throw Error("CORE_MUTATION_UNCONFIRMED");return value;}
  if(!validId(item?.id)||command.action!=="create"&&item.id!==command.id)throw Error("CORE_MUTATION_UNCONFIRMED");
  if(kind==="schedules"&&(!Number.isSafeInteger(value.generated)||value.generated<0||value.generated>56))throw Error("CORE_MUTATION_UNCONFIRMED");
