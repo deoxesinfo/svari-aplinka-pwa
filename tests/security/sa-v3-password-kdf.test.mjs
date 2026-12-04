@@ -4,9 +4,9 @@ import { pbkdf2Sync } from "node:crypto";
 import { hashNewPassword, verifyPassword, validNewPassword, PASSWORD_ALGORITHM } from "../../server/security/password-kdf.ts";
 const password = "A safe test phrase ž 🌳";
 test("new password policy counts Unicode code points and does not trim", () => {
-  assert.equal(validNewPassword("a".repeat(14)), false);
-  assert.equal(validNewPassword("a".repeat(15)), true);
-  assert.equal(validNewPassword("🌳".repeat(15)), true);
+  assert.equal(validNewPassword("a".repeat(11)), false);
+  assert.equal(validNewPassword("a".repeat(12)), true);
+  assert.equal(validNewPassword("🌳".repeat(12)), true);
   assert.equal(validNewPassword("a".repeat(15)+"\ud800"), false);
   assert.equal(validNewPassword("ž".repeat(513)), false);
 });

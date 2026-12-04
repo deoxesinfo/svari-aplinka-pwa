@@ -1,5 +1,6 @@
 import { sha256 } from "./sa-v3-access.ts";
 import { hashNewPassword, validNewPassword } from "./security/password-kdf.ts";
+import { newSessionMaterial } from "./security/session-material.ts";
 import type { TokenPurpose } from "./sa-v3-account-tokens.ts";
 
 type Statement = {bind(...args:unknown[]):Statement;first<T>():Promise<T|null>};
@@ -17,7 +18,7 @@ const DENIED={ok:false,code:"TOKEN_INVALID"} as const;
  * NOT NULL audit ID guard aborts the entire batch if token state has changed.
  * Single membership required because credentials and sessions are user-global.
  */
-export async function redeemAccountToken(db:RedemptionDB|undefined,enabled:string|undefined,purpose:TokenPurpose,token:string,password:string):Promise<{ok:true}|{ok:false;code:string}>{
+export async function redeemAccountToken(db:RedemptionDB|undefined,enabled:string|undefined,purpose:TokenPurpose,token:string,password:string,issueSession=false):Promise<{ok:true;sessionToken?:string;email?:string}|{ok:false;code:string}>{
  if(!db||enabled!=="true")return {ok:false,code:"REDEMPTION_UNAVAILABLE"};
  if(!["invite","reset_password"].includes(purpose)||typeof token!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(token)||!validNewPassword(password))return DENIED;
  try{
@@ -25,16 +26,17 @@ export async function redeemAccountToken(db:RedemptionDB|undefined,enabled:strin
   const target=await db.prepare(ELIGIBLE_TOKEN_SQL).bind(digest,purpose).first<Eligible>();
   if(!target)return DENIED;
   const credential=await hashNewPassword(password);
-  const eventId=crypto.randomUUID();
+  const eventId=crypto.randomUUID(),session=issueSession?await newSessionMaterial():null;
   const statements=[
    db.prepare(REDEEM_GUARD_SQL).bind(digest,purpose,target.id,target.organization_id,target.user_id,target.email,target.password_hash,target.password_algorithm,eventId,target.organization_id,target.user_id,target.user_id,purpose==="invite"?"invite_redeemed":"password_reset_redeemed"),
    db.prepare(REDEEM_PASSWORD_SQL).bind(credential.hash,credential.algorithm,target.user_id),
    ...(purpose==="invite"?[db.prepare(REDEEM_ACTIVATE_SQL).bind(target.organization_id,target.user_id)]:[]),
    db.prepare(REDEEM_REVOKE_SQL).bind(target.user_id),
    db.prepare(REDEEM_CONSUME_SQL).bind(target.user_id),
+   ...(session?[db.prepare("INSERT INTO sa_sessions(id,user_id,session_token_hash,expires_at) VALUES(?,?,?,?)").bind(session.id,target.user_id,session.tokenHash,session.expiresAt)]:[]),
   ];
   const result=await db.batch(statements);
-  if(result.length!==statements.length||result.some(r=>r.success!==true)||result[0]?.meta?.changes!==1||result[1]?.meta?.changes!==1||(purpose==="invite"&&result[2]?.meta?.changes!==1)||(result.at(-1)?.meta?.changes??0)<1)return {ok:false,code:"REDEMPTION_UNCONFIRMED"};
-  return {ok:true};
+  if(result.length!==statements.length||result.some(r=>r.success!==true)||result[0]?.meta?.changes!==1||result[1]?.meta?.changes!==1||(purpose==="invite"&&result[2]?.meta?.changes!==1)||(result.at(session?-2:-1)?.meta?.changes??0)<1||session&&result.at(-1)?.meta?.changes!==1)return {ok:false,code:"REDEMPTION_UNCONFIRMED"};
+  return session?{ok:true,sessionToken:session.token,email:target.email}:{ok:true};
  }catch{return {ok:false,code:"REDEMPTION_UNCONFIRMED"};}
 }

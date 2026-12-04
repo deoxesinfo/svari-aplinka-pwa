@@ -17,7 +17,7 @@ function derive(password: string, salt: Buffer): Promise<Buffer> {
   });
 }
 export function validNewPassword(password: string): boolean {
-  return validInput(password) && Array.from(password).length >= 15;
+  return validInput(password) && Array.from(password).length >= 12;
 }
 export async function hashNewPassword(password: string) {
   if (!validNewPassword(password)) throw Error("PASSWORD_POLICY_REJECTED");

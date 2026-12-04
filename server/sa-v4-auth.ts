@@ -1,4 +1,5 @@
 import {json,sha256} from './sa-v3-access.ts';
+import {sessionCookie} from './security/session-material.ts';
 import {originDiagnostic} from './security/origin-diagnostic.ts';
 import {login} from './sa-v3-login.ts';
 import {logout} from './sa-v3-session.ts';
@@ -17,7 +18,7 @@ async function readRedeem(r,info=false){
  const reader=r.body.getReader(),buffer=new Uint8Array(4096);let offset=0;
  try{for(;;){const {done,value}=await reader.read();if(done)break;if(offset+value.length>4096){await reader.cancel();return null;}buffer.set(value,offset);offset+=value.length;}
  const d=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(buffer.subarray(0,offset)));
- return d&&typeof d==='object'&&!Array.isArray(d)&&Object.keys(d).sort().join(',')===(info?'token':'password,token')&&typeof d.token==='string'&&TOKEN.test(d.token)&&(info||typeof d.password==='string'&&Array.from(d.password).length>=15&&new TextEncoder().encode(d.password).length<=1024&&!/[\uD800-\uDFFF]/u.test(d.password))?d:null;
+ return d&&typeof d==='object'&&!Array.isArray(d)&&Object.keys(d).sort().join(',')===(info?'token':'password,token')&&typeof d.token==='string'&&TOKEN.test(d.token)&&(info||typeof d.password==='string'&&Array.from(d.password).length>=12&&new TextEncoder().encode(d.password).length<=1024&&!/[\uD800-\uDFFF]/u.test(d.password))?d:null;
  }catch{return null;}finally{reader.releaseLock();}
 }
 export async function dispatch(ctx,action){
@@ -51,9 +52,9 @@ export async function dispatch(ctx,action){
    if(!target||typeof target.email!=='string'||typeof target.display_name!=='string')return fail(400,'TOKEN_INVALID');
    return json(200,{ok:true,email:target.email,displayName:target.display_name});
   }
-  const target=await e.SA_DB.prepare(ELIGIBLE_TOKEN_SQL).bind(digest,purpose).first();
-  if(!target)return fail(400,'TOKEN_INVALID');
-  const result=await redeemAccountToken(e.SA_DB,'true',purpose,input.token,input.password);
-  return result.ok?json(200,{ok:true,email:target.email}):fail(result.code==='TOKEN_INVALID'?400:503,'REDEMPTION_UNCONFIRMED');
+  const result=await redeemAccountToken(e.SA_DB,'true',purpose,input.token,input.password,true);
+  if(!result.ok)return fail(result.code==='TOKEN_INVALID'?400:503,'REDEMPTION_UNCONFIRMED');
+  if(!result.sessionToken||!result.email)return fail(503,'REDEMPTION_UNCONFIRMED');
+  const response=json(200,{ok:true,email:result.email});response.headers.set('set-cookie',sessionCookie(result.sessionToken));return response;
  }catch{return fail(503,'REDEMPTION_UNCONFIRMED');}
 }

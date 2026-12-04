@@ -10,7 +10,7 @@ async function fixture({healthResult=response(200,health),statusResult=response(
  const get=id=>{if(!elements.has(id))elements.set(id,make());return elements.get(id);};
  const loginField=make(),activateField=make(),button=make();loginField.closest=()=>null;activateField.closest=()=>get('activate-view');get('login-form').querySelector=()=>button;
  const calls=[],redirects=[];let logged=initiallyLogged;
- const fetch=async(path,opts)=>{calls.push({path,method:opts.method||'GET',body:opts.body});assert.ok(path.startsWith('/api/'));if(path==='/api/health')return healthResult;if(path==='/api/auth/status')return statusResult;if(path==='/api/auth/invite-info')return infoResult;if(path==='/api/auth/access')return logged?accessResult:response(401,{ok:false});if(path==='/api/auth/admin-login'||path==='/api/auth/login'){if(networkError)throw Error('network');logged=loginResult.status===200;return loginResult;}if(path==='/api/auth/logout'){logged=false;return response(200,{ok:true});}throw Error('unexpected path');};
+ const fetch=async(path,opts)=>{calls.push({path,method:opts.method||'GET',body:opts.body});assert.ok(path.startsWith('/api/'));if(path==='/api/health')return healthResult;if(path==='/api/auth/status')return statusResult;if(path==='/api/auth/invite-info')return infoResult;if(path==='/api/auth/redeem'){logged=true;return response(200,{ok:true,email:'worker@example.com'});}if(path==='/api/auth/access')return logged?accessResult:response(401,{ok:false});if(path==='/api/auth/admin-login'||path==='/api/auth/login'){if(networkError)throw Error('network');logged=loginResult.status===200;return loginResult;}if(path==='/api/auth/logout'){logged=false;return response(200,{ok:true});}throw Error('unexpected path');};
  const context=vm.createContext({document:{getElementById:get,querySelectorAll:()=>[loginField,activateField]},location:{pathname,hostname,hash,replace:path=>redirects.push(path)},history:{replaceState(){}},navigator:{},window:{isSecureContext:false},fetch,AbortController,setTimeout,clearTimeout,URLSearchParams});
  await vm.runInContext('(async()=>{'+source+'\n})()',context);
  const submit=async(identifier='synthetic-admin')=>{get('email').value=identifier;get('password').value='synthetic password';get('login-form').handlers.submit({preventDefault(){}});for(let i=0;i<100&&loginField.disabled;i++)await new Promise(r=>setImmediate(r));assert.equal(loginField.disabled,false);};
@@ -52,4 +52,12 @@ test('activation requires valid verified token and never falls back to normal lo
  assert.equal(denied.activateField.disabled,true);assert.equal(denied.get('login-view').hidden,true);
  const missing=await fixture({pathname:'/account/activate'});
  assert.equal(missing.activateField.disabled,true);assert.equal(missing.calls.filter(c=>c.method==='POST').length,0);
+});
+
+test('activation creates session without second password login and redirects once',async()=>{
+ const f=await fixture({pathname:'/account/activate',hash:'#token='+'a'.repeat(43),accessResult:response(200,{ok:true,role:'worker',user:{displayName:'TEST'}})});
+ f.get('new-password').value='a'.repeat(12);f.get('confirm-password').value='a'.repeat(12);
+ f.get('activate-form').handlers.submit({preventDefault(){}});
+ for(let i=0;i<100&&!f.redirects.length;i++)await new Promise(r=>setImmediate(r));
+ assert.deepEqual(f.redirects,['/workspace/']);assert.deepEqual(f.calls.filter(c=>c.method==='POST').map(c=>c.path),['/api/auth/invite-info','/api/auth/redeem']);
 });

@@ -49,3 +49,15 @@ test("batch failure rolls back token, password and audit",async()=>{const {db,bi
  assert.equal(db.prepare("SELECT count(*) n FROM sa_account_lifecycle_events").get().n,0);
 }finally{db.close()}});
 test("mail disabled never invokes provider",async()=>{assert.equal((await sendAccountTokenEmail(undefined,{},"invite",id,token)).ok,false)});
+
+test("redeem creates secure session in same atomic batch and invalidates old token",async()=>{const {db,binding}=fixture();try{
+ const r=await redeemAccountToken(binding,"true","invite",token,"a".repeat(12),true);assert.equal(r.ok,true);assert.match(r.sessionToken,/^[A-Za-z0-9_-]{43}$/);assert.equal(r.email,"worker@example.invalid");
+ const live=db.prepare("SELECT session_token_hash FROM sa_sessions WHERE revoked_at IS NULL").all();assert.equal(live.length,1);assert.equal(live[0].session_token_hash,createHash("sha256").update(r.sessionToken).digest("hex"));
+ assert.equal((await redeemAccountToken(binding,"true","invite",token,password,true)).ok,false);
+}finally{db.close()}});
+test("session insertion error rolls back redemption",async()=>{const {db,binding}=fixture();try{
+ db.exec("CREATE TRIGGER reject_insert BEFORE INSERT ON sa_sessions BEGIN SELECT RAISE(ABORT,'test'); END");
+ assert.equal((await redeemAccountToken(binding,"true","invite",token,password,true)).ok,false);
+ assert.equal(db.prepare("SELECT password_hash FROM sa_users").get().password_hash,null);
+ assert.equal(db.prepare("SELECT used_at FROM sa_account_tokens").get().used_at,null);
+}finally{db.close()}});
