@@ -121,12 +121,14 @@ export function AccountManagementCandidate(){
     const a=deleteTarget;if(!a||!accountDeletionConfirmed(a.email,deleteConfirmation))return;
     await run({action:"delete",userId:a.userId,revision:a.revision,confirmation:deleteConfirmation},"Paskyra pašalinta, el. paštas atlaisvintas. Istorija ir personalo įrašas išsaugoti.",()=>{setDeleteTarget(null);setDeleteConfirmation("");setExpanded("");setLink(null);setPersonId("");setEmail("");setInitialRights({});});
   };
+  const visibleAccounts=accounts.filter(a=>a.state!=="deleted");
+  const legacyReserved=accounts.filter(a=>a.state==="deleted"&&Boolean(a.email));
   const selectable=people.filter(p=>["darbuotojas","vadybininkas"].includes(p.role)&&["aktyvus","atostogos"].includes(p.status));
-  const selectedAccount=mode==="existing"?accounts.find(a=>a.personId===personId||"account:"+a.userId===personId):undefined;
+  const selectedAccount=mode==="existing"?visibleAccounts.find(a=>a.personId===personId||"account:"+a.userId===personId):undefined;
   const personRole:StaffRole=mode==="new"?newRole:people.find(p=>p.id===personId)?.role==="vadybininkas"?"manager":"worker";
   const hasTarget=mode==="new"||Boolean(personId);
   const switchMode=(next:"existing"|"new")=>{setMode(next);setPersonId("");setEmail("");setInitialRights({});setMenuPreview(false);};
-  const choosePerson=(id:string)=>{setPersonId(id);const account=accounts.find(a=>a.personId===id||"account:"+a.userId===id);setEmail(account?.email??"");setInitialRights(account?{...account.permissions}:{});};
+  const choosePerson=(id:string)=>{setPersonId(id);const account=visibleAccounts.find(a=>a.personId===id||"account:"+a.userId===id);setEmail(account?.email??"");setInitialRights(account?{...account.permissions}:{});};
   const applyTemplate=(role:StaffRole)=>{if(!selectedAccount&&hasTarget&&role===personRole)setInitialRights({...templates[role]});};
   const saveTemplate=async()=>{if(lock.current||selectedAccount||!hasTarget)return;lock.current=true;setBusy(true);
    try{const rights=Object.fromEntries(SA_MODULES.filter(m=>m.key!=="account").map(m=>[m.key,supported(m.key)?initialRights[m.key]??"none":"none"]));const result=await invoke({action:"save_template",role:personRole,permissions:rights});setTemplates(old=>({...old,[personRole]:result.template!.permissions}));toast.success("Prieigos šablonas išsaugotas");}
@@ -146,8 +148,8 @@ export function AccountManagementCandidate(){
         {mode==="existing"?<label className="space-y-1 text-sm font-medium">Darbuotojas arba vadybininkas
           <select required disabled={busy||loading||Boolean(error)} value={personId} onChange={e=>choosePerson(e.target.value)} className="w-full rounded-lg border bg-background p-3">
             <option value="">Pasirinkite personalo įrašą</option>
-            {selectable.map(p=><option key={p.id} value={p.id}>{p.name} · {p.role==="vadybininkas"?"Vadybininkas":"Darbuotojas"}{accounts.some(a=>a.personId===p.id)?" · Paskyra sukurta":""}</option>)}
-            {accounts.filter(a=>!selectable.some(p=>p.id===a.personId)).map(a=><option key={a.userId} value={"account:"+a.userId}>{a.displayName||a.email||ROLE_LABEL[a.role]} · {ROLE_LABEL[a.role]}</option>)}
+            {selectable.map(p=><option key={p.id} value={p.id}>{p.name} · {p.role==="vadybininkas"?"Vadybininkas":"Darbuotojas"}{visibleAccounts.some(a=>a.personId===p.id)?" · Paskyra sukurta":""}</option>)}
+            {visibleAccounts.filter(a=>!selectable.some(p=>p.id===a.personId)).map(a=><option key={a.userId} value={"account:"+a.userId}>{a.displayName||a.email||ROLE_LABEL[a.role]} · {ROLE_LABEL[a.role]}</option>)}
           </select>
         </label>:<><label className="space-y-1 text-sm font-medium">Vardas ir pavardė<input required maxLength={150} disabled={busy} value={newName} onChange={e=>setNewName(e.target.value)} className="w-full rounded-lg border bg-background p-3"/></label><label className="space-y-1 text-sm font-medium">Personalo rolė<select value={newRole} disabled={busy} onChange={e=>{setNewRole(e.target.value as StaffRole);setInitialRights({});}} className="w-full rounded-lg border bg-background p-3"><option value="worker">Darbuotojas</option><option value="manager">Vadybininkas</option></select></label><label className="space-y-1 text-sm font-medium">Darbo pradžia<input type="date" required value={startDate} disabled={busy} onChange={e=>setStartDate(e.target.value)} className="block w-full min-w-0 rounded-lg border bg-background p-3"/></label></>}
         <label className="space-y-1 text-sm font-medium">El. paštas (prisijungimo vardas)
@@ -174,9 +176,9 @@ export function AccountManagementCandidate(){
         </Button>
       </div>
       <p className="text-sm text-muted-foreground">Leidimus galite bet kada papildyti arba sumažinti. „Nėra prieigos“ visiškai paslepia funkciją. Paskyrą galima laikinai sustabdyti arba pažymėti pašalinta, išsaugant istoriją. Darbų archyvavimas ir trynimas lieka administratoriui.</p>
-      {loading?<LoadingIndicator compact/>:error?<p role="alert" className="text-destructive">{error}</p>:accounts.length===0?
+      {loading?<LoadingIndicator compact/>:error?<p role="alert" className="text-destructive">{error}</p>:visibleAccounts.length===0?
         <p className="text-muted-foreground">Paskyrų nerasta.</p>:
-        <div className="space-y-3">{accounts.map(a=><div id={"sa-account-"+a.userId} key={a.userId} className="rounded-lg border">
+        <div className="space-y-3">{visibleAccounts.map(a=><div id={"sa-account-"+a.userId} key={a.userId} className="rounded-lg border">
           <button type="button" onClick={()=>setExpanded(v=>v===a.userId?"":a.userId)}
             aria-expanded={expanded===a.userId} className="flex w-full items-center justify-between gap-2 p-3 text-left">
             <span className="flex min-w-0 items-center gap-3">
@@ -218,6 +220,7 @@ export function AccountManagementCandidate(){
         </div>)}</div>}
     </section>
 
+    {!loading&&!error&&legacyReserved.length>0&&<details className="card-surface space-y-2 p-4"><summary className="cursor-pointer text-sm font-semibold">Senos pašalintos paskyros, kurių el. paštas dar rezervuotas ({legacyReserved.length})</summary>{legacyReserved.map(a=><div key={a.userId} className="flex flex-wrap items-center justify-between gap-2 border-t py-2 text-sm"><span>{a.displayName} · {a.email}</span><Button size="sm" variant="outline" disabled={busy} onClick={()=>{setDeleteTarget(a);setDeleteConfirmation("");}}>Atlaisvinti el. paštą</Button></div>)}</details>}
     <Dialog open={Boolean(link)} onOpenChange={open=>{if(!open)setLink(null)}}><DialogContent><DialogHeader><DialogTitle>{link?.reset?"Slaptažodžio atkūrimo nuoroda":"Kvietimas sukurtas"}</DialogTitle><DialogDescription>Galioja iki {link?new Date(link.expiresAt).toLocaleString("lt-LT",{timeZone:"Europe/Vilnius"}):""} (Lietuvos laiku). Siųskite tik numatytam gavėjui.</DialogDescription></DialogHeader>
       {link&&<div className="space-y-2 text-sm"><p><strong>{link.account.displayName}</strong> · {ROLE_LABEL[link.account.role]}</p><label className="block">Prisijungimo vardas (el. paštas)<input readOnly value={link.account.email} onFocus={e=>e.target.select()} className="mt-1 w-full rounded border p-2"/></label></div>}
       <input aria-label="Kvietimo nuoroda" readOnly value={link?.url??""} onFocus={e=>e.target.select()} className="min-w-0 w-full rounded border p-2 text-sm"/>

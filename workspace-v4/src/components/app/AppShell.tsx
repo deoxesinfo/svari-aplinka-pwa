@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
 import {staffReadPlan} from "@/lib/staff-scope.mjs";
-import { canView,canEdit,moduleForPath,useSAAccess,SA_MODULES } from "@/lib/sa-access";
+import { canView,moduleForPath,useSAAccess,SA_MODULES } from "@/lib/sa-access";
 import { cn } from "@/lib/utils";
 import {previewIndicator} from "@/lib/ux-contract.mjs";
 import {SA_RELEASE_VERSION} from "@/lib/release-version";
@@ -95,7 +95,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   useSAAccess();
   const module=moduleForPath(path);
   const blocked=Boolean(module && !canView(module));
-  const readOnly=Boolean(module && canView(module) && !canEdit(module));
   const firstAllowed=SA_MODULES.find(m=>canView(m.key)&&(session.role==="admin"||m.key==="account"||m.key==="messages"||staffReadPlan(session,m.path)));
   useEffect(() => setDrawer(false), [path]);
   useEffect(()=>{
@@ -166,12 +165,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <p className="text-sm text-muted-foreground">Administratorius gali pakeisti tavo paskyros leidimus. Šis puslapis ir jo duomenys nepasiekiami.</p>
             {firstAllowed&&<Link className="text-primary underline" to={firstAllowed.path}>Atidaryti leidžiamą skiltį</Link>}
           </section> : (
-            readOnly ? <div className="min-w-0">
-              <p role="status" className="mb-3 text-sm font-medium text-muted-foreground">
-                Tik peržiūra – galima naudotis navigacija, filtrais ir peržiūros langais. Keitimo veiksmai priklauso nuo konkrečiai funkcijai suteiktų teisių.
-              </p>
-              {children}
-            </div> : children
+            children
           )}
         </main>
         {/* Mobile bottom nav */}
