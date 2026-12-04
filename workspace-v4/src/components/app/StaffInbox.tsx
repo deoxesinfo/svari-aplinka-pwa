@@ -1,10 +1,11 @@
 import {useCallback,useEffect,useRef,useState,type TouchEvent} from "react";
-import {Check,Clock3,Trash2,Undo2,MessageCircle,Inbox} from "lucide-react";
+import {Check,Clock3,Trash2,Undo2,Inbox} from "lucide-react";
 import {Button} from "@/components/ui/button";
+import {MessageThread} from "./MessageThread";
 import {Confirm} from "@/components/app/ui-bits";
 import {useWorkspace} from "@/lib/workspace";
 import {canEdit,useSAAccess} from "@/lib/sa-access";
-import {acknowledgeStaffMessage,hideStaffMessage,listStaffInbox,listStaffParticipants,purgeOwnStaffMessage,replyToStaffMessage,type InboxMessage} from "@/lib/staff-messages";
+import {acknowledgeStaffMessage,hideStaffMessage,listStaffInbox,listStaffParticipants,purgeOwnStaffMessage,type InboxMessage} from "@/lib/staff-messages";
 
 export function StaffInbox({targetMessageId}:{targetMessageId?:string|undefined}={}){
  const {session}=useWorkspace();const org=session.organization.id;
@@ -19,8 +20,6 @@ export function StaffInbox({targetMessageId}:{targetMessageId?:string|undefined}
  const [purgeConfirm,setPurgeConfirm]=useState(false);
  const [busy,setBusy]=useState("");
  const [error,setError]=useState("");
- const [replyTexts,setReplyTexts]=useState<Record<string,string>>({});
- const [replyOpen,setReplyOpen]=useState<string|null>(null);
  const [swiped,setSwiped]=useState<string|null>(null);
  const [toHide,setToHide]=useState<InboxMessage|null>(null);
  const [undo,setUndo]=useState<{id:string;title:string}|null>(null);
@@ -73,17 +72,6 @@ export function StaffInbox({targetMessageId}:{targetMessageId?:string|undefined}
   setBusy(item.receipt.id);setError("");
   try{await acknowledgeStaffMessage(org,item.receipt.id,reply);await refreshed()}
   catch(e){setError(e instanceof Error?e.message:"Nepavyko atnaujinti pranešimo")}
-  finally{setBusy("")}
- };
- const reply=async(item:InboxMessage)=>{
-  if(!org||busy)return;
-  const text=(replyTexts[item.receipt.id]||"").trim();
-  if(!text||text.length>300){setError("Įveskite atsakymą iki 300 simbolių");return}
-  setBusy(item.receipt.id);setError("");
-  try{
-   await replyToStaffMessage(org,item.receipt.id,text);
-   setReplyOpen(null);await refreshed();
-  }catch(e){setError(e instanceof Error?e.message:"Nepavyko atsakyti")}
   finally{setBusy("")}
  };
  const hide=async()=>{
@@ -167,15 +155,7 @@ export function StaffInbox({targetMessageId}:{targetMessageId?:string|undefined}
        <Button type="button" size="sm" disabled={!!busy} onClick={()=>void ack(item,"sutinku")}>Sutinku</Button>
        <Button type="button" size="sm" variant="outline" disabled={!!busy} onClick={()=>void ack(item,"nesutinku")}>Nesutinku</Button>
       </div>}
-      {!item.receipt.reply_text&&<Button type="button" size="sm" variant="outline" className="mt-3" disabled={!!busy}
-        onClick={()=>setReplyOpen(replyOpen===item.receipt.id?null:item.receipt.id)}><MessageCircle className="size-4"/> Atsakyti</Button>}
-      {replyOpen===item.receipt.id&&!item.receipt.reply_text&&<div className="mt-3 space-y-2">
-       <label className="block text-sm font-medium" htmlFor={"sa-reply-"+item.receipt.id}>Atsakymas (iki 300 simbolių)</label>
-       <textarea id={"sa-reply-"+item.receipt.id} value={replyTexts[item.receipt.id]||""} maxLength={300} rows={2}
-        className="w-full rounded-lg border bg-card p-3 text-base" onChange={e=>setReplyTexts(p=>({...p,[item.receipt.id]:e.target.value}))}/>
-       <Button type="button" size="sm" disabled={!!busy||!(replyTexts[item.receipt.id]||"").trim()} onClick={()=>void reply(item)}>Siųsti atsakymą</Button>
-      </div>}
-      {item.receipt.reply_text&&<p className="mt-3 rounded-lg bg-muted/40 p-3 text-sm"><strong>Mano atsakymas:</strong> {item.receipt.reply_text}</p>}
+      <MessageThread org={org} receipt={item.receipt} side="recipient" allowed={!item.receipt.hidden_at} onRefresh={refreshed}/>
    </article>)}
  </section>;
  return <section className="space-y-3">
@@ -263,21 +243,10 @@ export function StaffInbox({targetMessageId}:{targetMessageId?:string|undefined}
        <Button type="button" size="sm" variant="outline" disabled={!!busy}
         onClick={()=>void ack({message,receipt},"nesutinku")}>Nesutinku</Button>
       </>}
-      {!receipt.reply_text&&<Button type="button" size="sm" variant="outline" disabled={!!busy}
-       onClick={()=>setReplyOpen(replyOpen===receipt.id?null:receipt.id)}><MessageCircle className="size-4"/> Atsakyti</Button>}
       <Button type="button" size="sm" variant="ghost" className="sm:hidden"
        onClick={()=>setToHide({message,receipt})}><Trash2 className="size-4"/> Į šiukšlinę</Button>
      </div>}
-     {view==="gauti"&&replyOpen===receipt.id&&!receipt.reply_text&&<div className="mt-3 space-y-2">
-      <label className="block text-sm font-medium" htmlFor={"sa-reply-"+receipt.id}>Trumpas atsakymas (iki 300 simbolių)</label>
-      <textarea id={"sa-reply-"+receipt.id} value={replyTexts[receipt.id]||""} maxLength={300} rows={2}
-       className="w-full rounded-lg border bg-card p-3 text-base" placeholder="Pvz., atlikau, nespėsiu…" onChange={e=>setReplyTexts(p=>({...p,[receipt.id]:e.target.value}))}/>
-      <Button size="sm" disabled={!!busy||!(replyTexts[receipt.id]||"").trim()} onClick={()=>void reply({message,receipt})}>Siųsti atsakymą</Button>
-     </div>}
-     {receipt.reply_text&&<p className="mt-3 rounded-lg bg-muted/40 p-3 text-sm">
-      <strong>Mano atsakymas:</strong> {receipt.reply_text}
-      {receipt.replied_at&&<span className="block text-xs text-muted-foreground">{new Date(receipt.replied_at).toLocaleString("lt-LT")}</span>}
-     </p>}
+     <MessageThread org={org} receipt={receipt} side="recipient" allowed={view==="gauti"&&!receipt.hidden_at} onRefresh={refreshed}/>
      {receipt.read_at&&<p className="mt-2 text-xs text-muted-foreground">Perskaityta: {new Date(receipt.read_at).toLocaleString("lt-LT")}</p>}
      {receipt.responded_at&&<p className="text-xs text-muted-foreground">Atsakyta: {new Date(receipt.responded_at).toLocaleString("lt-LT")}</p>}
     </article>
