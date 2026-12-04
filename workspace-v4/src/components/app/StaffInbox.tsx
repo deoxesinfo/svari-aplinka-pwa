@@ -11,7 +11,8 @@ export function StaffInbox({targetMessageId}:{targetMessageId?:string|undefined}
  const {session}=useWorkspace();const org=session.organization.id;
  useSAAccess();
  const canModify=canEdit("messages");
- const [items,setItems]=useState<InboxMessage[]>([]);
+ const [items,setItems]=useState<InboxMessage[]>([]),[loaded,setLoaded]=useState(false);
+ const loadEpoch=useRef(0);
  const [participantNames,setParticipantNames]=useState<Map<string,string>>(new Map());
  const [view,setView]=useState<"gauti"|"trash">("gauti");
  const [marked,setMarked]=useState<string[]>([]);
@@ -26,17 +27,18 @@ export function StaffInbox({targetMessageId}:{targetMessageId?:string|undefined}
  const touch=useRef<{id:string;x:number;y:number}|null>(null);
  const targetVisited=useRef<string|null>(null);
  const load=useCallback(async()=>{
-  if(!org)return;
+  if(!org)return;const requestId=++loadEpoch.current;
   try{
    const [inbox,participants]=await Promise.all([
     listStaffInbox(org,view),
     // Inbox must remain usable if an older database has not yet received the name lookup.
     listStaffParticipants(org).catch(()=>[]),
    ]);
-   setItems(inbox);setParticipantNames(new Map(participants.map(p=>[p.userId,p.name])));
+   if(requestId!==loadEpoch.current)return;
+   setItems(inbox);setLoaded(true);setParticipantNames(new Map(participants.map(p=>[p.userId,p.name])));
    setError("");
   }
-  catch(e){setError(e instanceof Error?e.message:"Pranešimų nepavyko įkelti")}
+  catch(e){if(requestId!==loadEpoch.current)return;setLoaded(false);if(e instanceof Error&&/\b(401|403)\b/.test(e.message))setItems([]);setError(e instanceof Error?e.message:"Pranešimų nepavyko įkelti")}
  },[org,view]);
  useEffect(()=>{
   void load();
@@ -48,7 +50,8 @@ export function StaffInbox({targetMessageId}:{targetMessageId?:string|undefined}
   window.addEventListener("sa-message-updated",refresh);
   document.addEventListener("visibilitychange",refresh);
   return()=>{
-    window.clearInterval(timer);
+    ++loadEpoch.current;
+   window.clearInterval(timer);
     window.removeEventListener("focus",refresh);
     window.removeEventListener("sa-message-updated",refresh);
     document.removeEventListener("visibilitychange",refresh);
@@ -93,7 +96,7 @@ export function StaffInbox({targetMessageId}:{targetMessageId?:string|undefined}
   finally{setBusy("")}
  };
  const changeView=(next:"gauti"|"trash")=>{
-  setView(next);setMarked([]);setSelectedReceived([]);setSwiped(null);setUndo(null);setError("");
+  ++loadEpoch.current;setItems([]);setLoaded(false);setView(next);setMarked([]);setSelectedReceived([]);setSwiped(null);setUndo(null);setError("");
  };
  const moveSelectedToTrash=async()=>{
   if(!org||busy||!selectedReceived.length)return;
@@ -139,7 +142,7 @@ export function StaffInbox({targetMessageId}:{targetMessageId?:string|undefined}
    <span className="text-xs text-muted-foreground" role="status">Atnaujinama automatiškai</span>
   </div>
   {error&&<div role="alert" className="text-sm text-destructive">{error} <Button size="sm" variant="outline" onClick={()=>void load()}>Bandyti dar kartą</Button></div>}
-  {!error&&items.length===0?<p className="rounded-xl border p-6 text-sm text-muted-foreground">Šiuo metu pranešimų nėra.</p>
+  {!error&&loaded&&items.length===0?<p className="rounded-xl border p-6 text-sm text-muted-foreground">Šiuo metu pranešimų nėra.</p>
    :items.filter(({receipt})=>!receipt.hidden_at).map(item=><article key={item.receipt.id} id={"sa-receipt-"+item.receipt.id}
     className={"rounded-xl border bg-card p-4 "+(targetMessageId===item.message.id?"ring-2 ring-primary/50":"")}>
       <div className="flex flex-wrap justify-between gap-2">
@@ -196,7 +199,7 @@ export function StaffInbox({targetMessageId}:{targetMessageId?:string|undefined}
     <Trash2 className="size-4"/> Ištrinti pažymėtus visam laikui ({marked.length})
    </Button>
   </div>}
-  {items.length===0?<p className="rounded-xl border p-6 text-sm text-muted-foreground">{view==="trash"?"Šiukšlinė tuščia.":"Šiuo metu pranešimų nėra."}</p>:
+  {!error&&loaded&&items.length===0?<p className="rounded-xl border p-6 text-sm text-muted-foreground">{view==="trash"?"Šiukšlinė tuščia.":"Šiuo metu pranešimų nėra."}</p>:
    items.map(({message,receipt})=><div key={receipt.id} className="relative overflow-hidden rounded-xl"
     onTouchStart={e=>{if(view==="gauti")onStart(e,receipt.id)}}
     onTouchEnd={e=>{if(view==="gauti")onEnd(e,receipt.id)}}>

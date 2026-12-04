@@ -517,6 +517,10 @@ check('staged non-admin scoped reads enforce current session, module, assignment
  f.db.prepare("UPDATE sa_user_permissions SET access='edit' WHERE organization_id=? AND user_id=? AND module='people'").run(org,w.u);
  const pRev=f.db.prepare("SELECT updated_at FROM sa_people WHERE id=?").get(people[0].id).updated_at;
  const ownPhone=await patch({module:"people",field:"phone",id:people[0].id,expectedUpdatedAt:pRev,value:"+370 600 00000"});assert.equal(ownPhone.status,200);assert.equal((await ownPhone.json()).item.phone,"+370 600 00000");
+ f.db.prepare("UPDATE sa_user_permissions SET access='edit' WHERE organization_id=? AND user_id=? AND module='jobs'").run(org,manager.u);
+ assert.equal((await patch({...cmd,id:"j-other",expectedUpdatedAt:revision("j-other")},manager.cookie)).status,409);
+ assert.equal((await patch({...cmd,expectedUpdatedAt:revision("j-own"),value:"Manager fixture"},manager.cookie)).status,200);
+ assert.equal((await patch({...cmd,id:"foreign-j",expectedUpdatedAt:revision("foreign-j")})).status,409);
  const ov=await (await read('collection=overview&module=overview')).json();assert.equal(ov.summary.all,1);assert.equal(Object.hasOwn(ov,'jobs'),false);
  f.db.prepare("UPDATE sa_user_permissions SET access='none' WHERE organization_id=? AND user_id=? AND module='jobs'").run(org,w.u);
  assert.equal((await read('collection=jobs&module=jobs')).status,403);
@@ -606,7 +610,7 @@ check('V4.4 messages real migration schema: send, schedule, receipt isolation, r
  assert.equal((await call('',{...cmd,requestId:id(70),recipients:[foreign.u]},worker.cookie)).status,409);
  assert.equal((await call('',{...cmd,requestId:id(70),recipients:[admin,other.u]},worker.cookie)).status,200);
  const ownSent=await (await call('action=outbox',undefined,worker.cookie)).json();assert.deepEqual(ownSent.messages.map(x=>x.id),[id(70)]);
- assert.equal((await (await call('action=outbox',undefined,other.cookie)).json()).messages.length,0);
+ assert.equal((await (await call('action=outbox',undefined,other.cookie)).json()).messages.length,0);assert.ok(!(await (await call("action=outbox")).json()).messages.some(x=>x.id===id(70)));
  const ownInbox=(await (await call('action=inbox&view=gauti',undefined,other.cookie)).json()).items.find(x=>x.message.id===id(70));assert.ok(ownInbox);
  const receipt=ownInbox.receipt.id;
  assert.equal((await call('',{action:'thread_reply',id:receipt,side:'recipient',requestId:id(71),text:'Received'},other.cookie)).status,200);

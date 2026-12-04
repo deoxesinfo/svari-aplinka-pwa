@@ -25,6 +25,6 @@ export function scopedEditBatch(principal,cmd,sessionHash,accessSQL,auditId,now,
  return {stamp,statements:[
   {sql:"INSERT INTO sa_activity_log(id,organization_id,actor_id,action,subject_type,subject_id,details_json) SELECT ?,?,?,?,?,?,'{}' WHERE "+gate,args:[...auditArgs,...q.args,c.id,c.expectedUpdatedAt]},
   {sql:write,args:["$."+c.field,c.value,stamp,org,c.id,c.expectedUpdatedAt,...proof]},
-  {sql:q.sql,args:q.args}
+  {sql:"SELECT * FROM ("+q.sql+")",args:q.args}
  ]};
 }

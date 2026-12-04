@@ -17,8 +17,8 @@ const mcols="m.id,m.organization_id,m.sender_id,m.title,m.body,m.kind,coalesce(m
 const rcols="r.id,r.organization_id,r.message_id,r.recipient_id,r.read_at,r.response,r.responded_at,r.reply_text,r.replied_at,r.hidden_at";
 // Only administrator outbox receipts; never expose endpoint or keys.
 const eligible=" JOIN sa_users u ON u.id=e.user_id JOIN sa_account_directory d ON d.organization_id=e.organization_id AND d.user_id=e.user_id WHERE e.active=1 AND e.role IN ('admin','manager','worker') AND u.deleted_at IS NULL AND u.suspended_at IS NULL AND d.deleted_at IS NULL AND d.suspended_at IS NULL AND (d.activation_required=0 OR d.activation_completed_at IS NOT NULL) AND (SELECT count(*) FROM sa_memberships x WHERE x.user_id=e.user_id)=1";
-// Non-admin edit access grants only the user's own sent messages, not the organization outbox.
-const outbox="selected AS (SELECT m.* FROM actor a JOIN sa_staff_messages m ON m.organization_id=a.organizationId WHERE "+edit+" AND (a.role='admin' OR m.sender_id=a.userId) AND m.deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM sa_message_sender_hidden h WHERE h.organization_id=m.organization_id AND h.message_id=m.id AND h.sender_id=a.userId) ORDER BY m.created_at DESC,m.id DESC LIMIT 100) ";
+// Every sender sees their own sent messages; admin may not accidentally treat another sender as its own.
+const outbox="selected AS (SELECT m.* FROM actor a JOIN sa_staff_messages m ON m.organization_id=a.organizationId WHERE "+edit+" AND m.sender_id=a.userId AND m.deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM sa_message_sender_hidden h WHERE h.organization_id=m.organization_id AND h.message_id=m.id AND h.sender_id=a.userId) ORDER BY m.created_at DESC,m.id DESC LIMIT 100) ";
 const threadSelect="SELECT t.receipt_id,t.id,t.side,t.text,t.created_at,t.read_at,CASE WHEN a.role='admin' OR t.author_id=a.userId THEN "+THREAD_PUSH_STATUS+" ELSE NULL END AS push_status,CASE WHEN a.role='admin' OR t.author_id=a.userId THEN tp.last_error_code ELSE NULL END AS push_code FROM actor a JOIN sa_staff_message_receipts r ON r.organization_id=a.organizationId JOIN sa_staff_messages m ON m.organization_id=r.organization_id AND m.id=r.message_id JOIN sa_message_thread_replies t ON t.receipt_id=r.id AND t.organization_id=r.organization_id AND t.message_id=r.message_id"+THREAD_PUSH_JOIN;
 const recipientAllowed=" AND (a.role='admin' OR e.role='admin' OR (EXISTS(SELECT 1 FROM sa_user_permissions ep WHERE ep.organization_id=e.organization_id AND ep.user_id=e.user_id AND ep.module='messages' AND ep.access IN ('view','edit')) AND EXISTS(SELECT 1 FROM sa_person_accounts pa JOIN sa_people pp ON pp.organization_id=pa.organization_id AND pp.id=pa.person_id WHERE pa.organization_id=e.organization_id AND pa.user_id=e.user_id AND pp.deleted_at IS NULL AND pp.status IN ('aktyvus','atostogos') AND json_extract(pp.data_json,'$.role')=CASE e.role WHEN 'worker' THEN 'darbuotojas' WHEN 'manager' THEN 'vadybininkas' END)))";
 async function boundedBody(request:Request){
@@ -45,7 +45,7 @@ export async function messages(ctx:any){
  // Read replies independently from base receipts; no correlated JSON aggregate on the inbox.
  const threads=async(ids:string[],sent:boolean)=>{
   const map=new Map<string,any[]>();if(!ids.length)return map;
-  const scope=sent?edit+" AND (a.role='admin' OR m.sender_id=a.userId)":"r.recipient_id=a.userId AND "+view+" AND "+due;
+  const scope=sent?edit+" AND m.sender_id=a.userId":"r.recipient_id=a.userId AND "+view+" AND "+due;
   for(let i=0;i<ids.length;i+=250){
    const list=await rows(actor+threadSelect+" WHERE "+scope+" AND m.deleted_at IS NULL AND r.id IN (SELECT value FROM json_each(?)) ORDER BY t.created_at,t.id LIMIT 1001",[JSON.stringify(ids.slice(i,i+250))],1000);
    for(const {receipt_id,...t} of list){const group=map.get(receipt_id)??[];group.push({...t,push_code:t.push_code?pushFailureCode(t.push_code):null});map.set(receipt_id,group);}
