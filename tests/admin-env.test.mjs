@@ -589,11 +589,28 @@ check('V4.4 messages real migration schema: send, schedule, receipt isolation, r
  assert.equal((await call('',{action:'thread_read',id:item.receipt.id,side:'recipient',ids:[id(62),id(63)]},worker.cookie)).status,200);
  assert.equal(f.db.prepare("SELECT count(*) AS n FROM sa_message_thread_replies WHERE side='sender' AND read_at IS NOT NULL").get().n,2);
 
+ // Seed terminal PUSH outcomes in the synthetic SQLite fixture only; no provider delivery.
+ const push=f.db.prepare("INSERT INTO sa_push_outbox(id,organization_id,recipient_id,message_id,title,body,target_path,available_at,status) VALUES(?,?,?,?,?,'','/',?,?)");
+ for(const [event,target,status] of [['sa-msg:'+item.receipt.id,worker.u,'sent'],['sa-reply:'+item.receipt.id,admin,'sent'],['sa-thread:'+id(60),admin,'sent'],['sa-thread:'+id(62),worker.u,'sent'],['sa-thread:'+id(63),worker.u,'failed']])push.run(event,org,target,cmd.requestId,'Synthetic PUSH',stamp,status);
  assert.equal((await call('',{action:'purge',id:item.receipt.id,confirmed:true},worker.cookie)).status,409);
  assert.equal((await call('',{action:'hide',id:item.receipt.id,hide:true},worker.cookie)).status,200);
  assert.equal((await call('',{action:'purge',id:item.receipt.id,confirmed:true},worker.cookie)).status,200);
  assert.equal(count(f,'sa_staff_message_receipts'),1);assert.equal(count(f,'sa_staff_message_purge_audit'),1);assert.equal(count(f,'sa_message_thread_replies'),0);
- const archived=await (await call('action=outbox')).json();assert.equal(archived.receipts.length,2);assert.equal(archived.receipts.find(x=>x.recipient_id===worker.u).reply_text,null);
+ const archivedResponse=await call('action=outbox');assert.equal(archivedResponse.status,200);
+ const archived=await archivedResponse.json();assert.equal(archived.receipts.length,2);
+ const retained=archived.receipts.find(x=>x.recipient_id===worker.u);
+ assert.equal(retained.id,item.receipt.id);assert.equal(retained.reply_text,'Synthetic reply');assert.ok(retained.purged_at);
+ assert.deepEqual(retained.thread_replies.map(x=>[x.id,x.side,x.text]).sort((a,b)=>a[0].localeCompare(b[0])),[[id(60),'recipient','Synthetic follow-up'],[id(62),'sender','Synthetic follow-up'],[id(63),'sender','Synthetic follow-up']]);
+ assert.equal(retained.thread_replies.filter(x=>x.side==='sender'&&x.read_at).length,2);
+ assert.equal(retained.push_status,'sent');assert.equal(retained.reply_push_status,'sent');
+ assert.deepEqual(retained.thread_replies.map(x=>[x.id,x.push_status]).sort((a,b)=>a[0].localeCompare(b[0])),[[id(60),'sent'],[id(62),'sent'],[id(63),'failed']]);
+ assert.equal(count(f,'sa_push_outbox'),0);
+ assert.equal(archived.receipts.find(x=>x.recipient_id===admin).reply_text,null);
+ for(const participant of [worker,other,foreign]){
+  const ownOutbox=await call('action=outbox',undefined,participant.cookie);assert.equal(ownOutbox.status,200);
+  assert.ok(!(await ownOutbox.json()).receipts.some(x=>x.id===item.receipt.id));
+ }
+ assert.deepEqual((await (await call('action=inbox&view=gauti',undefined,worker.cookie)).json()).items,[]);
  const future=new Date(Date.now()+3600000).toISOString();
  assert.equal((await call('',{...cmd,requestId:id(51),recipients:[worker.u],sendAt:future})).status,200);
  assert.equal((await call('',{action:'hide_sent',ids:[id(50)]},worker.cookie)).status,409);
