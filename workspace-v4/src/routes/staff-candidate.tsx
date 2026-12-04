@@ -14,7 +14,7 @@ import {shiftCalendarMonth} from "@/lib/employee-calendar";
 import {ChevronLeft,ChevronRight,Search} from "lucide-react";
 import {useRouteToast} from "@/lib/route-toast";
 import {LoadingIndicator} from "@/components/app/LoadingIndicator";
-const names:Record<string,string>={overview:"Apžvalga",jobs:"Darbai",calendar:"Kalendorius",addresses:"Adresai",people:"Darbuotojai"};
+const names:Record<string,string>={overview:"Apžvalga",jobs:"Darbai",calendar:"Kalendorius",addresses:"Adresai",people:"Darbuotojai",photos:"Nuotraukos",inspections:"Patikrinimai"};
 async function fetchScoped(query:string,signal:AbortSignal){
  const controller=new AbortController(),abort=()=>controller.abort();
  if(signal.aborted)controller.abort();else signal.addEventListener("abort",abort,{once:true});
@@ -88,6 +88,7 @@ function StaffReader({plan}:{plan:any}){
  {session.permissions[plan.module]==="edit"&&["jobs","calendar","addresses","people"].includes(plan.module)&&(plan.kind!=="jobs"||item.status==="laukia")&&<ScopedEditor key={item.id+":"+item.updatedAt} item={item} module={plan.module} refresh={()=>setRetry(x=>x+1)}/>}
  {plan.kind==="jobs"&&!plan.id&&["view","edit"].includes(session.permissions.jobs)&&<Link className="text-primary text-sm underline mr-3" to="/darbai/$jobId" params={{jobId:item.id}}>Darbo informacija</Link>}
  {plan.kind==="jobs"&&plan.id&&plan.module==="jobs"&&session.role==="manager"&&<ManagerReview key={item.id+":"+item.updatedAt} item={item} refresh={()=>{if(!pendingPhotos())setRetry(x=>x+1);}}/>}
+ {plan.module==="inspections"&&<p className="text-sm">{item.inspection==="patikrinta"?"Patikrinta":item.inspection==="taisyti"?"Reikia taisyti":"Neįvertinta"}</p>}
  {plan.kind==="jobs"&&plan.id&&item.addressId&&<JobPhotoGallery jobId={item.id} addressId={item.addressId}/>}
  {plan.kind==="jobs"&&plan.id&&plan.module==="jobs"&&session.role==="worker"&&session.permissions.jobs==="edit"&&session.permissions.photos==="edit"&&<WorkerCompletion key={item.id+":"+item.updatedAt} item={item} refresh={()=>{if(!pendingPhotos())setRetry(x=>x+1);}}/>}
  {plan.kind==="jobs"&&sessionAllowsAddress(plan,item)&&<Link className="text-primary text-sm underline" to="/adresai/$addressId" params={{addressId:item.addressId}} onClick={e=>{if(pendingPhotos())e.preventDefault();}}>Objekto informacija</Link>}

@@ -1,6 +1,6 @@
 import {reviewProjection} from "./job-review-contract.mjs";
 // P8 candidate: non-admin read isolation, never activated by this module alone.
-const policies={"jobs":["jobs","calendar"],"addresses":["addresses"],"people":["people"],"schedules":["calendar"],"overview":["overview"]};
+const policies={"jobs":["jobs","calendar","photos","inspections"],"addresses":["addresses"],"people":["people"],"schedules":["calendar"],"overview":["overview"]};
 function jobScope(alias,role){
  const assigned=role==="worker"?"a.person_id=actor.person_id AND (a.user_id IS NULL OR a.user_id=actor.user_id)":"json_extract("+alias+".data_json,'$.managerId')=actor.person_id AND (a.manager_user_id IS NULL OR a.manager_user_id=actor.user_id)";
  return "EXISTS(SELECT 1 FROM sa_job_account_assignments a WHERE a.organization_id="+alias+".organization_id AND a.job_id="+alias+".id AND "+assigned+")";
@@ -9,6 +9,7 @@ function liveAddress(alias){return alias+".deleted_at IS NULL AND "+alias+".arch
 const safeFields={"jobs":["id","addressId","type","priority","status","date","startTime","instructions","gpsRequired","gpsRadiusMeters","completedAt","updatedAt"],"addresses":["id","street","city","type","entrances","status","instructions","latitude","longitude","gpsProtectionEnabled","updatedAt"],"people":["id","name","role","status","position","positionTitle","employeeCode","updatedAt"],"schedules":["id","address_id","person_id","recurrence","service_types","stair_days","yard_days","single_date","start_date","start_time","active","updated_at"]};
 export function canScopedRead(principal,kind,module){
  if(!principal||principal.ok!==true||!["worker","manager"].includes(principal.role)||typeof principal.user?.id!=="string"||!principal.user.id||typeof principal.organization?.id!=="string"||!principal.organization.id||!Object.hasOwn(policies,kind)||!policies[kind].includes(module)||!["view","edit"].includes(principal.permissions?.[module]))return false;
+ if(["photos","inspections"].includes(module)&&!["view","edit"].includes(principal.permissions?.jobs))return false;
  return kind!=="schedules"||principal.role==="worker";
 }
 export function scopeRequest(entries){
@@ -23,12 +24,14 @@ export function scopedQuery(principal,input,sessionHash,accessSQL,today,required
  if(!["view","edit"].includes(requiredAccess)||requiredAccess==="edit"&&principal?.permissions?.[module]!=="edit"||!canScopedRead(principal,kind,module)||typeof sessionHash!=="string"||!sessionHash||typeof accessSQL!=="string"||!accessSQL)throw Error("SCOPE_DENIED");
  const role=principal.role,personRole=role==="worker"?"darbuotojas":"vadybininkas";
  // Recheck the session, exact role, permissions and personnel state in the very SELECT returning data.
- const cte="WITH actor AS (SELECT x.userId AS user_id,x.organizationId AS org,pa.person_id FROM ("+accessSQL+") x JOIN sa_person_accounts pa ON pa.organization_id=x.organizationId AND pa.user_id=x.userId JOIN sa_people p ON p.organization_id=pa.organization_id AND p.id=pa.person_id WHERE x.userId=? AND x.organizationId=? AND x.role=? AND json_extract(x.permissions_json,?) "+(requiredAccess==="edit"?"='edit'":"IN('view','edit')")+" AND p.deleted_at IS NULL AND p.status IN('aktyvus','atostogos') AND json_extract(p.data_json,'$.role')=?) ";
+ const dependent=["photos","inspections"].includes(module)?" AND json_extract(x.permissions_json,'$.jobs') IN('view','edit')":"";
+ const cte="WITH actor AS (SELECT x.userId AS user_id,x.organizationId AS org,pa.person_id FROM ("+accessSQL+") x JOIN sa_person_accounts pa ON pa.organization_id=x.organizationId AND pa.user_id=x.userId JOIN sa_people p ON p.organization_id=pa.organization_id AND p.id=pa.person_id WHERE x.userId=? AND x.organizationId=? AND x.role=? AND json_extract(x.permissions_json,?) "+(requiredAccess==="edit"?"='edit'":"IN('view','edit')")+" AND p.deleted_at IS NULL AND p.status IN('aktyvus','atostogos') AND json_extract(p.data_json,'$.role')=?"+dependent+") ";
  const args=[sessionHash,principal.user.id,principal.organization.id,role,"$."+module,personRole];
  let query,alias;
  if(kind==="jobs"||kind==="overview"){
   alias="j";
   query="SELECT j.id,j.address_id,j.data_json,j.status,j.scheduled_date,j.updated_at,j.archived_at,j.deleted_at,a.person_id AS assigned_person_id FROM actor JOIN sa_jobs j ON j.organization_id=actor.org JOIN sa_addresses d ON d.organization_id=j.organization_id AND d.id=j.address_id LEFT JOIN sa_job_account_assignments a ON a.organization_id=j.organization_id AND a.job_id=j.id WHERE j.deleted_at IS NULL AND j.archived_at IS NULL AND "+liveAddress("d")+" AND "+jobScope("j",role);
+  if(module==="inspections")query+=" AND (json_extract(j.data_json,'$.type')='patikrinimas' OR j.status='atlikta')";
   if(kind==="overview"){
    if(typeof today!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(today))throw Error("SCOPE_QUERY_INVALID");
    query+=" AND (j.scheduled_date=? OR (j.status='laukia' AND j.scheduled_date<?))";args.push(today,today);
@@ -64,7 +67,7 @@ export function scopePage(input,result,parseRow,today,principal=null){
   const done=jobs.filter(j=>j.status==="atlikta").length;
   return {ok:true,date:today,summary:{all:jobs.length,done,pending:jobs.length-done,overdue:jobs.filter(j=>j.status==="laukia"&&j.date<today).length}};
  }
- const items=result.results.slice(0,100).map(r=>{const parsed=parseRow(kind,r),item=projectScoped(kind,parsed);if(kind==="people"&&principal?.permissions?.people==="edit")item.phone=parsed.phone??"";return kind==="jobs"&&moduleIsJobDetail(input)&&principal?.role==="manager"?{...item,...reviewProjection(parsed,["view","edit"].includes(principal.permissions?.inspections))}:item;});
+ const items=result.results.slice(0,100).map(r=>{const parsed=parseRow(kind,r),item=projectScoped(kind,parsed);if(kind==="people"&&principal?.permissions?.people==="edit")item.phone=parsed.phone??"";if(input.module==="inspections")item.inspection=parsed.inspection??null;return kind==="jobs"&&moduleIsJobDetail(input)&&principal?.role==="manager"?{...item,...reviewProjection(parsed,["view","edit"].includes(principal.permissions?.inspections))}:item;});
  return {ok:true,collection:kind,items,next:result.results.length===101?items.at(-1).id:null};
 }
 

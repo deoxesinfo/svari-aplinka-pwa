@@ -17,7 +17,7 @@ export function scopedEditBatch(principal,cmd,sessionHash,accessSQL,auditId,now,
  const org=principal.organization.id,actor=principal.user.id,table=tables[c.kind],subject=c.kind==="people"?"person":c.kind==="addresses"?"address":"job";
  const q=scopedQuery(principal,{kind:c.kind,module:c.module,after:null,id:c.id},sessionHash,accessSQL,today,"edit");
  const stamp=new Date(Math.max(Date.parse(now),Date.parse(c.expectedUpdatedAt)+1)).toISOString();
- const gate="EXISTS(SELECT 1 FROM ("+q.sql+") current WHERE current.id=? AND current.updated_at=?"+(c.kind==="jobs"?" AND current.status='laukia'":"")+")";
+ const gate="EXISTS(SELECT 1 FROM ("+q.sql+") scoped_target WHERE scoped_target.id=? AND scoped_target.updated_at=?"+(c.kind==="jobs"?" AND scoped_target.status='laukia'":"")+")";
  const auditArgs=[auditId,org,actor,subject+".scoped_edit",subject,c.id];
  const auditExists="EXISTS(SELECT 1 FROM sa_activity_log l WHERE l.id=? AND l.organization_id=? AND l.actor_id=? AND l.subject_id=? AND l.subject_type=?)",proof=[auditId,org,actor,c.id,subject];
  // Only an exact approved field is interpolated; values and identifiers are bound.
