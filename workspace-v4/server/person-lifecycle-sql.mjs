@@ -1,9 +1,8 @@
 // No physical deletes: preserve historical foreign keys. Only a verified admin audit can change lifecycle.
 export const lifecycleGuard="NOT EXISTS(SELECT 1 FROM sa_person_accounts pa LEFT JOIN sa_memberships m ON m.organization_id=pa.organization_id AND m.user_id=pa.user_id LEFT JOIN sa_users u ON u.id=pa.user_id LEFT JOIN sa_account_directory d ON d.organization_id=pa.organization_id AND d.user_id=pa.user_id WHERE pa.organization_id=p.organization_id AND pa.person_id=p.id AND (m.user_id IS NULL OR m.role NOT IN('worker','manager') OR u.id IS NULL OR d.user_id IS NULL OR d.email<>u.email COLLATE NOCASE OR (SELECT COUNT(*) FROM sa_memberships allm WHERE allm.user_id=pa.user_id)<>1))";
 export function personLifecycleStatements(mode,{org,person,actor,now,auditId}){
- if(!["archive","purge","rehire"].includes(mode))return [];
- if(mode==="rehire")return []; // Explicit admin account restore is separate; never silently grant access.
- const purge=mode==="purge",audit="EXISTS(SELECT 1 FROM sa_activity_log a WHERE a.id=? AND a.organization_id=? AND a.actor_id=? AND a.subject_type='person' AND a.subject_id=? AND a.action=?)";
+ if(mode!=="purge")return [];
+ const purge=true,audit="EXISTS(SELECT 1 FROM sa_activity_log a WHERE a.id=? AND a.organization_id=? AND a.actor_id=? AND a.subject_type='person' AND a.subject_id=? AND a.action=?)";
  const aa=[auditId,org,actor,person,purge?"person.purge":"person.lifecycle.archive"];
  const users="(SELECT pa.user_id FROM sa_person_accounts pa JOIN sa_memberships m ON m.organization_id=pa.organization_id AND m.user_id=pa.user_id WHERE pa.organization_id=? AND pa.person_id=? AND m.role IN('worker','manager'))";
  const scoped=[org,person,...aa],s=[];

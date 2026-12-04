@@ -69,12 +69,3 @@ export function linkedProfileEditAllowed(previous,plan){
  if(!previous||plan?.action!=="update"||plan.id!==previous.id||plan.expectedUpdatedAt!==previous.updatedAt||!plan.data)return false;
  return previous.status===plan.status&&["name","role","startedAt","endedAt"].every(k=>(previous[k]??null)===(plan.data[k]??null));
 }
-
-export function personLifecycle(previous,plan){
- if(!previous||!plan||plan.id!==previous.id||plan.expectedUpdatedAt!==previous.updatedAt)return null;
- if(plan.action==="purge"&&previous.status==="nebedirba")return "purge";
- if(!plan.data||previous.name!==plan.data.name||previous.role!==plan.data.role)return null;
- if(working(previous.status)&&plan.status==="nebedirba"&&plan.data.endedAt&&plan.data.startedAt===previous.startedAt)return "archive";
- if(previous.status==="nebedirba"&&working(plan.status)&&plan.data.startedAt&&(!previous.endedAt||plan.data.startedAt>previous.endedAt)&&!plan.data.endedAt)return "rehire";
- return null;
-}

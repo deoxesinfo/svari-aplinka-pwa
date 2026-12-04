@@ -217,11 +217,9 @@ check('staged person writes require admin, retain history, enforce revision and 
  f.db.prepare('insert into sa_addresses(id,organization_id,data_json) values(?,?,?)').run('linked-a',org,'{}');
  f.db.prepare('insert into sa_address_assignments(id,organization_id,address_id,person_id) values(?,?,?,?)').run('linked-assignment',org,'linked-a',p.id);
  const linked=await req(cookie,{action:'archive',id:p.id,expectedUpdatedAt:back.updatedAt,endedAt:'2026-12-01'});
- assert.equal(linked.status,200);const linkedEnded=(await linked.json()).person;
- assert.equal(linkedEnded.status,'nebedirba');assert.equal(linkedEnded.employmentPeriods.length,2);
- assert.equal(f.db.prepare("SELECT person_id FROM sa_address_assignments WHERE id='linked-assignment'").get().person_id,p.id);
- assert.equal(f.db.prepare("select count(*) n from sa_activity_log where subject_type='person'").get().n,4);
- assert.equal((await req(cookie,{action:'purge',id:p.id,expectedUpdatedAt:linkedEnded.updatedAt,confirmation:'wrong'})).status,400);
+ assert.equal(linked.status,409);
+ assert.equal(f.db.prepare("select count(*) n from sa_activity_log where subject_type='person'").get().n,3);
+ assert.equal((await req(cookie,{action:'purge',id:p.id,expectedUpdatedAt:back.updatedAt,confirmation:'PAŠALINTI'})).status,400);
  f.db.exec("UPDATE sa_memberships SET role='worker'");assert.equal((await req(cookie,command)).status,403);
  f.db.exec("UPDATE sa_sessions SET revoked_at='2026-12-01T00:00:00Z'");assert.equal((await req(cookie,command)).status,401);
 });
@@ -388,7 +386,7 @@ check('staged account management creates linked pending identity, minimal access
  const safeEdit=await pr({action:'update',id:person.id,expectedUpdatedAt:person.updatedAt,data:{...draft,notes:'New note'}});
  assert.equal(safeEdit.status,200);const updated=(await safeEdit.json()).person;
  assert.equal(updated.notes,'New note');
- assert.equal((await pr({action:'update',id:person.id,expectedUpdatedAt:updated.updatedAt,data:{...draft,name:'Changed identity'}})).status,409);
+ assert.equal((await pr({action:'archive',id:person.id,expectedUpdatedAt:updated.updatedAt,endedAt:'2026-12-01'})).status,409);
  const org=f.db.prepare('SELECT organization_id FROM sa_memberships WHERE user_id=?').get(item.userId).organization_id;
  const mutate=(action,extra={})=>req({action,userId:item.userId,revision:item.revision,...extra});
  const listed=await req(undefined);assert.equal(listed.status,200);const accounts=(await listed.json()).accounts;assert.equal(accounts.length,2);
@@ -403,19 +401,15 @@ check('staged account management creates linked pending identity, minimal access
  assert.ok(f.db.prepare('select revoked_at from sa_sessions where id=?').get('synthetic-session').revoked_at);
  assert.ok(f.db.prepare('select used_at from sa_account_tokens where id=?').get('synthetic-token').used_at);
  const restore=await mutate('restore');assert.equal(restore.status,200);item=(await restore.json()).account;assert.equal(item.state,'pending');assert.equal(item.permissions.jobs,'view');
- const archive=await pr({action:'archive',id:person.id,expectedUpdatedAt:updated.updatedAt,endedAt:'2026-12-01'});assert.equal(archive.status,200);const archived=(await archive.json()).person;
- item=(await (await req(undefined)).json()).accounts.find(a=>a.userId===item.userId);assert.equal(item.state,'suspended');
- assert.equal((await mutate('restore')).status,409);assert.equal(f.db.prepare('SELECT email FROM sa_users WHERE id=?').get(item.userId).email,command.email);
- const rehire=await pr({action:'update',id:person.id,expectedUpdatedAt:archived.updatedAt,data:{...draft,startedAt:'2026-12-02'}});assert.equal(rehire.status,200);const rehired=(await rehire.json()).person;
- assert.equal(rehired.employmentPeriods.length,2);
- const restoreAfterRehire=await mutate('restore');assert.equal(restoreAfterRehire.status,200);item=(await restoreAfterRehire.json()).account;assert.equal(item.state,'pending');
  assert.equal((await mutate('delete',{confirmation:'wrong@example.com'})).status,400);
  const deleted=await mutate('delete',{confirmation:item.email});assert.equal(deleted.status,200);item=(await deleted.json()).account;assert.equal(item.state,'deleted');
  assert.equal((await mutate('restore')).status,409);assert.equal(count(f,'sa_people'),1);assert.equal(count(f,'sa_person_accounts'),1);
- assert.equal(f.db.prepare("select count(*) n from sa_account_lifecycle_events where subject_user_id=?").get(item.userId).n,7);
- const archiveAgain=await pr({action:'archive',id:person.id,expectedUpdatedAt:rehired.updatedAt,endedAt:'2026-12-03'});assert.equal(archiveAgain.status,200);const finalArchived=(await archiveAgain.json()).person;
+ assert.equal(f.db.prepare("select count(*) n from sa_account_lifecycle_events where subject_user_id=?").get(item.userId).n,5);
+ // Synthetic legacy archived record: preserve normal archive guard, test removal independently.
+ f.db.prepare("UPDATE sa_people SET status='nebedirba' WHERE id=?").run(person.id);
  const oldUser=item.userId;
- const purge=await pr({action:'purge',id:person.id,expectedUpdatedAt:finalArchived.updatedAt,confirmation:'PAŠALINTI'});assert.equal(purge.status,200);
+ assert.equal((await pr({action:'purge',id:person.id,expectedUpdatedAt:updated.updatedAt,confirmation:'wrong'})).status,400);
+ const purge=await pr({action:'purge',id:person.id,expectedUpdatedAt:updated.updatedAt,confirmation:'PAŠALINTI'});assert.equal(purge.status,200);
  assert.ok(f.db.prepare('SELECT deleted_at FROM sa_people WHERE id=?').get(person.id).deleted_at);
  assert.equal(f.db.prepare('SELECT email FROM sa_users WHERE id=?').get(oldUser).email,'removed-'+oldUser+'@sa.invalid');
  const freshPerson=await pr({action:'create',data:draft});assert.equal(freshPerson.status,201);const fresh=(await freshPerson.json()).person;

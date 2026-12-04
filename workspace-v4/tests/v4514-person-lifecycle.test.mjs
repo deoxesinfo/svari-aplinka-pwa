@@ -16,10 +16,10 @@ function run(db,mode,auditId,withAudit=true){db.exec("BEGIN");try{
  db.exec("COMMIT");
  }catch(e){db.exec("ROLLBACK");throw e;}
 }
-test("archive revokes access but reserves email and preserves history; purge releases email without deleting old identity",()=>{const db=fixture();try{
- run(db,"archive","audit1");assert.equal(db.prepare("SELECT active FROM sa_memberships WHERE user_id='u'").get().active,0);
- assert.equal(db.prepare("SELECT email FROM sa_users WHERE id='u'").get().email,"worker@example.com");assert.ok(db.prepare("SELECT revoked_at FROM sa_sessions WHERE id='s'").get().revoked_at);assert.ok(db.prepare("SELECT used_at FROM sa_account_tokens WHERE id='t'").get().used_at);
- run(db,"purge","audit2");assert.equal(db.prepare("SELECT email FROM sa_users WHERE id='u'").get().email,"removed-u@sa.invalid");assert.equal(db.prepare("SELECT email FROM sa_account_directory WHERE user_id='u'").get().email,"removed-u@sa.invalid");
+test("purge revokes access and releases email without deleting old identity; archive helper makes no changes",()=>{const db=fixture();try{
+ run(db,"archive","audit1");assert.equal(db.prepare("SELECT active FROM sa_memberships WHERE user_id='u'").get().active,1);
+ assert.equal(db.prepare("SELECT email FROM sa_users WHERE id='u'").get().email,"worker@example.com");
+ run(db,"purge","audit2");assert.equal(db.prepare("SELECT active FROM sa_memberships WHERE user_id='u'").get().active,0);assert.ok(db.prepare("SELECT revoked_at FROM sa_sessions WHERE id='s'").get().revoked_at);assert.ok(db.prepare("SELECT used_at FROM sa_account_tokens WHERE id='t'").get().used_at);assert.equal(db.prepare("SELECT email FROM sa_users WHERE id='u'").get().email,"removed-u@sa.invalid");assert.equal(db.prepare("SELECT email FROM sa_account_directory WHERE user_id='u'").get().email,"removed-u@sa.invalid");
  db.exec("INSERT INTO sa_users(id,email) VALUES('new','worker@example.com')");assert.equal(db.prepare("SELECT user_id FROM sa_person_accounts WHERE person_id='p'").get().user_id,"u");
  assert.equal(db.prepare("SELECT active FROM sa_memberships WHERE user_id='v'").get().active,1);assert.equal(db.prepare("PRAGMA foreign_key_check").all().length,0);
 }finally{db.close()}});

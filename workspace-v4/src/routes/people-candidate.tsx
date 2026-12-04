@@ -173,7 +173,7 @@ function PeoplePage(){
         </select>
       </div>
       {tab==="archyvas"&&<p className="mb-3 rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
-        Išėję darbuotojai saugomi archyve su darbo laikotarpiais. Sugrįžus spaudžiama „Grįžo“ – neprarandama ankstesnė istorija. Prisijungimą po grįžimo administratorius atkuria paskyrų valdyme.
+        Išėję darbuotojai saugomi archyve su darbo laikotarpiais. Sugrįžus spaudžiama „Grįžo“ – neprarandama ankstesnė istorija.
       </p>}
       <div className="space-y-2">{filtered.length?filtered.map(p=>{
         const workerJobs=jobs.filter(j=>!j.archivedAt&&!j.deletedAt&&p.role==="darbuotojas"&&j.assignedPersonId===p.id);
@@ -271,7 +271,7 @@ function PeoplePage(){
       </DialogContent>
     </Dialog>
     <Confirm open={!!archiving} onOpenChange={o=>!busy&&!o&&setArchiving(null)} title="Perkelti darbuotoją į archyvą?"
-      text="Profilis nebus ištrintas. Išliks darbo laikotarpiai ir ankstesni darbai. Prisijungimas bus sustabdytas. Pabaigos data bus šiandienos."
+      text="Profilis nebus ištrintas. Išliks darbo laikotarpiai ir ankstesni darbai. Pabaigos data bus šiandienos."
       confirmLabel="Archyvuoti" busy={busy} onConfirm={async()=>{
         if(!archiving||busy)return;
         const date=archiving.startedAt&&archiveDate<archiving.startedAt?archiving.startedAt:archiveDate;
