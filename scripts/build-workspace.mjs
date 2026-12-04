@@ -4,7 +4,7 @@ import {resolve} from "node:path";
 import {execFileSync} from "node:child_process";
 import {inspectWorkspaceLock,lockDigest} from "./workspace-lock.mjs";
 // Build only from a reviewed, committed lockfile; allow only the existing Preview and explicitly deployed Production branches.
-const branches=new Set(["feat/sa-v4-photo-ui","main"]);
+const branches=new Set(["feat/sa-v4-photo-ui","feat/sa-v4.5.12-five-updates","main"]);
 if(!branches.has(process.env.CF_PAGES_BRANCH)&&!(process.env.CF_PAGES_BRANCH===undefined&&process.env.SA_WORKSPACE_LOCAL_BUILD==="1"))throw Error("WORKSPACE_PREVIEW_BRANCH_REQUIRED");
 const dir=resolve("workspace-v4"),lockPath=resolve(dir,"package-lock.json");
 const manifest=JSON.parse(await readFile(resolve(dir,"package.json"),"utf8"));
