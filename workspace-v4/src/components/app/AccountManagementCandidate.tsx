@@ -14,7 +14,7 @@ import {activationReadiness} from "@/lib/staff-release-contract.mjs";
 
 type ManagedAccount = {
   userId:string;email:string;displayName:string;role:"admin"|"manager"|"worker";
-  active:boolean;confirmed:boolean;createdAt:string;invitedAt:string|null;suspendedAt?:string|null;awaitingPassword?:boolean;
+  active:boolean;confirmed:boolean;createdAt:string;invitedAt:string|null;invitationExpiresAt?:string|null;suspendedAt?:string|null;awaitingPassword?:boolean;
   permissions:SAPermissionMap;personId:string|null;revision:string;state:"pending"|"active"|"suspended"|"deleted";
 };
 type StaffRole="worker"|"manager";
@@ -37,7 +37,7 @@ export function AccountManagementCandidate(){
   const [accounts,setAccounts]=useState<ManagedAccount[]>([]),[expanded,setExpanded]=useState("");
   const [email,setEmail]=useState(""),[personId,setPersonId]=useState("");
   const [mode,setMode]=useState<"existing"|"new">("existing"),[newName,setNewName]=useState(""),[newRole,setNewRole]=useState<StaffRole>("worker"),[startDate,setStartDate]=useState(todayISO()),[templates,setTemplates]=useState<Templates>({});
-  const [initialRights,setInitialRights]=useState<SAPermissionMap>({}),[menuPreview,setMenuPreview]=useState(false),[manualEnabled,setManualEnabled]=useState(false),[livePermissions,setLivePermissions]=useState(false),[link,setLink]=useState<{url:string;expiresAt:string}|null>(null);
+  const [initialRights,setInitialRights]=useState<SAPermissionMap>({}),[menuPreview,setMenuPreview]=useState(false),[manualEnabled,setManualEnabled]=useState(false),[livePermissions,setLivePermissions]=useState(false),[link,setLink]=useState<{url:string;expiresAt:string;account:ManagedAccount;reset:boolean}|null>(null);
   const [drafts,setDrafts]=useState<Record<string,SAPermissionMap>>({});
   const [deleteTarget,setDeleteTarget]=useState<ManagedAccount|null>(null),[deleteConfirmation,setDeleteConfirmation]=useState("");
   const lock=useRef(false);
@@ -93,7 +93,8 @@ export function AccountManagementCandidate(){
     if(typeof result.manualLink!=="string"||typeof result.expiresAt!=="string")throw Error("LINK_UNCONFIRMED");
     const u=new URL(result.manualLink);
     if(u.origin!==location.origin||!["/account/activate","/account/reset"].includes(u.pathname)||!/^#token=[A-Za-z0-9_-]{43}$/.test(u.hash)||u.search||!Number.isFinite(Date.parse(result.expiresAt)))throw Error("LINK_UNCONFIRMED");
-    setLink({url:u.href,expiresAt:result.expiresAt});toast.success("Vienkartinė nuoroda sukurta");
+    if(!result.account||!result.account.email)throw Error("LINK_UNCONFIRMED");
+    setLink({url:u.href,expiresAt:result.expiresAt,account:result.account,reset:u.pathname==="/account/reset"});toast.success("Vienkartinė nuoroda sukurta");
   }
   async function generate(a:ManagedAccount){
     if(lock.current||!manualEnabled)return;
@@ -145,7 +146,7 @@ export function AccountManagementCandidate(){
             {accounts.filter(a=>!selectable.some(p=>p.id===a.personId)).map(a=><option key={a.userId} value={"account:"+a.userId}>{a.displayName||a.email||ROLE_LABEL[a.role]} · {ROLE_LABEL[a.role]}</option>)}
           </select>
         </label>:<><label className="space-y-1 text-sm font-medium">Vardas ir pavardė<input required maxLength={150} disabled={busy} value={newName} onChange={e=>setNewName(e.target.value)} className="w-full rounded-lg border bg-background p-3"/></label><label className="space-y-1 text-sm font-medium">Personalo rolė<select value={newRole} disabled={busy} onChange={e=>{setNewRole(e.target.value as StaffRole);setInitialRights({});}} className="w-full rounded-lg border bg-background p-3"><option value="worker">Darbuotojas</option><option value="manager">Vadybininkas</option></select></label><label className="space-y-1 text-sm font-medium">Darbo pradžia<input type="date" required value={startDate} disabled={busy} onChange={e=>setStartDate(e.target.value)} className="block w-full min-w-0 rounded-lg border bg-background p-3"/></label></>}
-        <label className="space-y-1 text-sm font-medium">El. paštas
+        <label className="space-y-1 text-sm font-medium">El. paštas (prisijungimo vardas)
           <input type="email" required={!selectedAccount} disabled={busy||!!selectedAccount} className="w-full rounded-lg border bg-background p-3" value={email} onChange={e=>setEmail(e.target.value)} autoComplete="off" placeholder="darbuotojas@example.com"/>
         </label>
         {selectedAccount?<div className="sm:col-span-2 rounded-lg border bg-muted/40 p-3"><p className="font-semibold">Esamos teisės · {ROLE_LABEL[selectedAccount.role]}</p><div className="mt-2 grid gap-1 sm:grid-cols-2">{SA_MODULES.map(m=><div key={m.key} className="flex justify-between gap-2 text-sm"><span>{m.name}</span><span>{LEVELS.find(l=>l.value===(selectedAccount.permissions[m.key]??"none"))?.label}</span></div>)}</div><Button className="mt-3" type="button" variant="outline" onClick={()=>{setExpanded(selectedAccount.userId);requestAnimationFrame(()=>document.getElementById("sa-account-"+selectedAccount.userId)?.scrollIntoView({block:"center",behavior:"smooth"}));}}>Atidaryti paskyrą</Button></div>:<>
@@ -179,7 +180,7 @@ export function AccountManagementCandidate(){
               <span className="min-w-0">
                 <span className="block truncate font-semibold">{a.displayName||a.email}</span>
                 {a.displayName&&<span className="block truncate text-xs text-muted-foreground">{a.email}</span>}
-                <span className="block text-xs text-muted-foreground">{ROLE_LABEL[a.role]} · {stateLabel[a.state]}</span>
+                <span className="block text-xs text-muted-foreground">{ROLE_LABEL[a.role]} · {a.state==="pending"&&a.invitationExpiresAt&&Date.parse(a.invitationExpiresAt)<=Date.now()?"Kvietimas pasibaigęs":stateLabel[a.state]}</span>
               </span>
             </span>
             {expanded===a.userId?<ChevronUp className="size-5 shrink-0"/>:<ChevronDown className="size-5 shrink-0"/>}
@@ -198,7 +199,7 @@ export function AccountManagementCandidate(){
                 </div>)}
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                {manualEnabled&&["pending","active"].includes(a.state)&&<Button variant="outline" disabled={busy} onClick={()=>void generate(a)}><Copy className="size-4"/>{a.state==="pending"?"Sukurti kvietimo nuorodą":"Atkurti slaptažodį"}</Button>}
+                {manualEnabled&&["pending","active"].includes(a.state)&&<Button variant="outline" disabled={busy} onClick={()=>void generate(a)}><Copy className="size-4"/>{a.state==="pending"?(a.invitationExpiresAt?"Sukurti naują kvietimą":"Sukurti kvietimo nuorodą"):"Atkurti slaptažodį"}</Button>}
                 <Button onClick={()=>void save(a)} disabled={busy}><Check className="size-4"/> Išsaugoti teises</Button>
                 <Button variant="outline" disabled={busy} onClick={()=>void toggle(a)}>
                   {a.active?<Lock className="size-4"/>:<Unlock className="size-4"/>}
@@ -213,7 +214,13 @@ export function AccountManagementCandidate(){
         </div>)}</div>}
     </section>
 
-    <Dialog open={Boolean(link)} onOpenChange={open=>{if(!open)setLink(null)}}><DialogContent><DialogHeader><DialogTitle>Vienkartinė nuoroda</DialogTitle><DialogDescription>Galioja iki {link?new Date(link.expiresAt).toLocaleString("lt-LT"):""}. Siųskite tik numatytam gavėjui.</DialogDescription></DialogHeader><input aria-label="Kvietimo nuoroda" readOnly value={link?.url??""} onFocus={e=>e.target.select()} className="min-w-0 w-full rounded border p-2 text-sm"/><Button onClick={async()=>{if(!link)return;try{await navigator.clipboard.writeText(link.url);toast.success("Nuoroda nukopijuota");}catch{toast.error("Pažymėkite nuorodą ir nukopijuokite rankiniu būdu.");}}}><Copy className="size-4"/> Kopijuoti nuorodą</Button></DialogContent></Dialog>
+    <Dialog open={Boolean(link)} onOpenChange={open=>{if(!open)setLink(null)}}><DialogContent><DialogHeader><DialogTitle>{link?.reset?"Slaptažodžio atkūrimo nuoroda":"Kvietimas sukurtas"}</DialogTitle><DialogDescription>Galioja iki {link?new Date(link.expiresAt).toLocaleString("lt-LT",{timeZone:"Europe/Vilnius"}):""} (Lietuvos laiku). Siųskite tik numatytam gavėjui.</DialogDescription></DialogHeader>
+      {link&&<div className="space-y-2 text-sm"><p><strong>{link.account.displayName}</strong> · {ROLE_LABEL[link.account.role]}</p><label className="block">Prisijungimo vardas (el. paštas)<input readOnly value={link.account.email} onFocus={e=>e.target.select()} className="mt-1 w-full rounded border p-2"/></label></div>}
+      <input aria-label="Kvietimo nuoroda" readOnly value={link?.url??""} onFocus={e=>e.target.select()} className="min-w-0 w-full rounded border p-2 text-sm"/>
+      <Button onClick={async()=>{if(!link)return;const heading=link.reset?"Slaptažodžio atkūrimas – Švari aplinka":"Kvietimas prisijungti prie Švari aplinka sistemos";const message=[heading,"","Sveiki, "+link.account.displayName+",","","Prisijungimo vardas: "+link.account.email,"",link.reset?"Nustatykite naują slaptažodį:":"Aktyvuokite paskyrą ir susikurkite slaptažodį:",link.url,"","Nuoroda galioja iki "+new Date(link.expiresAt).toLocaleString("lt-LT",{timeZone:"Europe/Vilnius"})+" (Lietuvos laiku).","Pagarbiai, Švari aplinka administracija"].join("\n");try{await navigator.clipboard.writeText(message);toast.success("Visas kvietimas nukopijuotas");}catch{toast.error("Kopijuoti nepavyko. Nukopijuokite nuorodą rankiniu būdu.");}}}><Copy className="size-4"/> Kopijuoti visą kvietimą</Button>
+      <Button variant="outline" onClick={async()=>{if(!link)return;try{await navigator.clipboard.writeText(link.url);toast.success("Nuoroda nukopijuota");}catch{toast.error("Pažymėkite nuorodą ir nukopijuokite rankiniu būdu.");}}}><Copy className="size-4"/> Kopijuoti tik nuorodą</Button>
+      <p className="text-xs text-muted-foreground">Naudotojas slaptažodį susikurs savarankiškai.</p>
+    </DialogContent></Dialog>
     <Dialog open={Boolean(deleteTarget)} onOpenChange={open=>{if(!open&&!busy){setDeleteTarget(null);setDeleteConfirmation("");}}}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>

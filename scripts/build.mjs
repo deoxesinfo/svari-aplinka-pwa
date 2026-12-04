@@ -5,5 +5,7 @@ const out=resolve("dist");
 await rm(out,{recursive:true,force:true});
 await mkdir(out,{recursive:true});
 await cp("site",out,{recursive:true});
+await mkdir(resolve(out,"account"),{recursive:true});
+for(const route of ["activate","reset"])await cp(resolve(out,"index.html"),resolve(out,"account",route+".html"));
 await writeAppIcons(out);
 console.log("SA V4 P3: dist ready; Pages Functions at repository root.");

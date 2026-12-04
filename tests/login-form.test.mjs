@@ -5,13 +5,13 @@ import vm from 'node:vm';
 const source=readFileSync('site/app.js','utf8');
 const health={ok:true,version:'4.0.0-p3'},enabled={ok:true,enabled:true,bootstrapAvailable:false};
 const response=(status,data)=>({status,json:async()=>data});
-async function fixture({healthResult=response(200,health),statusResult=response(200,enabled),loginResult=response(200,{ok:true}),accessResult=response(401,{ok:false}),networkError=false,pathname='/',hostname='feat-sa-v4-photo-ui.svari-aplinka-pwa.pages.dev',initiallyLogged=false}={}){
+async function fixture({healthResult=response(200,health),statusResult=response(200,enabled),loginResult=response(200,{ok:true}),accessResult=response(401,{ok:false}),networkError=false,pathname='/',hostname='feat-sa-v4-photo-ui.svari-aplinka-pwa.pages.dev',initiallyLogged=false,hash='',infoResult=response(200,{ok:true,email:'worker@example.com',displayName:'TEST'})}={}){
  const elements=new Map();const make=()=>({disabled:false,hidden:false,textContent:'',value:'',handlers:{},addEventListener(n,fn){this.handlers[n]=fn;}});
  const get=id=>{if(!elements.has(id))elements.set(id,make());return elements.get(id);};
  const loginField=make(),activateField=make(),button=make();loginField.closest=()=>null;activateField.closest=()=>get('activate-view');get('login-form').querySelector=()=>button;
  const calls=[],redirects=[];let logged=initiallyLogged;
- const fetch=async(path,opts)=>{calls.push({path,method:opts.method||'GET',body:opts.body});assert.ok(path.startsWith('/api/'));if(path==='/api/health')return healthResult;if(path==='/api/auth/status')return statusResult;if(path==='/api/auth/access')return logged?accessResult:response(401,{ok:false});if(path==='/api/auth/admin-login'||path==='/api/auth/login'){if(networkError)throw Error('network');logged=loginResult.status===200;return loginResult;}if(path==='/api/auth/logout'){logged=false;return response(200,{ok:true});}throw Error('unexpected path');};
- const context=vm.createContext({document:{getElementById:get,querySelectorAll:()=>[loginField,activateField]},location:{pathname,hostname,hash:'',replace:path=>redirects.push(path)},history:{replaceState(){}},navigator:{},window:{isSecureContext:false},fetch,AbortController,setTimeout,clearTimeout,URLSearchParams});
+ const fetch=async(path,opts)=>{calls.push({path,method:opts.method||'GET',body:opts.body});assert.ok(path.startsWith('/api/'));if(path==='/api/health')return healthResult;if(path==='/api/auth/status')return statusResult;if(path==='/api/auth/invite-info')return infoResult;if(path==='/api/auth/access')return logged?accessResult:response(401,{ok:false});if(path==='/api/auth/admin-login'||path==='/api/auth/login'){if(networkError)throw Error('network');logged=loginResult.status===200;return loginResult;}if(path==='/api/auth/logout'){logged=false;return response(200,{ok:true});}throw Error('unexpected path');};
+ const context=vm.createContext({document:{getElementById:get,querySelectorAll:()=>[loginField,activateField]},location:{pathname,hostname,hash,replace:path=>redirects.push(path)},history:{replaceState(){}},navigator:{},window:{isSecureContext:false},fetch,AbortController,setTimeout,clearTimeout,URLSearchParams});
  await vm.runInContext('(async()=>{'+source+'\n})()',context);
  const submit=async(identifier='synthetic-admin')=>{get('email').value=identifier;get('password').value='synthetic password';get('login-form').handlers.submit({preventDefault(){}});for(let i=0;i<100&&loginField.disabled;i++)await new Promise(r=>setImmediate(r));assert.equal(loginField.disabled,false);};
  return{get,loginField,activateField,button,calls,submit,redirects};
@@ -41,3 +41,15 @@ test('password eye is local-only, masks on submit and page hide',()=>{
 test('already authenticated session goes directly to same-origin workspace',async()=>{const f=await fixture({initiallyLogged:true,accessResult:response(200,{ok:true,role:'admin',user:{displayName:'TEST'}})});assert.deepEqual(f.redirects,['/workspace/']);assert.equal(f.calls.filter(c=>c.method==='POST').length,0);});
 test('unknown role and denied access cannot redirect',async()=>{for(const r of [response(200,{ok:true,role:'owner',user:{displayName:'TEST'}}),response(401,{ok:false})]){const f=await fixture({accessResult:r});await f.submit();assert.deepEqual(f.redirects,[]);}});
 test('only exact preview host shows TEST badge; manual dashboard link removed',async()=>{for(const [hostname,hidden] of [['feat-sa-v4-photo-ui.svari-aplinka-pwa.pages.dev',false],['svari-aplinka-pwa.pages.dev',true],['example.invalid',true]]){const f=await fixture({hostname});assert.equal(f.get('preview-tag').hidden,hidden);}const html=readFileSync('site/index.html','utf8');assert.doesNotMatch(html,/Atidaryti originalią|Origin check|V4\.0 · PREVIEW/);});
+
+test('activation requires valid verified token and never falls back to normal login',async()=>{
+ const hash='#token='+'a'.repeat(43);
+ const f=await fixture({pathname:'/account/activate',hash});
+ assert.equal(f.get('activate-view').hidden,false);assert.equal(f.get('login-view').hidden,true);
+ assert.equal(f.get('activation-email').value,'worker@example.com');assert.equal(f.activateField.disabled,false);
+ assert.deepEqual(f.calls.filter(c=>c.method==='POST').map(c=>c.path),['/api/auth/invite-info']);
+ const denied=await fixture({pathname:'/account/activate',hash,infoResult:response(400,{ok:false})});
+ assert.equal(denied.activateField.disabled,true);assert.equal(denied.get('login-view').hidden,true);
+ const missing=await fixture({pathname:'/account/activate'});
+ assert.equal(missing.activateField.disabled,true);assert.equal(missing.calls.filter(c=>c.method==='POST').length,0);
+});

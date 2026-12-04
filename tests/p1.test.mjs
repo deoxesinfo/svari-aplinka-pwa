@@ -25,3 +25,9 @@ test("health accepts exact 0009 marker, media table and lease table/trigger",asy
   assert.equal(r.status,status);assert.equal((await r.json()).authConfigured,true);
  }
 });
+
+test("health accepts only complete 0010 and 0011 schema",async()=>{
+ const base={total:10,matched:7,media:1,mediaTable:1,leases:1,leaseTable:1,leaseTrigger:1,ads:1,adTable0:1,adTable1:1,adTable2:1,adTrigger:1};
+ const good={...base,total:11,threads:1,threadTable0:1,threadTable1:1,threadTable2:1,threadTrigger:1};
+ for(const [row,status] of [[base,200],[good,200],[{...good,threadTrigger:0},503],[{...good,threadTable1:0},503],[{...good,adTable2:0},503],[{...good,threads:0},503],[{...good,total:12},503]])assert.equal((await onRequest({request:req("GET"),env:{SA_DB:db(row)}})).status,status);
+});
