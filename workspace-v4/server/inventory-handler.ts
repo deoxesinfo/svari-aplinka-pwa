@@ -33,7 +33,7 @@ export async function inventory(ctx:any){
    return ok({item:rows[0],movements,fuel});
   }
   const categories=await select("SELECT id,kind,name,icon FROM sa_inventory_categories WHERE organization_id=? AND archived_at IS NULL AND "+guard+" ORDER BY name,id LIMIT 1001",[org]);
-  const items=await select("SELECT * FROM sa_inventory_items WHERE organization_id=? AND archived_at IS NULL AND "+guard+" ORDER BY name,id LIMIT 1001",[org]);
+  const items=await select("SELECT i.*,(SELECT p.id FROM sa_inventory_media p WHERE p.organization_id=i.organization_id AND p.item_id=i.id AND p.purpose=\x27photo\x27 AND p.state=\x27active\x27 ORDER BY p.is_cover DESC,p.created_at DESC,p.id LIMIT 1) AS cover_id FROM sa_inventory_items i WHERE i.organization_id=? AND i.archived_at IS NULL AND "+guard+" ORDER BY name,id LIMIT 1001",[org]);
   const fuel=await select("SELECT f.*,i.name AS vehicle_name FROM sa_inventory_fuel f JOIN sa_inventory_items i ON i.organization_id=f.organization_id AND i.id=f.vehicle_id WHERE f.organization_id=? AND f.deleted_at IS NULL AND "+guard+" ORDER BY f.filled_on DESC,f.id DESC LIMIT 1001",[org]);
   return ok({categories,items,fuel});
  }

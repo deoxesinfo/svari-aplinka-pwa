@@ -7,7 +7,7 @@ import {PHOTO_TAG_LABEL} from "@/lib/types";
 import {fmtDateTime} from "@/lib/dates";
 import {clampZoom,panBounds,boundPan,swipeDirection,photoInfo} from "@/lib/photo-viewer-contract.mjs";
 
-export type ViewerPhoto={id:string;jobId:string;addressId:string;tag:keyof typeof PHOTO_TAG_LABEL;createdAt:string;trashedAt:string|null;byteSize:number;thumbByteSize:number;width:number;height:number;mimeType:string;thumbMimeType:string;purgePending?:boolean};
+export type ViewerPhoto={id:string;jobId:string;addressId:string;tag:keyof typeof PHOTO_TAG_LABEL;createdAt:string;trashedAt:string|null;byteSize:number;thumbByteSize:number;width:number;height:number;mimeType:string;thumbMimeType:string;purgePending?:boolean;displayLabel?:string};
 type Point={x:number;y:number};
 type Transform={zoom:number;x:number;y:number};
 const initial={zoom:1,x:0,y:0};
@@ -28,7 +28,7 @@ export function PhotoViewer({photos,selected,onSelect,onClose,fullUrl,failed,onR
    <DialogPrimitive.Overlay className="fixed inset-0 z-[70] bg-black/90"/>
    <DialogPrimitive.Content className={"sa-photo-modal fixed z-[71] flex flex-col overflow-hidden bg-black text-white outline-none "+(fullScreen?"sa-photo-immersive":"sa-photo-window")}
     onKeyDown={e=>{if((e.target as HTMLElement).tagName==="INPUT")return;if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();navigate(e.key==="ArrowLeft"?-1:1);}else if(desktop&&e.key.toLowerCase()==="f"){e.preventDefault();setFullScreen(v=>!v);}}}>
-    <DialogTitle className="sr-only">Nuotrauka · {PHOTO_TAG_LABEL[selected.tag]}</DialogTitle>
+    <DialogTitle className="sr-only">Nuotrauka · {(selected.displayLabel??PHOTO_TAG_LABEL[selected.tag])}</DialogTitle>
     <DialogDescription className="sr-only">{fmtDateTime(selected.createdAt)} · {photoInfo(selected)}</DialogDescription>
     <PhotoStage key={currentId} photo={selected} fullUrl={fullUrl} failed={failed} onRetry={onRetry} fullScreen={fullScreen} toggleFull={()=>{if(desktop)setFullScreen(v=>!v);}} desktop={desktop} index={index} total={photos.length} navigate={navigate} showInfo={showInfo} toggleInfo={()=>setShowInfo(v=>!v)}/>
     <DialogPrimitive.Close asChild><button type="button" className="sa-photo-floating sa-photo-close" aria-label="Uždaryti nuotrauką"><X className="size-5"/></button></DialogPrimitive.Close>
@@ -84,7 +84,7 @@ function PhotoStage({photo,fullUrl,failed,onRetry,fullScreen,toggleFull,index,to
  const imageStyle={transform:"translate("+view.x+"px,"+view.y+"px) scale("+view.zoom+")",transformOrigin:"center",width:"100%",height:"100%",objectFit:"contain" as const};
  return <>
  <div ref={stage} className="absolute inset-0 overflow-hidden bg-black" style={{touchAction:"none",cursor:view.zoom>1?"grab":"default"}} onPointerDown={start} onPointerMove={move} onPointerUp={e=>finish(e)} onPointerCancel={e=>finish(e,true)} onLostPointerCapture={e=>finish(e,true)}>
-  {fullUrl&&<img draggable={false} src={fullUrl} alt={PHOTO_TAG_LABEL[photo.tag]} className="pointer-events-none absolute inset-0 select-none" style={{...imageStyle,opacity:ready?1:0}} onError={()=>setDecodeFailed(fullUrl)}/>}
+  {fullUrl&&<img draggable={false} src={fullUrl} alt={(photo.displayLabel??PHOTO_TAG_LABEL[photo.tag])} className="pointer-events-none absolute inset-0 select-none" style={{...imageStyle,opacity:ready?1:0}} onError={()=>setDecodeFailed(fullUrl)}/>}
   {!ready&&<div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center text-sm text-white" role="status">{!unavailable&&<span aria-hidden="true" className="size-7 animate-spin rounded-full border-2 border-white/30 border-t-white"/>}{unavailable?"Pilnos kokybės nuotrauka nepasiekiama":"Kraunama aukštos raiškos nuotrauka…"}</div>}
  </div>
  {!ready&&unavailable&&<Button size="sm" variant="outline" className="absolute left-1/2 top-[60%] z-10 -translate-x-1/2 bg-black text-white" onClick={()=>{setDecodeFailed("");onRetry();}}>Bandyti dar kartą</Button>}
@@ -99,7 +99,7 @@ function PhotoStage({photo,fullUrl,failed,onRetry,fullScreen,toggleFull,index,to
    <button type="button" className="sa-photo-floating" aria-label="Padidinti" disabled={!ready||view.zoom>=5} onClick={()=>zoomTo(view.zoom+.25)}><Plus className="size-5"/></button>
    {desktop&&<button type="button" className="sa-photo-floating" aria-label={fullScreen?"Įprasta peržiūra":"Visas ekranas"} title={fullScreen?"Įprasta peržiūra":"Visas ekranas"} onClick={toggleFull}>{fullScreen?<Minimize2 className="size-5"/>:<Maximize2 className="size-5"/>}</button>}
   </div>
-  {showInfo&&<div className="sa-photo-info"><strong>Nuotrauka · {PHOTO_TAG_LABEL[photo.tag]}</strong><span>{fmtDateTime(photo.createdAt)} · {photoInfo(photo)}</span></div>}
+  {showInfo&&<div className="sa-photo-info"><strong>Nuotrauka · {(photo.displayLabel??PHOTO_TAG_LABEL[photo.tag])}</strong><span>{fmtDateTime(photo.createdAt)} · {photoInfo(photo)}</span></div>}
  </div>
  </>;
 }
