@@ -4,6 +4,12 @@
 > **Atnaujinama po kiekvienos patvirtintos funkcijos ar pataisos.**  
 > Pilna chronologija pateikta programėlėje **Meniu → Pakeitimai** ir versijuojama faile [src/lib/changelog.ts](./src/lib/changelog.ts). GitHub komitai yra techninės istorijos šaltinis.
 
+## V4.5.22 · 2026-12-05 · kandidatas
+
+- Aiškus version-only POST, palaikomas ir tuščias HTTP srautas. Išlaikyta tikslaus Origin, aktyvios sesijos ir versijos kontrolė.
+- D1 rašymas ir patikrinimas viename batch pagal patvirtintus įmonės ir naudotojo ID, būsenos atskirtos ir išlieka tarp įrenginių. Klaidoms rodomas konkretus saugus kodas.
+- Dizainas, D1 schema, esami pranešimai, PUSH ir Scheduler nekeičiami. Tikslinis HTTP handler testas su sintetinėmis atskiromis paskyromis; LIVE naršyklės patikra reikalinga.
+
 ## V4.5.21 · 2026-12-05 · kandidatas
 
 - Varpelio skydelis dešinėje kompiuteryje, apačioje telefone. Perskaitymo POST naudoja strict-origin; serverio saugumo ir paskyrų izoliacijos taisyklės nepakeistos. Tik patvirtintas įrašymas pašalina žymeklį.
