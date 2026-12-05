@@ -4,6 +4,14 @@
 > **Atnaujinama po kiekvienos patvirtintos funkcijos ar pataisos.**  
 > Pilna chronologija pateikta programėlėje **Meniu → Pakeitimai** ir versijuojama faile [src/lib/changelog.ts](./src/lib/changelog.ts). GitHub komitai yra techninės istorijos šaltinis.
 
+## V4.5.28 · 2026-12-05 · kandidatas
+
+- Grupuotas meniu, inventoriaus ir nustatymų submeniu, individualus gautų pranešimų skaitiklis.
+- Automobiliai, kuras, priemonės, įrankiai, individualios kategorijos, matavimo vienetai, judėjimo ir priskyrimų istorija.
+- Atskiros privačios WebP galerijos, dokumentų ir kuro čekių nuotraukos, pagrindinė nuotrauka, masinis trynimas ir atkūrimas.
+- Push priminimai 30, 14 ir 7 dienos prieš terminą Lietuvos laiku 09:00 arba pasiekus mažo likučio ribą. El. pašto kanalas atidėtas savininko prašymu.
+- Kandidatas: būtina atskira inventoriaus D1 schema, TEST ir regresijos validacija. Ankstesnė 0014 schema ir V4.5.27 LIVE nepakeistos.
+
 ## V4.5.27 · 2026-12-05 · kandidatas
 
 - Kompaktiški checkbox nuotraukų viršuje kairėje, pasirinkimo skaitiklis, Visos, Atšaukti ir šiukšliadėžės ikona su kiekiu.
