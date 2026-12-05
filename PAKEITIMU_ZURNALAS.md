@@ -4,6 +4,12 @@
 > **Atnaujinama po kiekvienos patvirtintos funkcijos ar pataisos.**  
 > Pilna chronologija pateikta programėlėje **Meniu → Pakeitimai** ir versijuojama faile [src/lib/changelog.ts](./src/lib/changelog.ts). GitHub komitai yra techninės istorijos šaltinis.
 
+## V4.5.27 · 2026-12-05 · kandidatas
+
+- Kompaktiški checkbox nuotraukų viršuje kairėje, pasirinkimo skaitiklis, Visos, Atšaukti ir šiukšliadėžės ikona su kiekiu.
+- Visos apima visus aktyvaus sąrašo puslapius. Tik patvirtinti ID siunčiami esamam administratoriaus soft-trash mechanizmui; fizinis trynimas nevykdomas.
+- Darbų galerijos, objektų istorija, esama šiukšliadėžė, nuotraukų peržiūra, teisės ir V4.5.26 pataisymas išsaugoti.
+
 ## V4.5.26 · 2026-12-05 · kandidatas
 
 - Profilio redagavimo lange nuotrauka apribota fiksuotu 80 × 80 px apskritimu, nepriklausomai nuo nuotraukos proporcijų. Įkėlimo ženkliukas lieka matomas už apskritimo krašto.

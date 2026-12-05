@@ -278,3 +278,10 @@ body{font-size:calc(1rem * var(--sa-text-scale,1));}
 .sa-person-avatar-editor{position:relative;display:block;box-sizing:border-box;width:80px;height:80px;min-width:80px;max-width:80px;min-height:80px;max-height:80px;flex:0 0 80px;padding:0;overflow:visible}
 .sa-person-avatar-frame{position:absolute;inset:0;display:grid;place-items:center;overflow:hidden;border-radius:50%;box-sizing:border-box;min-width:0;min-height:0}
 .sa-person-avatar-frame>img{position:absolute;inset:0;display:block;width:100%;height:100%;max-width:100%;max-height:100%;object-fit:cover;object-position:center;border-radius:50%;pointer-events:none}
+
+/* V4.5.27: compact checkbox over the thumbnail; no visible label or extra card row. */
+.sa-gallery-photo-check{position:absolute;z-index:10;top:6px;left:6px;width:36px;height:36px;display:grid;place-items:start;padding:4px;cursor:pointer;touch-action:manipulation}
+.sa-gallery-photo-check>input{appearance:none;-webkit-appearance:none;display:grid;place-items:center;box-sizing:border-box;margin:0;width:22px;height:22px;background:#fff;border:1.5px solid #718078;border-radius:5px;box-shadow:0 1px 5px #0003;cursor:pointer}
+.sa-gallery-photo-check>input:checked{background:#206647;border-color:#206647}
+.sa-gallery-photo-check>input:checked::after{content:"";width:6px;height:11px;border:solid white;border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg)}
+.sa-gallery-photo-check>input:focus-visible{outline:2px solid #206647;outline-offset:2px}.sa-gallery-photo-check>input:disabled{opacity:.55;cursor:not-allowed}
