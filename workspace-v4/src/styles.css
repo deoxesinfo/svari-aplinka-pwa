@@ -251,3 +251,20 @@ body{font-size:calc(1rem * var(--sa-text-scale,1));}
 .sa-photo-controls button:disabled{opacity:.42;cursor:not-allowed;}
 .sa-photo-controls button:not(:disabled):hover{background:oklch(.34 0 0);}
 .sa-photo-controls button:focus-visible,.sa-photo-controls input:focus-visible{outline:2px solid oklch(.75 .19 150);outline-offset:2px;}
+
+/* V4.5.24: photo area occupies the viewport, with floating controls that do
+   not subtract any image height. Preserve aspect ratio and original stored file. */
+.sa-photo-window{inset:50% auto auto 50%;transform:translate(-50%,-50%);width:98vw;height:94dvh;max-width:none;max-height:none;border-radius:12px}
+.sa-photo-immersive{inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;border-radius:0}
+.sa-photo-floating{pointer-events:auto;display:inline-flex;align-items:center;justify-content:center;flex:none;width:44px;height:44px;min-height:44px;border-radius:999px;border:1px solid #ffffff44;background:#141414c9;color:white}
+.sa-photo-floating:disabled{opacity:.3;cursor:not-allowed}
+.sa-photo-floating:focus-visible{outline:2px solid #72d6a5;outline-offset:2px}
+.sa-photo-close{position:absolute;z-index:20;right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top))}
+.sa-photo-prev,.sa-photo-next{position:absolute;top:50%;transform:translateY(-50%)}
+.sa-photo-prev{left:max(12px,env(safe-area-inset-left))}
+.sa-photo-next{right:max(12px,env(safe-area-inset-right))}
+.sa-photo-count{position:absolute;top:max(16px,env(safe-area-inset-top));left:50%;transform:translateX(-50%)}
+.sa-photo-toolbar{pointer-events:auto;position:absolute;bottom:max(12px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:flex;align-items:center;justify-content:center;gap:4px;padding:4px;border-radius:999px;background:#111b;max-width:calc(100% - 16px);width:max-content}
+.sa-photo-toolbar input{width:120px;max-width:18vw}
+.sa-photo-info{position:absolute;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 64px);left:50%;transform:translateX(-50%);display:flex;flex-direction:column;gap:4px;padding:10px 14px;border-radius:12px;background:#111e;width:max-content;max-width:calc(100% - 24px);font-size:12px;overflow-wrap:anywhere}
+@media(max-width:640px){.sa-photo-window{width:100vw;height:98dvh;border-radius:0}.sa-photo-toolbar .sa-photo-floating{width:44px;min-width:44px}.sa-photo-toolbar{gap:2px}}
