@@ -5,9 +5,9 @@ import {MessageThread} from "./MessageThread";
 import {Confirm} from "@/components/app/ui-bits";
 import {useWorkspace} from "@/lib/workspace";
 import {canEdit,useSAAccess} from "@/lib/sa-access";
-import {acknowledgeStaffMessage,hideStaffMessage,listStaffInbox,listStaffParticipants,purgeOwnStaffMessage,type InboxMessage} from "@/lib/staff-messages";
+import {acknowledgeStaffMessage,hideStaffMessage,listStaffInbox,listStaffParticipants,purgeReceivedStaffMessages,type InboxMessage} from "@/lib/staff-messages";
 
-export function StaffInbox({targetMessageId}:{targetMessageId?:string|undefined}={}){
+export function StaffInbox({targetMessageId,view="gauti",onBusyChange}:{targetMessageId?:string;view?:"gauti"|"trash";onBusyChange?:(busy:boolean)=>void}={}){
  const {session}=useWorkspace();const org=session.organization.id;
  useSAAccess();
  const canModify=canEdit("messages");
@@ -15,13 +15,14 @@ export function StaffInbox({targetMessageId}:{targetMessageId?:string|undefined}
  const [loadedScope,setLoadedScope]=useState("");
  const loadEpoch=useRef(0);
  const [participantNames,setParticipantNames]=useState<Map<string,string>>(new Map());
- const [view,setView]=useState<"gauti"|"trash">("gauti");
  const scopeKey=org+":"+session.user.id+":"+view,items=loadedScope===scopeKey?rawItems:[];
  const [marked,setMarked]=useState<string[]>([]);
  const [selectedReceived,setSelectedReceived]=useState<string[]>([]);
  const [confirmBulkHide,setConfirmBulkHide]=useState(false);
  const [purgeConfirm,setPurgeConfirm]=useState(false);
  const [busy,setBusy]=useState("");
+ const busyRef=useRef(false);const [success,setSuccess]=useState("");
+ useEffect(()=>{onBusyChange?.(!!busy);return()=>onBusyChange?.(false);},[busy,onBusyChange]);
  const [error,setError]=useState("");
  const [swiped,setSwiped]=useState<string|null>(null);
  const [toHide,setToHide]=useState<InboxMessage|null>(null);
@@ -38,7 +39,6 @@ export function StaffInbox({targetMessageId}:{targetMessageId?:string|undefined}
    ]);
    if(requestId!==loadEpoch.current)return;
    setItems(inbox);setLoadedScope(scopeKey);setLoaded(true);setParticipantNames(new Map(participants.map(p=>[p.userId,p.name])));
-   setError("");
   }
   catch(e){if(requestId!==loadEpoch.current)return;setLoaded(false);if(e instanceof Error&&/\b(401|403)\b/.test(e.message))setItems([]);setError(e instanceof Error?e.message:"Pranešimų nepavyko įkelti")}
  },[org,view,scopeKey]);
@@ -46,7 +46,7 @@ export function StaffInbox({targetMessageId}:{targetMessageId?:string|undefined}
   void load();
   // Keep the inbox fresh without an explicit refresh button. Follow focus,
   // same-device message events, and a bounded foreground polling fallback.
-  const refresh=()=>{if(document.visibilityState==="visible")void load()};
+  const refresh=()=>{if(document.visibilityState==="visible"&&!busyRef.current)void load()};
   const timer=window.setInterval(refresh,15000);
   window.addEventListener("focus",refresh);
   window.addEventListener("sa-message-updated",refresh);
@@ -72,6 +72,7 @@ export function StaffInbox({targetMessageId}:{targetMessageId?:string|undefined}
     .catch(e=>setError(e instanceof Error?e.message:"Nepavyko pažymėti pranešimo perskaitytu"));
  },[org,targetMessageId,view,items,load]);
  const refreshed=async()=>{await load();window.dispatchEvent(new Event("sa-message-updated"))};
+ const visibleMarked=marked.filter(id=>items.some(x=>x.receipt.id===id));
  const ack=async(item:InboxMessage,reply?: "sutinku"|"nesutinku")=>{
   if(!org||busy)return;
   setBusy(item.receipt.id);setError("");
@@ -97,9 +98,6 @@ export function StaffInbox({targetMessageId}:{targetMessageId?:string|undefined}
   catch(e){setError(e instanceof Error?e.message:"Nepavyko atkurti")}
   finally{setBusy("")}
  };
- const changeView=(next:"gauti"|"trash")=>{
-  ++loadEpoch.current;setItems([]);setLoaded(false);setView(next);setMarked([]);setSelectedReceived([]);setSwiped(null);setUndo(null);setError("");
- };
  const moveSelectedToTrash=async()=>{
   if(!org||busy||!selectedReceived.length)return;
   setBusy("move-bulk");setError("");
@@ -116,24 +114,21 @@ export function StaffInbox({targetMessageId}:{targetMessageId?:string|undefined}
   }finally{setBusy("")}
  };
  const restoreSelected=async()=>{
-  if(!org||busy||!marked.length)return;const ids=[...marked];let restored=0;setBusy("restore-bulk");setError("");
+  if(!org||busy||!marked.length)return;const ids=[...visibleMarked];let restored=0;setBusy("restore-bulk");setError("");
   try{for(const id of ids){await hideStaffMessage(org,id,false);restored++;}setMarked([]);await refreshed();}
   catch(e){setMarked([]);await refreshed();setError((e instanceof Error?e.message:"Atkurti nepavyko")+" ("+restored+"/"+ids.length+")");}
   finally{setBusy("");}
  };
  const permanentlyRemove=async()=>{
-  if(!org||busy||!marked.length)return;
-  const ids=[...marked];setBusy("purging");setError("");
+  if(!org||busy||busyRef.current)return;
+  const ids=items.map(x=>x.receipt.id).filter(id=>marked.includes(id));if(!ids.length)return;
+  busyRef.current=true;setBusy("purging");setError("");setSuccess("");
   let removed=0;
   try{
-   for(const id of ids){await purgeOwnStaffMessage(org,id);removed++;}
-   setMarked([]);setPurgeConfirm(false);await refreshed();
-  }catch(e){
-   setPurgeConfirm(false);setMarked([]);
-   setError((e instanceof Error?e.message:"Trinti nepavyko")+
-    (removed?" ("+removed+" iš "+ids.length+" pašalinta)":""));
-   await refreshed();
-  }finally{setBusy("")}
+   for(let i=0;i<ids.length;i+=50){const chunk=ids.slice(i,i+50);await purgeReceivedStaffMessages(org,chunk);removed+=chunk.length;}
+   setMarked([]);setSuccess("Visam laikui pašalinta tik jūsų paskyroje: "+removed);
+  }catch(e){setError((e instanceof Error?e.message:"Trinti nepavyko")+" (patvirtinta "+removed+" iš "+ids.length+")");}
+  finally{setPurgeConfirm(false);await load();window.dispatchEvent(new Event("sa-message-updated"));busyRef.current=false;setBusy("");}
  };
  const onStart=(e:TouchEvent<HTMLDivElement>,id:string)=>{
   const point=e.changedTouches[0];if(point)touch.current={id,x:point.clientX,y:point.clientY};
@@ -171,17 +166,9 @@ export function StaffInbox({targetMessageId}:{targetMessageId?:string|undefined}
    </article>)}
  </section>;
  return <section className="space-y-3">
-  <div className="flex items-center justify-between gap-2">
-   <h2 className="text-lg font-bold">{view==="trash"?"Pranešimų šiukšlinė":"Gauti pranešimai"}</h2>
-   <div className="flex items-center gap-2">
-    <Button type="button" size="sm" variant="outline"
-     aria-label={view==="trash"?"Grįžti į gautus pranešimus":"Atidaryti pranešimų šiukšlinę"}
-     onClick={()=>changeView(view==="trash"?"gauti":"trash")}>
-     {view==="trash"?<><Inbox className="size-4"/> Gauti</>:<Trash2 className="size-4"/>}
-    </Button>
-   </div>
-  </div>
+  {view==="gauti"&&<h2 className="flex items-center gap-2 text-lg font-bold"><Inbox className="size-5"/> Gautos žinutės ({items.length})</h2>}
   {error&&<div role="alert" className="text-sm text-destructive">{error} <Button size="sm" variant="outline" onClick={()=>void load()}>Bandyti dar kartą</Button></div>}
+  {success&&<p role="status" className="text-sm text-primary">{success}</p>}
   {view==="gauti"&&undo&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/50 p-3 text-sm" role="status">
    <span>Pranešimas „{undo.title}“ paslėptas tik tavo sąraše.</span>
    <Button variant="outline" size="sm" disabled={!!busy} onClick={()=>void restore()}><Undo2 className="size-4"/> Atkurti</Button>
@@ -198,17 +185,17 @@ export function StaffInbox({targetMessageId}:{targetMessageId?:string|undefined}
     <Trash2 className="size-4"/> Į šiukšlinę ({selectedReceived.length})
    </Button>
   </div>}
-  {view==="trash"&&items.length>0&&<div className="flex flex-wrap items-center gap-3 rounded-xl border p-3">
+  {view==="trash"&&items.length>0&&<div className="space-y-3 rounded-xl border bg-muted/40 p-3">
+   <h2 className="flex items-center gap-2 font-semibold"><Trash2 className="size-5"/> Šiukšliadėžės valdymas</h2>
    <label className="flex items-center gap-2 text-sm">
-    <input type="checkbox" checked={marked.length===items.length}
+    <input type="checkbox" disabled={!!busy} checked={items.length>0&&visibleMarked.length===items.length}
      onChange={e=>setMarked(e.target.checked?items.map(x=>x.receipt.id):[])}/>
     Pažymėti visus ({items.length})
    </label>
-   <Button size="sm" variant="outline" disabled={!!busy||!marked.length} onClick={()=>void restoreSelected()}><Undo2 className="size-4"/> Atkurti pažymėtus ({marked.length})</Button>
-   <Button size="sm" variant="destructive" disabled={!!busy||!marked.length} onClick={()=>setPurgeConfirm(true)}>
-    <Trash2 className="size-4"/> Ištrinti pažymėtus visam laikui ({marked.length})
-   </Button>
+   <div className="grid grid-cols-2 gap-2"><Button className="h-auto min-h-11 whitespace-normal px-2 py-2" size="sm" variant="outline" disabled={!!busy||!visibleMarked.length} onClick={()=>void restoreSelected()}><Undo2 className="size-4 shrink-0"/> Atkurti pažymėtus ({visibleMarked.length})</Button>
+   <Button className="h-auto min-h-11 whitespace-normal px-2 py-2" size="sm" variant="destructive" disabled={!!busy||!visibleMarked.length} onClick={()=>setPurgeConfirm(true)}><Trash2 className="size-4 shrink-0"/> Ištrinti visam laikui ({visibleMarked.length})</Button></div>
   </div>}
+  {view==="trash"&&<h2 className="flex items-center gap-2 font-bold"><Trash2 className="size-5"/> Ištrintos žinutės ({items.length})</h2>}
   {!error&&!loaded&&<p role="status" className="text-sm text-muted-foreground">Kraunami pranešimai…</p>}
   {!error&&loaded&&items.length===0?<p className="rounded-xl border p-6 text-sm text-muted-foreground">{view==="trash"?"Šiukšlinė tuščia.":"Šiuo metu pranešimų nėra."}</p>:
    items.map(({message,receipt})=><div key={receipt.id} className="relative overflow-hidden rounded-xl"
@@ -225,7 +212,7 @@ export function StaffInbox({targetMessageId}:{targetMessageId?:string|undefined}
      <div className="flex flex-wrap items-center justify-between gap-2">
       <div className="flex min-w-0 items-center gap-2">
        <input type="checkbox" aria-label={"Pažymėti "+message.title}
-        checked={view==="trash"?marked.includes(receipt.id):selectedReceived.includes(receipt.id)}
+        disabled={!!busy} checked={view==="trash"?visibleMarked.includes(receipt.id):selectedReceived.includes(receipt.id)}
         onChange={e=>{
          if(view==="trash")setMarked(prev=>e.target.checked?[...prev,receipt.id]:prev.filter(x=>x!==receipt.id));
          else setSelectedReceived(prev=>e.target.checked?[...prev,receipt.id]:prev.filter(x=>x!==receipt.id));
@@ -233,7 +220,7 @@ export function StaffInbox({targetMessageId}:{targetMessageId?:string|undefined}
        <h3 className="font-semibold">{message.title}</h3>
       </div>
       <span className={"rounded-full px-2 py-1 text-xs "+(receipt.read_at?"bg-muted":"bg-primary/10 text-primary")}>
-       {receipt.response?receipt.response==="sutinku"?"Sutiko":"Nesutiko":receipt.read_at?"Perskaityta":"Nauja"}
+       {view==="trash"?"Ištrinta":receipt.response?receipt.response==="sutinku"?"Sutiko":"Nesutiko":receipt.read_at?"Perskaityta":"Nauja"}
       </span>
      </div>
      <p className="mt-2 text-xs text-muted-foreground">Nuo: <strong>{participantNames.get(message.sender_id)||"Paskyra "+message.sender_id.slice(0,8)}</strong> · Kam: man</p>
@@ -273,7 +260,7 @@ export function StaffInbox({targetMessageId}:{targetMessageId?:string|undefined}
    title={"Ar tikrai norite perkelti "+selectedReceived.length+" pasirinktus pranešimus į šiukšlinę?"}
    text={"Pažymėta pranešimų: "+selectedReceived.length+". Pasirinktos žinutės bus paslėptos tik jūsų gautų pranešimų sąraše. Šiukšlinėje jas galima atkurti. Kiti gavėjai nepaveikiami."}
    confirmLabel="Į šiukšlinę" onConfirm={()=>void moveSelectedToTrash()}/>
-  <Confirm open={purgeConfirm} onOpenChange={setPurgeConfirm} title={"Galutinai ištrinti "+marked.length+" pranešimų?"}
+  <Confirm open={purgeConfirm} onOpenChange={setPurgeConfirm} busy={!!busy} title={"Galutinai ištrinti "+visibleMarked.length+" pranešimų?"}
    text="Šių asmeninių pranešimų kopijų atkurti nebegalėsite. Bus pašalinta tik jūsų kopija. Siuntėjo istorija ir kitų gavėjų kopijos išliks. Bendri duomenys išvalomi, kai jų nebereikia nė vienam dalyviui."
    confirmLabel="Taip, ištrinti visam laikui" onConfirm={()=>void permanentlyRemove()}/>
  </section>;

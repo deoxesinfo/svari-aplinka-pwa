@@ -11,6 +11,7 @@ export function messageCommand(v){
   return {...v,title,body};
  }
  if(["hide_sent","restore_sent","purge_sent"].includes(v.action)&&exact(v,v.action==="purge_sent"?["action","ids","confirmed"]:["action","ids"])&&(v.action!=="purge_sent"||v.confirmed===true)&&Array.isArray(v.ids)&&v.ids.length>=1&&v.ids.length<=100&&v.ids.every(messageId)&&new Set(v.ids).size===v.ids.length)return v;
+ if(v.action==="purge_received"&&exact(v,["action","ids","confirmed"])&&v.confirmed===true&&Array.isArray(v.ids)&&v.ids.length>=1&&v.ids.length<=50&&v.ids.every(messageId)&&new Set(v.ids).size===v.ids.length)return v;
  if(!messageId(v.id))throw Error("MESSAGE_INVALID");
  if(v.action==="thread_reply"&&exact(v,["action","id","side","requestId","text"])&&messageId(v.requestId)&&["sender","recipient"].includes(v.side)&&typeof v.text==="string"&&v.text.trim().length>0&&v.text.trim().length<=300)return {...v,text:v.text.trim()};
  if(v.action==="thread_read"&&exact(v,["action","id","side","ids"])&&["sender","recipient"].includes(v.side)&&Array.isArray(v.ids)&&v.ids.length>=1&&v.ids.length<=4&&v.ids.every(messageId)&&new Set(v.ids).size===v.ids.length)return v;

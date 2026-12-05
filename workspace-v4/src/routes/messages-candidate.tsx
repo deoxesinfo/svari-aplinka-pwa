@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useMemo,useRef,useState,type FormEvent} from "react";
-import {Send,Clock,MessageSquare,Trash2,Undo2,Inbox} from "lucide-react";
+import {Send,Clock,MessageSquare,Trash2,Undo2,ArrowLeft} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {vilniusInstant} from "@/lib/vilnius-time.mjs";
 import {safeDiagnosticCode,pushDeliveryLabel} from "@/lib/push-diagnostics.mjs";
@@ -48,9 +48,12 @@ export function MessagesCandidate(){
  const hideLock=useRef(false);
  const removable=messages.filter(m=>m.sender_id===session.user.id&&Date.parse(m.scheduled_for)<=Date.now()).map(m=>m.id);
  const marked=markedSent.filter(id=>removable.includes(id));
- const [tab,setTab]=useState<"gauti"|"kurti"|"issiusti">(search.tab||"gauti");
+ const [tab,setTab]=useState<"gauti"|"kurti"|"issiusti"|"trash">(search.tab||"gauti");
+ const [trashSide,setTrashSide]=useState<"gauti"|"issiusti">("gauti");
+ const [inboxBusy,setInboxBusy]=useState(false);
+ const previousTab=useRef<"gauti"|"kurti"|"issiusti">("gauti");
  const pendingSend=useRef<{key:string;id:string}|null>(null);
- useEffect(()=>{if(search.tab)setTab(search.tab);if(search.tab==="issiusti"&&search.message)setSentView("sent");},[search.tab,search.message]);
+ useEffect(()=>{if(search.tab){setTab(search.tab);setSentView("sent");}},[search.tab,search.message]);
  // Deep links only select items already visible through existing RLS policies.
  useEffect(()=>{
   if(tab!=="issiusti"||!search.message||!messages.some(m=>m.id===search.message))return;
@@ -89,6 +92,7 @@ export function MessagesCandidate(){
   };
  },[tab,canSend,refresh,sending]);
  const changeSentView=(next:"sent"|"trash")=>{++loadEpoch.current;setSentView(next);setMarkedSent([]);setError("");setSuccess("");};
+ const navigate=(next:"gauti"|"kurti"|"issiusti"|"trash")=>{if(inboxBusy||hidingSent||sending)return;if(next==="trash"){if(tab!=="trash")previousTab.current=tab;setTrashSide(tab==="issiusti"?"issiusti":"gauti");changeSentView("trash");}else changeSentView("sent");setTab(next);};
  const hideSent=async(restore=false)=>{
   if(!canSend||hideLock.current||!marked.length)return;
   hideLock.current=true;setHidingSent(true);setError("");setSuccess("");
@@ -118,14 +122,19 @@ export function MessagesCandidate(){
  };
  if(!org)return <div className="p-4">Pranešimai prieinami tik prisijungus prie įmonės paskyros.</div>;
  return <div className="space-y-6">
-  <PageHeader title="Pranešimai" subtitle={canSend?"Asmeninės žinutės, planavimas ir gavėjų būsenos":"Gauti įmonės pranešimai"}/>
+  <PageHeader title={tab==="trash"&&canSend?"Šiukšliadėžė":"Pranešimai"} subtitle={tab==="trash"&&canSend?"Ištrintos žinutės":canSend?"Asmeninės žinutės, planavimas ir gavėjų būsenos":"Gauti įmonės pranešimai"}/>
   {canSend&&<>
-   <div className="grid grid-cols-3 gap-2" role="tablist" aria-label="Pranešimų skiltys">
-    {([["gauti","Gauti"],["kurti","Kurti"],["issiusti","Išsiųsti"]] as const).map(([key,label])=><button
-     key={key} type="button" role="tab" aria-selected={tab===key} onClick={()=>{setTab(key);if(key==="issiusti")void refresh()}}
-     className={"min-h-11 rounded-lg border px-2 text-sm font-semibold "+(tab===key?"border-primary bg-primary text-primary-foreground":"bg-card")}>{label}</button>)}
-   </div>
-   {tab==="gauti"&&<StaffInbox targetMessageId={search.tab==="gauti"?search.message:undefined}/>}
+   {tab==="trash"?<>
+    <Button type="button" variant="outline" disabled={inboxBusy||hidingSent} onClick={()=>navigate(previousTab.current)}><ArrowLeft className="size-4"/> Grįžti į žinutes</Button>
+    <div className="grid grid-cols-2 gap-2" role="tablist" aria-label="Šiukšliadėžės skiltys">
+     {([["gauti","Gautos ištrintos"],["issiusti","Išsiųstos ištrintos"]] as const).map(([key,label])=><button key={key} type="button" role="tab" disabled={inboxBusy||hidingSent} aria-selected={trashSide===key} onClick={()=>{setTrashSide(key);setMarkedSent([]);setError("");setSuccess("");}} className={"min-h-11 rounded-lg border px-2 text-sm font-semibold "+(trashSide===key?"border-primary bg-primary text-primary-foreground":"bg-card")}>{label}</button>)}
+    </div>
+   </>:<div className="grid grid-cols-4 gap-1 sm:gap-2" role="tablist" aria-label="Pranešimų skiltys">
+    {([["gauti","Gauti"],["kurti","Kurti"],["issiusti","Išsiųsti"],["trash","Šiukšliadėžė"]] as const).map(([key,label])=><button
+     key={key} type="button" role="tab" disabled={inboxBusy||hidingSent||sending} aria-selected={tab===key} onClick={()=>navigate(key)}
+     className={"min-h-11 min-w-0 rounded-lg border px-1 text-[11px] min-[420px]:text-xs sm:px-2 sm:text-sm font-semibold "+(tab===key?"border-primary bg-primary text-primary-foreground":"bg-card")}>{label}</button>)}
+   </div>}
+   {(tab==="gauti"||tab==="trash"&&trashSide==="gauti")&&<StaffInbox key={tab} view={tab==="trash"?"trash":"gauti"} onBusyChange={setInboxBusy} targetMessageId={tab==="gauti"&&search.tab==="gauti"?search.message:undefined}/>}
    {tab==="kurti"&&<section className="rounded-xl border bg-card p-4 sm:p-6">
     <h2 className="mb-4 flex items-center gap-2 text-lg font-bold"><Send className="size-5"/> Naujas pranešimas</h2>
     <form className="space-y-4" onSubmit={e=>void send(e)}>
@@ -176,12 +185,13 @@ export function MessagesCandidate(){
      <p className="text-xs text-muted-foreground">Gavėjas žinutę matys PWA pranešimų skiltyje. Suplanuotos žinutės iki nustatyto laiko nerodomos. Telefono Push siuntimo būsena rodoma prie gavėjo; paslaugos priėmimas dar nepatvirtina gavimo telefone.</p>
     </form>
    </section>}
-   {tab==="issiusti"&&<section className="space-y-3">
-    <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="flex items-center gap-2 text-lg font-bold"><MessageSquare className="size-5"/> {sentView==="trash"?"Išsiųstų pranešimų šiukšlinė":"Išsiųsti ir suplanuoti"}</h2><Button type="button" variant="outline" size="sm" disabled={hidingSent} onClick={()=>changeSentView(sentView==="trash"?"sent":"trash")}>{sentView==="trash"?<><Inbox className="size-4"/> Išsiųsti</>:<><Trash2 className="size-4"/> Šiukšlinė</>}</Button></div>
+   {(tab==="issiusti"||tab==="trash"&&trashSide==="issiusti")&&<section className="space-y-3">
+    {sentView==="sent"&&<h2 className="flex items-center gap-2 text-lg font-bold"><MessageSquare className="size-5"/> Išsiųsti ir suplanuoti</h2>}
     {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
     {success&&<p role="status" className="text-sm text-primary">{success}</p>}
-    {removable.length>0&&<div className="flex flex-wrap items-center gap-3 rounded-xl border p-3"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={removable.every(id=>marked.includes(id))} disabled={hidingSent} onChange={e=>setMarkedSent(e.target.checked?removable:[])}/> Pažymėti visus ({removable.length})</label>{sentView==="trash"&&<Button type="button" variant="outline" size="sm" disabled={hidingSent||!marked.length} onClick={()=>void hideSent(true)}><Undo2 className="size-4"/> Atkurti ({marked.length})</Button>}<Button type="button" variant={sentView==="trash"?"destructive":"outline"} size="sm" disabled={hidingSent||!marked.length} onClick={()=>setConfirmSent(true)}><Trash2 className="size-4"/> {sentView==="trash"?"Ištrinti visam laikui":"Į šiukšlinę"} ({marked.length})</Button></div>}
+    {removable.length>0&&<div className={"flex flex-wrap items-center gap-3 rounded-xl border p-3 "+(sentView==="trash"?"bg-muted/40":"")} >{sentView==="trash"&&<h2 className="flex w-full items-center gap-2 font-semibold"><Trash2 className="size-5"/> Šiukšliadėžės valdymas</h2>}<label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={removable.every(id=>marked.includes(id))} disabled={hidingSent} onChange={e=>setMarkedSent(e.target.checked?removable:[])}/> Pažymėti visus ({removable.length})</label>{sentView==="trash"&&<Button type="button" variant="outline" size="sm" disabled={hidingSent||!marked.length} onClick={()=>void hideSent(true)}><Undo2 className="size-4"/> Atkurti ({marked.length})</Button>}<Button type="button" variant={sentView==="trash"?"destructive":"outline"} size="sm" disabled={hidingSent||!marked.length} onClick={()=>setConfirmSent(true)}><Trash2 className="size-4"/> {sentView==="trash"?"Ištrinti visam laikui":"Į šiukšlinę"} ({marked.length})</Button></div>}
     <Confirm open={confirmSent} onOpenChange={v=>{if(!hidingSent)setConfirmSent(v)}} title={(sentView==="trash"?"Galutinai ištrinti ":"Perkelti į šiukšlinę ")+marked.length+" išsiųstus pranešimus?"} text={sentView==="trash"?"Jūsų kopijos atkurti nebegalėsite. Gavėjų kopijos ir jų pokalbio istorija išliks. Bendri duomenys pašalinami tik kai jų nebereikia nė vienam dalyviui.":"Pranešimai bus perkelti tik į jūsų šiukšlinę. Gavėjų kopijos ir suplanuoti pranešimai nepaveikiami."} confirmLabel={sentView==="trash"?"Ištrinti visam laikui":"Į šiukšlinę"} busy={hidingSent} onConfirm={()=>void hideSent()}/>
+    {sentView==="trash"&&<h2 className="flex items-center gap-2 font-bold"><Trash2 className="size-5"/> Ištrintos žinutės ({messages.length})</h2>}
     {messages.length===0?<p className="rounded-xl border p-4 text-sm text-muted-foreground">{sentView==="trash"?"Šiukšlinė tuščia.":"Pranešimų istorija tuščia."}</p>:
      messages.map(m=>{
       const own=receipts.filter(r=>r.message_id===m.id);
@@ -190,7 +200,7 @@ export function MessagesCandidate(){
        className={"rounded-xl border bg-card p-4 "+(search.message===m.id?"ring-2 ring-primary/50":"")}>
        <div className="flex flex-wrap items-start justify-between gap-2">
         <label className="flex min-w-0 items-center gap-2">{removable.includes(m.id)&&<input type="checkbox" aria-label={"Pažymėti "+m.title} checked={marked.includes(m.id)} disabled={hidingSent} onChange={e=>setMarkedSent(prev=>e.target.checked?[...new Set([...prev,m.id])]:prev.filter(id=>id!==m.id))}/>}<strong>{m.title}</strong></label>
-        <span className="rounded-full bg-muted px-2 py-1 text-xs">{delivered?"Išsiųsta programėlėje":"Suplanuota"}</span>
+        <span className="rounded-full bg-muted px-2 py-1 text-xs">{sentView==="trash"?"Ištrinta":delivered?"Išsiųsta programėlėje":"Suplanuota"}</span>
        </div>
        <p className="mt-2 text-xs text-muted-foreground">Nuo: <strong>{labels.get(m.sender_id)||"Paskyra "+m.sender_id.slice(0,8)}</strong></p>
        <p className="mt-1 text-xs text-muted-foreground">Kam: <strong>{own.map(r=>labels.get(r.recipient_id)||"Paskyra "+r.recipient_id.slice(0,8)).join(", ")||"Gavėjų įrašų nėra"}</strong></p>

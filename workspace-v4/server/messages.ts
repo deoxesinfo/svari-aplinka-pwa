@@ -8,7 +8,7 @@ import {queueMessagePush,queueThreadPush} from "./message-push.mjs";
 import {messagePushFields,THREAD_PUSH_JOIN,THREAD_PUSH_STATUS} from "./message-push-status.mjs";
 import {pushFailureCode} from "./web-push.mjs";
 import {messageCommand,messageReadQuery} from "./message-contract.mjs";
-import {senderHidden,senderPurged,senderTrash,senderMailboxSql,archivedReadSql} from "./message-mailbox.mjs";
+import {senderHidden,senderPurged,senderTrash,senderMailboxSql,archivedReadSql,recipientPurgeSql,confirmedMailboxIds} from "./message-mailbox.mjs";
 const fail=(s:number,code:string)=>json(s,{ok:false,code});
 const nowSql="strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 const due="coalesce(m.scheduled_for,m.created_at)<="+nowSql;
@@ -111,12 +111,12 @@ export async function messages(ctx:any){
  if(["hide_sent","restore_sent","purge_sent"].includes(v.action)){
   if(!canEdit)return fail(403,"MESSAGE_EDIT_DENIED");
   const q=senderMailboxSql(actor,edit,due,v.action,v.ids,new Date().toISOString());
-  const result=await writeMailboxStatement(db,stmt(q.sql,q.args));
+  const result=await writeMailboxStatement(db,stmt(q.sql+(v.action==="purge_sent"?" RETURNING message_id":""),q.args));
   if(result.success!==true)return fail(409,"MESSAGE_STATE_CONFLICT");
   if(v.action==="hide_sent"){
    const confirmed=await rows(actor+"SELECT h.message_id AS id FROM actor a JOIN sa_message_sender_hidden h ON h.organization_id=a.organizationId AND h.sender_id=a.userId WHERE "+edit+" AND h.purged_at IS NULL AND h.message_id IN (SELECT value FROM json_each(?))",[JSON.stringify(v.ids)],100);
    if(confirmed.length!==v.ids.length)return fail(409,"MESSAGE_STATE_CONFLICT");
-  }else if(result.meta?.changes!==v.ids.length)return fail(409,"MESSAGE_STATE_CONFLICT");
+  }else if(v.action==="purge_sent"?!confirmedMailboxIds(result,v.ids,"message_id"):result.meta?.changes!==v.ids.length)return fail(409,"MESSAGE_STATE_CONFLICT");
   return ok({ids:v.ids});
  }
  if(v.action==="thread_reply"||v.action==="thread_read"){
@@ -150,13 +150,14 @@ export async function messages(ctx:any){
  const permission=["hide","purge"].includes(v.action)?edit:view;
  const own="r.id=? AND EXISTS(SELECT 1 FROM actor a WHERE a.organizationId=r.organization_id AND a.userId=r.recipient_id AND "+permission+") AND EXISTS(SELECT 1 FROM sa_staff_messages m WHERE m.organization_id=r.organization_id AND m.id=r.message_id AND m.deleted_at IS NULL AND "+due+")";
  const time=new Date().toISOString();
- if(v.action==="purge"){
-  const guard=own+" AND r.hidden_at IS NOT NULL";
-  const audit=actor+"INSERT INTO sa_staff_message_purge_audit(id,organization_id,message_id,recipient_id,read_at,response,responded_at,replied_at,purged_at) SELECT r.id,r.organization_id,r.message_id,r.recipient_id,r.read_at,r.response,r.responded_at,r.replied_at,? FROM sa_staff_message_receipts r WHERE "+guard;
-  const del=actor+"DELETE FROM sa_staff_message_receipts AS r WHERE "+guard+" AND EXISTS(SELECT 1 FROM sa_staff_message_purge_audit t WHERE t.id=r.id AND t.organization_id=r.organization_id AND t.recipient_id=r.recipient_id AND t.message_id=r.message_id)";
-  const out=await writeMailboxBatch(db,[stmt(audit,[time,v.id]),stmt(del,[v.id])]);
-  if(!Array.isArray(out)||out.length!==2||out.some((r:any)=>r.success!==true||r.meta?.changes!==1))return fail(409,"MESSAGE_PURGE_UNCONFIRMED");
-  return ok({id:v.id});
+ if(v.action==="purge"||v.action==="purge_received"){
+  if(!canEdit)return fail(403,"MESSAGE_EDIT_DENIED");
+  stage="purge";
+  const ids=v.action==="purge"?[v.id]:v.ids;
+  const queries=recipientPurgeSql(actor,edit,due,ids,time);
+  const out=await writeMailboxBatch(db,queries.map(q=>stmt(q.sql,q.args)));
+  if(!Array.isArray(out)||out.length!==2||out.some(r=>!confirmedMailboxIds(r,ids)))return fail(409,"MESSAGE_PURGE_UNCONFIRMED");
+  return ok(v.action==="purge"?{id:v.id}:{ids});
  }
  let set:string,extra:string,args:any[];
  if(v.action==="ack"){set="read_at=coalesce(read_at,?)";args=[time];extra=" AND r.hidden_at IS NULL";if(v.response!==null){set+=",response=?,responded_at=?";args.push(v.response,time);extra+=" AND r.response IS NULL AND EXISTS(SELECT 1 FROM sa_staff_messages m WHERE m.organization_id=r.organization_id AND m.id=r.message_id AND m.kind='response')";}}

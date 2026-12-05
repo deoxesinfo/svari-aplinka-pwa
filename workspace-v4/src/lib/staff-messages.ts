@@ -20,6 +20,10 @@ export async function acknowledgeStaffMessage(org:string,id:string,reply?:"sutin
 export async function replyToStaffMessage(org:string,id:string,text:string){await mutate(org,id,{action:"reply",id,text});}
 export async function hideStaffMessage(org:string,id:string,hide=true){await mutate(org,id,{action:"hide",id,hide});}
 export async function purgeOwnStaffMessage(org:string,id:string){await mutate(org,id,{action:"purge",id,confirmed:true});}
+export async function purgeReceivedStaffMessages(org:string,ids:string[]){
+ const r=await api(org,undefined,{action:"purge_received",ids,confirmed:true});
+ if(!Array.isArray(r.ids)||JSON.stringify([...r.ids].sort())!==JSON.stringify([...ids].sort()))throw Error("Pašalinimas nepatvirtintas. Bandykite dar kartą.");
+}
 
 async function mutateSentStaffMessages(org:string,ids:string[],action:"hide_sent"|"restore_sent"|"purge_sent"){const r=await api(org,undefined,{action,ids,...(action==="purge_sent"?{confirmed:true}:{})});if(!Array.isArray(r.ids)||JSON.stringify([...r.ids].sort())!==JSON.stringify([...ids].sort()))throw Error("Veiksmas nepatvirtintas. Atnaujinkite sąrašą.");}
 export const hideSentStaffMessages=(org:string,ids:string[])=>mutateSentStaffMessages(org,ids,"hide_sent");
