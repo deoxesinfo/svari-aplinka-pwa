@@ -4,13 +4,13 @@ import {json,cookieValue,sha256} from "../../server/sa-v3-access.ts";
 import {CURRENT_ACCESS_SQL} from "../../server/sa-v3-current-access.ts";
 import {sameOriginPost} from "../../server/security/request-origin.ts";
 import {staffPreviewEnabled,staffEligibility} from "./staff-preview-guard.ts";
-import {queueMessagePush,queueThreadPush,queueQuickAnswerPush} from "./message-push.mjs";
+import {queueMessagePush,queueThreadPush,dispatchQuickAnswerPush} from "./message-push.mjs";
 import {messagePushFields,THREAD_PUSH_JOIN,THREAD_PUSH_STATUS} from "./message-push-status.mjs";
 import {pushFailureCode} from "./web-push.mjs";
 import {messageCommand,messageReadQuery} from "./message-contract.mjs";
 import {isQuickKind} from "../src/lib/quick-replies.mjs";
 import {quickReplyReady} from "../../server/security/quick-reply-schema.mjs";
-import {quickAnswerSql} from "./quick-answer.mjs";
+import {quickAnswerSql,quickAnswerEnqueueSql} from "./quick-answer.mjs";
 import {senderHidden,senderPurged,senderTrash,senderMailboxSql,archivedReadSql,recipientPurgeSql,confirmedMailboxIds} from "./message-mailbox.mjs";
 const fail=(s:number,code:string)=>json(s,{ok:false,code});
 const nowSql="strftime('%Y-%m-%dT%H:%M:%fZ','now')";
@@ -159,9 +159,10 @@ export async function messages(ctx:any){
  if(v.action==="quick_answer"){
   if(!quick)return fail(503,"QUICK_REPLY_SCHEMA_REQUIRED");
   const q=quickAnswerSql(actor,view,due,v.id,v.kind,v.answer,time);
-  const result=await writeMailboxStatement(db,stmt(q.sql,q.args));
-  if(!confirmedMailboxIds(result,[v.id]))return fail(409,"MESSAGE_STATE_CONFLICT");
-  const push=await queueQuickAnswerPush(ctx,org,v.id);
+  const event=quickAnswerEnqueueSql(org,v.id,time);
+  const result=await writeMailboxBatch(db,[stmt(q.sql,q.args),db.prepare(event.sql).bind(...event.args)]);
+  if(!confirmedMailboxIds(result[0],[v.id]))return fail(409,"MESSAGE_STATE_CONFLICT");
+  const push=dispatchQuickAnswerPush(ctx,org,v.id,result[1].meta?.changes===1);
   return ok({id:v.id,push});
  }
  if(v.action==="purge"||v.action==="purge_received"){

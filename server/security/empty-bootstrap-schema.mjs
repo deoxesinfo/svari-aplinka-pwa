@@ -1,5 +1,6 @@
 // Only exact reviewed schema generations; never adopt existing account data.
 import {RELEASE_NOTICE_OBJECTS,RELEASE_NOTICE_SCHEMA} from "./release-notice-schema.mjs";
+import {QUICK_REPLY_SCHEMA,quickReplyReady} from "./quick-reply-schema.mjs";
 const VERSIONS7="(SELECT count(*) FROM sa_schema_versions)=7 AND (SELECT count(*) FROM sa_schema_versions WHERE version IN ('0001','0002','0003','0004','0005','0006','0007'))=7";
 const VERSIONS8="(SELECT count(*) FROM sa_schema_versions)=8 AND (SELECT count(*) FROM sa_schema_versions WHERE version IN ('0001','0002','0003','0004','0005','0006','0007','0008'))=8";
 const VERSIONS9="(SELECT count(*) FROM sa_schema_versions)=9 AND (SELECT count(*) FROM sa_schema_versions WHERE version IN ('0001','0002','0003','0004','0005','0006','0007','0008','0009'))=9";
@@ -27,6 +28,8 @@ export const MAILBOX_RAW_COLUMNS="((SELECT count(*) FROM pragma_table_info('sa_m
 export const EMPTY_BOOTSTRAP_12=EMPTY_BOOTSTRAP_11.replace(VERSIONS11,VERSIONS12)+" AND "+MAILBOX_OBJECTS+"=6 AND "+MAILBOX_EXPECTED+"=6 AND "+MAILBOX_COLUMNS+"=4 AND NOT EXISTS(SELECT 1 FROM sa_staff_message_purge_audit)";
 const VERSIONS13="(SELECT count(*) FROM sa_schema_versions)=13 AND (SELECT count(*) FROM sa_schema_versions WHERE version IN ('0001','0002','0003','0004','0005','0006','0007','0008','0009','0010','0011','0012','0013'))=13";
 export const EMPTY_BOOTSTRAP_13=EMPTY_BOOTSTRAP_12.replace(VERSIONS12,VERSIONS13)+" AND "+RELEASE_NOTICE_SCHEMA+" AND NOT EXISTS(SELECT 1 FROM sa_release_notice_acknowledgements)";
+const VERSIONS14=VERSIONS13.replace("=13 AND","=14 AND").replace("\x270013\x27))=13","\x270013\x27,\x270014\x27))=14");
+export const EMPTY_BOOTSTRAP_14=EMPTY_BOOTSTRAP_13.replace(VERSIONS13,VERSIONS14)+" AND "+QUICK_REPLY_SCHEMA+" AND NOT EXISTS(SELECT 1 FROM sa_staff_messages)";
 export async function emptyBootstrapPredicate(db){
  const mailbox=await db.prepare("SELECT "+MAILBOX_OBJECTS+" AS n, "+MAILBOX_EXPECTED+" AS expected, "+MAILBOX_RAW_COLUMNS+" AS rawColumns, "+MAILBOX_COLUMNS+" AS columns").first();
  const oldMailbox=mailbox?.n===0&&mailbox.expected===0&&mailbox.rawColumns===0&&mailbox.columns===0;
@@ -37,6 +40,6 @@ export async function emptyBootstrapPredicate(db){
  const row=await db.prepare("SELECT "+MEDIA_OBJECTS+" AS n, "+MEDIA_EXPECTED+" AS expected, "+LEASE_EXPECTED+" AS leases").first();
  if(row?.n===0&&row.expected===0&&newer.n===0)return EMPTY_BOOTSTRAP_7;
  if(row?.n===8&&row.expected===8&&newer.n===0)return EMPTY_BOOTSTRAP_8;
- if(row?.n===10&&row.expected===8&&row.leases===2){const extra=await db.prepare("SELECT "+AD_OBJECTS+" AS n, "+AD_EXPECTED+" AS expected").first();if(extra?.n===0&&extra.expected===0&&newer.n===0)return EMPTY_BOOTSTRAP_9;if(extra?.n===6&&extra.expected===6){if(newer.n===0)return EMPTY_BOOTSTRAP_10;if(newer.n===4&&newer.expected===4){if(!newMailbox)return EMPTY_BOOTSTRAP_11;const n=await db.prepare("SELECT "+RELEASE_NOTICE_OBJECTS+" AS n,("+RELEASE_NOTICE_SCHEMA+") AS valid").first();if(n?.n===0)return EMPTY_BOOTSTRAP_12;if(n?.n===1&&n.valid===1)return EMPTY_BOOTSTRAP_13;throw Error("BOOTSTRAP_SCHEMA_INCOMPLETE");}}}
+ if(row?.n===10&&row.expected===8&&row.leases===2){const extra=await db.prepare("SELECT "+AD_OBJECTS+" AS n, "+AD_EXPECTED+" AS expected").first();if(extra?.n===0&&extra.expected===0&&newer.n===0)return EMPTY_BOOTSTRAP_9;if(extra?.n===6&&extra.expected===6){if(newer.n===0)return EMPTY_BOOTSTRAP_10;if(newer.n===4&&newer.expected===4){if(!newMailbox)return EMPTY_BOOTSTRAP_11;const n=await db.prepare("SELECT "+RELEASE_NOTICE_OBJECTS+" AS n,("+RELEASE_NOTICE_SCHEMA+") AS valid").first();if(n?.n===0)return EMPTY_BOOTSTRAP_12;if(n?.n===1&&n.valid===1)return await quickReplyReady(db)?EMPTY_BOOTSTRAP_14:EMPTY_BOOTSTRAP_13;throw Error("BOOTSTRAP_SCHEMA_INCOMPLETE");}}}
  throw Error("BOOTSTRAP_SCHEMA_INCOMPLETE");
 }
