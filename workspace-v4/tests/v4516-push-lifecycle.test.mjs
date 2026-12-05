@@ -1,3 +1,6 @@
+import {createFenceTestBinding} from "./mailbox-fence-fixture.mjs";
+import {fenceInstallSql} from "../../research/sa-mailbox-fence/mailbox-fence-prototype.mjs";
+import {MAILBOX_TABLES} from "../../research/sa-mailbox-fence/mailbox-fence-transition.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
@@ -26,18 +29,10 @@ function fixture(){
  db.prepare("INSERT INTO sa_user_permissions(organization_id,user_id,module,access) VALUES(?,?,'messages','view')").run(org,worker);
  db.prepare("INSERT INTO sa_staff_messages(id,organization_id,sender_id,title,body,kind,created_at) VALUES(?,?,?,?,?,'info',?)").run(message,org,admin,"Test","Test",now);
  db.prepare("INSERT INTO sa_staff_message_receipts(id,organization_id,message_id,recipient_id) VALUES(?,?,?,?)").run(receipt,org,message,worker);
- const binding={
-  prepare(sql){
-   return {bind(...args){
-    return {
-     first:async()=>db.prepare(sql).get(...args),
-     all:async()=>({success:true,results:db.prepare(sql).all(...args)}),
-     run:async()=>({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}})
-    };
-   }};
-  }
- };
- const add=(n,side,slot)=>{const tid=id(n);db.prepare("INSERT INTO sa_message_thread_replies(id,receipt_id,organization_id,message_id,author_id,side,slot,text,created_at) VALUES(?,?,?,?,?,?,?,?,?)").run(tid,receipt,org,message,side==="sender"?admin:worker,side,slot,"Synthetic",now);return tid;};
+ for(const sql of fenceInstallSql(MAILBOX_TABLES))db.exec(sql);
+ db.exec("UPDATE sa_mailbox_fence_state SET phase='open' WHERE id=1");
+ const binding=createFenceTestBinding(db);
+ const add=(n,side,slot)=>{const tid=id(n);binding.fixtureWrite("INSERT INTO sa_message_thread_replies(id,receipt_id,organization_id,message_id,author_id,side,slot,text,created_at) VALUES(?,?,?,?,?,?,?,?,?)",tid,receipt,org,message,side==="sender"?admin:worker,side,slot,"Synthetic",now);return tid;};
  return {db,binding,add};
 }
 test("durable devices survive passive expiry; old opt-ins do not revive without renewal; revocation and access changes block delivery",()=>{
@@ -118,7 +113,7 @@ test("V4.5.18 late 404 must not revoke a renewed subscription with changed keys"
 test("V4.5.19 two consecutive replies from each party survive read-before-queue and read-before-dispatch independently",async()=>{
  const {db,binding,add}=fixture();try{
  const cfg={SA_PUSH_ENABLED:"true",SA_PUSH_VAPID_PUBLIC_KEY:base64url(Uint8Array.from({length:65},(_,i)=>i===0?4:1)),SA_PUSH_VAPID_PRIVATE_JWK:"fixture-only",SA_PUSH_VAPID_SUBJECT:"https://example.invalid",SA_DB:binding};
- const mark=tid=>db.prepare("UPDATE sa_message_thread_replies SET read_at=? WHERE id=?").run(now,tid);
+ const mark=tid=>binding.fixtureWrite("UPDATE sa_message_thread_replies SET read_at=? WHERE id=?",now,tid);
  const expected=[];
  for(const [n,side,slot] of [[61,"recipient",1],[62,"recipient",2],[63,"sender",1],[64,"sender",2]]){
   const tid=add(n,side,slot);
@@ -145,11 +140,24 @@ test("V4.5.19 read reply still respects recipient mailbox deletion and subscript
  const cfg={SA_PUSH_ENABLED:"true",SA_PUSH_VAPID_PUBLIC_KEY:base64url(Uint8Array.from({length:65},(_,i)=>i===0?4:1)),SA_PUSH_VAPID_PRIVATE_JWK:"fixture-only",SA_PUSH_VAPID_SUBJECT:"https://example.invalid",SA_DB:binding};
  const incoming=add(65,"recipient",1),outgoing=add(66,"sender",1);
  for(const tid of [incoming,outgoing]){
-  db.prepare("UPDATE sa_message_thread_replies SET read_at=? WHERE id=?").run(now,tid);
+  binding.fixtureWrite("UPDATE sa_message_thread_replies SET read_at=? WHERE id=?",now,tid);
   assert.equal((await queueThreadPush({env:cfg},org,tid)).queued,true);
  }
- db.prepare("INSERT INTO sa_message_sender_hidden(organization_id,message_id,sender_id,hidden_at) VALUES(?,?,?,?)").run(org,message,admin,now);
+ binding.fixtureWrite("INSERT INTO sa_message_sender_hidden(organization_id,message_id,sender_id,hidden_at) VALUES(?,?,?,?)",org,message,admin,now);
  db.prepare("UPDATE sa_push_subscriptions SET revoked_at=? WHERE user_id=?").run(now,worker);
  assert.deepEqual(await dispatchMessagePush(binding,{}, {org,limit:8,send:async()=>assert.fail("deleted or revoked target")}),{claimed:0,accepted:0});
+ }finally{db.close();}
+});
+
+test("real SQLite fence rejects legacy writes; frozen queue cannot persist or dispatch",async()=>{
+ const {db,binding,add}=fixture();try{
+ const tid=add(80,"sender",1);
+ const cfg={SA_PUSH_ENABLED:"true",SA_PUSH_VAPID_PUBLIC_KEY:base64url(Uint8Array.from({length:65},(_,i)=>i===0?4:1)),SA_PUSH_VAPID_PRIVATE_JWK:"fixture-only",SA_PUSH_VAPID_SUBJECT:"https://example.invalid",SA_DB:binding};
+ assert.throws(()=>db.prepare("UPDATE sa_message_thread_replies SET read_at=? WHERE id=?").run(now,tid),/SA_FENCE_WRITER_DENIED/);
+ db.exec("UPDATE sa_mailbox_fence_state SET phase='frozen' WHERE id=1");
+ assert.deepEqual(await queueThreadPush({env:cfg,waitUntil(){assert.fail("frozen queue cannot dispatch")}},org,tid),{queued:false,code:"PUSH_QUEUE_FAILED"});
+ assert.equal(db.prepare("SELECT count(*) n FROM sa_push_outbox").get().n,0);
+ assert.equal(db.prepare("SELECT count(*) n FROM sa_mailbox_fence_permit").get().n,0);
+ assert.equal(db.prepare("PRAGMA foreign_key_check").all().length,0);
  }finally{db.close();}
 });
