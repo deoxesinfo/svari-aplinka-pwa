@@ -15,8 +15,8 @@ export async function onRequest({request,env}) {
     const mailboxReady=mailbox?.marker===1&&mailbox.n===6&&mailbox.expected===6&&mailbox.rawColumns===4&&mailbox.columns===4;
     const notice=[13,14].includes(row?.total)?await env.SA_DB.prepare("SELECT (SELECT count(*) FROM sa_schema_versions WHERE version='0013') AS marker,("+RELEASE_NOTICE_SCHEMA+") AS valid").first():null;
     const noticeReady=notice?.marker===1&&notice.valid===1;
-    const quickReady=row?.total===14?await quickReplyReady(env.SA_DB):false;
-    const ok=row?.matched===7&&(row?.total===7||row?.total===8&&mediaReady||row?.total===9&&mediaReady&&leaseReady||row?.total===10&&mediaReady&&leaseReady&&adReady||row?.total===11&&mediaReady&&leaseReady&&adReady&&threadReady||[12,13,14].includes(row?.total)&&mediaReady&&leaseReady&&adReady&&threadReady&&mailboxReady&&(row.total===12||noticeReady)&&(row.total!==14||quickReady));
+    const quickReady=[13,14].includes(row?.total)?await quickReplyReady(env.SA_DB):false;
+    const ok=row?.matched===7&&(row?.total===7||row?.total===8&&mediaReady||row?.total===9&&mediaReady&&leaseReady||row?.total===10&&mediaReady&&leaseReady&&adReady||row?.total===11&&mediaReady&&leaseReady&&adReady&&threadReady||[12,13,14].includes(row?.total)&&mediaReady&&leaseReady&&adReady&&threadReady&&mailboxReady&&(row.total===12||noticeReady)&&(row.total===14?quickReady:!quickReady));
     return json({ok,version,authConfigured:env.SA_V4_AUTH_ENABLED==='true'},ok?200:503);
   }catch{return json({ok:false,version},503);}
 }

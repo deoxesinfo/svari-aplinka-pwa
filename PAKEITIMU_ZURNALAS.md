@@ -4,6 +4,12 @@
 > **Atnaujinama po kiekvienos patvirtintos funkcijos ar pataisos.**  
 > Pilna chronologija pateikta programėlėje **Meniu → Pakeitimai** ir versijuojama faile [src/lib/changelog.ts](./src/lib/changelog.ts). GitHub komitai yra techninės istorijos šaltinis.
 
+## V4.5.24 · 2026-12-05 · kandidatas
+
+- Nauji greitųjų atsakymų tipai: Taip / Ne, Atlikta / Neatlikta ir Dalyvausiu / Nedalyvausiu. Individualios būsenos, suvestinė, atsakymo laikas, atskiras deduplikuotas Push įvykis.
+- Nuotraukos peržiūrimos beveik visame ekrane, valdikliai virš nuotraukos. Išlaikyti 100–500 % didinimas, swipe, pinch ir klaviatūra; pridėtas pelės ratukas.
+- 0014 papildanti schema: senų pranešimų semantika išlieka. Nauji tipai aktyvuojami tik patvirtinus schemą; migracijos ir LIVE leidimas dar nepatvirtinti.
+
 ## V4.5.23 · 2026-12-05 · kandidatas
 
 - Gautos žinutės trinamos vienu grupiniu veiksmu iki 50 įrašų vienoje D1 transakcijoje; didesnis pasirinkimas padalijamas į grupes. Patvirtinami konkretūs ID, o ne triggerių paveiktų eilučių skaičius.
