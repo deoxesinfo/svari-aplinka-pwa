@@ -10,7 +10,11 @@ import {RELEASE_NOTICE,RELEASE_ORDINAL,releaseOrdinal} from "../src/lib/release-
 import {readNoticeSQL,acknowledgeNoticeSQL,noticeResponse,validAcknowledge} from "../server/release-notice-contract.mjs";
 import {onRequest} from "../../functions/api/health.js";
 import {emptyBootstrapPredicate,EMPTY_BOOTSTRAP_13} from "../../server/security/empty-bootstrap-schema.mjs";
-import {CURRENT_ACCESS_SQL} from "../../server/sa-v3-current-access.ts";
+// Node 22.16 runs workspace tests without TS stripping. Extract the exact production SQL string, not an imitation.
+const source=readFileSync(new URL("../../server/sa-v3-current-access.ts",import.meta.url),"utf8");
+const match=source.match(/export const CURRENT_ACCESS_SQL=("(?:\\.|[^"\\])*");/);
+assert.ok(match,"CURRENT_ACCESS_SQL source string required");
+const CURRENT_ACCESS_SQL=JSON.parse(match[1]);
 const now="2026-12-05T10:00:00.000Z";
 const draft={name:"Synthetic employee",role:"darbuotojas",status:"aktyvus",startedAt:"2026-01-01"};
 const res={homeAddress:" Gatvė 10B-24 ",homeCity:"Kaunas"};

@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useRef,useState} from "react";
-import {Bell,Check,X} from "lucide-react";
+import {Bell,Check} from "lucide-react";
 import {holdUpdate} from "@/lib/pwa-update-contract.mjs";
 import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription} from "@/components/ui/dialog";
 import {Button} from "@/components/ui/button";
@@ -16,7 +16,8 @@ export function useReleaseNotice(){
  const [notice,setNotice]=useState<Notice|null>(null),[ready,setReady]=useState(false),[error,setError]=useState(false),[busy,setBusy]=useState(false);
  const mounted=useRef(false),inflight=useRef<AbortController|null>(null),writing=useRef(false);
  const request=useCallback(async(version?:string)=>{
-  if(!mounted.current||inflight.current)return;
+  if(!mounted.current||writing.current)return;
+  if(inflight.current){if(!version)return;inflight.current.abort();inflight.current=null;}
   const c=new AbortController();inflight.current=c;
   const timeout=setTimeout(()=>c.abort(),10000);
   const release=version?holdUpdate():()=>{};
@@ -25,8 +26,8 @@ export function useReleaseNotice(){
    const r=await fetch("/api/workspace/release-notice",{method:version?"POST":"GET",...(version?{headers:{"x-sa-release":version}}:{}),credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",signal:c.signal});
    if(!r.ok)throw Error("NOTICE_UNCONFIRMED");
    const next=parseNotice(await r.json());
-   if(mounted.current&&!c.signal.aborted){setNotice(next);setReady(true);setError(false);}
-  }catch{if(mounted.current){setError(true);}}
+   if(mounted.current&&inflight.current===c&&!c.signal.aborted){setNotice(next);setReady(true);setError(false);}
+  }catch{if(mounted.current&&inflight.current===c){setError(true);}}
   finally{clearTimeout(timeout);release();if(inflight.current===c)inflight.current=null;if(version){writing.current=false;if(mounted.current)setBusy(false);}}
  },[]);
  const refresh=useCallback(()=>{if(!writing.current&&document.visibilityState==="visible")void request();},[request]);
@@ -35,7 +36,7 @@ export function useReleaseNotice(){
   window.addEventListener("focus",refresh);document.addEventListener("visibilitychange",refresh);
   return()=>{mounted.current=false;inflight.current?.abort();clearInterval(timer);window.removeEventListener("focus",refresh);document.removeEventListener("visibilitychange",refresh);};
  },[refresh]);
- const acknowledge=useCallback(()=>{if(notice&&!writing.current){if(inflight.current)return;void request(notice.version);}},[notice,request]);
+ const acknowledge=useCallback(()=>{if(notice&&!writing.current)void request(notice.version);},[notice,request]);
  return {notice,ready,error,busy,refresh,acknowledge};
 }
 export function ReleaseBell({state}:{state:ReturnType<typeof useReleaseNotice>}){
