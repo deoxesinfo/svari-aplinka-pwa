@@ -1,0 +1,28 @@
+// Explicit server-side commands; no request-supplied tenant, actor or storage key.
+export const inventoryId=v=>typeof v==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(v);
+const object=v=>!!v&&typeof v==="object"&&!Array.isArray(v);
+const exact=(v,keys)=>object(v)&&Object.keys(v).sort().join(",")===[...keys].sort().join(",");
+const text=(v,max,required=false)=>typeof v==="string"&&v.length<=max&&(!required||!!v.trim())&&!/[\x00-\x1f\x7f]/.test(v);
+const integer=(v,min,max)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
+export const inventoryKinds=["vehicle","supply","tool"];
+export const inventoryIcons=["package","car-front","wrench","spray-can","brush","trash-2","shield","droplets","fuel","hammer","shovel","boxes","circle-help"];
+export function inventoryDate(v){if(typeof v!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(v)||!Number.isFinite(Date.parse(v))||new Date(v).toISOString().slice(0,10)!==v)return false;return true;}
+const optionalDate=v=>v===null||inventoryDate(v);
+const nullableId=v=>v===null||inventoryId(v);
+function details(v,kind){
+ if(kind==="vehicle")return exact(v,["plate","year","fuel","transmission","odometer","responsible","inspection","insurance","oilDate","oilKm","notes"])&&text(v.plate,20,true)&& (v.year===null||integer(v.year,1900,2100))&&["dyzelinas","benzinas","elektra","hibridas","dujos","kita"].includes(v.fuel)&&["mechanine","automatine","kita"].includes(v.transmission)&&(v.odometer===null||integer(v.odometer,0,99999999))&&text(v.responsible,150)&&optionalDate(v.inspection)&&optionalDate(v.insurance)&&optionalDate(v.oilDate)&&(v.oilKm===null||integer(v.oilKm,0,99999999))&&text(v.notes,2000);
+ return exact(v,["supplier","purchaseCents","expiry","condition","maintenance","notes"])&&text(v.supplier,150)&&(v.purchaseCents===null||integer(v.purchaseCents,0,1000000000))&&optionalDate(v.expiry)&&text(v.condition,100)&&optionalDate(v.maintenance)&&text(v.notes,2000);
+}
+export function inventoryCommand(v){
+ if(!object(v)||!inventoryId(v.id))throw Error("INVENTORY_INVALID");
+ if(v.action==="category_create"&&exact(v,["action","id","kind","name","icon"])&&["supply","tool"].includes(v.kind)&&text(v.name,100,true)&&inventoryIcons.includes(v.icon))return {...v,name:v.name.trim()};
+ if(v.action==="item_save"&&exact(v,["action","id","revision","kind","categoryId","name","unit","minimumMilli","location","status","icon","visual","details"])&&integer(v.revision,0,1000000000)&&inventoryKinds.includes(v.kind)&&nullableId(v.categoryId)&&text(v.name,150,true)&&text(v.unit,32,true)&&(v.minimumMilli===null||integer(v.minimumMilli,0,1000000000000))&&text(v.location,150)&&["active","service","inactive"].includes(v.status)&&inventoryIcons.includes(v.icon)&&["icon","photo","realistic"].includes(v.visual)&&details(v.details,v.kind)&&(v.kind!=="vehicle"||v.categoryId===null&&v.unit==="vnt."&&v.minimumMilli===null))return {...v,name:v.name.trim(),unit:v.unit.trim()};
+ if(v.action==="movement"&&exact(v,["action","id","itemId","deltaMilli","note"])&&inventoryId(v.itemId)&&integer(v.deltaMilli,-1000000000000,1000000000000)&&v.deltaMilli!==0&&text(v.note,500))return v;
+ if(v.action==="fuel_create"&&exact(v,["action","id","vehicleId","filledOn","litersMilli","cents","odometer","station","note"])&&inventoryId(v.vehicleId)&&inventoryDate(v.filledOn)&&integer(v.litersMilli,1,1000000000)&&integer(v.cents,0,1000000000)&&(v.odometer===null||integer(v.odometer,0,99999999))&&text(v.station,150)&&text(v.note,500))return v;
+ if(v.action==="item_archive"&&exact(v,["action","id","revision"])&&integer(v.revision,1,1000000000))return v;
+ throw Error("INVENTORY_INVALID");
+}
+export function inventoryPhotoKey(mode,org,item,id,variant){
+ if(!["test","production"].includes(mode)||![org,item,id].every(inventoryId)||!["full","thumb","document"].includes(variant))throw Error("INVENTORY_MEDIA_INVALID");
+ return (mode==="test"?"sa-v3-test/":"sa-v3-prod/")+org+"/inventory/"+item+"/"+id+"/"+variant;
+}
