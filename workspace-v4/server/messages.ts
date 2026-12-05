@@ -4,10 +4,13 @@ import {json,cookieValue,sha256} from "../../server/sa-v3-access.ts";
 import {CURRENT_ACCESS_SQL} from "../../server/sa-v3-current-access.ts";
 import {sameOriginPost} from "../../server/security/request-origin.ts";
 import {staffPreviewEnabled,staffEligibility} from "./staff-preview-guard.ts";
-import {queueMessagePush,queueThreadPush} from "./message-push.mjs";
+import {queueMessagePush,queueThreadPush,queueQuickAnswerPush} from "./message-push.mjs";
 import {messagePushFields,THREAD_PUSH_JOIN,THREAD_PUSH_STATUS} from "./message-push-status.mjs";
 import {pushFailureCode} from "./web-push.mjs";
 import {messageCommand,messageReadQuery} from "./message-contract.mjs";
+import {isQuickKind} from "../src/lib/quick-replies.mjs";
+import {quickReplyReady} from "../../server/security/quick-reply-schema.mjs";
+import {quickAnswerSql} from "./quick-answer.mjs";
 import {senderHidden,senderPurged,senderTrash,senderMailboxSql,archivedReadSql,recipientPurgeSql,confirmedMailboxIds} from "./message-mailbox.mjs";
 const fail=(s:number,code:string)=>json(s,{ok:false,code});
 const nowSql="strftime('%Y-%m-%dT%H:%M:%fZ','now')";
@@ -15,7 +18,7 @@ const due="coalesce(m.scheduled_for,m.created_at)<="+nowSql;
 const view="(a.role='admin' OR json_extract(a.permissions_json,'$.messages') IN ('view','edit'))";
 const edit="(a.role='admin' OR json_extract(a.permissions_json,'$.messages')='edit')";
 const actor="WITH actor AS (SELECT a.* FROM ("+CURRENT_ACCESS_SQL+") a WHERE a.role='admin' OR EXISTS(SELECT 1 FROM sa_person_accounts pa JOIN sa_people p ON p.organization_id=pa.organization_id AND p.id=pa.person_id WHERE pa.organization_id=a.organizationId AND pa.user_id=a.userId AND p.deleted_at IS NULL AND p.status IN ('aktyvus','atostogos') AND json_extract(p.data_json,'$.role')=CASE a.role WHEN 'worker' THEN 'darbuotojas' WHEN 'manager' THEN 'vadybininkas' END)) ";
-const mcols="m.id,m.organization_id,m.sender_id,m.title,m.body,m.kind,coalesce(m.scheduled_for,m.created_at) AS scheduled_for,m.created_at";
+const messageColumns=(quick:boolean)=>"m.id,m.organization_id,m.sender_id,m.title,m.body,"+(quick?"CASE WHEN m.kind=\x27response\x27 AND m.response_mode<>\x27agreement\x27 THEN m.response_mode ELSE m.kind END AS kind":"m.kind")+",coalesce(m.scheduled_for,m.created_at) AS scheduled_for,m.created_at";
 const rcols="r.id,r.organization_id,r.message_id,r.recipient_id,r.read_at,r.response,r.responded_at,r.reply_text,r.replied_at,r.hidden_at";
 // Only administrator outbox receipts; never expose endpoint or keys.
 const eligible=" JOIN sa_users u ON u.id=e.user_id JOIN sa_account_directory d ON d.organization_id=e.organization_id AND d.user_id=e.user_id WHERE e.active=1 AND e.role IN ('admin','manager','worker') AND u.deleted_at IS NULL AND u.suspended_at IS NULL AND d.deleted_at IS NULL AND d.suspended_at IS NULL AND (d.activation_required=0 OR d.activation_completed_at IS NOT NULL) AND (SELECT count(*) FROM sa_memberships x WHERE x.user_id=e.user_id)=1";
@@ -41,6 +44,7 @@ export async function messages(ctx:any){
  if(p?.ok!==true||!["admin","worker","manager"].includes(p.role)||!["view","edit"].includes(p.permissions?.messages)||!admin&&!staffPreviewEnabled(ctx))return fail(403,"MESSAGE_ACCESS_DENIED");
  if(!admin){const staff=await staffEligibility({...ctx,request:new Request(new URL("/api/workspace/staff-access",request.url),{headers:{cookie:request.headers.get("cookie")||""}})});if(staff.status!==200)return staff;}
  const org=p.organization.id,hash=await sha256(token),db=ctx.env.SA_DB;
+ const quick=await quickReplyReady(db),mcols=messageColumns(quick);
  const ok=(v:any)=>json(200,{ok:true,organizationId:org,...v});
  const stmt=(sql:string,args:any[]=[])=>db.prepare(sql).bind(hash,...args);
  const rows=async(sql:string,args:any[]=[],cap=1000)=>{const r=await stmt(sql,args).all();if(r.success!==true||!Array.isArray(r.results)||r.results.length>cap)throw Error("MESSAGE_READ_UNCONFIRMED");return r.results;};
@@ -60,7 +64,7 @@ export async function messages(ctx:any){
   if(q.action==="recipients"){
    if(!canEdit)return fail(403,"MESSAGE_EDIT_DENIED");
    stage="recipients";
-   return ok({items:await rows(actor+"SELECT e.user_id AS userId,u.display_name AS name,e.role FROM actor a JOIN sa_memberships e ON e.organization_id=a.organizationId"+eligible+recipientAllowed+" AND "+edit+" ORDER BY e.role,u.display_name,e.user_id LIMIT 1001")});
+   return ok({quickRepliesAvailable:quick,items:await rows(actor+"SELECT e.user_id AS userId,u.display_name AS name,e.role FROM actor a JOIN sa_memberships e ON e.organization_id=a.organizationId"+eligible+recipientAllowed+" AND "+edit+" ORDER BY e.role,u.display_name,e.user_id LIMIT 1001")});
   }
   if(q.action==="participants"){
    const sql=actor+", visible AS (SELECT m.id,m.organization_id,m.sender_id,CASE WHEN m.sender_id=a.userId AND NOT "+senderPurged+" THEN 1 ELSE 0 END AS own_sent FROM actor a JOIN sa_staff_messages m ON m.organization_id=a.organizationId WHERE "+view+" AND m.deleted_at IS NULL AND ((m.sender_id=a.userId AND NOT "+senderPurged+") OR ("+due+" AND EXISTS(SELECT 1 FROM sa_staff_message_receipts mine WHERE mine.organization_id=m.organization_id AND mine.message_id=m.id AND mine.recipient_id=a.userId)))), parties AS (SELECT sender_id AS uid,organization_id FROM visible UNION SELECT r.recipient_id,r.organization_id FROM visible v JOIN sa_staff_message_receipts r ON r.organization_id=v.organization_id AND r.message_id=v.id JOIN actor a ON a.organizationId=v.organization_id WHERE v.own_sent=1 OR r.recipient_id=a.userId UNION SELECT r.recipient_id,r.organization_id FROM visible v JOIN sa_staff_message_purge_audit r ON r.organization_id=v.organization_id AND r.message_id=v.id JOIN actor a ON a.organizationId=v.organization_id AND v.own_sent=1) SELECT parties.uid AS userId,coalesce(u.display_name,'Paskyra '||substr(parties.uid,1,8)) AS name,coalesce(e.role,'neaktyvi') AS role FROM parties LEFT JOIN sa_users u ON u.id=parties.uid LEFT JOIN sa_memberships e ON e.organization_id=parties.organization_id AND e.user_id=parties.uid ORDER BY name,userId LIMIT 1001";
@@ -91,6 +95,8 @@ export async function messages(ctx:any){
  let v;try{v=messageCommand(await boundedBody(request));}catch{return fail(400,"MESSAGE_INVALID");}
  if(v.action==="send"){
   if(!canEdit)return fail(403,"MESSAGE_EDIT_DENIED");
+  if(isQuickKind(v.kind)&&!quick)return fail(503,"QUICK_REPLY_SCHEMA_REQUIRED");
+  const storedKind=isQuickKind(v.kind)?"response":v.kind,mode=isQuickKind(v.kind)?v.kind:"agreement";
   // The same request id is accepted only if the stored message and entire recipient set match.
   const prior=await rows(actor+"SELECT "+mcols+" FROM actor a JOIN sa_staff_messages m ON m.organization_id=a.organizationId AND m.sender_id=a.userId WHERE "+edit+" AND m.id=? AND m.deleted_at IS NULL",[v.requestId],1);
   if(prior.length){
@@ -101,9 +107,9 @@ export async function messages(ctx:any){
   const now=new Date(),date=v.sendAt??now.toISOString(),ms=Date.parse(date);
   if(ms<now.getTime()-60000||ms>now.getTime()+90*86400000)return fail(400,"MESSAGE_SCHEDULE_INVALID");
   const recipients=JSON.stringify(v.recipients),pairs=JSON.stringify(v.recipients.map((id:string)=>({id:crypto.randomUUID(),recipient:id})));
-  const insert=actor+"INSERT INTO sa_staff_messages(id,organization_id,sender_id,title,body,kind,scheduled_for,created_at) SELECT ?,a.organizationId,a.userId,?,?,?,?,? FROM actor a WHERE "+edit+" AND (SELECT count(*) FROM sa_memberships e"+eligible+recipientAllowed+" AND e.organization_id=a.organizationId AND e.user_id IN (SELECT value FROM json_each(?)))=?";
+  const insert=actor+"INSERT INTO sa_staff_messages(id,organization_id,sender_id,title,body,kind,scheduled_for,created_at"+(quick?",response_mode":"")+") SELECT ?,a.organizationId,a.userId,?,?,?,?,?"+(quick?",?":"")+" FROM actor a WHERE "+edit+" AND (SELECT count(*) FROM sa_memberships e"+eligible+recipientAllowed+" AND e.organization_id=a.organizationId AND e.user_id IN (SELECT value FROM json_each(?)))=?";
   const receipts=actor+"INSERT INTO sa_staff_message_receipts(id,organization_id,message_id,recipient_id,created_at) SELECT json_extract(j.value,'$.id'),a.organizationId,m.id,json_extract(j.value,'$.recipient'),? FROM actor a JOIN sa_staff_messages m ON m.organization_id=a.organizationId AND m.sender_id=a.userId AND m.id=? AND m.created_at=? CROSS JOIN json_each(?) j WHERE "+edit+" AND NOT EXISTS(SELECT 1 FROM sa_staff_message_receipts old WHERE old.organization_id=m.organization_id AND old.message_id=m.id) AND NOT EXISTS(SELECT 1 FROM sa_staff_message_purge_audit old WHERE old.organization_id=m.organization_id AND old.message_id=m.id)";
-  const out=await writeMailboxBatch(db,[stmt(insert,[v.requestId,v.title,v.body,v.kind,date,now.toISOString(),recipients,v.recipients.length]),stmt(receipts,[now.toISOString(),v.requestId,now.toISOString(),pairs])]);
+  const out=await writeMailboxBatch(db,[stmt(insert,[v.requestId,v.title,v.body,storedKind,date,now.toISOString(),...(quick?[mode]:[]),recipients,v.recipients.length]),stmt(receipts,[now.toISOString(),v.requestId,now.toISOString(),pairs])]);
   if(!Array.isArray(out)||out.length!==2||out.some((r:any)=>r.success!==true)||out[0].meta?.changes!==1||out[1].meta?.changes!==v.recipients.length)return fail(409,"MESSAGE_SEND_UNCONFIRMED");
   const push=await queueMessagePush(ctx,org,v.requestId);
   return ok({id:v.requestId,push});
@@ -150,6 +156,14 @@ export async function messages(ctx:any){
  const permission=["hide","purge"].includes(v.action)?edit:view;
  const own="r.id=? AND EXISTS(SELECT 1 FROM actor a WHERE a.organizationId=r.organization_id AND a.userId=r.recipient_id AND "+permission+") AND EXISTS(SELECT 1 FROM sa_staff_messages m WHERE m.organization_id=r.organization_id AND m.id=r.message_id AND m.deleted_at IS NULL AND "+due+")";
  const time=new Date().toISOString();
+ if(v.action==="quick_answer"){
+  if(!quick)return fail(503,"QUICK_REPLY_SCHEMA_REQUIRED");
+  const q=quickAnswerSql(actor,view,due,v.id,v.kind,v.answer,time);
+  const result=await writeMailboxStatement(db,stmt(q.sql,q.args));
+  if(!confirmedMailboxIds(result,[v.id]))return fail(409,"MESSAGE_STATE_CONFLICT");
+  const push=await queueQuickAnswerPush(ctx,org,v.id);
+  return ok({id:v.id,push});
+ }
  if(v.action==="purge"||v.action==="purge_received"){
   if(!canEdit)return fail(403,"MESSAGE_EDIT_DENIED");
   stage="purge";
@@ -160,7 +174,7 @@ export async function messages(ctx:any){
   return ok(v.action==="purge"?{id:v.id}:{ids});
  }
  let set:string,extra:string,args:any[];
- if(v.action==="ack"){set="read_at=coalesce(read_at,?)";args=[time];extra=" AND r.hidden_at IS NULL";if(v.response!==null){set+=",response=?,responded_at=?";args.push(v.response,time);extra+=" AND r.response IS NULL AND EXISTS(SELECT 1 FROM sa_staff_messages m WHERE m.organization_id=r.organization_id AND m.id=r.message_id AND m.kind='response')";}}
+ if(v.action==="ack"){set="read_at=coalesce(read_at,?)";args=[time];extra=" AND r.hidden_at IS NULL";if(v.response!==null){set+=",response=?,responded_at=?";args.push(v.response,time);extra+=" AND r.response IS NULL AND EXISTS(SELECT 1 FROM sa_staff_messages m WHERE m.organization_id=r.organization_id AND m.id=r.message_id AND m.kind='response'"+(quick?" AND m.response_mode='agreement'":"")+")";}}
  else if(v.action==="reply"){set="reply_text=?,replied_at=?,read_at=coalesce(read_at,?)";args=[v.text,time,time];extra=" AND r.hidden_at IS NULL AND r.reply_text IS NULL AND NOT EXISTS(SELECT 1 FROM sa_message_thread_replies t WHERE t.receipt_id=r.id AND t.side='recipient') AND NOT EXISTS(SELECT 1 FROM sa_message_sender_hidden h WHERE h.organization_id=r.organization_id AND h.message_id=r.message_id AND h.purged_at IS NOT NULL)";}
  else{set=v.hide?"hidden_at=?":"hidden_at=NULL";args=v.hide?[time]:[];extra=" AND r.hidden_at IS "+(v.hide?"NULL":"NOT NULL");}
  const result=await writeMailboxStatement(db,stmt(actor+"UPDATE sa_staff_message_receipts AS r SET "+set+" WHERE "+own+extra,[...args,v.id]));

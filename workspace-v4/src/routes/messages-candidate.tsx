@@ -8,15 +8,16 @@ import {SA_RELEASE_VERSION} from "@/lib/release-version";
 import {PageHeader,inputCls,textareaCls} from "@/components/app/ui-bits";
 import {StaffInbox} from "@/components/app/StaffInbox";
 import {MessageThread} from "@/components/app/MessageThread";
+import {answerLabels,answerLabel,answerCounts,isQuickKind} from "@/lib/quick-replies.mjs";
 import {Confirm} from "@/components/app/ui-bits";
 import {canEdit,useSAAccess} from "@/lib/sa-access";
 import {useWorkspace} from "@/lib/workspace";
-import {listSentStaffMessages,listStaffRecipients,listStaffParticipants,sendStaffMessage,hideSentStaffMessages,restoreSentStaffMessages,purgeSentStaffMessages,
+import {listSentStaffMessages,listStaffRecipientOptions,listStaffParticipants,sendStaffMessage,hideSentStaffMessages,restoreSentStaffMessages,purgeSentStaffMessages,
  type StaffRecipient,type StaffMessage,type MessageReceipt,type MessageKind} from "@/lib/staff-messages";
 
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const KINDS:Record<MessageKind,string>={
- info:"Informuoti",read:"Reikia patvirtinti, kad perskaitė",response:"Reikia atsakymo",
+ info:"Informuoti",read:"Reikia patvirtinti, kad perskaitė",response:"Reikia atsakymo (Sutinku / Nesutinku)",yes_no:"Taip / Ne",done:"Atlikta / Neatlikta",attendance:"Dalyvausiu / Nedalyvausiu",
 };
 const pushLabels:Record<string,string>={sent:"Push paslauga priėmė",failed:"Push nepavyko",processing:"Vykdomas siuntimas",processing_unconfirmed:"Siuntimas nepatvirtintas; automatiškai nekartojamas",expired:"Pasibaigė siuntimo laikas",not_required:"Siuntimas nebereikalingas",no_queue:"Siuntimo eilės įrašo nėra",scheduled:"Suplanuota",no_active_device:"Nėra aktyvaus gavėjo įrenginio",pending:"Laukia siuntimo"};
 function PushStatus({status,code}:{status?:string;code?:string|null}){const [copied,setCopied]=useState("");const label=pushDeliveryLabel(status,code,pushLabels);const safe=code?safeDiagnosticCode(code):null;const diagnostic="ŠA "+SA_RELEASE_VERSION+" | "+label+(safe?" | "+safe:"");return <span className="mt-1 block text-xs text-muted-foreground">Push: {label}{safe&&" · "+safe}{status==="sent"&&" (gavimas telefone nepatvirtintas)"}{status&&(status!=="sent"||Boolean(safe))&&status!=="not_required"&&<><Button type="button" size="sm" variant="outline" className="ml-1" onClick={()=>void (async()=>{try{await navigator.clipboard.writeText(diagnostic);setCopied("Nukopijuota.");}catch{setCopied(diagnostic);}})()}>Kopijuoti diagnostiką</Button>{copied&&<span role="status" className="block break-all select-all">{copied}</span>}</>}</span>}
@@ -34,6 +35,7 @@ export function MessagesCandidate(){
  const [title,setTitle]=useState("");
  const [body,setBody]=useState("");
  const [kind,setKind]=useState<MessageKind>("info");
+ const [quickAvailable,setQuickAvailable]=useState(false);
  const [schedule,setSchedule]=useState("");
  const [scheduled,setScheduled]=useState(false);
  const [sending,setSending]=useState(false);
@@ -71,8 +73,8 @@ export function MessagesCandidate(){
  const refresh=useCallback(async()=>{
   if(!org||!canSend)return;const epoch=++loadEpoch.current;
   try{
-   const [people,outbox,historyNames]=await Promise.all([listStaffRecipients(org),listSentStaffMessages(org,sentView),listStaffParticipants(org).catch(()=>[])]);
-   if(epoch!==loadEpoch.current)return;setRecipients(people);setParticipants(historyNames);setMessages(outbox.messages);setReceipts(outbox.receipts);setLoadedScope(scopeKey);setError("");
+   const [people,outbox,historyNames]=await Promise.all([listStaffRecipientOptions(org),listSentStaffMessages(org,sentView),listStaffParticipants(org).catch(()=>[])]);
+   if(epoch!==loadEpoch.current)return;setRecipients(people.items);setQuickAvailable(people.quickRepliesAvailable);setKind(old=>!people.quickRepliesAvailable&&isQuickKind(old)?"info":old);setParticipants(historyNames);setMessages(outbox.messages);setReceipts(outbox.receipts);setLoadedScope(scopeKey);setError("");
   }catch(e){if(epoch===loadEpoch.current)setError(e instanceof Error?e.message:"Duomenų nepavyko atnaujinti")}
  },[org,canSend,sentView,scopeKey]);
  useEffect(()=>{void refresh();return()=>{++loadEpoch.current;};},[refresh]);
@@ -166,8 +168,9 @@ export function MessagesCandidate(){
      </label>
      <label className="block text-sm font-medium">Pranešimo tipas
       <select className={inputCls+" mt-1"} value={kind} onChange={e=>setKind(e.target.value as MessageKind)}>
-       {Object.entries(KINDS).map(([value,label])=><option key={value} value={value}>{label}</option>)}
+       {Object.entries(KINDS).filter(([value])=>quickAvailable||!isQuickKind(value)).map(([value,label])=><option key={value} value={value}>{label}</option>)}
       </select>
+      {answerLabels(kind)&&<span className="mt-2 flex flex-wrap gap-2 text-xs"><span className="rounded-full bg-primary/10 px-2 py-1 text-primary">{answerLabels(kind)?.[0]}</span><span className="rounded-full bg-destructive/10 px-2 py-1 text-destructive">{answerLabels(kind)?.[1]}</span></span>}
      </label>
      <label className="flex items-center gap-2 text-sm">
       <input type="checkbox" checked={scheduled} onChange={e=>setScheduled(e.target.checked)}/>
@@ -195,7 +198,7 @@ export function MessagesCandidate(){
     {sentView==="trash"&&<h2 className="flex items-center gap-2 font-bold"><Trash2 className="size-5"/> Ištrintos žinutės ({messages.length})</h2>}
     {messages.length===0?<p className="rounded-xl border p-4 text-sm text-muted-foreground">{sentView==="trash"?"Šiukšlinė tuščia.":"Pranešimų istorija tuščia."}</p>:
      messages.map(m=>{
-      const own=receipts.filter(r=>r.message_id===m.id);
+      const own=receipts.filter(r=>r.message_id===m.id),choices=answerLabels(m.kind),counts=answerCounts(own);
       const delivered=new Date(m.scheduled_for).getTime()<=Date.now();
       return <article key={m.id} id={"sa-message-"+m.id}
        className={"rounded-xl border bg-card p-4 "+(search.message===m.id?"ring-2 ring-primary/50":"")}>
@@ -207,10 +210,11 @@ export function MessagesCandidate(){
        <p className="mt-1 text-xs text-muted-foreground">Kam: <strong>{own.map(r=>labels.get(r.recipient_id)||"Paskyra "+r.recipient_id.slice(0,8)).join(", ")||"Gavėjų įrašų nėra"}</strong></p>
        <p className="mt-2 whitespace-pre-wrap break-words text-sm">{m.body}</p>
        <p className="mt-2 text-xs text-muted-foreground">Laikas: {new Date(m.scheduled_for).toLocaleString("lt-LT",{timeZone:"Europe/Vilnius"})}</p>
+       {choices&&<div className="mt-3 space-y-2 rounded-lg border p-3"><div className="flex justify-between gap-2 text-sm font-semibold"><span>Gavėjų atsakymai</span><span>{counts.yes+counts.no} iš {counts.total}</span></div>{counts.total>0&&<div className="flex h-2 overflow-hidden rounded-full bg-muted"><span className="bg-primary" style={{width:100*counts.yes/counts.total+"%"}}/><span className="bg-destructive" style={{width:100*counts.no/counts.total+"%"}}/></div>}<div className="flex flex-wrap justify-between gap-2 text-xs"><span className="text-primary">{choices[0]}: {counts.yes}</span><span className="text-destructive">{choices[1]}: {counts.no}</span><span className="text-muted-foreground">Neatsakė: {counts.pending}</span></div></div>}
        <div className="mt-3 space-y-1">
         {own.map(r=><div key={r.id} id={"sa-reply-"+r.id}
           className={"text-sm "+(search.receipt===r.id?"rounded-md bg-primary/5 p-2 ring-2 ring-primary/40":"")}>
-         {labels.get(r.recipient_id)||"Gavėjas"}: <strong>{r.response?r.response==="sutinku"?"Sutiko":"Nesutiko":r.read_at?"Perskaitė":delivered?"Neperskaitė":"Laukia siuntimo"}</strong>
+         {labels.get(r.recipient_id)||"Gavėjas"}: <strong>{r.response?(answerLabel(m.kind,r.response)||"Atsakyta"):delivered&&choices?"Neatsakė":r.read_at?"Perskaitė":delivered?"Neperskaitė":"Laukia siuntimo"}</strong>
          {r.responded_at?" · "+new Date(r.responded_at).toLocaleString("lt-LT"):r.read_at?" · "+new Date(r.read_at).toLocaleString("lt-LT"):""}
          {r.push_status&&<PushStatus status={r.push_status} code={r.push_code}/>}
          {r.reply_text&&<PushStatus status={r.reply_push_status} code={r.reply_push_code}/>}

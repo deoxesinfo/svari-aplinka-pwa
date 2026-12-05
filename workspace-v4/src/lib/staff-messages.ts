@@ -1,4 +1,5 @@
-export type MessageKind="info"|"read"|"response";
+import type {QuickKind} from "./quick-replies.mjs";
+export type MessageKind="info"|"read"|"response"|QuickKind;
 export type StaffMessage={id:string;organization_id:string;sender_id:string;title:string;body:string;kind:MessageKind;scheduled_for:string;created_at:string;};
 export type ThreadSide="sender"|"recipient";
 export type ThreadReply={id:string;side:ThreadSide;text:string;created_at:string;read_at:string|null;push_status?:string|null;push_code?:string|null};
@@ -11,12 +12,14 @@ async function api(org:string,query?:Record<string,string>,body?:Record<string,u
 }
 function items<T>(v:any):T[]{if(!Array.isArray(v.items))throw Error("Pranešimų nuskaityti nepavyko");return v.items;}
 export async function listStaffRecipients(org:string):Promise<StaffRecipient[]>{return items(await api(org,{action:"recipients"}));}
+export async function listStaffRecipientOptions(org:string):Promise<{items:StaffRecipient[];quickRepliesAvailable:boolean}>{const v=await api(org,{action:"recipients"});return {items:items<StaffRecipient>(v),quickRepliesAvailable:v.quickRepliesAvailable===true};}
 export async function listStaffParticipants(org:string):Promise<StaffRecipient[]>{return items(await api(org,{action:"participants"}));}
 export async function listSentStaffMessages(org:string,view:"sent"|"trash"="sent"):Promise<{messages:StaffMessage[];receipts:MessageReceipt[]}>{const v=await api(org,{action:"outbox",view});if(!Array.isArray(v.messages)||!Array.isArray(v.receipts))throw Error("Pranešimų nuskaityti nepavyko");return {messages:v.messages,receipts:v.receipts};}
 export async function listStaffInbox(org:string,view:"gauti"|"trash"="gauti"):Promise<InboxMessage[]>{return items(await api(org,{action:"inbox",view}));}
 async function mutate(org:string,id:string,v:Record<string,unknown>){const r=await api(org,undefined,v);if(r.id!==id)throw Error("Pranešimo veiksmas nepatvirtintas");}
 export async function sendStaffMessage(org:string,p:{requestId:string;title:string;body:string;kind:MessageKind;recipients:string[];sendAt?:string;}):Promise<string>{await mutate(org,p.requestId,{action:"send",requestId:p.requestId,title:p.title,body:p.body,kind:p.kind,recipients:p.recipients,sendAt:p.sendAt??null});return p.requestId;}
 export async function acknowledgeStaffMessage(org:string,id:string,reply?:"sutinku"|"nesutinku"){await mutate(org,id,{action:"ack",id,response:reply??null});}
+export async function answerQuickMessage(org:string,id:string,kind:QuickKind,answer:"yes"|"no"){await mutate(org,id,{action:"quick_answer",id,kind,answer});}
 export async function replyToStaffMessage(org:string,id:string,text:string){await mutate(org,id,{action:"reply",id,text});}
 export async function hideStaffMessage(org:string,id:string,hide=true){await mutate(org,id,{action:"hide",id,hide});}
 export async function purgeOwnStaffMessage(org:string,id:string){await mutate(org,id,{action:"purge",id,confirmed:true});}
