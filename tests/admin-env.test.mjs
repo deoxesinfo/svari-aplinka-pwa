@@ -1,3 +1,6 @@
+import {fenceInstallSql} from "../research/sa-mailbox-fence/mailbox-fence-prototype.mjs";
+import {MAILBOX_TABLES} from "../research/sa-mailbox-fence/mailbox-fence-transition.mjs";
+import {writeMailboxBatch} from "../workspace-v4/server/mailbox-fence-writer.mjs";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
@@ -554,12 +557,20 @@ check('V4.4 messages real migration schema: send, schedule, receipt isolation, r
  }
  const worker=staff(4),other=staff(5),manager=staff(7,org,'manager');f.db.prepare('INSERT INTO sa_organizations(id,name) VALUES(?,?)').run(id(99),'Foreign');const foreign=staff(6,id(99));
  const call=(query,body,cookie=adminCookie,flag='true')=>previewOnly(messages)({request:new Request(CORE_PREVIEW_ORIGIN+'/api/workspace/messages'+(query?'?'+query:''),{method:body?'POST':'GET',headers:{cookie,...(body?{origin:CORE_PREVIEW_ORIGIN,'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})}),env:{...f.env,...envCfg,SA_V4_ORIGIN:CORE_PREVIEW_ORIGIN,SA_V4_STAFF_PREVIEW_ENABLED:flag}});
+ // Install the exact post-migration mailbox compatibility fence in this synthetic database only.
+ for(const sql of fenceInstallSql(MAILBOX_TABLES))f.db.exec(sql);
  const cmd={action:'send',requestId:id(50),title:'Synthetic only',body:'Fixture only',kind:'response',recipients:[admin,worker.u],sendAt:null};
+ assert.equal((await call('',cmd)).status,503);
+ assert.equal(count(f,'sa_staff_messages'),0);assert.equal(count(f,'sa_staff_message_receipts'),0);assert.equal(count(f,'sa_mailbox_fence_permit'),0);
+ f.db.exec("UPDATE sa_mailbox_fence_state SET phase='open' WHERE id=1");
  assert.equal((await call('',{...cmd,recipients:[foreign.u]})).status,409);assert.equal(count(f,'sa_staff_messages'),0);
  f.db.prepare("UPDATE sa_user_permissions SET access='view' WHERE organization_id=? AND user_id=? AND module='messages'").run(org,worker.u);
  assert.equal((await call('',cmd,worker.cookie)).status,403);
  f.db.prepare("UPDATE sa_user_permissions SET access='edit' WHERE organization_id=? AND user_id=? AND module='messages'").run(org,worker.u);
  assert.equal((await call('',cmd)).status,200);assert.equal(count(f,'sa_staff_messages'),1);assert.equal(count(f,'sa_staff_message_receipts'),2);
+ assert.throws(()=>f.db.prepare('UPDATE sa_staff_messages SET title=? WHERE id=?').run('legacy mutation',cmd.requestId),/SA_FENCE_WRITER_DENIED/);
+ assert.equal(f.db.prepare('SELECT title FROM sa_staff_messages WHERE id=?').get(cmd.requestId).title,cmd.title);
+ assert.equal(count(f,'sa_mailbox_fence_permit'),0);
  assert.equal((await call('',cmd)).status,200);assert.equal(count(f,'sa_staff_message_receipts'),2);
  assert.equal((await call('',{...cmd,title:'changed'})).status,409);
  const sent=await call('action=outbox');assert.equal(sent.status,200);assert.equal((await sent.json()).receipts.length,2);
@@ -590,8 +601,11 @@ check('V4.4 messages real migration schema: send, schedule, receipt isolation, r
  assert.equal(f.db.prepare("SELECT count(*) AS n FROM sa_message_thread_replies WHERE side='sender' AND read_at IS NOT NULL").get().n,2);
 
  // Seed terminal PUSH outcomes in the synthetic SQLite fixture only; no provider delivery.
- const push=f.db.prepare("INSERT INTO sa_push_outbox(id,organization_id,recipient_id,message_id,title,body,target_path,available_at,status) VALUES(?,?,?,?,?,'','/',?,?)");
- for(const [event,target,status] of [['sa-msg:'+item.receipt.id,worker.u,'sent'],['sa-reply:'+item.receipt.id,admin,'sent'],['sa-thread:'+id(60),admin,'sent'],['sa-thread:'+id(62),worker.u,'sent'],['sa-thread:'+id(63),worker.u,'failed']])push.run(event,org,target,cmd.requestId,'Synthetic PUSH',stamp,status);
+ const push="INSERT INTO sa_push_outbox(id,organization_id,recipient_id,message_id,title,body,target_path,available_at,status) VALUES(?,?,?,?,?,'','/',?,?)";
+ const outcomes=[['sa-msg:'+item.receipt.id,worker.u,'sent'],['sa-reply:'+item.receipt.id,admin,'sent'],['sa-thread:'+id(60),admin,'sent'],['sa-thread:'+id(62),worker.u,'sent'],['sa-thread:'+id(63),worker.u,'failed']];
+ const seeded=await writeMailboxBatch(f.env.SA_DB,outcomes.map(([event,target,status])=>f.env.SA_DB.prepare(push).bind(event,org,target,cmd.requestId,'Synthetic PUSH',stamp,status)));
+ assert.deepEqual(seeded.map(x=>x.meta.changes),[1,1,1,1,1]);
+ assert.equal(count(f,'sa_mailbox_fence_permit'),0);
  assert.equal((await call('',{action:'purge',id:item.receipt.id,confirmed:true},worker.cookie)).status,409);
  assert.equal((await call('',{action:'hide',id:item.receipt.id,hide:true},worker.cookie)).status,200);
  assert.equal((await call('',{action:'purge',id:item.receipt.id,confirmed:true},worker.cookie)).status,200);
@@ -647,6 +661,8 @@ check('V4.4 messages real migration schema: send, schedule, receipt isolation, r
  f.db.prepare("UPDATE sa_user_permissions SET access='none' WHERE organization_id=? AND user_id=? AND module='messages'").run(org,manager.u);
  assert.equal((await call('action=inbox&view=gauti',undefined,manager.cookie)).status,403);
  assert.equal((await call('',{...mgrCmd,requestId:id(75)},manager.cookie)).status,403);
+ assert.equal(count(f,'sa_mailbox_fence_permit'),0);
+ assert.deepEqual(f.db.prepare('PRAGMA foreign_key_check').all(),[]);
 });
 check('V4.4 history returns only current admin tenant and never details_json',async f=>{
  const login=await attempt(f);assert.equal(login.status,200);const cookie=login.headers.get('set-cookie').split(';')[0],org=f.db.prepare('select id from sa_organizations').get().id,user=f.db.prepare('select id from sa_users').get().id;
