@@ -14,7 +14,7 @@ function parseNotice(value:any):Notice|null{
 }
 // One controller per shell, shared by mobile and desktop. No localStorage, no account IDs in requests.
 export function useReleaseNotice(){
- const [notice,setNotice]=useState<Notice|null>(null),[ready,setReady]=useState(false),[error,setError]=useState(false),[busy,setBusy]=useState(false);
+ const [notice,setNotice]=useState<Notice|null>(null),[ready,setReady]=useState(false),[error,setError]=useState(""),[busy,setBusy]=useState(false);
  const mounted=useRef(false),inflight=useRef<AbortController|null>(null),writing=useRef(false);
  const request=useCallback(async(version?:string)=>{
   if(!mounted.current||writing.current)return;
@@ -24,12 +24,13 @@ export function useReleaseNotice(){
   const release=version?holdUpdate():()=>{};
   if(version){writing.current=true;setBusy(true);}
   try{
-   const r=await fetch("/api/workspace/release-notice",{method:version?"POST":"GET",...(version?{headers:{"x-sa-release":version}}:{}),credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:version?"strict-origin":"no-referrer",signal:c.signal});
-   if(!r.ok)throw Error("NOTICE_UNCONFIRMED");
-   const next=parseNotice(await r.json());
+   const r=await fetch("/api/workspace/release-notice",{method:version?"POST":"GET",...(version?{headers:{"x-sa-release":version,"content-type":"application/json"},body:JSON.stringify({version})}:{}),credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:version?"strict-origin":"no-referrer",signal:c.signal});
+   let value;try{value=await r.json();}catch{throw Error(r.status+" · NOTICE_RESPONSE_INVALID");}
+   if(!r.ok){const code=typeof value?.code==="string"&&/^[A-Z_]{1,70}$/.test(value.code)?value.code:"NOTICE_UNCONFIRMED";throw Error(r.status+" · "+code);}
+   const next=parseNotice(value);
    if(version&&next!==null)throw Error("NOTICE_WRITE_UNCONFIRMED");
-   if(mounted.current&&inflight.current===c&&!c.signal.aborted){setNotice(next);setReady(true);setError(false);}
-  }catch{if(mounted.current&&inflight.current===c){setError(true);}}
+   if(mounted.current&&inflight.current===c&&!c.signal.aborted){setNotice(next);setReady(true);setError("");}
+  }catch(e){if(mounted.current&&inflight.current===c){const message=e instanceof Error?e.message:"";setError(/^\d{3} · [A-Z_]{1,70}$/.test(message)?message:message==="NOTICE_WRITE_UNCONFIRMED"?message:"NOTICE_NETWORK_UNCONFIRMED");}}
   finally{clearTimeout(timeout);release();if(inflight.current===c)inflight.current=null;if(version){writing.current=false;if(mounted.current)setBusy(false);}}
  },[]);
  const refresh=useCallback(()=>{if(!writing.current&&document.visibilityState==="visible")void request();},[request]);
@@ -56,7 +57,7 @@ export function ReleaseBell({state}:{state:ReturnType<typeof useReleaseNotice>})
      <DialogPrimitive.Close asChild><button type="button" className="grid size-9 shrink-0 place-items-center rounded-lg hover:bg-muted" disabled={busy} aria-label="Uždaryti atnaujinimus"><X className="size-5"/></button></DialogPrimitive.Close>
     </header>
     <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-     {error&&<p role="status" className="rounded-lg border p-3 text-sm text-muted-foreground">Pranešimų būsenos patvirtinti nepavyko. Bandykite dar kartą.</p>}
+     {error&&<p role="status" className="rounded-lg border p-3 text-sm text-muted-foreground">Pranešimų būsenos patvirtinti nepavyko. Bandykite dar kartą.<span className="mt-1 block text-xs">{error}</span></p>}
      {notice?<><section className="space-y-3 rounded-xl border bg-background p-4 shadow-sm">
       <div className="flex items-start justify-between gap-2"><div><span className="inline-block rounded-full bg-primary/10 px-2 py-1 text-xs font-medium text-primary">Nauja versija</span><h3 className="mt-2 text-base font-bold">{notice.version} atnaujinimas</h3></div><Package className="size-8 shrink-0 rounded-lg bg-primary/10 p-1.5 text-primary" aria-hidden="true"/></div>
       <ul className="list-disc space-y-1 pl-4 text-sm">{notice.details.map((d,i)=><li key={i}>{d}</li>)}</ul>

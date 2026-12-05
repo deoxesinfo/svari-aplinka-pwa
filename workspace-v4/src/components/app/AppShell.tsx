@@ -86,7 +86,11 @@ function NavList({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate?: 
   );
 }
 
-export function AppShell({ children }: { children: ReactNode }) {
+export function AppShell({children}:{children:ReactNode}){
+ const {session}=useWorkspace();
+ return <AccountShell key={session.organization.id+":"+session.user.id}>{children}</AccountShell>;
+}
+function AccountShell({ children }: { children: ReactNode }) {
   const {logout,session}=useWorkspace();
   const releaseNotice=useReleaseNotice();
   useEffect(()=>{document.documentElement.dataset.saTextSize=String(readTextSize(session.user.id,window.localStorage));return()=>{delete document.documentElement.dataset.saTextSize;};},[session.user.id]);
