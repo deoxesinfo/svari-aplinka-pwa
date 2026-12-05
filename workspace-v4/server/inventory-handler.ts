@@ -1,6 +1,7 @@
 import {json,cookieValue,sha256} from "../../server/sa-v3-access.ts";
 import {CURRENT_ACCESS_SQL} from "../../server/sa-v3-current-access.ts";
 import {sameOriginPost} from "../../server/security/request-origin.ts";
+import {reminderDue,reminderMatches} from "./inventory-reminder-contract.mjs";
 import {inventoryCommand,inventoryId} from "./inventory-contract.mjs";
 const fail=(s:number,code:string)=>json(s,{ok:false,code});
 const guard="EXISTS(SELECT 1 FROM ("+CURRENT_ACCESS_SQL+") a WHERE a.role='admin' AND a.organizationId=? AND a.userId=?)";
@@ -30,12 +31,15 @@ export async function inventory(ctx:any){
    const rows=await select("SELECT * FROM sa_inventory_items WHERE organization_id=? AND id=? AND "+guard,[org,item],1);if(!rows.length)return fail(404,"NOT_FOUND");
    const movements=await select("SELECT id,delta_milli,note,created_at FROM sa_inventory_movements WHERE organization_id=? AND item_id=? AND "+guard+" ORDER BY created_at DESC,id DESC LIMIT 100",[org,item]);
    const fuel=await select("SELECT * FROM sa_inventory_fuel WHERE organization_id=? AND vehicle_id=? AND deleted_at IS NULL AND "+guard+" ORDER BY filled_on DESC,id DESC LIMIT 100",[org,item]);
-   return ok({item:rows[0],movements,fuel});
+   const assignments=await select("SELECT a.*,coalesce(json_extract(p.data_json,'$.name'),a.person_id) AS person_name FROM sa_inventory_assignments a LEFT JOIN sa_people p ON p.organization_id=a.organization_id AND p.id=a.person_id WHERE a.organization_id=? AND a.item_id=? AND "+guard+" ORDER BY a.assigned_at DESC LIMIT 100",[org,item]);
+   const reminders=await select("SELECT r.*,(SELECT count(*) FROM sa_inventory_deliveries d WHERE d.organization_id=r.organization_id AND d.reminder_id=r.id AND d.revision=r.revision AND d.state='accepted') AS accepted FROM sa_inventory_reminders r WHERE r.organization_id=? AND r.owner_id=? AND r.item_id=? AND "+guard+" ORDER BY r.created_at DESC LIMIT 100",[org,user,item]);
+   return ok({item:rows[0],movements,fuel,assignments,reminders});
   }
   const categories=await select("SELECT id,kind,name,icon FROM sa_inventory_categories WHERE organization_id=? AND archived_at IS NULL AND "+guard+" ORDER BY name,id LIMIT 1001",[org]);
   const items=await select("SELECT i.*,(SELECT p.id FROM sa_inventory_media p WHERE p.organization_id=i.organization_id AND p.item_id=i.id AND p.purpose=\x27photo\x27 AND p.state=\x27active\x27 ORDER BY p.is_cover DESC,p.created_at DESC,p.id LIMIT 1) AS cover_id FROM sa_inventory_items i WHERE i.organization_id=? AND i.archived_at IS NULL AND "+guard+" ORDER BY name,id LIMIT 1001",[org]);
   const fuel=await select("SELECT f.*,i.name AS vehicle_name FROM sa_inventory_fuel f JOIN sa_inventory_items i ON i.organization_id=f.organization_id AND i.id=f.vehicle_id WHERE f.organization_id=? AND f.deleted_at IS NULL AND "+guard+" ORDER BY f.filled_on DESC,f.id DESC LIMIT 1001",[org]);
-  return ok({categories,items,fuel});
+  const people=await select("SELECT id,coalesce(json_extract(data_json,'$.name'),id) AS name FROM sa_people WHERE organization_id=? AND deleted_at IS NULL AND status IN('aktyvus','atostogos') AND "+guard+" ORDER BY name LIMIT 1001",[org]);
+  return ok({categories,items,fuel,people});
  }
  if(u.search)return fail(400,"INVENTORY_QUERY_INVALID");
  let c;try{c=inventoryCommand(await body(r));}catch{return fail(400,"INVENTORY_INVALID");}
@@ -52,8 +56,19 @@ export async function inventory(ctx:any){
   sql="INSERT INTO sa_inventory_movements(organization_id,id,item_id,item_kind,actor_id,delta_milli,note,created_at) SELECT i.organization_id,?,i.id,i.kind,?,?,?,? FROM sa_inventory_items i WHERE i.organization_id=? AND i.id=? AND i.kind IN('supply','tool') AND i.archived_at IS NULL AND i.quantity_milli+? BETWEEN 0 AND 1000000000000 AND "+guard+" RETURNING id";args=[c.id,user,c.deltaMilli,c.note,now,org,c.itemId,c.deltaMilli,...auth];
  }else if(c.action==="fuel_create"){
   sql="INSERT INTO sa_inventory_fuel(organization_id,id,vehicle_id,actor_id,filled_on,liters_milli,cents,odometer,station,note,created_at) SELECT i.organization_id,?,i.id,?,?,?,?,?,?,?,? FROM sa_inventory_items i WHERE i.organization_id=? AND i.id=? AND i.kind='vehicle' AND i.archived_at IS NULL AND "+guard+" RETURNING id";args=[c.id,user,c.filledOn,c.litersMilli,c.cents,c.odometer,c.station,c.note,now,org,c.vehicleId,...auth];
+ }else if(c.action==="assignment_create"){
+  sql="INSERT INTO sa_inventory_assignments(organization_id,id,item_id,person_id,quantity_milli,assigned_at,note) SELECT i.organization_id,?,i.id,?,?,?,? FROM sa_inventory_items i WHERE i.organization_id=? AND i.id=? AND i.kind='tool' AND i.archived_at IS NULL AND i.quantity_milli-coalesce((SELECT sum(x.quantity_milli) FROM sa_inventory_assignments x WHERE x.organization_id=i.organization_id AND x.item_id=i.id AND x.returned_at IS NULL),0)>=? AND EXISTS(SELECT 1 FROM sa_people p WHERE p.organization_id=i.organization_id AND p.id=? AND p.deleted_at IS NULL AND p.status IN('aktyvus','atostogos')) AND "+guard+" RETURNING id";args=[c.id,c.personId,c.quantityMilli,now,c.note,org,c.itemId,c.quantityMilli,c.personId,...auth];
+ }else if(c.action==="assignment_return"){
+  sql="UPDATE sa_inventory_assignments SET returned_at=? WHERE organization_id=? AND id=? AND returned_at IS NULL AND "+guard+" RETURNING id";args=[now,org,c.id,...auth];
+ }else if(c.action==="reminder_create"){
+  const item=await db.prepare("SELECT * FROM sa_inventory_items WHERE organization_id=? AND id=? AND "+guard).bind(org,c.itemId,...auth).first();
+  if(!reminderMatches(item,c.kind,c.date))return fail(409,"REMINDER_TARGET_INVALID");
+  const due=c.kind==="low_stock"?null:reminderDue(c.date,c.days);
+  sql="INSERT INTO sa_inventory_reminders(organization_id,id,item_id,owner_id,kind,days_before,due_at,target_date,threshold_milli,push,email,enabled,revision,created_at) SELECT ?,?,?,?,?,?,?,?,?,?,?,1,1,? WHERE "+guard+" AND EXISTS(SELECT 1 FROM sa_inventory_items WHERE organization_id=? AND id=? AND revision=? AND archived_at IS NULL) RETURNING id";args=[org,c.id,c.itemId,user,c.kind,c.days,due,c.date,c.thresholdMilli,c.push?1:0,c.email?1:0,now,...auth,org,c.itemId,item.revision];
+ }else if(c.action==="reminder_disable"){
+  sql="UPDATE sa_inventory_reminders SET enabled=0 WHERE organization_id=? AND owner_id=? AND id=? AND enabled=1 AND "+guard+" RETURNING id";args=[org,user,c.id,...auth];
  }else if(c.action==="item_archive"){
-  sql="UPDATE sa_inventory_items SET archived_at=?,updated_at=?,status='inactive',revision=revision+1 WHERE organization_id=? AND id=? AND revision=? AND archived_at IS NULL AND "+guard+" RETURNING id";args=[now,now,org,c.id,c.revision,...auth];
+  sql="UPDATE sa_inventory_items SET archived_at=?,updated_at=?,status='inactive',revision=revision+1 WHERE organization_id=? AND id=? AND revision=? AND archived_at IS NULL AND NOT EXISTS(SELECT 1 FROM sa_inventory_assignments x WHERE x.organization_id=sa_inventory_items.organization_id AND x.item_id=sa_inventory_items.id AND x.returned_at IS NULL) AND "+guard+" RETURNING id";args=[now,now,org,c.id,c.revision,...auth];
  }else{return fail(400,"INVENTORY_INVALID");}
  const result=await db.prepare(sql).bind(...args).all();if(result.success!==true||result.results?.length!==1||result.results[0].id!==c.id)return fail(409,"INVENTORY_CONFLICT");
  return ok({id:c.id});

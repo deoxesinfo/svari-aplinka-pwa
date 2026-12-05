@@ -58,6 +58,7 @@ CREATE TRIGGER sa_inventory_apply_movement AFTER INSERT ON sa_inventory_movement
  UPDATE sa_inventory_items SET quantity_milli=quantity_milli+NEW.delta_milli,revision=revision+1,updated_at=NEW.created_at
  WHERE organization_id=NEW.organization_id AND id=NEW.item_id AND kind=NEW.item_kind AND archived_at IS NULL;
  SELECT CASE WHEN changes()<>1 THEN RAISE(ABORT,'inventory_item_unavailable') END;
+ SELECT CASE WHEN EXISTS(SELECT 1 FROM sa_inventory_items i WHERE i.organization_id=NEW.organization_id AND i.id=NEW.item_id AND i.quantity_milli < coalesce((SELECT sum(a.quantity_milli) FROM sa_inventory_assignments a WHERE a.organization_id=i.organization_id AND a.item_id=i.id AND a.returned_at IS NULL),0)) THEN RAISE(ABORT,'inventory_assigned_quantity') END;
 END;
 CREATE TABLE sa_inventory_fuel (
  organization_id TEXT NOT NULL,
@@ -89,7 +90,8 @@ CREATE TABLE sa_inventory_assignments (
  returned_at TEXT,
  note TEXT NOT NULL DEFAULT '',
  PRIMARY KEY(organization_id,id),
- FOREIGN KEY(organization_id,item_id,item_kind) REFERENCES sa_inventory_items(organization_id,id,kind)
+ FOREIGN KEY(organization_id,item_id,item_kind) REFERENCES sa_inventory_items(organization_id,id,kind),
+ FOREIGN KEY(organization_id,person_id) REFERENCES sa_people(organization_id,id)
 );
 CREATE INDEX sa_inventory_assignment_item ON sa_inventory_assignments(organization_id,item_id,returned_at);
 CREATE TABLE sa_inventory_media (
@@ -126,6 +128,7 @@ CREATE TABLE sa_inventory_reminders (
  kind TEXT NOT NULL CHECK(kind IN('inspection','insurance','oil','expiry','maintenance','low_stock','custom')),
  days_before INTEGER CHECK(days_before IN(7,14,30)),
  due_at TEXT,
+ target_date TEXT,
  threshold_milli INTEGER CHECK(threshold_milli>=0),
  push INTEGER NOT NULL CHECK(push IN(0,1)),
  email INTEGER NOT NULL CHECK(email IN(0,1)),
@@ -138,6 +141,11 @@ CREATE TABLE sa_inventory_reminders (
  CHECK(push=1 OR email=1),
  CHECK((kind='low_stock' AND threshold_milli IS NOT NULL AND days_before IS NULL AND due_at IS NULL) OR (kind<>'low_stock' AND threshold_milli IS NULL AND due_at IS NOT NULL AND days_before IS NOT NULL))
 );
+CREATE UNIQUE INDEX sa_inventory_reminder_unique ON sa_inventory_reminders(organization_id,item_id,owner_id,kind,coalesce(days_before,0)) WHERE enabled=1;
+CREATE TRIGGER sa_inventory_rearm_low_stock AFTER UPDATE OF quantity_milli ON sa_inventory_items
+ WHEN NEW.quantity_milli>OLD.quantity_milli BEGIN
+ UPDATE sa_inventory_reminders SET revision=revision+1 WHERE organization_id=NEW.organization_id AND item_id=NEW.id AND kind='low_stock' AND enabled=1 AND OLD.quantity_milli<=threshold_milli AND NEW.quantity_milli>threshold_milli;
+END;
 CREATE INDEX sa_inventory_reminder_due ON sa_inventory_reminders(enabled,due_at,organization_id);
 CREATE TABLE sa_inventory_deliveries (
  organization_id TEXT NOT NULL,
