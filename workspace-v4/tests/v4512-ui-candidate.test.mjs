@@ -16,7 +16,9 @@ test("V4.5.12 reminder uses one bounded native local datetime and the original V
 test("V4.5.12 photo toolbar keeps gesture handlers, zoom boundaries and accessible controls",()=>{
  const s=read("../src/components/app/PhotoViewer.tsx"),css=read("../src/styles.css");
  for(const label of ["Ankstesnė nuotrauka","Kita nuotrauka","Sumažinti","Padidinti"])assert.ok(s.includes('aria-label="'+label+'"'));
- for(const item of ["min={100} max={500} step={25}","view.zoom<=1","view.zoom>=5","disabled={index<=0}","disabled={index>=total-1}","onPointerDown={start}","onPointerMove={move}","onPointerCancel=","swipeDirection","touchAction","Atkurti (100 %)","Įprasta peržiūra"])assert.ok(s.includes(item),item);
+ for(const item of ["zoomTo(view.zoom-.25)","zoomTo(view.zoom+.25)","onClick={()=>apply(1,0,0)}","view.zoom<=1","view.zoom>=5","disabled={index<=0}","disabled={index>=total-1}","onPointerDown={start}","onPointerMove={move}","onPointerCancel=","swipeDirection","touchAction","Atkurti (100 %)","Įprasta peržiūra"])assert.ok(s.includes(item),item);
+ assert.doesNotMatch(s,/type="range"|RotateCcw|toggleCompact/);
+ assert.match(s,/desktop&&<button/);
  assert.ok(css.includes(".sa-photo-controls button:focus-visible"));
  assert.ok(css.includes(".sa-photo-controls button:disabled"));
  assert.ok(css.includes("min-height:44px"));
