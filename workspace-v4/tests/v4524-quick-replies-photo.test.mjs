@@ -31,8 +31,8 @@ test("0014 migration preserves old message, supports new typed modes, and reject
  assert.deepEqual(answer(r,u,"yes_no","yes").map(x=>x.id),[r]);
  assert.equal(answer(r,u,"yes_no","no").length,0);
  assert.equal(db.prepare("SELECT response FROM sa_staff_message_receipts WHERE id=?").get(r2).response,null);
- const event=quickAnswerEnqueueSql(org,r,stamp);
- db.prepare(event.sql).run(...event.args);db.prepare(event.sql).run(...event.args);
+ const event=quickAnswerEnqueueSql(actor,view,org,r,"yes_no","yes",stamp);
+ db.prepare(event.sql).run(org,other,"admin",...event.args);assert.equal(db.prepare("SELECT count(*) n FROM sa_push_outbox").get().n,0);db.prepare(event.sql).run(org,u,"admin",...event.args);db.prepare(event.sql).run(org,u,"admin",...event.args);
  assert.equal(db.prepare("SELECT count(*) n FROM sa_push_outbox WHERE id=?").get("sa-answer:"+r).n,1);
  assert.equal(db.prepare("SELECT recipient_id FROM sa_push_outbox WHERE id=?").get("sa-answer:"+r).recipient_id,sender);
  db.prepare("INSERT INTO sa_message_sender_hidden(organization_id,message_id,sender_id,hidden_at) VALUES(?,?,?,?)").run(org,m,sender,stamp);

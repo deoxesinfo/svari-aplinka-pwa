@@ -159,8 +159,8 @@ export async function messages(ctx:any){
  if(v.action==="quick_answer"){
   if(!quick)return fail(503,"QUICK_REPLY_SCHEMA_REQUIRED");
   const q=quickAnswerSql(actor,view,due,v.id,v.kind,v.answer,time);
-  const event=quickAnswerEnqueueSql(org,v.id,time);
-  const result=await writeMailboxBatch(db,[stmt(q.sql,q.args),db.prepare(event.sql).bind(...event.args)]);
+  const event=quickAnswerEnqueueSql(actor,view,org,v.id,v.kind,v.answer,time);
+  const result=await writeMailboxBatch(db,[stmt(q.sql,q.args),stmt(event.sql,event.args)]);
   if(!confirmedMailboxIds(result[0],[v.id]))return fail(409,"MESSAGE_STATE_CONFLICT");
   const push=dispatchQuickAnswerPush(ctx,org,v.id,result[1].meta?.changes===1);
   return ok({id:v.id,push});
