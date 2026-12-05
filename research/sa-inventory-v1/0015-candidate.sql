@@ -135,7 +135,7 @@ CREATE TABLE sa_inventory_reminders (
  created_at TEXT NOT NULL,
  PRIMARY KEY(organization_id,id),
  FOREIGN KEY(organization_id,item_id) REFERENCES sa_inventory_items(organization_id,id),
- CHECK(push=1 OR email=1),
+ CHECK(push=1 AND email=0),
  CHECK((kind='low_stock' AND threshold_milli IS NOT NULL AND days_before IS NULL AND due_at IS NULL) OR (kind<>'low_stock' AND threshold_milli IS NULL AND due_at IS NOT NULL AND days_before IS NOT NULL))
 );
 CREATE UNIQUE INDEX sa_inventory_reminder_unique ON sa_inventory_reminders(organization_id,item_id,owner_id,kind,coalesce(days_before,0)) WHERE enabled=1;

@@ -64,7 +64,7 @@ export async function inventory(ctx:any){
   const item=await db.prepare("SELECT * FROM sa_inventory_items WHERE organization_id=? AND id=? AND "+guard).bind(org,c.itemId,...auth).first();
   if(!reminderMatches(item,c.kind,c.date))return fail(409,"REMINDER_TARGET_INVALID");
   const due=c.kind==="low_stock"?null:reminderDue(c.date,c.days);
-  sql="INSERT INTO sa_inventory_reminders(organization_id,id,item_id,owner_id,kind,days_before,due_at,target_date,threshold_milli,push,email,enabled,revision,created_at) SELECT ?,?,?,?,?,?,?,?,?,?,?,1,1,? WHERE "+guard+" AND EXISTS(SELECT 1 FROM sa_inventory_items WHERE organization_id=? AND id=? AND revision=? AND archived_at IS NULL) RETURNING id";args=[org,c.id,c.itemId,user,c.kind,c.days,due,c.date,c.thresholdMilli,c.push?1:0,c.email?1:0,now,...auth,org,c.itemId,item.revision];
+  sql="INSERT INTO sa_inventory_reminders(organization_id,id,item_id,owner_id,kind,days_before,due_at,target_date,threshold_milli,push,email,enabled,revision,created_at) SELECT ?,?,?,?,?,?,?,?,?,?,?,1,1,? WHERE "+guard+" AND EXISTS(SELECT 1 FROM sa_inventory_items WHERE organization_id=? AND id=? AND revision=? AND archived_at IS NULL) RETURNING id";args=[org,c.id,c.itemId,user,c.kind,c.days,due,c.date,c.thresholdMilli,1,0,now,...auth,org,c.itemId,item.revision];
  }else if(c.action==="reminder_disable"){
   sql="UPDATE sa_inventory_reminders SET enabled=0 WHERE organization_id=? AND owner_id=? AND id=? AND enabled=1 AND "+guard+" RETURNING id";args=[org,user,c.id,...auth];
  }else if(c.action==="item_archive"){
