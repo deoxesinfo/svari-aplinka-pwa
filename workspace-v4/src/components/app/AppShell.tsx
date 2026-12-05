@@ -3,7 +3,7 @@ import { SA_LAST_ROUTE_KEY } from "@/lib/navigation-persistence";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   LayoutDashboard, CalendarDays, ClipboardList, Building2, Images, ShieldCheck, Settings, Users, ChartNoAxesCombined,
-  PanelLeftClose, PanelLeftOpen, Menu, Sparkles, X, History, UserCircle, ScrollText, HardDrive, MessageSquare, LogOut, Trash2, ChevronDown,
+  PanelLeftClose, PanelLeftOpen, Menu, Sparkles, X, History, UserCircle, ScrollText, HardDrive, MessageSquare, LogOut, Trash2, ChevronDown, Package, CarFront, Wrench, SprayCan, Fuel,
 } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
 import {staffReadPlan} from "@/lib/staff-scope.mjs";
@@ -33,6 +33,10 @@ export const NAV = [
   { to: "/paskyra", label: "Paskyra", icon: UserCircle },
   { to: "/siuksliadeze", label: "Šiukšliadėžė", icon: Trash2 },
   { to: "/nustatymai", label: "Nustatymai", icon: Settings },
+  { to: "/inventorius/automobiliai", label: "Automobiliai", icon: CarFront },
+  { to: "/inventorius/irankiai", label: "Įrankiai", icon: Wrench },
+  { to: "/inventorius/priemones", label: "Priemonės", icon: SprayCan },
+  { to: "/inventorius/kuras", label: "Kuras", icon: Fuel },
 ] as const;
 
 function useActive() {
@@ -64,8 +68,11 @@ function NavList({ collapsed, onNavigate, unread }: { collapsed?: boolean; onNav
   useSAAccess();
   const {session}=useWorkspace();
   const allowed=new Set(SA_MODULES.filter(m=>canView(m.key)&&(session.role==="admin"||m.key==="account"||m.key==="messages"||staffReadPlan(session,m.path))).map(m=>m.path));
-  const visible=NAV.filter(n=>n.to!=="/istorija"&&(allowed.has(n.to)||n.to==="/siuksliadeze"&&session.role==="admin"&&canView("storage")));
+  const visible=NAV.filter(n=>n.to!=="/istorija"&&(allowed.has(n.to)||n.to.startsWith("/inventorius/")&&session.role==="admin"||n.to==="/siuksliadeze"&&session.role==="admin"&&canView("storage")));
   const settingsActive=NAV_GROUPS.settings.some(isActive);
+  const inventoryActive=NAV_GROUPS.inventory.some(isActive);
+  const [inventoryOpen,setInventoryOpen]=useState(inventoryActive);
+  useEffect(()=>{if(inventoryActive)setInventoryOpen(true);},[inventoryActive]);
   const [settingsOpen,setSettingsOpen]=useState(settingsActive);
   useEffect(()=>{if(settingsActive)setSettingsOpen(true);},[settingsActive]);
   const link=(n:typeof NAV[number],nested=false)=><Link key={n.to} to={n.to}
@@ -77,13 +84,16 @@ function NavList({ collapsed, onNavigate, unread }: { collapsed?: boolean; onNav
     {n.to==="/pranesimai"&&<UnreadBadge count={unread} overlay={collapsed}/>}
   </Link>;
   const entries=(paths:readonly string[])=>paths.flatMap(path=>visible.filter(n=>n.to===path));
-  if(collapsed)return <nav className="flex flex-col gap-1" aria-label="Pagrindinė navigacija">{[...entries(NAV_GROUPS.main),...entries(NAV_GROUPS.team),...entries(NAV_GROUPS.management),...entries(NAV_GROUPS.settings)].map(n=>link(n))}</nav>;
+  if(collapsed)return <nav className="flex flex-col gap-1" aria-label="Pagrindinė navigacija">{[...entries(NAV_GROUPS.main),...entries(NAV_GROUPS.team),...entries(NAV_GROUPS.inventory),...entries(NAV_GROUPS.management),...entries(NAV_GROUPS.settings)].map(n=>link(n))}</nav>;
   const section=(title:string,paths:readonly string[])=>{const items=entries(paths);return items.length?<section className="space-y-0.5 border-b border-sidebar-border pb-2"><h2 className="px-3 pt-1 text-[10px] font-semibold tracking-widest text-sidebar-foreground/65">{title}</h2>{items.map(n=>link(n))}</section>:null;};
   const settings=entries(NAV_GROUPS.settings);
   return <nav className="flex flex-col gap-2" aria-label="Pagrindinė navigacija">
     {section("PAGRINDAS",NAV_GROUPS.main)}
     {section("KOMANDA",NAV_GROUPS.team)}
-    {section("VALDYMAS",NAV_GROUPS.management)}
+    <section className="space-y-0.5 border-b border-sidebar-border pb-2"><h2 className="px-3 pt-1 text-[10px] font-semibold tracking-widest text-sidebar-foreground/65">VALDYMAS</h2>
+    {entries(NAV_GROUPS.inventory).length>0&&<><button type="button" aria-expanded={inventoryOpen} onClick={()=>setInventoryOpen(v=>!v)} className={cn("flex min-h-10 w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-sidebar-foreground hover:bg-sidebar-accent/60",inventoryActive&&"bg-sidebar-accent text-sidebar-accent-foreground")}><Package className="size-[18px]"/><span className="flex-1 text-left">Inventorius</span><ChevronDown className={cn("size-4 transition-transform",inventoryOpen&&"rotate-180")}/></button>{inventoryOpen&&<div className="ml-5 space-y-0.5 border-l border-sidebar-border pl-2">{entries(NAV_GROUPS.inventory).map(n=>link(n,true))}</div>}</>}
+    {entries(NAV_GROUPS.management).map(n=>link(n))}
+    </section>
     {settings.length>0&&<section className="space-y-1"><h2 className="px-3 text-[10px] font-semibold tracking-widest text-sidebar-foreground/65">NUSTATYMAI</h2>
       <button type="button" aria-expanded={settingsOpen} onClick={()=>setSettingsOpen(v=>!v)} className={cn("flex min-h-10 w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-sidebar-foreground hover:bg-sidebar-accent/60",settingsActive&&"bg-sidebar-accent text-sidebar-accent-foreground")}><Settings className="size-[18px]"/><span className="flex-1 text-left">Nustatymai</span><ChevronDown className={cn("size-4 transition-transform",settingsOpen&&"rotate-180")}/></button>
       {settingsOpen&&<div className="ml-5 space-y-0.5 border-l border-sidebar-border pl-2">{settings.map(n=>link(n,true))}</div>}
@@ -106,7 +116,7 @@ function AccountShell({ children }: { children: ReactNode }) {
   const path = useRouterState({ select: (r) => r.location.pathname });
   useSAAccess();
   const module=moduleForPath(path);
-  const blocked=Boolean(module && !canView(module));
+  const blocked=Boolean(module && !canView(module))||path.startsWith("/inventorius/")&&session.role!=="admin";
   const firstAllowed=SA_MODULES.find(m=>canView(m.key)&&(session.role==="admin"||m.key==="account"||m.key==="messages"||staffReadPlan(session,m.path)));
   useEffect(() => setDrawer(false), [path]);
   useEffect(()=>{

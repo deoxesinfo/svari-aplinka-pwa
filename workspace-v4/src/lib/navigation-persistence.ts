@@ -8,7 +8,7 @@ export const SA_ACCOUNT_TAB_KEY="sa-pwa-account-tab-v1";
 const NAV_PATHS = new Set([
   "kalendorius","darbai","adresai","darbuotojai","pranesimai",
   "analitika","nuotraukos","saugykla","patikrinimai",
-  "pakeitimai","istorija","paskyra","nustatymai",
+  "pakeitimai","istorija","paskyra","nustatymai","inventorius",
 ]);
 export function saCanRestoreRoute(saved:string|null):saved is string {
   if(!saved || saved==="/")return false;
