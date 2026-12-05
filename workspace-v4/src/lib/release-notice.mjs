@@ -1,5 +1,5 @@
 // The latest release notice and version label share a single source. No private history in this public summary.
-export const RELEASE_NOTICE=Object.freeze({version:"V4.5.20",date:"2026-12-05",title:"Naujas programėlės atnaujinimas",details:Object.freeze(["Programėlė atsinaujina automatiškai, be papildomų mygtukų.","Nauji versijų pranešimai per varpelį, atskirai kiekvienai paskyrai.","Darbuotojo kortelėje pridėta gyvenamoji vieta."])});
+export const RELEASE_NOTICE=Object.freeze({version:"V4.5.21",date:"2026-12-05",title:"Naujas programėlės atnaujinimas",details:Object.freeze(["Atnaujinimai atsidaro šoniniame skydelyje kompiuteryje ir iš apačios telefone.","Perskaičius pranešimą, jo būsena patvirtinama individualiai kiekvienai paskyrai.","Apžvalga, gavėjai ir priminimų duomenys atnaujinami automatiškai."])});
 export function releaseOrdinal(version){
  const m=/^V(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(version);
  if(!m)throw Error("RELEASE_VERSION_INVALID");

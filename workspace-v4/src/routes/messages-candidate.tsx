@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useMemo,useRef,useState,type FormEvent} from "react";
-import {Send,Clock,MessageSquare,RefreshCw,Trash2,Undo2,Inbox} from "lucide-react";
+import {Send,Clock,MessageSquare,Trash2,Undo2,Inbox} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {vilniusInstant} from "@/lib/vilnius-time.mjs";
 import {safeDiagnosticCode,pushDeliveryLabel} from "@/lib/push-diagnostics.mjs";
@@ -75,8 +75,8 @@ export function MessagesCandidate(){
  // A reply updates an existing receipt rather than creating a new sent message:
  // refresh the sender's view while visible, without discarding any compose form edits.
  useEffect(()=>{
-  if(tab!=="issiusti"||!canSend)return;
-  const update=()=>{if(document.visibilityState==="visible")void refresh()};
+  if(!canSend)return;
+  const update=()=>{if(document.visibilityState==="visible"&&!sending&&!hideLock.current)void refresh()};
   const timer=window.setInterval(update,15000);
   window.addEventListener("focus",update);
   window.addEventListener("sa-message-updated",update);
@@ -87,7 +87,7 @@ export function MessagesCandidate(){
    window.removeEventListener("sa-message-updated",update);
    document.removeEventListener("visibilitychange",update);
   };
- },[tab,canSend,refresh]);
+ },[tab,canSend,refresh,sending]);
  const changeSentView=(next:"sent"|"trash")=>{++loadEpoch.current;setSentView(next);setMarkedSent([]);setError("");setSuccess("");};
  const hideSent=async(restore=false)=>{
   if(!canSend||hideLock.current||!marked.length)return;
@@ -132,10 +132,7 @@ export function MessagesCandidate(){
      <div>
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
        <label className="block text-sm font-medium">Gavėjai · {recipients.length} aktyvios paskyros</label>
-       <Button type="button" size="sm" variant="outline" disabled={sending}
-        onClick={()=>void refresh()} title="Atnaujinti aktyvių įmonės paskyrų sąrašą">
-        <RefreshCw className="size-4"/> Atnaujinti gavėjus
-       </Button>
+
       </div>
       {recipients.length===0?<p className="text-sm text-amber-700">Dar nėra aktyvių įmonės paskyrų. Gavėjas privalo turėti prisijungimą.</p>:
       <div className="grid max-h-40 grid-cols-1 gap-2 overflow-y-auto rounded-lg border p-3 sm:grid-cols-2">

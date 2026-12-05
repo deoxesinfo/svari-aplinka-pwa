@@ -1,7 +1,8 @@
 import {useCallback,useEffect,useRef,useState} from "react";
-import {Bell,Check} from "lucide-react";
+import {Bell,Check,Megaphone,Package,Info,X} from "lucide-react";
+import * as DialogPrimitive from "@radix-ui/react-dialog";
 import {holdUpdate} from "@/lib/pwa-update-contract.mjs";
-import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription} from "@/components/ui/dialog";
+import {Dialog} from "@/components/ui/dialog";
 import {Button} from "@/components/ui/button";
 type Notice={version:string;date:string;title:string;details:string[]};
 function parseNotice(value:any):Notice|null{
@@ -23,9 +24,10 @@ export function useReleaseNotice(){
   const release=version?holdUpdate():()=>{};
   if(version){writing.current=true;setBusy(true);}
   try{
-   const r=await fetch("/api/workspace/release-notice",{method:version?"POST":"GET",...(version?{headers:{"x-sa-release":version}}:{}),credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",signal:c.signal});
+   const r=await fetch("/api/workspace/release-notice",{method:version?"POST":"GET",...(version?{headers:{"x-sa-release":version}}:{}),credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:version?"strict-origin":"no-referrer",signal:c.signal});
    if(!r.ok)throw Error("NOTICE_UNCONFIRMED");
    const next=parseNotice(await r.json());
+   if(version&&next!==null)throw Error("NOTICE_WRITE_UNCONFIRMED");
    if(mounted.current&&inflight.current===c&&!c.signal.aborted){setNotice(next);setReady(true);setError(false);}
   }catch{if(mounted.current&&inflight.current===c){setError(true);}}
   finally{clearTimeout(timeout);release();if(inflight.current===c)inflight.current=null;if(version){writing.current=false;if(mounted.current)setBusy(false);}}
@@ -40,19 +42,29 @@ export function useReleaseNotice(){
  return {notice,ready,error,busy,refresh,acknowledge};
 }
 export function ReleaseBell({state}:{state:ReturnType<typeof useReleaseNotice>}){
- const [open,setOpen]=useState(false);
+ const [open,setOpen]=useState(false);const trigger=useRef<HTMLButtonElement>(null);
  const {notice,ready,error,busy,refresh,acknowledge}=state;
- return <><button type="button" className="relative grid size-10 shrink-0 place-items-center rounded-lg hover:bg-muted" aria-label={notice?"Pranešimai (1 naujas)":"Pranešimai"} onClick={()=>{setOpen(true);refresh();}}><Bell className="size-5"/>{notice&&<span className="absolute right-0 top-0 rounded-full bg-primary px-1.5 text-[10px] font-bold text-primary-foreground">1</span>}</button>
+ return <><button ref={trigger} type="button" aria-expanded={open} aria-haspopup="dialog" className="relative grid size-10 shrink-0 place-items-center rounded-lg hover:bg-muted" aria-label={notice?"Pranešimai (1 naujas)":"Pranešimai"} onClick={()=>{setOpen(true);refresh();}}><Bell className="size-5"/>{notice&&<span className="absolute right-0 top-0 rounded-full bg-primary px-1.5 text-[10px] font-bold text-primary-foreground">1</span>}</button>
  <Dialog open={open} onOpenChange={v=>{if(!busy)setOpen(v);}}>
-  <DialogContent className="max-w-[calc(100vw-2rem)] sm:max-w-sm">
-   <DialogHeader><DialogTitle>Pranešimai</DialogTitle><DialogDescription>Programėlės atnaujinimai</DialogDescription></DialogHeader>
-   {error&&<p role="status" className="text-sm text-muted-foreground">Pranešimų būsenos patvirtinti nepavyko. Bandyti dar kartą galima atidarius varpelį.</p>}
-   {notice?<section className="space-y-3 rounded-lg border p-3">
-    <div><h3 className="font-semibold">{notice.title}</h3><p className="text-xs text-muted-foreground">{notice.version} · {notice.date}</p></div>
-    <ul className="list-disc space-y-1 pl-4 text-sm">{notice.details.map((d,i)=><li key={i}>{d}</li>)}</ul>
-    <p className="text-xs text-muted-foreground">Programėlė atsinaujina automatiškai.</p>
-    <Button className="w-full" disabled={busy} onClick={acknowledge}><Check className="size-4"/>{busy?"Išsaugoma…":"Peržiūrėjau"}</Button>
-   </section>:ready&&!error?<div className="py-6 text-center text-sm text-muted-foreground">Naujų pranešimų nėra.</div>:!error?<p role="status" className="py-4 text-sm">Tikrinama…</p>:null}
-  </DialogContent>
+  <DialogPrimitive.Portal>
+   <DialogPrimitive.Overlay className="fixed inset-0 z-[60] bg-black/25 lg:bg-black/15 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0"/>
+   <DialogPrimitive.Content onCloseAutoFocus={e=>{e.preventDefault();trigger.current?.focus();}} className="fixed inset-x-0 bottom-0 z-[61] flex max-h-[85dvh] flex-col overflow-hidden rounded-t-2xl border bg-card shadow-xl duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:slide-in-from-bottom data-[state=closed]:slide-out-to-bottom lg:inset-y-0 lg:left-auto lg:right-0 lg:max-h-none lg:w-[400px] lg:max-w-[95vw] lg:rounded-none lg:data-[state=open]:slide-in-from-right lg:data-[state=closed]:slide-out-to-right">
+    <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-muted-foreground/30 lg:hidden" aria-hidden="true"/>
+    <header className="flex items-start gap-3 border-b p-4">
+     <Megaphone className="mt-1 size-6 shrink-0 text-primary" aria-hidden="true"/>
+     <div className="min-w-0 flex-1"><DialogPrimitive.Title className="text-xl font-bold">Atnaujinimai</DialogPrimitive.Title><DialogPrimitive.Description className="mt-1 text-xs text-muted-foreground">Jūsų paskyros atnaujinimai ir sistemos pakeitimai.</DialogPrimitive.Description></div>
+     <DialogPrimitive.Close asChild><button type="button" className="grid size-9 shrink-0 place-items-center rounded-lg hover:bg-muted" disabled={busy} aria-label="Uždaryti atnaujinimus"><X className="size-5"/></button></DialogPrimitive.Close>
+    </header>
+    <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+     {error&&<p role="status" className="rounded-lg border p-3 text-sm text-muted-foreground">Pranešimų būsenos patvirtinti nepavyko. Bandykite dar kartą.</p>}
+     {notice?<><section className="space-y-3 rounded-xl border bg-background p-4 shadow-sm">
+      <div className="flex items-start justify-between gap-2"><div><span className="inline-block rounded-full bg-primary/10 px-2 py-1 text-xs font-medium text-primary">Nauja versija</span><h3 className="mt-2 text-base font-bold">{notice.version} atnaujinimas</h3></div><Package className="size-8 shrink-0 rounded-lg bg-primary/10 p-1.5 text-primary" aria-hidden="true"/></div>
+      <ul className="list-disc space-y-1 pl-4 text-sm">{notice.details.map((d,i)=><li key={i}>{d}</li>)}</ul>
+      <p className="text-xs text-muted-foreground">{notice.date}</p>
+      <Button className="w-full" disabled={busy} onClick={acknowledge}><Check className="size-4"/>{busy?"Išsaugoma…":"Perskaičiau"}</Button>
+     </section><div className="flex gap-2 rounded-lg bg-primary/10 p-3 text-xs"><Info className="size-4 shrink-0 text-primary"/><span>Paspaudus „Perskaičiau“, šis pranešimas šiai paskyrai daugiau nerodomas.</span></div></>:ready&&!error?<div className="grid min-h-48 place-content-center justify-items-center gap-3 py-8 text-center" role="status"><span className="grid size-14 place-items-center rounded-full bg-primary/10 text-primary"><Check className="size-8"/></span><strong>Naujų atnaujinimų nėra</strong><p className="text-sm text-muted-foreground">Visi šios paskyros atnaujinimai jau peržiūrėti.</p></div>:!error?<p role="status" className="py-4 text-sm">Tikrinama…</p>:<Button variant="outline" onClick={refresh}>Bandyti dar kartą</Button>}
+    </div>
+   </DialogPrimitive.Content>
+  </DialogPrimitive.Portal>
  </Dialog></>;
 }
