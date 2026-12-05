@@ -6,7 +6,7 @@ import {useGalleryViewport} from "@/lib/gallery-viewport";
 import {photoInfo} from "@/lib/photo-viewer-contract.mjs";
 import {Confirm} from "@/components/app/ui-bits";
 import {LoadingIndicator} from "@/components/app/LoadingIndicator";
-import {RefreshCw,Trash2,RotateCcw,Camera} from "lucide-react";
+import {Trash2,RotateCcw,Camera} from "lucide-react";
 import {useWorkspace} from "@/lib/workspace";
 import {JobPhotoCaptureCandidate,type UploadInput,type LocalPhotoDraft} from "./JobPhotoCaptureCandidate";
 import {holdUpdate,updateHeld} from "@/lib/pwa-update-contract.mjs";
@@ -109,8 +109,10 @@ function StorageMeter({title,bytes,limit,reference=false}:{title:string;bytes?:n
 }
 export function PhotoStorageSummary(){
  const [summary,setSummary]=useState<ReturnType<typeof parseStorageSummary>|null>(null),[error,setError]=useState(""),[reload,setReload]=useState(0);
- useEffect(()=>{let alive=true;const c=new AbortController();setSummary(null);setError("");void api("/api/workspace/photos/storage",c.signal).then(parseStorageSummary).then(v=>{if(alive)setSummary(v)}).catch(()=>{if(alive)setError("Saugyklos statistikos patvirtinti nepavyko.")});return()=>{alive=false;c.abort()}},[reload]);
- return <section className="card-surface min-w-0 space-y-3 p-4"><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Nuotraukų saugykla</h2><Button size="sm" variant="outline" onClick={()=>setReload(n=>n+1)}><RefreshCw/> Atnaujinti</Button></div>
+ const reading=useRef(false),last=useRef(0);
+ useEffect(()=>{let alive=true;const c=new AbortController();reading.current=true;last.current=Date.now();setError("");void api("/api/workspace/photos/storage",c.signal).then(parseStorageSummary).then(v=>{if(alive)setSummary(v)}).catch(()=>{if(alive){setSummary(null);setError("Saugyklos statistikos patvirtinti nepavyko.");}}).finally(()=>{if(alive)reading.current=false;});return()=>{alive=false;c.abort();reading.current=false;}},[reload]);
+ useEffect(()=>{const wake=()=>{if(document.visibilityState!=="visible"||reading.current||updateHeld()||Date.now()-last.current<15000)return;last.current=Date.now();setReload(n=>n+1);};window.addEventListener("focus",wake);document.addEventListener("visibilitychange",wake);window.addEventListener("online",wake);window.addEventListener("sa-photos-changed",wake);const timer=window.setInterval(wake,60000);return()=>{clearInterval(timer);window.removeEventListener("focus",wake);document.removeEventListener("visibilitychange",wake);window.removeEventListener("online",wake);window.removeEventListener("sa-photos-changed",wake);};},[]);
+ return <section className="card-surface min-w-0 space-y-3 p-4"><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Nuotraukų saugykla</h2></div>
  {summary?<div className="grid min-w-0 grid-cols-2 gap-3"><div>Aktyvios: <strong>{summary.active}</strong></div><div>Šiukšliadėžėje: <strong>{summary.trashed}</strong></div></div>:error?<p role="alert" className="text-sm">{error}</p>:<LoadingIndicator compact/>}
  {summary&&<div className="space-y-3 border-t pt-3">
  <StorageMeter title="Failų saugykla" bytes={summary.usage?.r2OrganizationBytes} limit={10000000000} reference/>

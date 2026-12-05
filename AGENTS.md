@@ -1,5 +1,13 @@
 # Švari Aplinka PWA – kūrimo taisyklės
 
+## FAST RELEASE (V4.5.21) – naujausia darbo tvarka
+
+- Viena savininko užduotis = vienas tikslinis mažos rizikos pakeitimų paketas. Dizainas, tekstai, stilius ir nedideli UI taisymai be schemos, autorizacijos, teisių, PUSH, Scheduler, mokėjimų ar konfigūracijos pakeitimų priskiriami FAST RELEASE. Esant aiškiam leidimui išleisti į LIVE nereikia papildomo bendro FINAL APPROVE; jei buvo sutarta sustoti prieš LIVE, laikomasi to sustojimo.
+- Visada pradėti nuo faktinio Production SHA, išsaugoti rollback ID, peržiūrėti diff ir testus, naudoti vieną esamą TEST diegimą, jei jo reikalauja dabartinis DC kanalas, ir vieną tikslų LIVE diegimą. Nekartoti sėkmingų diegimų ar kurti naujų DC valdiklių dėl UI. Privalomų PLAN / APPROVE / EXECUTE / VERIFY reikalavimų neapeiti ir nesujungti be palaikomo autorizavimo mechanizmo.
+- Jokio terminalo, GitHub Actions, naujų Connections, DNS, mokamų paslaugų ar automatinio Git diegimo konfigūracijos pakeitimo šiame pakete. Cloudflare automatinio main build įjungimas galimas tik atskirai sutarta, patvirtinta projekto konfigūracija, jei atsiras palaikomas kanalas.
+- Rizikingi pakeitimai (D1 schema, duomenų trynimas, autorizacija, slapti raktai, mokėjimai, išoriniai siuntimai) nėra FAST RELEASE. Išlaikyti visų klientų izoliaciją. Jei klaida, sustoti ir nenaudoti aklo retry.
+- Ši naujausia taisyklė pakeičia senesnį 7 punktą dėl GitHub Actions naudojimo. Esami Cloudflare build automatiniai testai privalomi; LIVE statusas tik po faktinio provider readback.
+
 ## PRIVALOMA: Pakeitimų žurnalas po KIEKVIENO patvirtinto pakeitimo
 
 1. Prieš pradedant patikrinti naujausią GitHub \`main\`, esamą \`src/lib/changelog.ts\` ir \`PAKEITIMU_ZURNALAS.md\`.

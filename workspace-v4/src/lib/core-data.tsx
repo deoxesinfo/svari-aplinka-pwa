@@ -48,7 +48,7 @@ export function CoreDataGate({children}:{children:ReactNode}){
  // Keep one verified in-memory admin snapshot across routes, not across sessions.
  useEffect(()=>{ctx?.refreshIfStale();},[]);
  if(session.role!=="admin"||!ctx)return <section className="card-surface p-5" role="alert">Administratoriaus duomenys neprieinami.</section>;
- if(!ctx.data)return ctx.error?<section className="card-surface p-5 space-y-3"><p role="alert">{ctx.error}</p><Button variant="outline" onClick={ctx.retry}>Atnaujinti</Button></section>:<LoadingIndicator/>;
+ if(!ctx.data)return ctx.error?<section className="card-surface p-5 space-y-3"><p role="alert">{ctx.error}</p><Button variant="outline" onClick={ctx.retry}>Bandyti dar kartą</Button></section>:<LoadingIndicator/>;
  return <>{children}</>;
 }
 export function CoreDataProvider({children}:{children:ReactNode}){
@@ -94,7 +94,7 @@ function AdminCoreDataProvider({children}:{children:ReactNode}){
  }
  const retryLoad=()=>{if(!lock.current&&!pendingPhotos()&&!updateHeld()){lock.current=true;setRetry(n=>n+1);}};
  // A foreground admin session maintains rolling schedules; no new background services.
- useEffect(()=>{const wake=()=>{if(document.visibilityState!=="visible")return;if(Date.now()-lastWake.current>=60000&&!lock.current&&!updateHeld()&&!document.querySelector('[role="dialog"],[aria-modal="true"]')){lastWake.current=Date.now();if(!loadedAt.current||Date.now()-loadedAt.current>=60000)retryLoad();}setTick(n=>n+1);};const timer=setInterval(wake,30000);window.addEventListener("focus",wake);document.addEventListener("visibilitychange",wake);return()=>{clearInterval(timer);window.removeEventListener("focus",wake);document.removeEventListener("visibilitychange",wake);};},[]);
+ useEffect(()=>{const wake=()=>{if(document.visibilityState!=="visible")return;if(Date.now()-lastWake.current>=60000&&!lock.current&&!updateHeld()&&!pendingPhotos()&&!document.querySelector('[role="dialog"],[aria-modal="true"],[data-sa-editing="true"]')&&!document.activeElement?.matches("input,textarea,select,[contenteditable=true]")){lastWake.current=Date.now();if(!loadedAt.current||Date.now()-loadedAt.current>=15000)retryLoad();}setTick(n=>n+1);};const timer=setInterval(()=>{if(document.visibilityState==="visible"){if(!loadedAt.current)wake();else setTick(n=>n+1);}},30000);window.addEventListener("focus",wake);document.addEventListener("visibilitychange",wake);return()=>{clearInterval(timer);window.removeEventListener("focus",wake);document.removeEventListener("visibilitychange",wake);};},[]);
  useEffect(()=>{if(!data||busy||lock.current||autoRunning.current||updateHeld()||document.visibilityState!=="visible"||document.querySelector('[role="dialog"],[aria-modal="true"]'))return;const today=todayISO(),commands=fillPlan(data.schedules,data.addresses,data.people,today),key=scheduleFillKey(today,commands);if(autoKey.current===key)return;autoKey.current=key;if(!commands.length)return;autoRunning.current=true;void fillSchedules(today).catch(()=>{/* CoreDataGate reports an unconfirmed result, not a false success. */}).finally(()=>{autoRunning.current=false;});},[data,busy,tick]);
  const refreshIfStale=()=>{if(!updateHeld()&&shouldRefreshCore(loadedAt.current,Date.now(),lock.current,!!data))retryLoad();};
  return <Ctx.Provider value={{data,busy,refresh:retryLoad,mutate,fillSchedules,error,retry:retryLoad,refreshIfStale}}>{children}</Ctx.Provider>;

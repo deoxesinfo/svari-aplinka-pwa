@@ -4,6 +4,13 @@
 > **Atnaujinama po kiekvienos patvirtintos funkcijos ar pataisos.**  
 > Pilna chronologija pateikta programėlėje **Meniu → Pakeitimai** ir versijuojama faile [src/lib/changelog.ts](./src/lib/changelog.ts). GitHub komitai yra techninės istorijos šaltinis.
 
+## V4.5.21 · 2026-12-05 · kandidatas
+
+- Varpelio skydelis dešinėje kompiuteryje, apačioje telefone. Perskaitymo POST naudoja strict-origin; serverio saugumo ir paskyrų izoliacijos taisyklės nepakeistos. Tik patvirtintas įrašymas pašalina žymeklį.
+- Apžvalgos, įmonės duomenų, nuotraukų saugyklos, gavėjų ir priminimų būsenos skaitymai automatiniai. Paliktos būtinos veiksmų bei klaidų atkūrimo funkcijos.
+- FAST RELEASE darbo tvarka įrašyta AGENTS.md: vienas izoliuotas paketas, esami testai, vienas LIVE leidimas, be nereikalingų DC pakeitimų. Privalomi infrastruktūros patvirtinimai išlieka, kol esamas diegimo kanalas juos reikalauja. Automatiniai Cloudflare Git diegimai šiame leidime neįjungiami.
+- D1 0013 schema, PUSH, Scheduler, SSL/Cloudflare emblemos ir esamos funkcijos nekeičiamos. Realus prisijungusių įrenginių bandymas reikalingas po LIVE.
+
 ## V4.5.20 · 2026-12-05 · TEST kandidatas
 
 - Pašalintas programėlės atnaujinimo raginimas, palikta automatinio saugaus atsinaujinimo apsauga. Vykdomos operacijos ir duomenų atnaujinimo funkcijos išsaugotos.

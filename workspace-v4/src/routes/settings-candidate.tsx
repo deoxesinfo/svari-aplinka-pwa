@@ -5,12 +5,12 @@ import {PageHeader,Confirm} from "@/components/app/ui-bits";
 import {Button} from "@/components/ui/button";
 import {PhotoStorageSummary} from "@/components/app/JobPhotoGallery";
 import {Link} from "@tanstack/react-router";
-import {Database,RefreshCw,ShieldCheck,Download,Info} from "lucide-react";
+import {Database,ShieldCheck,Download,Info} from "lucide-react";
 import {useEffect,useRef,useState} from "react";
 import {useRouteToast} from "@/lib/route-toast";
 export function SettingsCandidate(){return <CoreDataGate><SettingsPage/></CoreDataGate>;}
 function SettingsPage(){
- const {session}=useWorkspace(),{data,busy,refresh}=useCoreData(),toast=useRouteToast(),[confirm,setConfirm]=useState(false),[exporting,setExporting]=useState(false);
+ const {session}=useWorkspace(),{data,busy}=useCoreData(),toast=useRouteToast(),[confirm,setConfirm]=useState(false),[exporting,setExporting]=useState(false);
  const url=useRef<string|null>(null);
  useEffect(()=>()=>{if(url.current)URL.revokeObjectURL(url.current)},[]);
  if(session.role!=="admin")return <p role="alert">Prieiga nesuteikta.</p>;
@@ -26,7 +26,7 @@ function SettingsPage(){
  }
  return <div className="space-y-4"><PageHeader title="Nustatymai" subtitle="Bendri įmonės duomenys"/>
  <div className="grid gap-4 lg:grid-cols-2">
- <section className="card-surface space-y-3 p-5"><h2 className="flex items-center gap-2 font-semibold"><Database className="size-5 text-primary"/> Įmonės duomenys</h2><p className="text-sm text-muted-foreground">Bendri duomenys atnaujinami prisijungus. Prireikus juos galima atnaujinti rankiniu būdu.</p><div className="grid grid-cols-3 gap-2 text-center">{[[data.addresses.filter(x=>!x.deletedAt).length,"Adresai"],[data.jobs.filter(x=>!x.deletedAt).length,"Darbai"],[data.people.filter(x=>!x.deletedAt).length,"Darbuotojai"]].map(([n,label])=><div key={label} className="rounded-lg bg-muted p-3"><strong className="text-xl">{n}</strong><p className="text-xs text-muted-foreground">{label}</p></div>)}</div><Button variant="outline" disabled={busy} onClick={refresh}><RefreshCw/> {busy?"Atnaujinama…":"Atnaujinti duomenis"}</Button></section>
+ <section className="card-surface space-y-3 p-5"><h2 className="flex items-center gap-2 font-semibold"><Database className="size-5 text-primary"/> Įmonės duomenys</h2><p className="text-sm text-muted-foreground">Bendri duomenys atnaujinami automatiškai atidarius skyrių ir grįžus į programėlę.</p><div className="grid grid-cols-3 gap-2 text-center">{[[data.addresses.filter(x=>!x.deletedAt).length,"Adresai"],[data.jobs.filter(x=>!x.deletedAt).length,"Darbai"],[data.people.filter(x=>!x.deletedAt).length,"Darbuotojai"]].map(([n,label])=><div key={label} className="rounded-lg bg-muted p-3"><strong className="text-xl">{n}</strong><p className="text-xs text-muted-foreground">{label}</p></div>)}</div></section>
  <PhotoStorageSummary/>
  <section className="card-surface space-y-3 p-5"><h2 className="flex items-center gap-2 font-semibold"><ShieldCheck className="size-5 text-primary"/> Paskyra ir saugumas</h2><p className="text-sm text-muted-foreground">Prisijungta: {session.user.displayName||"Administratorius"}. Darbuotojų prieigos valdomos pagal paskyroms suteiktas teises.</p><Link to="/paskyra" className="text-sm font-medium text-primary underline">Mano paskyra</Link><p><Link to="/darbuotojai" className="text-sm font-medium text-primary underline">Darbuotojų prieigos</Link></p></section>
  <section className="card-surface space-y-3 p-5"><h2 className="flex items-center gap-2 font-semibold"><Download className="size-5 text-primary"/> Eksportuoti duomenis</h2><p className="text-sm text-muted-foreground">Adresų, darbų ir darbuotojų JSON kopija. Joje gali būti konfidencialių duomenų. Nuotraukos neįtraukiamos. Tai nėra visas atsarginės kopijos ar atkūrimo sprendimas.</p><Button variant="outline" disabled={busy||exporting} onClick={()=>setConfirm(true)}><Download/> Atsisiųsti JSON</Button></section>
