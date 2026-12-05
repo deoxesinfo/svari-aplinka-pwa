@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState,type PointerEvent as ReactPointerEvent} from "react";
-import {ChevronLeft,ChevronRight,Minus,Plus,Maximize2,Minimize2,RotateCcw,Images,Info,EyeOff,X} from "lucide-react";
+import {ChevronLeft,ChevronRight,Minus,Plus,Maximize2,Minimize2,Images,Info,X} from "lucide-react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import {Dialog,DialogTitle,DialogDescription} from "@/components/ui/dialog";
 import {Button} from "@/components/ui/button";
@@ -18,29 +18,30 @@ const midpoint=(a:Point,b:Point)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
 export function PhotoViewer({photos,selected,onSelect,onClose,fullUrl,failed,onRetry}:{photos:ViewerPhoto[];selected:ViewerPhoto;onSelect:(p:ViewerPhoto)=>void;onClose:()=>void;fullUrl?:string;failed:boolean;onRetry:()=>void}){
  const index=photos.findIndex(p=>p.id===selected.id);
  const [fullScreen,setFullScreen]=useState(false);
- const [compact,setCompact]=useState(true),[showInfo,setShowInfo]=useState(false);
+ const [showInfo,setShowInfo]=useState(false);
+ const [desktop,setDesktop]=useState(()=>window.matchMedia('(min-width: 641px) and (hover: hover) and (pointer: fine)').matches);
+ useEffect(()=>{const q=window.matchMedia('(min-width: 641px) and (hover: hover) and (pointer: fine)');const change=()=>{setDesktop(q.matches);if(!q.matches)setFullScreen(false);};q.addEventListener('change',change);return()=>q.removeEventListener('change',change)},[]);
  const currentId=selected.id;
  const navigate=(dir:number)=>{const p=photos[index+dir];if(p)onSelect(p)};
  return <Dialog open onOpenChange={v=>{if(!v)onClose()}}>
   <DialogPrimitive.Portal>
    <DialogPrimitive.Overlay className="fixed inset-0 z-[70] bg-black/90"/>
    <DialogPrimitive.Content className={"sa-photo-modal fixed z-[71] flex flex-col overflow-hidden bg-black text-white outline-none "+(fullScreen?"sa-photo-immersive":"sa-photo-window")}
-    onKeyDown={e=>{if((e.target as HTMLElement).tagName==="INPUT")return;if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();navigate(e.key==="ArrowLeft"?-1:1);}else if(e.key.toLowerCase()==="f"){e.preventDefault();setFullScreen(v=>!v);}}}>
+    onKeyDown={e=>{if((e.target as HTMLElement).tagName==="INPUT")return;if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();navigate(e.key==="ArrowLeft"?-1:1);}else if(desktop&&e.key.toLowerCase()==="f"){e.preventDefault();setFullScreen(v=>!v);}}}>
     <DialogTitle className="sr-only">Nuotrauka · {PHOTO_TAG_LABEL[selected.tag]}</DialogTitle>
     <DialogDescription className="sr-only">{fmtDateTime(selected.createdAt)} · {photoInfo(selected)}</DialogDescription>
-    <PhotoStage key={currentId} photo={selected} fullUrl={fullUrl} failed={failed} onRetry={onRetry} fullScreen={fullScreen} toggleFull={()=>{setFullScreen(v=>!v);setCompact(true);setShowInfo(false);}} index={index} total={photos.length} navigate={navigate} compact={compact} toggleCompact={()=>setCompact(v=>!v)} showInfo={showInfo} toggleInfo={()=>setShowInfo(v=>!v)}/>
+    <PhotoStage key={currentId} photo={selected} fullUrl={fullUrl} failed={failed} onRetry={onRetry} fullScreen={fullScreen} toggleFull={()=>{if(desktop)setFullScreen(v=>!v);}} desktop={desktop} index={index} total={photos.length} navigate={navigate} showInfo={showInfo} toggleInfo={()=>setShowInfo(v=>!v)}/>
     <DialogPrimitive.Close asChild><button type="button" className="sa-photo-floating sa-photo-close" aria-label="Uždaryti nuotrauką"><X className="size-5"/></button></DialogPrimitive.Close>
    </DialogPrimitive.Content>
   </DialogPrimitive.Portal>
  </Dialog>;
 }
-function PhotoStage({photo,fullUrl,failed,onRetry,fullScreen,toggleFull,index,total,navigate,compact,toggleCompact,showInfo,toggleInfo}:{photo:ViewerPhoto;fullUrl?:string;failed:boolean;onRetry:()=>void;fullScreen:boolean;toggleFull:()=>void;index:number;total:number;navigate:(dir:number)=>void;compact:boolean;toggleCompact:()=>void;showInfo:boolean;toggleInfo:()=>void}){
+function PhotoStage({photo,fullUrl,failed,onRetry,fullScreen,toggleFull,index,total,navigate,desktop,showInfo,toggleInfo}:{photo:ViewerPhoto;fullUrl?:string;failed:boolean;onRetry:()=>void;fullScreen:boolean;toggleFull:()=>void;index:number;total:number;navigate:(dir:number)=>void;desktop:boolean;showInfo:boolean;toggleInfo:()=>void}){
  const stage=useRef<HTMLDivElement>(null),pointers=useRef(new Map<number,Point>());
  const gesture=useRef<{start:Point;base:Transform;gap:number;mid:Point;multi:boolean}|null>(null);
  const lastTap=useRef<{time:number;point:Point}|null>(null),transform=useRef<Transform>(initial);
  const [view,setView]=useState<Transform>(initial),[decodeFailed,setDecodeFailed]=useState("");
  const ready=!!fullUrl&&decodeFailed!==fullUrl;
- const minimal=fullScreen&&compact;
  function apply(z:number,x:number,y:number){
   const r=stage.current?.getBoundingClientRect(),zoom=clampZoom(z);
   const b=panBounds(r?.width||0,r?.height||0,photo.width,photo.height,zoom);
@@ -93,13 +94,10 @@ function PhotoStage({photo,fullUrl,failed,onRetry,fullScreen,toggleFull,index,to
   <span className="sa-photo-count rounded-full bg-black/65 px-3 py-1.5 text-sm font-semibold tabular-nums"><Images className="mr-1 inline size-4" aria-hidden="true"/>{index+1} / {total}</span>
   <div className="sa-photo-toolbar">
    <button type="button" className="sa-photo-floating" aria-label="Nuotraukos informacija" aria-expanded={showInfo} onClick={toggleInfo}><Info className="size-5"/></button>
-   {!minimal&&<><button type="button" className="sa-photo-floating" aria-label="Sumažinti" disabled={!ready||view.zoom<=1} onClick={()=>zoomTo(view.zoom-.25)}><Minus className="size-5"/></button>
-    <input aria-label="Nuotraukos didinimas" type="range" disabled={!ready} min={100} max={500} step={25} value={Math.round(view.zoom*100)} onChange={e=>zoomTo(Number(e.target.value)/100)} className="hidden min-w-0 flex-1 accent-green-500 sm:block"/>
-    <span className="min-w-[48px] text-center text-xs font-semibold tabular-nums">{Math.round(view.zoom*100)} %</span>
-    <button type="button" className="sa-photo-floating" aria-label="Padidinti" disabled={!ready||view.zoom>=5} onClick={()=>zoomTo(view.zoom+.25)}><Plus className="size-5"/></button>
-    <button type="button" className="sa-photo-floating" aria-label="Atkurti (100 %)" title="Atkurti (100 %)" onClick={()=>apply(1,0,0)}><RotateCcw className="size-5"/></button></>}
-   {fullScreen&&<button type="button" className="sa-photo-floating" aria-label={compact?"Rodyti didinimo valdiklius":"Slėpti didinimo valdiklius"} aria-pressed={!compact} onClick={toggleCompact}>{compact?<Plus className="size-5"/>:<EyeOff className="size-5"/>}</button>}
-   <button type="button" className="sa-photo-floating" aria-label={fullScreen?"Įprasta peržiūra":"Visas ekranas"} title={fullScreen?"Įprasta peržiūra":"Visas ekranas"} onClick={toggleFull}>{fullScreen?<Minimize2 className="size-5"/>:<Maximize2 className="size-5"/>}</button>
+   <button type="button" className="sa-photo-floating" aria-label="Sumažinti" disabled={!ready||view.zoom<=1} onClick={()=>zoomTo(view.zoom-.25)}><Minus className="size-5"/></button>
+   <button type="button" className="sa-photo-percent min-w-[48px] text-center text-xs font-semibold tabular-nums" aria-label="Atkurti (100 %)" title="Atkurti (100 %)" disabled={!ready} onClick={()=>apply(1,0,0)}>{Math.round(view.zoom*100)} %</button>
+   <button type="button" className="sa-photo-floating" aria-label="Padidinti" disabled={!ready||view.zoom>=5} onClick={()=>zoomTo(view.zoom+.25)}><Plus className="size-5"/></button>
+   {desktop&&<button type="button" className="sa-photo-floating" aria-label={fullScreen?"Įprasta peržiūra":"Visas ekranas"} title={fullScreen?"Įprasta peržiūra":"Visas ekranas"} onClick={toggleFull}>{fullScreen?<Minimize2 className="size-5"/>:<Maximize2 className="size-5"/>}</button>}
   </div>
   {showInfo&&<div className="sa-photo-info"><strong>Nuotrauka · {PHOTO_TAG_LABEL[photo.tag]}</strong><span>{fmtDateTime(photo.createdAt)} · {photoInfo(photo)}</span></div>}
  </div>

@@ -52,5 +52,5 @@ test("all exact semantic choices, counts, no forged identity",()=>{
 test("immersive viewer keeps image height independent of controls and supports mouse wheel",()=>{
  const read=p=>readFileSync(new URL(p,import.meta.url),"utf8"),s=read("../src/components/app/PhotoViewer.tsx"),css=read("../src/styles.css");
  assert.match(s,/absolute inset-0 overflow-hidden bg-black/);assert.match(s,/objectFit:"contain"/);assert.match(s,/addEventListener\("wheel",wheel,\{passive:false\}\)/);
- assert.match(css,/\.sa-photo-immersive\{inset:0;width:100vw;height:100dvh/);assert.match(s,/fullScreen&&compact/);assert.match(s,/Rodyti didinimo valdiklius/);
+ assert.match(css,/\.sa-photo-immersive\{inset:0;width:100vw;height:100dvh/);assert.doesNotMatch(s,/fullScreen&&compact|Rodyti didinimo valdiklius/);assert.match(s,/desktop&&<button/);assert.match(s,/sa-photo-percent/);
 });
