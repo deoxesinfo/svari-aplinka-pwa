@@ -1,4 +1,5 @@
 // ŠA V4.1 core data contract. No Supabase, local demo data or unverified photo counts.
+import {validateResidence} from "./person-residence.mjs";
 export const CORE_MODULES=Object.freeze(["people","addresses","jobs","recruitmentLinks","schedules"]);
 const modules=CORE_MODULES;
 export const CORE_QUERIES=Object.freeze({
@@ -18,6 +19,9 @@ const fields={
     "employeeCode",
     "notes",
     "phone",
+    "homeAddress",
+    "homeCity",
+    "homeCityOther",
     "createdAt",
     "startedAt",
     "endedAt",
@@ -99,6 +103,7 @@ export function rowOf(kind,row){
  if(kind==="people"){
   if(!nonempty(out.name)||!allow(out.role,["darbuotojas","vadybininkas","kandidatas"])||!allow(out.status,["aktyvus","atostogos","nebedirba","kandidatas"])||!optionalText(out.notes)||!optionalText(out.phone)||!optionalText(out.employeeCode))throw Error("CORE_PERSON_INVALID");
   if(out.employmentPeriods!==undefined&&(!Array.isArray(out.employmentPeriods)||out.employmentPeriods.some(p=>!record(p)||(p.startedAt!=null&&!dateOnly(p.startedAt))||(p.endedAt!=null&&!dateOnly(p.endedAt)))))throw Error("CORE_EMPLOYMENT_INVALID");
+  const residence=validateResidence(out);for(const key of ["homeAddress","homeCity","homeCityOther"])delete out[key];Object.assign(out,residence);
   out.notes??="";
  }else if(kind==="addresses"){
   if(!nonempty(out.street)||!nonempty(out.city)||!allow(out.type,["laiptine","teritorija","abu"])||!allow(out.status,["aktyvus","naujas","sustabdytas","nebeaptarnaujamas"])||!Number.isInteger(out.entrances)||out.entrances<0||!optionalText(out.accessCode)||!optionalText(out.instructions)||!optionalText(out.notes))throw Error("CORE_ADDRESS_INVALID");

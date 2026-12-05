@@ -1,5 +1,6 @@
 // Staged V4.1 personnel command contract. Profile operations never grant account permissions.
-const personFields=["name","role","showPersonnelGroup","position","positionTitle","employeeCode","status","notes","phone","startedAt","endedAt"];
+import {validateResidence} from "./person-residence.mjs";
+const personFields=["name","role","showPersonnelGroup","position","positionTitle","employeeCode","status","notes","phone","startedAt","endedAt","homeAddress","homeCity","homeCityOther"];
 function object(v){return v!==null&&typeof v==="object"&&!Array.isArray(v);}
 function day(v){if(typeof v!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;const d=new Date(v+"T00:00:00Z");return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===v;}
 function nameKey(v){return v.trim().normalize("NFC").toLocaleLowerCase("lt");}
@@ -23,7 +24,7 @@ export function validatePersonDraft(input,previous){
  if(role==="kandidatas"&&(startedAt||endedAt))throw Error("PERSON_CANDIDATE_DATE_INVALID");
  if(startedAt&&endedAt&&endedAt<startedAt)throw Error("PERSON_WORK_PERIOD_INVALID");
  if(previous?.status==="nebedirba"&&working(status)&&previous.endedAt&&startedAt<=previous.endedAt)throw Error("PERSON_REHIRE_DATE_INVALID");
- return {name,role,status,showPersonnelGroup:input.showPersonnelGroup??true,position,positionTitle,employeeCode,phone,notes:textField(input.notes,5000),...(startedAt?{startedAt}:{}),...(endedAt?{endedAt}:{})};
+ return {name,role,status,showPersonnelGroup:input.showPersonnelGroup??true,position,positionTitle,employeeCode,phone,...validateResidence(input,previous),notes:textField(input.notes,5000),...(startedAt?{startedAt}:{}),...(endedAt?{endedAt}:{})};
 }
 export function derivePeriods(previous,input){
  const periods=previous?.employmentPeriods?.map(p=>({...p}))??(previous?.startedAt?[{startedAt:previous.startedAt,endedAt:previous.endedAt}]:[]);

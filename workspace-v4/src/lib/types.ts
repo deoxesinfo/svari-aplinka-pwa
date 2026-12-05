@@ -41,6 +41,10 @@ export interface Person {
   status: PersonStatus;
   notes: string;
   phone?: string | undefined; // optional staff contact, available only to authorized personnel
+  /** Private residence; admin personnel card only. Never projected to staff APIs. */
+  homeAddress?: string;
+  homeCity?: string;
+  homeCityOther?: string;
   avatarPhotoId?: string; // local DEMO IndexedDB only, never public URL
   createdAt: string; // when profile was entered, NOT the hire date
   startedAt?: string | undefined; // current/latest hire date

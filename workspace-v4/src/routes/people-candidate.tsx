@@ -1,6 +1,6 @@
 import { CoreDataGate, useCoreData, type CorePerson } from "@/lib/core-data";
 import { useEffect,useMemo, useState, type FormEvent } from "react";
-import { Archive, BriefcaseBusiness, CalendarDays, ExternalLink, History, Mail, Pencil, Phone, Plus, RotateCcw, Search, Trash2, Users } from "lucide-react";
+import { Archive, BriefcaseBusiness, CalendarDays, ExternalLink, History, House, Mail, Pencil, Phone, Plus, RotateCcw, Search, Trash2, Users } from "lucide-react";
 import {AdReminderCards} from "@/components/app/AdReminderCards";
 import {useRouteToast} from "@/lib/route-toast";
 import { Button } from "@/components/ui/button";
@@ -24,7 +24,7 @@ const STATUSES: Record<PersonStatus,string>={
 type Tab = "personalas" | "archyvas" | "skelbimai";
 const newPerson=():PersonInput=>({
   name:"",role:"darbuotojas",showPersonnelGroup:true,position:"valytojas",status:"aktyvus",
-  startedAt:todayISO(),endedAt:undefined,notes:"",phone:"",employeeCode:"",positionTitle:""
+  startedAt:todayISO(),endedAt:undefined,notes:"",phone:"",employeeCode:"",positionTitle:"",homeAddress:"",homeCity:"",homeCityOther:""
 });
 function PeoplePage(){
  const toast=useRouteToast();
@@ -65,7 +65,7 @@ function PeoplePage(){
     setEditing(p||null);
     setDraft(p?{
       name:p.name,role:p.role,showPersonnelGroup:p.showPersonnelGroup!==false,position:p.position??(p.role==="vadybininkas"?"vadybininkas":"kita"),
-      status:p.status,notes:p.notes,phone:p.phone||"",employeeCode:p.employeeCode||"",positionTitle:p.positionTitle||"",startedAt:p.startedAt,endedAt:p.endedAt,
+      status:p.status,notes:p.notes,phone:p.phone||"",employeeCode:p.employeeCode||"",positionTitle:p.positionTitle||"",homeAddress:p.homeAddress||"",homeCity:p.homeCity||"",homeCityOther:p.homeCityOther||"",startedAt:p.startedAt,endedAt:p.endedAt,
     }:newPerson());
     setOpened(true);
   };
@@ -113,6 +113,7 @@ function PeoplePage(){
     if(phone && (!/^[+()0-9 .-]{6,22}$/.test(phone) || phone.replace(/\D/g,"").length<6)){
       toast.error("Įveskite tinkamą telefono numerį arba palikite lauką tuščią");return;
     }
+    if(draft.homeCity==="Kitas"&&!draft.homeCityOther?.trim()){toast.error("Įrašykite miestą arba gyvenvietę");return;}
     const input={...draft,name,phone,employeeCode,positionTitle};
     if(busy)return;
     try{await mutate("people",editing?{action:"update",id:editing.id,expectedUpdatedAt:editing.updatedAt,data:input}:{action:"create",data:input});
@@ -134,7 +135,7 @@ function PeoplePage(){
     setTab("archyvas");setEditing(p);
     setDraft({
       name:p.name,role:p.role,showPersonnelGroup:p.showPersonnelGroup!==false,position:p.position??(p.role==="vadybininkas"?"vadybininkas":"valytojas"),
-      status:"aktyvus",notes:p.notes,phone:p.phone||"",employeeCode:p.employeeCode||"",positionTitle:p.positionTitle||"",startedAt:todayISO(),endedAt:undefined
+      status:"aktyvus",notes:p.notes,phone:p.phone||"",employeeCode:p.employeeCode||"",positionTitle:p.positionTitle||"",homeAddress:p.homeAddress||"",homeCity:p.homeCity||"",homeCityOther:p.homeCityOther||"",startedAt:todayISO(),endedAt:undefined
     });
     setOpened(true);
   };
@@ -205,6 +206,7 @@ function PeoplePage(){
               <p className="text-xs leading-relaxed text-muted-foreground">{assigned.length} darbai · {buildingCount} objektai · {permanent.length} priskyrimai</p>
               {p.phone&&<a href={"tel:"+p.phone.replace(/[^+\d]/g,"")} className="inline-flex items-center gap-1 text-sm font-semibold text-primary underline"><Phone className="size-4"/> {p.phone}</a>}
               {p.role!=="kandidatas"&&<div className="flex items-center gap-1 min-w-0 text-sm text-muted-foreground"><Mail className="size-4 shrink-0"/><span className="break-all">{registeredEmail(p)}</span></div>}
+              {(p.homeAddress||p.homeCity)&&<p className="flex items-start gap-1 text-sm text-muted-foreground"><House className="mt-0.5 size-4 shrink-0"/><span className="break-words min-w-0">{[p.homeAddress,p.homeCity==="Kitas"?p.homeCityOther:p.homeCity].filter(Boolean).join(", ")}</span></p>}
               <p className="text-xs leading-relaxed text-muted-foreground">Dirba nuo: {p.startedAt||"Nežinoma"}{p.endedAt&&p.status==="nebedirba"?" · Baigė: "+p.endedAt:""}</p>
             </div>
             <div className="col-span-2 grid grid-cols-2 gap-2 pt-1 sm:col-span-1 sm:flex sm:items-start sm:justify-end sm:pt-0">
@@ -276,6 +278,12 @@ function PeoplePage(){
           {editing && <PersonAvatarEditor person={people.find(p=>p.id===editing.id)||editing}/>}
           {!editing && <p className="text-xs text-muted-foreground">Profilio nuotraukos bus įjungiamos prijungus privačią R2 saugyklą.</p>}
           {editing&&<p className="text-xs text-muted-foreground">Profilis sukurtas: {editing.createdAt.slice(0,10)}. Šios datos keisti negalima. Ankstesni darbo laikotarpiai lieka istorijoje.</p>}
+          <section className="space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-3">
+            <h3 className="flex items-center gap-2 font-semibold"><House className="size-5 text-primary"/> Gyvenamoji vieta</h3>
+            <Field label="Adresas (neprivaloma)"><input className={inputCls} maxLength={240} autoComplete="off" value={draft.homeAddress||""} onChange={e=>setDraft(d=>({...d,homeAddress:e.target.value}))} placeholder="Gatvė, namo ir buto numeris"/></Field>
+            <Field label="Miestas / rajonas"><select className={inputCls} value={draft.homeCity||""} onChange={e=>setDraft(d=>({...d,homeCity:e.target.value,homeCityOther:e.target.value==="Kitas"?d.homeCityOther:""}))}>{["","Kaunas","Vilnius","Kauno rajonas","Kitas"].map(city=><option key={city} value={city}>{city||"Pasirinkti"}</option>)}</select></Field>
+            {draft.homeCity==="Kitas"&&<Field label="Miestas / gyvenvietė"><input className={inputCls} maxLength={100} value={draft.homeCityOther||""} onChange={e=>setDraft(d=>({...d,homeCityOther:e.target.value}))} placeholder="Įrašykite gyvenvietę"/></Field>}
+          </section>
           <Field label="Pastabos"><textarea className={textareaCls} rows={3} value={draft.notes} onChange={e=>setDraft(d=>({...d,notes:e.target.value}))} placeholder="Personalo pastabos (be slaptažodžių)"/></Field>
           <DialogFooter className="flex flex-col-reverse gap-4 sm:flex-row sm:gap-4 sm:space-x-0 [&>button]:min-h-11"><Button type="button" variant="outline" disabled={busy} onClick={()=>setOpened(false)}>Atšaukti</Button><Button type="submit" disabled={busy}>Išsaugoti</Button></DialogFooter>
         </form>

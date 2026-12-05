@@ -4,6 +4,13 @@
 > **Atnaujinama po kiekvienos patvirtintos funkcijos ar pataisos.**  
 > Pilna chronologija pateikta programėlėje **Meniu → Pakeitimai** ir versijuojama faile [src/lib/changelog.ts](./src/lib/changelog.ts). GitHub komitai yra techninės istorijos šaltinis.
 
+## V4.5.20 · 2026-12-05 · TEST kandidatas
+
+- Pašalintas programėlės atnaujinimo raginimas, palikta automatinio saugaus atsinaujinimo apsauga. Vykdomos operacijos ir duomenų atnaujinimo funkcijos išsaugotos.
+- Desktop ir Mobile varpelis rodo paskutinį naują leidimą, kol konkreti paskyra patvirtina peržiūrą. D1 saugoma viena versijos peržiūros būsena paskyrai, nesiunčiamas papildomas Push.
+- Darbuotojo kortelėje neprivalomas gyvenamosios vietos adresas ir miestas / rajonas, „Kitas“ leidžia įrašyti gyvenvietę. Adresas matomas tik administratoriui; esami personalo laukai ir istorija nekeičiami.
+- 0013 papildanti D1 schema; TEST, regresijos, atsarginė kopija ir LIVE patvirtinimas atskirai. Kandidatas dar nėra paskelbtas.
+
 ## V4.2-P6 MOBILE PHOTO & UX FIX · 2026-12-02
 
 - Kodo auditas: workspace CSP neleido vietinio `blob:` paveikslėlio atsarginio dekodavimo; Sonner dinamiškai įterpiamus stilius riboja `style-src self`. Leidžiami tik vietiniai vaizdai; išorinis CSS importas, jokių inline script leidimų.

@@ -167,6 +167,11 @@ export async function readOwnedCollection(ctx: SAContext, module: Extract<Module
 }
 
 /** PWA worker/personnel directory – per-company read scope only. */
+function privatePersonnelData(raw:string,role:Role){
+  const data=JSON.parse(raw);
+  if(role!=="admin"&&data&&typeof data==="object"&&!Array.isArray(data))for(const field of ["homeAddress","homeCity","homeCityOther"])delete data[field];
+  return data;
+}
 export async function readOwnedPeople(ctx: SAContext): Promise<Response> {
   const auth = await requireAccess(ctx,"people");
   if (isResponse(auth)) return auth;
@@ -180,7 +185,7 @@ export async function readOwnedPeople(ctx: SAContext): Promise<Response> {
     ).bind(auth.organizationId,PAGE_SIZE+1,(page-1)*PAGE_SIZE)
      .all<{id:string;data_json:string;status:string;updated_at:string}>();
     return pageResponse(rows.results,page,row=>({
-      id:row.id,data:JSON.parse(row.data_json),status:row.status,updatedAt:row.updated_at,
+      id:row.id,data:privatePersonnelData(row.data_json,auth.role),status:row.status,updatedAt:row.updated_at,
     }));
   } catch {
     return error(503,"DATA_UNAVAILABLE");
