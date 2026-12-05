@@ -1,6 +1,7 @@
 import {useCallback,useEffect,useRef,useState,type TouchEvent} from "react";
 import {Check,Clock3,Trash2,Undo2,Inbox} from "lucide-react";
 import {Button} from "@/components/ui/button";
+import {holdUpdate} from "@/lib/pwa-update-contract.mjs";
 import {MessageThread} from "./MessageThread";
 import {Confirm} from "@/components/app/ui-bits";
 import {useWorkspace} from "@/lib/workspace";
@@ -23,7 +24,7 @@ export function StaffInbox({targetMessageId,view="gauti",onBusyChange}:{targetMe
  const [busy,setBusy]=useState("");
  const busyRef=useRef(false);const [success,setSuccess]=useState("");
  useEffect(()=>{onBusyChange?.(!!busy);return()=>onBusyChange?.(false);},[busy,onBusyChange]);
- const [error,setError]=useState("");
+ const [error,setError]=useState(""),[readError,setReadError]=useState("");
  const [swiped,setSwiped]=useState<string|null>(null);
  const [toHide,setToHide]=useState<InboxMessage|null>(null);
  const [undo,setUndo]=useState<{id:string;title:string}|null>(null);
@@ -38,9 +39,9 @@ export function StaffInbox({targetMessageId,view="gauti",onBusyChange}:{targetMe
     listStaffParticipants(org).catch(()=>[]),
    ]);
    if(requestId!==loadEpoch.current)return;
-   setItems(inbox);setLoadedScope(scopeKey);setLoaded(true);setParticipantNames(new Map(participants.map(p=>[p.userId,p.name])));
+   setItems(inbox);setLoadedScope(scopeKey);setLoaded(true);setParticipantNames(new Map(participants.map(p=>[p.userId,p.name])));setReadError("");
   }
-  catch(e){if(requestId!==loadEpoch.current)return;setLoaded(false);if(e instanceof Error&&/\b(401|403)\b/.test(e.message))setItems([]);setError(e instanceof Error?e.message:"Pranešimų nepavyko įkelti")}
+  catch(e){if(requestId!==loadEpoch.current)return;setLoaded(false);if(e instanceof Error&&/\b(401|403)\b/.test(e.message))setItems([]);setReadError(e instanceof Error?e.message:"Pranešimų nepavyko įkelti")}
  },[org,view,scopeKey]);
  useEffect(()=>{
   void load();
@@ -122,13 +123,13 @@ export function StaffInbox({targetMessageId,view="gauti",onBusyChange}:{targetMe
  const permanentlyRemove=async()=>{
   if(!org||busy||busyRef.current)return;
   const ids=items.map(x=>x.receipt.id).filter(id=>marked.includes(id));if(!ids.length)return;
-  busyRef.current=true;setBusy("purging");setError("");setSuccess("");
+  const release=holdUpdate();busyRef.current=true;setBusy("purging");setError("");setSuccess("");
   let removed=0;
   try{
    for(let i=0;i<ids.length;i+=50){const chunk=ids.slice(i,i+50);await purgeReceivedStaffMessages(org,chunk);removed+=chunk.length;}
    setMarked([]);setSuccess("Visam laikui pašalinta tik jūsų paskyroje: "+removed);
   }catch(e){setError((e instanceof Error?e.message:"Trinti nepavyko")+" (patvirtinta "+removed+" iš "+ids.length+")");}
-  finally{setPurgeConfirm(false);await load();window.dispatchEvent(new Event("sa-message-updated"));busyRef.current=false;setBusy("");}
+  finally{setPurgeConfirm(false);await load();window.dispatchEvent(new Event("sa-message-updated"));busyRef.current=false;setBusy("");release();}
  };
  const onStart=(e:TouchEvent<HTMLDivElement>,id:string)=>{
   const point=e.changedTouches[0];if(point)touch.current={id,x:point.clientX,y:point.clientY};
@@ -144,9 +145,9 @@ export function StaffInbox({targetMessageId,view="gauti",onBusyChange}:{targetMe
    <h2 className="text-lg font-bold">Gauti pranešimai</h2>
    <span className="text-xs text-muted-foreground" role="status">Atnaujinama automatiškai</span>
   </div>
-  {error&&<div role="alert" className="text-sm text-destructive">{error} <Button size="sm" variant="outline" onClick={()=>void load()}>Bandyti dar kartą</Button></div>}
-  {!error&&!loaded&&<p role="status" className="text-sm text-muted-foreground">Kraunami pranešimai…</p>}
-  {!error&&loaded&&items.length===0?<p className="rounded-xl border p-6 text-sm text-muted-foreground">Šiuo metu pranešimų nėra.</p>
+  {(error||readError)&&<div role="alert" className="text-sm text-destructive">{error||readError} <Button size="sm" variant="outline" disabled={!!busy} onClick={()=>{setError("");void load();}}>Patikrinti sąrašą</Button></div>}
+  {!readError&&!loaded&&<p role="status" className="text-sm text-muted-foreground">Kraunami pranešimai…</p>}
+  {!readError&&loaded&&items.length===0?<p className="rounded-xl border p-6 text-sm text-muted-foreground">Šiuo metu pranešimų nėra.</p>
    :items.filter(({receipt})=>!receipt.hidden_at).map(item=><article key={item.receipt.id} id={"sa-receipt-"+item.receipt.id}
     className={"rounded-xl border bg-card p-4 "+(targetMessageId===item.message.id?"ring-2 ring-primary/50":"")}>
       <div className="flex flex-wrap justify-between gap-2">
@@ -167,7 +168,7 @@ export function StaffInbox({targetMessageId,view="gauti",onBusyChange}:{targetMe
  </section>;
  return <section className="space-y-3">
   {view==="gauti"&&<h2 className="flex items-center gap-2 text-lg font-bold"><Inbox className="size-5"/> Gautos žinutės ({items.length})</h2>}
-  {error&&<div role="alert" className="text-sm text-destructive">{error} <Button size="sm" variant="outline" onClick={()=>void load()}>Bandyti dar kartą</Button></div>}
+  {(error||readError)&&<div role="alert" className="text-sm text-destructive">{error||readError} <Button size="sm" variant="outline" disabled={!!busy} onClick={()=>{setError("");void load();}}>Patikrinti sąrašą</Button></div>}
   {success&&<p role="status" className="text-sm text-primary">{success}</p>}
   {view==="gauti"&&undo&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/50 p-3 text-sm" role="status">
    <span>Pranešimas „{undo.title}“ paslėptas tik tavo sąraše.</span>
@@ -196,8 +197,8 @@ export function StaffInbox({targetMessageId,view="gauti",onBusyChange}:{targetMe
    <Button className="h-auto min-h-11 whitespace-normal px-2 py-2" size="sm" variant="destructive" disabled={!!busy||!visibleMarked.length} onClick={()=>setPurgeConfirm(true)}><Trash2 className="size-4 shrink-0"/> Ištrinti visam laikui ({visibleMarked.length})</Button></div>
   </div>}
   {view==="trash"&&<h2 className="flex items-center gap-2 font-bold"><Trash2 className="size-5"/> Ištrintos žinutės ({items.length})</h2>}
-  {!error&&!loaded&&<p role="status" className="text-sm text-muted-foreground">Kraunami pranešimai…</p>}
-  {!error&&loaded&&items.length===0?<p className="rounded-xl border p-6 text-sm text-muted-foreground">{view==="trash"?"Šiukšlinė tuščia.":"Šiuo metu pranešimų nėra."}</p>:
+  {!readError&&!loaded&&<p role="status" className="text-sm text-muted-foreground">Kraunami pranešimai…</p>}
+  {!readError&&loaded&&items.length===0?<p className="rounded-xl border p-6 text-sm text-muted-foreground">{view==="trash"?"Šiukšlinė tuščia.":"Šiuo metu pranešimų nėra."}</p>:
    items.map(({message,receipt})=><div key={receipt.id} className="relative overflow-hidden rounded-xl"
     onTouchStart={e=>{if(view==="gauti")onStart(e,receipt.id)}}
     onTouchEnd={e=>{if(view==="gauti")onEnd(e,receipt.id)}}>

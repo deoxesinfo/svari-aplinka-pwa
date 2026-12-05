@@ -1,6 +1,7 @@
 import {useCallback,useEffect,useMemo,useRef,useState,type FormEvent} from "react";
 import {Send,Clock,MessageSquare,Trash2,Undo2,ArrowLeft} from "lucide-react";
 import {Button} from "@/components/ui/button";
+import {holdUpdate} from "@/lib/pwa-update-contract.mjs";
 import {vilniusInstant} from "@/lib/vilnius-time.mjs";
 import {safeDiagnosticCode,pushDeliveryLabel} from "@/lib/push-diagnostics.mjs";
 import {SA_RELEASE_VERSION} from "@/lib/release-version";
@@ -91,14 +92,14 @@ export function MessagesCandidate(){
    document.removeEventListener("visibilitychange",update);
   };
  },[tab,canSend,refresh,sending]);
- const changeSentView=(next:"sent"|"trash")=>{++loadEpoch.current;setSentView(next);setMarkedSent([]);setError("");setSuccess("");};
- const navigate=(next:"gauti"|"kurti"|"issiusti"|"trash")=>{if(inboxBusy||hidingSent||sending)return;if(next==="trash"){if(tab!=="trash")previousTab.current=tab;setTrashSide(tab==="issiusti"?"issiusti":"gauti");changeSentView("trash");}else changeSentView("sent");setTab(next);};
+ const changeSentView=(next:"sent"|"trash")=>{if(next!==sentView){++loadEpoch.current;setSentView(next);}setMarkedSent([]);setError("");setSuccess("");};
+ const navigate=(next:"gauti"|"kurti"|"issiusti"|"trash")=>{if(inboxBusy||hidingSent||sending||tab===next)return;if(next==="trash"){if(tab!=="trash")previousTab.current=tab;setTrashSide(tab==="issiusti"?"issiusti":"gauti");changeSentView("trash");}else changeSentView("sent");setTab(next);};
  const hideSent=async(restore=false)=>{
   if(!canSend||hideLock.current||!marked.length)return;
-  hideLock.current=true;setHidingSent(true);setError("");setSuccess("");
+  const release=holdUpdate();hideLock.current=true;setHidingSent(true);setError("");setSuccess("");
   try{if(restore)await restoreSentStaffMessages(org,marked);else if(sentView==="trash")await purgeSentStaffMessages(org,marked);else await hideSentStaffMessages(org,marked);setSuccess((restore?"Atkurta: ":sentView==="trash"?"Visam laikui pašalinta tik jūsų paskyroje: ":"Perkelta į jūsų šiukšlinę: ")+marked.length);setMarkedSent([]);await refresh();window.dispatchEvent(new Event("sa-message-updated"));}
   catch(e){await refresh();setError(e instanceof Error?e.message:"Pašalinimas nepatvirtintas");}
-  finally{hideLock.current=false;setHidingSent(false);setConfirmSent(false);}
+  finally{hideLock.current=false;setHidingSent(false);setConfirmSent(false);release();}
  };
  const send=async(e:FormEvent)=>{
   e.preventDefault();
