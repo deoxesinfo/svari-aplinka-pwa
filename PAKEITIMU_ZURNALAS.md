@@ -4,6 +4,13 @@
 > **Atnaujinama po kiekvienos patvirtintos funkcijos ar pataisos.**  
 > Pilna chronologija pateikta programėlėje **Meniu → Pakeitimai** ir versijuojama faile [src/lib/changelog.ts](./src/lib/changelog.ts). GitHub komitai yra techninės istorijos šaltinis.
 
+## V4.5.25 · 2026-12-05 · kandidatas
+
+- Mobiliajame telefone vienas nuolatinis valdymas: informacija, minusas, atstatymas paspaudus procentus, pliusas. Kompiuteryje papildomai išplėtimas.
+- Kompaktiškos galerijos kortelės pagal patvirtintą vizualą, išlaikant visus filtrus, metaduomenis ir veiksmus.
+- Pašalinti techniniai saugyklos užrašai. Neprivaloma darbuotojo nuotrauka kortelės viršuje ir personalo sąraše; be nuotraukos paliekama ikona.
+- Profilio nuotraukos atskirame privačiame saugyklos kataloge, tik esamam administratoriui. Esami personalo laukai, paskyros, darbo istorija, D1 schema ir darbų nuotraukos nekeičiami.
+
 ## V4.5.24 · 2026-12-05 · kandidatas
 
 - Nauji greitųjų atsakymų tipai: Taip / Ne, Atlikta / Neatlikta ir Dalyvausiu / Nedalyvausiu. Individualios būsenos, suvestinė, atsakymo laikas, atskiras deduplikuotas Push įvykis.
