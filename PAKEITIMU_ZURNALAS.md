@@ -4,6 +4,11 @@
 > **Atnaujinama po kiekvienos patvirtintos funkcijos ar pataisos.**  
 > Pilna chronologija pateikta programėlėje **Meniu → Pakeitimai** ir versijuojama faile [src/lib/changelog.ts](./src/lib/changelog.ts). GitHub komitai yra techninės istorijos šaltinis.
 
+## V4.5.26 · 2026-12-05 · kandidatas
+
+- Profilio redagavimo lange nuotrauka apribota fiksuotu 80 × 80 px apskritimu, nepriklausomai nuo nuotraukos proporcijų. Įkėlimo ženkliukas lieka matomas už apskritimo krašto.
+- Personalo sąrašas, formos laukai, nuotraukų įkėlimo ir pašalinimo logika, autorizacija, R2 ir D1 0014 schema nekeičiami.
+
 ## V4.5.25 · 2026-12-05 · kandidatas
 
 - Mobiliajame telefone vienas nuolatinis valdymas: informacija, minusas, atstatymas paspaudus procentus, pliusas. Kompiuteryje papildomai išplėtimas.

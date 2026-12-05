@@ -38,3 +38,15 @@ test("personnel fields and access remain unchanged; optional photo only after co
  assert.ok(s.indexOf("<PersonAvatarEditor key=")<s.indexOf('label="Vardas ir pavardė"'));assert.doesNotMatch(s,/Cloudflare D1|privačią R2 saugyklą/);
  assert.match(s,/readOnly className=\{inputCls\} value=\{registeredEmail\(editing\)\}/);assert.match(s,/await mutate\("people",/);assert.match(s,/savePersonAvatar\(saved.person.id,avatarDraft\)/);assert.match(a,/Neprivaloma/);
 });
+
+test("editor portrait and landscape images are confined to the fixed circle; add badge stays outside",()=>{
+ const a=readFileSync(new URL("../src/components/app/PersonAvatar.tsx",import.meta.url),"utf8"),css=readFileSync(new URL("../src/styles.css",import.meta.url),"utf8");
+ const editor=a.slice(a.indexOf("export function PersonAvatarEditor"));
+ assert.match(editor,/className="sa-person-avatar-editor[^"]*"/);
+ assert.match(editor,/<span className="sa-person-avatar-frame border">\{displayed\?<img src=\{displayed\}[^>]*\/>/);
+ assert.match(editor,/<\/span><span className="absolute -bottom-1 -right-1/);
+ assert.match(css,/\.sa-person-avatar-editor\{[^}]*width:80px;height:80px;min-width:80px;max-width:80px;min-height:80px;max-height:80px;flex:0 0 80px/);
+ assert.match(css,/\.sa-person-avatar-frame\{position:absolute;inset:0;[^}]*overflow:hidden;border-radius:50%/);
+ assert.match(css,/\.sa-person-avatar-frame>img\{position:absolute;inset:0;display:block;width:100%;height:100%;max-width:100%;max-height:100%;object-fit:cover/);
+ assert.match(editor,/Pakeisti nuotrauką/);assert.match(editor,/Pašalinti/);
+});
