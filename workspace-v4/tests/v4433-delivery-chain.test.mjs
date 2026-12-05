@@ -1,3 +1,7 @@
+import {createFenceTestBinding} from "./mailbox-fence-fixture.mjs";
+import {fenceInstallSql} from "../../research/sa-mailbox-fence/mailbox-fence-prototype.mjs";
+import {MAILBOX_TABLES} from "../../research/sa-mailbox-fence/mailbox-fence-transition.mjs";
+import {writeMailboxBatch,writeMailboxStatement} from "../server/mailbox-fence-writer.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
@@ -42,12 +46,12 @@ function fixture(){
  }
  run("INSERT INTO sa_user_permissions VALUES(?,?,'messages','edit')",org,worker);
  run("INSERT INTO sa_person_accounts VALUES(?,?,?)",org,worker,id(8));run("INSERT INTO sa_people VALUES(?,?,NULL,'aktyvus',?)",org,id(8),JSON.stringify({role:"darbuotojas"}));
- const db={prepare:s=>({bind:(...a)=>({all:async()=>({success:true,results:sqlite.prepare(s).all(...a)}),first:async()=>get(s,...a),run:async()=>({success:true,meta:{changes:Number(run(s,...a).changes)}})})})};
+ for(const sql of fenceInstallSql(MAILBOX_TABLES))sqlite.exec(sql);
+ sqlite.exec("UPDATE sa_mailbox_fence_state SET phase='open' WHERE id=1");
+ const db=createFenceTestBinding(sqlite);
  const cfg={publicKey:base64url(Uint8Array.from({length:65},(_,i)=>i===0?4:1)),privateJwk:"fixture-only",subject:"https://example.invalid"};
  const env={SA_PUSH_ENABLED:"true",SA_DB:db,SA_REMINDER_MODE:"test",SA_REMINDERS_TEST_DB:db,SA_PUSH_VAPID_PUBLIC_KEY:cfg.publicKey,SA_PUSH_VAPID_PRIVATE_JWK:cfg.privateJwk,SA_PUSH_VAPID_SUBJECT:cfg.subject};
- // Adapter accepts D1 statements without bind as well.
- const prepare=db.prepare;db.prepare=s=>({...prepare(s),first:async()=>get(s)});
- return {sqlite,run,get,db,cfg,env,now,stamp};
+ return {sqlite,run:(s,...a)=>db.fixtureWrite(s,...a),get,db,cfg,env,now,stamp};
 }
 test("scheduled message only reaches authorized recipient at due time, once; failure remains diagnosable",async()=>{
  const f=fixture();try{
@@ -133,9 +137,11 @@ test("V4.5.19 recipient purge retains already-authored Push delivery to the rema
  f.run(ins,late,receipt,org,msg,worker,"recipient",2,"Second",f.stamp(0));
  assert.equal((await queueThreadPush({env:f.env},org,outbound)).queued,true);
  assert.equal((await queueThreadPush({env:f.env},org,inbound)).queued,true);
- f.run("UPDATE sa_staff_message_receipts SET hidden_at=? WHERE id=?",f.stamp(0),receipt);
- f.run("INSERT INTO sa_staff_message_purge_audit(id,organization_id,message_id,recipient_id,purged_at) VALUES(?,?,?,?,?)",receipt,org,msg,worker,f.stamp(0));
- f.run("DELETE FROM sa_staff_message_receipts WHERE id=?",receipt);
+ const hidden=await writeMailboxStatement(f.db,f.db.prepare("UPDATE sa_staff_message_receipts SET hidden_at=? WHERE id=?").bind(f.stamp(0),receipt));
+ assert.equal(hidden.meta.changes,1);
+ const purged=await writeMailboxBatch(f.db,[f.db.prepare("INSERT INTO sa_staff_message_purge_audit(id,organization_id,message_id,recipient_id,purged_at) VALUES(?,?,?,?,?)").bind(receipt,org,msg,worker,f.stamp(0)),f.db.prepare("DELETE FROM sa_staff_message_receipts WHERE id=?").bind(receipt)]);
+ assert.deepEqual(purged.map(x=>x.meta.changes),[1,1]);
+ assert.equal(f.get("SELECT count(*) n FROM sa_mailbox_fence_permit").n,0);
  assert.equal(f.get("SELECT count(*) n FROM sa_message_thread_replies").n,0);
  assert.equal(f.get("SELECT count(*) n FROM sa_push_outbox").n,1);
  assert.equal((await queueThreadPush({env:f.env},org,late)).queued,true);
@@ -156,9 +162,11 @@ test("V4.5.19 archived terminal Push events cannot be requeued after the origina
  f.run("INSERT INTO sa_message_thread_replies(id,receipt_id,organization_id,message_id,author_id,side,slot,text,created_at) VALUES(?,?,?,?,?,'recipient',1,'Reply',?)",reply,receipt,org,msg,worker,f.stamp(0));
  assert.equal((await queueThreadPush({env:f.env},org,reply)).queued,true);
  assert.deepEqual(await dispatchMessagePush(f.db,f.cfg,{now:f.now,send:async()=>({accepted:true,gone:false})}),{claimed:1,accepted:1});
- f.run("UPDATE sa_staff_message_receipts SET hidden_at=? WHERE id=?",f.stamp(0),receipt);
- f.run("INSERT INTO sa_staff_message_purge_audit(id,organization_id,message_id,recipient_id,purged_at) VALUES(?,?,?,?,?)",receipt,org,msg,worker,f.stamp(0));
- f.run("DELETE FROM sa_staff_message_receipts WHERE id=?",receipt);
+ const hidden=await writeMailboxStatement(f.db,f.db.prepare("UPDATE sa_staff_message_receipts SET hidden_at=? WHERE id=?").bind(f.stamp(0),receipt));
+ assert.equal(hidden.meta.changes,1);
+ const purged=await writeMailboxBatch(f.db,[f.db.prepare("INSERT INTO sa_staff_message_purge_audit(id,organization_id,message_id,recipient_id,purged_at) VALUES(?,?,?,?,?)").bind(receipt,org,msg,worker,f.stamp(0)),f.db.prepare("DELETE FROM sa_staff_message_receipts WHERE id=?").bind(receipt)]);
+ assert.deepEqual(purged.map(x=>x.meta.changes),[1,1]);
+ assert.equal(f.get("SELECT count(*) n FROM sa_mailbox_fence_permit").n,0);
  assert.equal(f.get("SELECT count(*) n FROM sa_push_outbox").n,0);
  assert.equal((await queueThreadPush({env:f.env},org,reply)).queued,false);
  assert.equal(f.get("SELECT count(*) n FROM sa_push_outbox").n,0);
