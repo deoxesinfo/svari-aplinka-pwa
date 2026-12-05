@@ -19,5 +19,21 @@ test("real SQLite query/claim/finalize through synthetic D1 adapter: eligible ad
  const env={...config,SA_DB:db};
  const tick=()=>runPagesTick(env,"test",{message:async()=>({claimed:0,accepted:0}),ads:e=>runAdPush(e,send,now)});
  const a=await tick();assert.equal(a.ok,true);assert.deepEqual(a.ads,{enabled:true,claimed:1,accepted:1});assert.equal(sql.prepare("SELECT state FROM sa_ad_push_deliveries").get().state,"accepted");assert.equal(sql.prepare("SELECT notified_at FROM sa_ad_reminders").get().notified_at,new Date(now).toISOString());const b=await tick();assert.equal(b.ads.claimed,0);assert.equal(sends,1);
+ // A concurrent/paused old invocation owns revision 2. A later tick cannot
+ // convert this claim to failed simply because the timestamp is old.
+ sql.exec("UPDATE sa_ad_reminders SET revision=2,notified_at=NULL");
+ let release,entered;
+ const started=new Promise(resolve=>{entered=resolve;});
+ const held=new Promise(resolve=>{release=resolve;});
+ const first=runPagesTick(env,"test",{message:async()=>({claimed:0,accepted:0}),ads:e=>runAdPush(e,async()=>{entered();await held;return {accepted:true,gone:false};},now)});
+ try{
+  await Promise.race([started,first.then(()=>{throw Error("original claim did not start");})]);
+  const later=await runPagesTick(env,"test",{message:async()=>({claimed:0,accepted:0}),ads:e=>runAdPush(e,async()=>assert.fail("must not send twice"),now+180000)});
+  assert.equal(later.ads.claimed,0);
+  assert.equal(sql.prepare("SELECT state FROM sa_ad_push_deliveries WHERE revision=2").get().state,"claimed");
+  assert.equal(sql.prepare("SELECT notified_at FROM sa_ad_reminders").get().notified_at,null);
+ }finally{release();await first;}
+ assert.equal(sql.prepare("SELECT state FROM sa_ad_push_deliveries WHERE revision=2").get().state,"accepted");
+ assert.notEqual(sql.prepare("SELECT notified_at FROM sa_ad_reminders").get().notified_at,null);
  }finally{sql.close();}
 });

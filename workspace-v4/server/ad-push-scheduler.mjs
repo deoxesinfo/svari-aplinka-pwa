@@ -10,7 +10,8 @@ export function schedulerConfig(env){const mode=env.SA_REMINDER_MODE,db=mode==="
 export async function runAdPush(env,send=sendPush,now=Date.now()){
  const config=schedulerConfig(env);if(!config)return {enabled:false};const {db}=config,stamp=new Date(now).toISOString();
  const schema=await db.prepare("SELECT version FROM sa_schema_versions WHERE version='0010'").first();if(schema?.version!=="0010")throw Error("REMINDER_SCHEMA_NOT_READY");
- const stale=new Date(now-120000).toISOString();const abandoned=await db.prepare("UPDATE sa_ad_push_deliveries SET state='failed' WHERE state='claimed' AND claimed_at<?").bind(stale).run();if(abandoned.success!==true)throw Error("PUSH_STALE_CHECK_FAILED");
+ // A claim is a durable in-flight marker. Age alone never proves that the original
+ // request has completed; another tick must not clear it or retry that delivery.
  const q=await db.prepare("SELECT r.organization_id,r.user_id,r.link_id,r.revision,p.id AS subscription_id,p.endpoint,p.p256dh,p.auth_secret AS auth FROM sa_ad_reminders r JOIN sa_push_subscriptions p ON "+identity+" WHERE "+current+" AND "+active+" AND "+pending+" ORDER BY r.next_due_at,r.link_id,p.id LIMIT 2").bind(stamp).all();if(q.success!==true)throw Error("PUSH_READ_FAILED");
  let claimed=0,accepted=0;
  for(const row of q.results){const ids=[row.organization_id,row.user_id,row.link_id,row.revision];
@@ -18,10 +19,10 @@ export async function runAdPush(env,send=sendPush,now=Date.now()){
  let result={accepted:false,gone:false};
  try{const latest=await db.prepare("SELECT p.endpoint,p.p256dh,p.auth_secret AS auth FROM sa_ad_reminders r JOIN sa_push_subscriptions p ON "+identity+" JOIN sa_recruitment_links l ON l.organization_id=r.organization_id AND l.id=r.link_id WHERE "+matches+" AND p.id=? AND "+current+" AND "+active).bind(...ids,row.subscription_id,stamp).first();if(latest){result=await send(latest,{kind:"ad-reminder",tag:row.link_id+":"+row.revision},config);}}catch{/* Ambiguous delivery must not cause duplicates. User may explicitly snooze again. */}
  if(result.accepted)accepted++;else console.warn("SA_AD_PUSH_UNCONFIRMED",pushFailureCode(result.code));
- const changed=await db.prepare("UPDATE sa_ad_push_deliveries SET state=? WHERE organization_id=? AND user_id=? AND link_id=? AND revision=? AND subscription_id=? AND state='claimed'").bind(result.accepted?"accepted":"failed",...ids,row.subscription_id).run();if(changed.success!==true)throw Error("PUSH_RESULT_UNCONFIRMED");
- // Do not delete the delivery audit. Invalid endpoint stays claimed for this cycle only.
+ const changed=await db.prepare("UPDATE sa_ad_push_deliveries SET state=? WHERE organization_id=? AND user_id=? AND link_id=? AND revision=? AND subscription_id=? AND state='claimed'").bind(result.accepted?"accepted":"failed",...ids,row.subscription_id).run();if(changed.success!==true||changed.meta?.changes!==1)throw Error("PUSH_RESULT_UNCONFIRMED");
+ // Keep the delivery audit; no duplicate send for this revision.
  }
- // Finalize attempted cycles, including abandoned claims; never resend an ambiguous request.
+ // Finalize only settled cycles. Unconfirmed claims remain visible and block quiescence.
  const fin=await db.prepare("UPDATE sa_ad_reminders AS r SET notified_at=? WHERE "+current+" AND EXISTS(SELECT 1 FROM sa_ad_push_deliveries d WHERE d.organization_id=r.organization_id AND d.user_id=r.user_id AND d.link_id=r.link_id AND d.revision=r.revision) AND NOT EXISTS(SELECT 1 FROM sa_push_subscriptions p WHERE "+identity+" AND "+active+" AND "+pending+") AND NOT EXISTS(SELECT 1 FROM sa_ad_push_deliveries d WHERE d.organization_id=r.organization_id AND d.user_id=r.user_id AND d.link_id=r.link_id AND d.revision=r.revision AND d.state='claimed')").bind(stamp,stamp).run();if(fin.success!==true)throw Error("PUSH_FINALIZE_FAILED");
  return {enabled:true,claimed,accepted};
 }
