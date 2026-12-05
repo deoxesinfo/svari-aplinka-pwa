@@ -50,8 +50,7 @@ CREATE TABLE sa_inventory_movements (
  note TEXT NOT NULL DEFAULT '',
  created_at TEXT NOT NULL,
  PRIMARY KEY(organization_id,id),
- FOREIGN KEY(organization_id,item_id,item_kind) REFERENCES sa_inventory_items(organization_id,id,kind),
- FOREIGN KEY(organization_id,actor_id) REFERENCES sa_memberships(organization_id,user_id)
+ FOREIGN KEY(organization_id,item_id,item_kind) REFERENCES sa_inventory_items(organization_id,id,kind)
 );
 CREATE INDEX sa_inventory_movements_item ON sa_inventory_movements(organization_id,item_id,created_at,id);
 CREATE TRIGGER sa_inventory_apply_movement AFTER INSERT ON sa_inventory_movements BEGIN
@@ -75,8 +74,7 @@ CREATE TABLE sa_inventory_fuel (
  created_at TEXT NOT NULL,
  deleted_at TEXT,
  PRIMARY KEY(organization_id,id),
- FOREIGN KEY(organization_id,vehicle_id,vehicle_kind) REFERENCES sa_inventory_items(organization_id,id,kind),
- FOREIGN KEY(organization_id,actor_id) REFERENCES sa_memberships(organization_id,user_id)
+ FOREIGN KEY(organization_id,vehicle_id,vehicle_kind) REFERENCES sa_inventory_items(organization_id,id,kind)
 );
 CREATE INDEX sa_inventory_fuel_vehicle ON sa_inventory_fuel(organization_id,vehicle_id,filled_on,id);
 CREATE TABLE sa_inventory_assignments (
@@ -85,13 +83,13 @@ CREATE TABLE sa_inventory_assignments (
  item_id TEXT NOT NULL,
  item_kind TEXT NOT NULL DEFAULT 'tool' CHECK(item_kind='tool'),
  person_id TEXT NOT NULL,
+ person_name TEXT NOT NULL,
  quantity_milli INTEGER NOT NULL CHECK(quantity_milli>0),
  assigned_at TEXT NOT NULL,
  returned_at TEXT,
  note TEXT NOT NULL DEFAULT '',
  PRIMARY KEY(organization_id,id),
- FOREIGN KEY(organization_id,item_id,item_kind) REFERENCES sa_inventory_items(organization_id,id,kind),
- FOREIGN KEY(organization_id,person_id) REFERENCES sa_people(organization_id,id)
+ FOREIGN KEY(organization_id,item_id,item_kind) REFERENCES sa_inventory_items(organization_id,id,kind)
 );
 CREATE INDEX sa_inventory_assignment_item ON sa_inventory_assignments(organization_id,item_id,returned_at);
 CREATE TABLE sa_inventory_media (
@@ -137,7 +135,6 @@ CREATE TABLE sa_inventory_reminders (
  created_at TEXT NOT NULL,
  PRIMARY KEY(organization_id,id),
  FOREIGN KEY(organization_id,item_id) REFERENCES sa_inventory_items(organization_id,id),
- FOREIGN KEY(organization_id,owner_id) REFERENCES sa_memberships(organization_id,user_id),
  CHECK(push=1 OR email=1),
  CHECK((kind='low_stock' AND threshold_milli IS NOT NULL AND days_before IS NULL AND due_at IS NULL) OR (kind<>'low_stock' AND threshold_milli IS NULL AND due_at IS NOT NULL AND days_before IS NOT NULL))
 );
