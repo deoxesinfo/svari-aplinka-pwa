@@ -4,6 +4,12 @@
 > **Atnaujinama po kiekvienos patvirtintos funkcijos ar pataisos.**  
 > Pilna chronologija pateikta programėlėje **Meniu → Pakeitimai** ir versijuojama faile [src/lib/changelog.ts](./src/lib/changelog.ts). GitHub komitai yra techninės istorijos šaltinis.
 
+## V4.5.23 · 2026-12-05 · kandidatas
+
+- Gautos žinutės trinamos vienu grupiniu veiksmu iki 50 įrašų vienoje D1 transakcijoje; didesnis pasirinkimas padalijamas į grupes. Patvirtinami konkretūs ID, o ne triggerių paveiktų eilučių skaičius.
+- Atskira Šiukšliadėžė su grįžimo veiksmu, gautų ir išsiųstų ištrintų žinučių skiltimis bei aiškiais valdymo mygtukais.
+- Paskyrų izoliacija, susirašinėjimo istorija, esamas D1 fence, PUSH, Scheduler ir D1 schema išsaugoti. Faktinė ankstesnė klaida nepatvirtinta be jos kodo; tiksliniai testai parengti.
+
 ## V4.5.22 · 2026-12-05 · kandidatas
 
 - Aiškus version-only POST, palaikomas ir tuščias HTTP srautas. Išlaikyta tikslaus Origin, aktyvios sesijos ir versijos kontrolė.
