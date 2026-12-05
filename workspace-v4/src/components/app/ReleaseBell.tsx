@@ -4,6 +4,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import {holdUpdate} from "@/lib/pwa-update-contract.mjs";
 import {Dialog} from "@/components/ui/dialog";
 import {Button} from "@/components/ui/button";
+import {Link} from "@tanstack/react-router";
 type Notice={version:string;date:string;title:string;details:string[]};
 function parseNotice(value:any):Notice|null{
  if(value?.ok!==true)throw Error("NOTICE_UNCONFIRMED");
@@ -42,10 +43,11 @@ export function useReleaseNotice(){
  const acknowledge=useCallback(()=>{if(notice&&!writing.current)void request(notice.version);},[notice,request]);
  return {notice,ready,error,busy,refresh,acknowledge};
 }
-export function ReleaseBell({state}:{state:ReturnType<typeof useReleaseNotice>}){
+export function ReleaseBell({state,unreadMessages=null}:{state:ReturnType<typeof useReleaseNotice>;unreadMessages?:number|null}){
  const [open,setOpen]=useState(false);const trigger=useRef<HTMLButtonElement>(null);
  const {notice,ready,error,busy,refresh,acknowledge}=state;
- return <><button ref={trigger} type="button" aria-expanded={open} aria-haspopup="dialog" className="relative grid size-10 shrink-0 place-items-center rounded-lg hover:bg-muted" aria-label={notice?"Pranešimai (1 naujas)":"Pranešimai"} onClick={()=>{setOpen(true);refresh();}}><Bell className="size-5"/>{notice&&<span className="absolute right-0 top-0 rounded-full bg-primary px-1.5 text-[10px] font-bold text-primary-foreground">1</span>}</button>
+ const total=(notice?1:0)+(unreadMessages??0);
+ return <><button ref={trigger} type="button" aria-expanded={open} aria-haspopup="dialog" className="relative grid size-10 shrink-0 place-items-center rounded-lg hover:bg-muted" aria-label={total?"Pranešimai ("+total+" nauji)":"Pranešimai"} onClick={()=>{setOpen(true);refresh();}}><Bell className="size-5"/>{total>0&&<span className="absolute right-0 top-0 rounded-full bg-primary px-1.5 text-[10px] font-bold text-primary-foreground">{total>99?"99+":total}</span>}</button>
  <Dialog open={open} onOpenChange={v=>{if(!busy)setOpen(v);}}>
   <DialogPrimitive.Portal>
    <DialogPrimitive.Overlay className="fixed inset-0 z-[60] bg-black/25 lg:bg-black/15 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0"/>
@@ -57,6 +59,7 @@ export function ReleaseBell({state}:{state:ReturnType<typeof useReleaseNotice>})
      <DialogPrimitive.Close asChild><button type="button" className="grid size-9 shrink-0 place-items-center rounded-lg hover:bg-muted" disabled={busy} aria-label="Uždaryti atnaujinimus"><X className="size-5"/></button></DialogPrimitive.Close>
     </header>
     <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+     {!!unreadMessages&&<Link to="/pranesimai" onClick={()=>setOpen(false)} className="flex items-center justify-between rounded-xl border bg-background p-3 text-sm font-semibold text-primary"><span>Gauti pranešimai</span><span>{unreadMessages} neperskaityta</span></Link>}
      {error&&<p role="status" className="rounded-lg border p-3 text-sm text-muted-foreground">Pranešimų būsenos patvirtinti nepavyko. Bandykite dar kartą.<span className="mt-1 block text-xs">{error}</span></p>}
      {notice?<><section className="space-y-3 rounded-xl border bg-background p-4 shadow-sm">
       <div className="flex items-start justify-between gap-2"><div><span className="inline-block rounded-full bg-primary/10 px-2 py-1 text-xs font-medium text-primary">Nauja versija</span><h3 className="mt-2 text-base font-bold">{notice.version} atnaujinimas</h3></div><Package className="size-8 shrink-0 rounded-lg bg-primary/10 p-1.5 text-primary" aria-hidden="true"/></div>

@@ -26,6 +26,6 @@ export function messageCommand(v){
 export function messageReadQuery(params){
  if(!Array.isArray(params)||!params.length||params.length>2||new Set(params.map(p=>p[0])).size!==params.length)throw Error("MESSAGE_QUERY_INVALID");
  const q=Object.fromEntries(params);
- if(!["recipients","participants","outbox","inbox"].includes(q.action)||!exact(q,q.action==="inbox"||q.action==="outbox"&&q.view!==undefined?["action","view"]:["action"])||q.action==="inbox"&&!["gauti","trash"].includes(q.view)||q.action==="outbox"&&q.view!==undefined&&!["sent","trash"].includes(q.view))throw Error("MESSAGE_QUERY_INVALID");
+ if(!["recipients","participants","outbox","inbox","unread_count"].includes(q.action)||!exact(q,q.action==="inbox"||q.action==="outbox"&&q.view!==undefined?["action","view"]:["action"])||q.action==="inbox"&&!["gauti","trash"].includes(q.view)||q.action==="outbox"&&q.view!==undefined&&!["sent","trash"].includes(q.view))throw Error("MESSAGE_QUERY_INVALID");
  return q;
 }

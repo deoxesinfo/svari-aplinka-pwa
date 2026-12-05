@@ -61,6 +61,11 @@ export async function messages(ctx:any){
  if(request.method==="GET"){
   stage="read";
   let q;try{q=messageReadQuery([...new URL(request.url).searchParams.entries()]);}catch{return fail(400,"MESSAGE_QUERY_INVALID");}
+  if(q.action==="unread_count"){
+   const found=await rows(actor+"SELECT count(*) AS count FROM actor a JOIN sa_staff_message_receipts r ON r.organization_id=a.organizationId AND r.recipient_id=a.userId JOIN sa_staff_messages m ON m.organization_id=r.organization_id AND m.id=r.message_id WHERE "+view+" AND "+due+" AND m.deleted_at IS NULL AND r.hidden_at IS NULL AND r.read_at IS NULL",[],1);
+   const count=found[0]?.count;if(!Number.isSafeInteger(count)||count<0)return fail(503,"MESSAGE_COUNT_UNCONFIRMED");
+   return ok({count});
+  }
   if(q.action==="recipients"){
    if(!canEdit)return fail(403,"MESSAGE_EDIT_DENIED");
    stage="recipients";

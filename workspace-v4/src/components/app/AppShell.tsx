@@ -3,7 +3,7 @@ import { SA_LAST_ROUTE_KEY } from "@/lib/navigation-persistence";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   LayoutDashboard, CalendarDays, ClipboardList, Building2, Images, ShieldCheck, Settings, Users, ChartNoAxesCombined,
-  PanelLeftClose, PanelLeftOpen, Menu, Sparkles, X, History, UserCircle, ScrollText, HardDrive, MessageSquare, LogOut, Trash2,
+  PanelLeftClose, PanelLeftOpen, Menu, Sparkles, X, History, UserCircle, ScrollText, HardDrive, MessageSquare, LogOut, Trash2, ChevronDown,
 } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
 import {staffReadPlan} from "@/lib/staff-scope.mjs";
@@ -14,6 +14,8 @@ import {SA_RELEASE_VERSION} from "@/lib/release-version";
 import {readTextSize} from "@/lib/display-size.mjs";
 import {pendingPhotos} from "@/lib/pwa-update-contract.mjs";
 import {ReleaseBell,useReleaseNotice} from "@/components/app/ReleaseBell";
+import {useUnreadMessages,UnreadBadge} from "@/components/app/UnreadMessages";
+import {NAV_GROUPS} from "@/lib/navigation-groups.mjs";
 
 export const NAV = [
   { to: "/", label: "Apžvalga", icon: LayoutDashboard },
@@ -57,33 +59,36 @@ function Brand({ compact }: { compact?: boolean }) {
   );
 }
 
-function NavList({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
+function NavList({ collapsed, onNavigate, unread }: { collapsed?: boolean; onNavigate?: () => void; unread: number|null }) {
   const isActive = useActive();
   useSAAccess();
   const {session}=useWorkspace();
   const allowed=new Set(SA_MODULES.filter(m=>canView(m.key)&&(session.role==="admin"||m.key==="account"||m.key==="messages"||staffReadPlan(session,m.path))).map(m=>m.path));
-  return (
-    <nav className="flex flex-col gap-1" aria-label="Pagrindinė navigacija">
-      {NAV.filter(n=>n.to!=="/istorija"&&(allowed.has(n.to)||n.to==="/siuksliadeze"&&session.role==="admin"&&canView("storage"))).map((n) => (
-        <Link
-          key={n.to}
-          to={n.to}
-          onClick={e=>{if(pendingPhotos()){e.preventDefault();return;}onNavigate?.();}}
-          title={collapsed ? n.label : undefined}
-          className={cn(
-            "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",
-            isActive(n.to)
-              ? "bg-sidebar-accent text-sidebar-accent-foreground"
-              : "text-sidebar-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
-            collapsed && "justify-center px-0",
-          )}
-        >
-          <n.icon className={cn("size-[18px] shrink-0", isActive(n.to) && "text-sidebar-primary")} />
-          {!collapsed && n.label}
-        </Link>
-      ))}
-    </nav>
-  );
+  const visible=NAV.filter(n=>n.to!=="/istorija"&&(allowed.has(n.to)||n.to==="/siuksliadeze"&&session.role==="admin"&&canView("storage")));
+  const settingsActive=NAV_GROUPS.settings.some(isActive);
+  const [settingsOpen,setSettingsOpen]=useState(settingsActive);
+  useEffect(()=>{if(settingsActive)setSettingsOpen(true);},[settingsActive]);
+  const link=(n:typeof NAV[number],nested=false)=><Link key={n.to} to={n.to}
+    onClick={e=>{if(pendingPhotos()){e.preventDefault();return;}onNavigate?.();}}
+    title={collapsed?n.label:undefined}
+    className={cn("relative flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",isActive(n.to)?"bg-sidebar-accent text-sidebar-accent-foreground":"text-sidebar-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",collapsed&&"justify-center px-0",nested&&!collapsed&&"min-h-9 py-1.5")}>
+    <n.icon className={cn("size-[18px] shrink-0",isActive(n.to)&&"text-sidebar-primary")}/>
+    {!collapsed&&<span className="min-w-0 flex-1">{n.to==="/nustatymai"&&nested?"Bendrieji nustatymai":n.label}</span>}
+    {n.to==="/pranesimai"&&<UnreadBadge count={unread} overlay={collapsed}/>}
+  </Link>;
+  const entries=(paths:readonly string[])=>paths.flatMap(path=>visible.filter(n=>n.to===path));
+  if(collapsed)return <nav className="flex flex-col gap-1" aria-label="Pagrindinė navigacija">{[...entries(NAV_GROUPS.main),...entries(NAV_GROUPS.team),...entries(NAV_GROUPS.management),...entries(NAV_GROUPS.settings)].map(n=>link(n))}</nav>;
+  const section=(title:string,paths:readonly string[])=>{const items=entries(paths);return items.length?<section className="space-y-0.5 border-b border-sidebar-border pb-2"><h2 className="px-3 pt-1 text-[10px] font-semibold tracking-widest text-sidebar-foreground/65">{title}</h2>{items.map(n=>link(n))}</section>:null;};
+  const settings=entries(NAV_GROUPS.settings);
+  return <nav className="flex flex-col gap-2" aria-label="Pagrindinė navigacija">
+    {section("PAGRINDAS",NAV_GROUPS.main)}
+    {section("KOMANDA",NAV_GROUPS.team)}
+    {section("VALDYMAS",NAV_GROUPS.management)}
+    {settings.length>0&&<section className="space-y-1"><h2 className="px-3 text-[10px] font-semibold tracking-widest text-sidebar-foreground/65">NUSTATYMAI</h2>
+      <button type="button" aria-expanded={settingsOpen} onClick={()=>setSettingsOpen(v=>!v)} className={cn("flex min-h-10 w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-sidebar-foreground hover:bg-sidebar-accent/60",settingsActive&&"bg-sidebar-accent text-sidebar-accent-foreground")}><Settings className="size-[18px]"/><span className="flex-1 text-left">Nustatymai</span><ChevronDown className={cn("size-4 transition-transform",settingsOpen&&"rotate-180")}/></button>
+      {settingsOpen&&<div className="ml-5 space-y-0.5 border-l border-sidebar-border pl-2">{settings.map(n=>link(n,true))}</div>}
+    </section>}
+  </nav>;
 }
 
 export function AppShell({children}:{children:ReactNode}){
@@ -93,6 +98,7 @@ export function AppShell({children}:{children:ReactNode}){
 function AccountShell({ children }: { children: ReactNode }) {
   const {logout,session}=useWorkspace();
   const releaseNotice=useReleaseNotice();
+  const unread=useUnreadMessages(session.organization.id,canView("messages"));
   useEffect(()=>{document.documentElement.dataset.saTextSize=String(readTextSize(session.user.id,window.localStorage));return()=>{delete document.documentElement.dataset.saTextSize;};},[session.user.id]);
   const [collapsed, setCollapsed] = useState(false);
   const [drawer, setDrawer] = useState(false);
@@ -122,9 +128,9 @@ function AccountShell({ children }: { children: ReactNode }) {
         <div className={cn("mb-3 shrink-0 flex items-center px-1 pt-1", collapsed ? "justify-center" : "justify-between")}>
           <Brand compact={collapsed} />
         </div>
-        <div className="mb-2 flex shrink-0 items-center justify-start"><ReleaseBell state={releaseNotice}/></div>
+        <div className="mb-2 flex shrink-0 items-center justify-start"><ReleaseBell state={releaseNotice} unreadMessages={unread}/></div>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-3">
-          <NavList collapsed={collapsed} />
+          <NavList collapsed={collapsed} unread={unread} />
         </div>
         <button
           onClick={() => setCollapsed((c) => !c)}
@@ -150,7 +156,7 @@ function AccountShell({ children }: { children: ReactNode }) {
                 <X className="size-5" />
               </button>
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-6"><NavList onNavigate={() => setDrawer(false)} /></div>
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-6"><NavList unread={unread} onNavigate={() => setDrawer(false)} /></div>
             <button type="button" onClick={()=>{if(!pendingPhotos())void logout();}} className="mb-[env(safe-area-inset-bottom)] flex shrink-0 items-center gap-3 border-t border-sidebar-border px-3 py-4 text-sm font-medium text-sidebar-foreground"><LogOut className="size-5"/> Atsijungti</button>
             <p className="shrink-0 pb-[max(.5rem,env(safe-area-inset-bottom))] text-center text-xs text-sidebar-foreground/60">Švari Aplinka · {SA_RELEASE_VERSION}{previewIndicator(location.hostname)?" · TEST":""}</p>
           </div>
@@ -160,11 +166,11 @@ function AccountShell({ children }: { children: ReactNode }) {
       <div className="flex min-w-0 flex-1 flex-col">
 
         <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b bg-card/90 px-4 backdrop-blur lg:hidden">
-          <button onClick={() => setDrawer(true)} className="-ml-2 rounded-md p-2" aria-label="Atidaryti meniu">
-            <Menu className="size-5" />
+          <button onClick={() => setDrawer(true)} className="relative -ml-2 rounded-md p-2" aria-label={unread?"Atidaryti meniu · "+unread+" neperskaitytų pranešimų":"Atidaryti meniu"}>
+            <Menu className="size-5" /><UnreadBadge count={unread} overlay/>
           </button>
           <span className="text-sm font-bold">Švari Aplinka</span>
-          <span className="hidden text-sm text-muted-foreground sm:inline">· Darbų valdymas</span>{previewIndicator(location.hostname)&&<span className="text-xs font-bold text-primary">TEST</span>}<div className="ml-auto"><ReleaseBell state={releaseNotice}/></div>
+          <span className="hidden text-sm text-muted-foreground sm:inline">· Darbų valdymas</span>{previewIndicator(location.hostname)&&<span className="text-xs font-bold text-primary">TEST</span>}<div className="ml-auto"><ReleaseBell state={releaseNotice} unreadMessages={unread}/></div>
         </header>
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-5 sm:px-6 lg:pb-10 lg:pt-8">
           {blocked ? <section className="card-surface mx-auto max-w-xl space-y-3 p-6" role="alert">
