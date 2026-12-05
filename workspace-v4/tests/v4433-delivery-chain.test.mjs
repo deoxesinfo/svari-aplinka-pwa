@@ -98,7 +98,7 @@ test("ad reminder requires due admin and no duplicate; same isolated scheduler c
  const sent=[],send=async(sub,payload)=>{sent.push({sub,payload});return {accepted:true,gone:false};};
  assert.equal((await runAdPush(f.env,send,f.now)).claimed,0);
  const res=await runPagesTick(f.env,"test",{message:async()=>({claimed:0,accepted:0}),ads:e=>runAdPush(e,send,f.now+60000)});
- assert.deepEqual(res,{ok:true,messages:{claimed:0,accepted:0},ads:{enabled:true,claimed:1,accepted:1}});
+ assert.deepEqual(res,{ok:true,messages:{claimed:0,accepted:0},ads:{enabled:true,claimed:1,accepted:1},inventory:{enabled:false}});
  assert.equal(sent.length,1);assert.equal(sent[0].sub.endpoint,"https://web.push.apple.com/"+admin);assert.equal(sent[0].payload.kind,"ad-reminder");
  assert.equal((await runAdPush(f.env,send,f.now+61000)).claimed,0);
  assert.equal((await runPagesTick({...f.env,SA_PHOTOS:{}},"test")).ok,false);
