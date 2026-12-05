@@ -1,5 +1,5 @@
 import { CoreDataGate, useCoreData, type CorePerson } from "@/lib/core-data";
-import { useEffect,useMemo, useState, type FormEvent } from "react";
+import { useEffect,useMemo,useRef, useState, type FormEvent } from "react";
 import { Archive, BriefcaseBusiness, CalendarDays, ExternalLink, History, House, Mail, Pencil, Phone, Plus, RotateCcw, Search, Trash2, Users } from "lucide-react";
 import {AdReminderCards} from "@/components/app/AdReminderCards";
 import {useRouteToast} from "@/lib/route-toast";
@@ -8,7 +8,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { PageHeader, Field, Pill, Confirm, EmptyState, inputCls, textareaCls } from "@/components/app/ui-bits";
 type PersonInput = Omit<Person,"id"|"createdAt"|"employmentPeriods"|"avatarPhotoId">;
 import { todayISO } from "@/lib/dates";
-import { PersonAvatar, PersonAvatarEditor } from "@/components/app/PersonAvatar";
+import {holdUpdate} from "@/lib/pwa-update-contract.mjs";
+import { PersonAvatar, PersonAvatarEditor,savePersonAvatar,type AvatarDraft } from "@/components/app/PersonAvatar";
 import { PersonnelDateField } from "@/components/app/PersonnelDateField";
 
 import { formatDays,travelModes } from "@/lib/assignment-labels";
@@ -39,6 +40,8 @@ function PeoplePage(){
   const [filter,setFilter]=useState("visi");
   const [editing,setEditing]=useState<CorePerson|null>(null);
   const [opened,setOpened]=useState(false);
+  const [avatarDraft,setAvatarDraft]=useState<AvatarDraft>(null),[avatarPreparing,setAvatarPreparing]=useState(false),[avatarSaving,setAvatarSaving]=useState(false),[avatarRevision,setAvatarRevision]=useState<Record<string,number>>({});
+  const submitLock=useRef(false);
   const relationMessage=(error:unknown,fallback:string)=>{
     const code=error instanceof Error?error.message:"";
     const messages:Record<string,string>={PERSON_LINKED_ADDRESSES:"Darbuotojas turi susietų adresų ar objektų. Panaikinkite arba perkelkite priskyrimus.",PERSON_LINKED_JOBS:"Darbuotojas turi susietų darbų. Patikrinkite darbų istoriją ir priskyrimus.",PERSON_LINKED_SCHEDULES:"Darbuotojas turi susietų darbo grafikų.",PERSON_LINKED_RULES:"Darbuotojas turi nuolatinių grafikų priskyrimų.",PERSON_LINKED_MANAGER_JOBS:"Vadybininkas turi susietų darbų.",PERSON_LINKED_ACCOUNT_ADDRESSES:"Paskyrai priskirti objektai. Patikrinkite objektų prieigos priskyrimus.",PERSON_LINKED_ACCOUNT_JOBS:"Paskyrai priskirti darbai. Patikrinkite darbo priskyrimus.",PERSON_LINKED_ACCOUNT:"Pakeitimas nesuderinamas su esamos paskyros tapatybe.",PERSON_ACCOUNT_LINK_INVALID:"Netinkamas paskyros ryšys. Patikrinkite paskyrų valdymą.",PERSON_CONFLICT:"Įrašas pasikeitė arba dubliuojasi. Atnaujinkite."};
@@ -62,7 +65,7 @@ function PeoplePage(){
   const active=people.filter(p=>p.status==="aktyvus").length;
   const totalHires=people.reduce((sum,p)=>sum+(p.employmentPeriods?.length ?? (p.startedAt?1:0)),0);
   const openForm=(p?:CorePerson)=>{
-    setEditing(p||null);
+    setEditing(p||null);setAvatarDraft(null);setAvatarPreparing(false);
     setDraft(p?{
       name:p.name,role:p.role,showPersonnelGroup:p.showPersonnelGroup!==false,position:p.position??(p.role==="vadybininkas"?"vadybininkas":"kita"),
       status:p.status,notes:p.notes,phone:p.phone||"",employeeCode:p.employeeCode||"",positionTitle:p.positionTitle||"",homeAddress:p.homeAddress||"",homeCity:p.homeCity||"",homeCityOther:p.homeCityOther||"",startedAt:p.startedAt,endedAt:p.endedAt,
@@ -115,10 +118,12 @@ function PeoplePage(){
     }
     if(draft.homeCity==="Kitas"&&!draft.homeCityOther?.trim()){toast.error("Įrašykite miestą arba gyvenvietę");return;}
     const input={...draft,name,phone,employeeCode,positionTitle};
-    if(busy)return;
-    try{await mutate("people",editing?{action:"update",id:editing.id,expectedUpdatedAt:editing.updatedAt,data:input}:{action:"create",data:input});
-      toast.success(editing?"Darbuotojo istorija išsaugota":"Asmuo įtrauktas į registrą");setOpened(false);
-    }catch(error){toast.error(relationMessage(error,"Išsaugojimas nepatvirtintas. Patikrinkite duomenis."));}
+    if(busy||avatarPreparing||submitLock.current)return;
+    submitLock.current=true;setAvatarSaving(true);const release=holdUpdate();
+    try{const saved=await mutate("people",editing?{action:"update",id:editing.id,expectedUpdatedAt:editing.updatedAt,data:input}:{action:"create",data:input});
+      if(avatarDraft!==null){try{await savePersonAvatar(saved.person.id,avatarDraft);setAvatarRevision(v=>({...v,[saved.person.id]:(v[saved.person.id]||0)+1}));}catch{setAvatarRevision(v=>({...v,[saved.person.id]:(v[saved.person.id]||0)+1}));toast.error("Profilis išsaugotas, bet nuotraukos išsaugojimas nepatvirtintas. Atidarykite profilį ir patikrinkite nuotrauką.");setAvatarDraft(null);setOpened(false);return;}}
+      toast.success(editing?"Darbuotojo istorija išsaugota":"Asmuo įtrauktas į registrą");setAvatarDraft(null);setOpened(false);
+    }catch(error){toast.error(relationMessage(error,"Išsaugojimas nepatvirtintas. Patikrinkite duomenis."));}finally{release();submitLock.current=false;setAvatarSaving(false);}
   };
   const addAd=async(event:FormEvent)=>{
     event.preventDefault();
@@ -194,7 +199,7 @@ function PeoplePage(){
         const permanent=workAssignments.filter(x=>x.person_id===p.id);
         return <article className="card-surface p-4" key={p.id}>
           <div className="grid grid-cols-[3rem_minmax(0,1fr)] items-start gap-3 sm:grid-cols-[3rem_minmax(0,1fr)_auto]">
-            <PersonAvatar key={p.avatarPhotoId||"none"} person={p}/>
+            <PersonAvatar key={p.id} person={p} revision={avatarRevision[p.id]||0}/>
             <div className="min-w-0 space-y-1">
               <p className="break-words text-base font-semibold leading-snug">{p.name}</p>
               {p.employeeCode&&<p className="text-xs text-muted-foreground">Darbuotojo kodas: {p.employeeCode}</p>}
@@ -243,11 +248,12 @@ function PeoplePage(){
         </article>;
       }):<EmptyState icon={<Users className="size-8"/>} title={tab==="archyvas"?"Archyvas tuščias":"Asmenų nerasta"} text="Pabandykite pakeisti paiešką ar filtrą."/>}</div>
     </>}
-    <Dialog open={opened} onOpenChange={o=>{if(!busy)setOpened(o);}}>
+    <Dialog open={opened} onOpenChange={o=>{if(!busy&&!avatarSaving&&!avatarPreparing){if(!o)setAvatarDraft(null);setOpened(o);}}}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader><DialogTitle>{editing?"Redaguoti personalo profilį":"Naujas personalo profilis"}</DialogTitle>
-          <DialogDescription>Darbuotojo profilis saugomas įmonės Cloudflare D1. Personalo įrašas nėra prisijungimo paskyra.</DialogDescription></DialogHeader>
+          <DialogDescription>Personalo įrašas nėra prisijungimo paskyra.</DialogDescription></DialogHeader>
         <form onSubmit={submit} className="space-y-4">
+          <PersonAvatarEditor key={editing?.id||"new"} personId={editing?.id||""} draft={avatarDraft} onChange={setAvatarDraft} busy={busy||avatarSaving} onPreparing={setAvatarPreparing} revision={editing?avatarRevision[editing.id]||0:0}/>
           <Field label="Vardas ir pavardė"><input className={inputCls} value={draft.name} onChange={e=>setDraft(d=>({...d,name:e.target.value}))} placeholder="Vardas Pavardė"/></Field>
           <Field label="Darbuotojo kodas (neprivaloma)"><input className={inputCls} type="text" inputMode="numeric" maxLength={12} value={draft.employeeCode||""} onChange={e=>setDraft(d=>({...d,employeeCode:e.target.value}))} placeholder="Pvz., 005"/></Field>
           <Field label="Telefono numeris (neprivaloma)"><input type="tel" autoComplete="tel" inputMode="tel" maxLength={22} className={inputCls} value={draft.phone||""} onChange={e=>setDraft(d=>({...d,phone:e.target.value}))} placeholder="+370 6XX XXXXX"/></Field>
@@ -275,8 +281,6 @@ function PeoplePage(){
               onChange={date=>setDraft(d=>({...d,endedAt:date}))} clearable/>
           </div>
           {editing&&editing.role!=="kandidatas"&&<Field label="Registruotas el. paštas"><input readOnly className={inputCls} value={registeredEmail(editing)}/><p className="text-xs text-muted-foreground">El. pašto adresas valdomas paskyrų valdymo skiltyje.</p></Field>}
-          {editing && <PersonAvatarEditor person={people.find(p=>p.id===editing.id)||editing}/>}
-          {!editing && <p className="text-xs text-muted-foreground">Profilio nuotraukos bus įjungiamos prijungus privačią R2 saugyklą.</p>}
           {editing&&<p className="text-xs text-muted-foreground">Profilis sukurtas: {editing.createdAt.slice(0,10)}. Šios datos keisti negalima. Ankstesni darbo laikotarpiai lieka istorijoje.</p>}
           <section className="space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-3">
             <h3 className="flex items-center gap-2 font-semibold"><House className="size-5 text-primary"/> Gyvenamoji vieta</h3>
@@ -285,7 +289,7 @@ function PeoplePage(){
             {draft.homeCity==="Kitas"&&<Field label="Miestas / gyvenvietė"><input className={inputCls} maxLength={100} value={draft.homeCityOther||""} onChange={e=>setDraft(d=>({...d,homeCityOther:e.target.value}))} placeholder="Įrašykite gyvenvietę"/></Field>}
           </section>
           <Field label="Pastabos"><textarea className={textareaCls} rows={3} value={draft.notes} onChange={e=>setDraft(d=>({...d,notes:e.target.value}))} placeholder="Personalo pastabos (be slaptažodžių)"/></Field>
-          <DialogFooter className="flex flex-col-reverse gap-4 sm:flex-row sm:gap-4 sm:space-x-0 [&>button]:min-h-11"><Button type="button" variant="outline" disabled={busy} onClick={()=>setOpened(false)}>Atšaukti</Button><Button type="submit" disabled={busy}>Išsaugoti</Button></DialogFooter>
+          <DialogFooter className="flex flex-col-reverse gap-4 sm:flex-row sm:gap-4 sm:space-x-0 [&>button]:min-h-11"><Button type="button" variant="outline" disabled={busy||avatarSaving||avatarPreparing} onClick={()=>{setAvatarDraft(null);setOpened(false)}}>Atšaukti</Button><Button type="submit" disabled={busy||avatarSaving||avatarPreparing}>{avatarSaving?"Saugoma…":"Išsaugoti"}</Button></DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
