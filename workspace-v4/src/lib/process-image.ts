@@ -67,3 +67,12 @@ export async function processImage(file:File){
   return {full:selected.blob,thumb,width:selected.width,height:selected.height,format:"WebP",originalBytes:file.size,savedBytes:selected.blob.size+thumb.size};
  });
 }
+
+// Profile avatars use only a newly encoded, metadata-free 400px raster.
+export async function processAvatar(file:File):Promise<Blob>{
+ return withDecodedPhoto(file,[loadElement,loadBitmap],async(src:Source)=>{
+  const c=render(src,limits.thumbEdge);
+  try{return await encodeCanvas(c,[0.84,0.70,0.56],"thumb",browserWebpPolicy());}
+  finally{c.width=0;c.height=0;}
+ });
+}
