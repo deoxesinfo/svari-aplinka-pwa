@@ -54,7 +54,7 @@ export async function objectPlanMedia(ctx:any){
     if(page>=8)throw Error("PLAN_LIST_LIMIT");
     const result=await bucket.list({prefix,limit:500,include:["customMetadata"],...(cursor?{cursor}:{})});
     if(!Array.isArray(result?.objects)||typeof result.truncated!=="boolean")throw Error("PLAN_LIST_UNCONFIRMED");
-    for(const obj of result.objects){const key=obj.key;if(typeof key!=="string"||!key.startsWith(prefix)||seen.has(key))throw Error("PLAN_LIST_UNCONFIRMED");seen.add(key);const row=parsePlanMeta(key.slice(prefix.length),obj.customMetadata);if(row.state!=="pending"||planCanPurge(row))items.push(planPublic(row));}
+    for(const obj of result.objects){const key=obj.key;if(typeof key!=="string"||!key.startsWith(prefix)||seen.has(key))throw Error("PLAN_LIST_UNCONFIRMED");seen.add(key);const row=parsePlanMeta(key.slice(prefix.length),obj.customMetadata);if(row.state!=="deleted"&&(row.state!=="pending"||planCanPurge(row)))items.push(planPublic(row));}
     if(!result.truncated)break;if(typeof result.cursor!=="string"||!result.cursor||result.cursor===cursor)throw Error("PLAN_LIST_UNCONFIRMED");cursor=result.cursor;
    }
    if(!await authorized(address!))return fail(404,"NOT_FOUND");
@@ -88,10 +88,11 @@ export async function objectPlanMedia(ctx:any){
  let c;try{c=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await bounded(r,4096)));if(!c||Object.keys(c).sort().join(",")!=="action,addressId,confirmed,id"||c.action!=="purge"||c.confirmed!==true||!mediaId(c.addressId)||!mediaId(c.id))throw Error("INVALID");}catch{return fail(400,"PLAN_MEDIA_INVALID");}
  if(!await authorized(c.addressId,true))return fail(404,"NOT_FOUND");
  const k=keys(c.addressId,c.id),meta=await getMeta(c.addressId,c.id);if(!meta)return fail(404,"NOT_FOUND");
+ if(meta.row.state==="deleted")return ok({id:c.id});
  if(!planCanPurge(meta.row))return fail(409,"PLAN_MEDIA_CONFLICT");
  if(meta.row.state!=="purge_pending"){const next=planMeta(meta.row,"purge_pending");if(!await bucket.put(k.meta,JSON.stringify(next),{onlyIf:{etagMatches:meta.object.etag},customMetadata:next}))return fail(409,"PLAN_MEDIA_CONFLICT");}
  for(const v of ["full","thumb"] as const){if(!await authorized(c.addressId,true))return fail(403,"PLAN_ACCESS_DENIED");await bucket.delete(k[v]);if(await bucket.head(k[v]))throw Error("PLAN_MEDIA_UNCONFIRMED");}
  if(!await authorized(c.addressId,true))return fail(403,"PLAN_ACCESS_DENIED");
- await bucket.delete(k.meta);if(await bucket.head(k.meta))throw Error("PLAN_MEDIA_UNCONFIRMED");return ok({id:c.id});
+ const final=await getMeta(c.addressId,c.id);if(final?.row.state==="deleted")return ok({id:c.id});if(final?.row.state!=="purge_pending")throw Error("PLAN_MEDIA_UNCONFIRMED");const deleted=planMeta(final.row,"deleted");if(!await bucket.put(k.meta,JSON.stringify(deleted),{onlyIf:{etagMatches:final.object.etag},customMetadata:deleted}))throw Error("PLAN_MEDIA_UNCONFIRMED");return ok({id:c.id});
  }catch{return fail(503,"PLAN_MEDIA_UNCONFIRMED");}
 }
