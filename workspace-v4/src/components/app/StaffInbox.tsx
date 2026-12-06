@@ -1,3 +1,4 @@
+import {LoadingIndicator} from "@/components/app/LoadingIndicator";
 import {useCallback,useEffect,useRef,useState,type TouchEvent} from "react";
 import {Check,Clock3,Trash2,Undo2,Inbox} from "lucide-react";
 import {Button} from "@/components/ui/button";
@@ -149,7 +150,7 @@ export function StaffInbox({targetMessageId,view="gauti",onBusyChange}:{targetMe
    <span className="text-xs text-muted-foreground" role="status">Atnaujinama automatiškai</span>
   </div>
   {(error||readError)&&<div role="alert" className="text-sm text-destructive">{error||readError} <Button size="sm" variant="outline" disabled={!!busy} onClick={()=>{setError("");void load();}}>Patikrinti sąrašą</Button></div>}
-  {!readError&&!loaded&&<p role="status" className="text-sm text-muted-foreground">Kraunami pranešimai…</p>}
+  {!readError&&!loaded&&<LoadingIndicator/>}
   {!readError&&loaded&&items.length===0?<p className="rounded-xl border p-6 text-sm text-muted-foreground">Šiuo metu pranešimų nėra.</p>
    :items.filter(({receipt})=>!receipt.hidden_at).map(item=><article key={item.receipt.id} id={"sa-receipt-"+item.receipt.id}
     className={"rounded-xl border bg-card p-4 "+(targetMessageId===item.message.id?"ring-2 ring-primary/50":"")}>
@@ -197,7 +198,7 @@ export function StaffInbox({targetMessageId,view="gauti",onBusyChange}:{targetMe
    <Button className="h-auto min-h-11 whitespace-normal px-2 py-2" size="sm" variant="destructive" disabled={!!busy||!visibleMarked.length} onClick={()=>setPurgeConfirm(true)}><Trash2 className="size-4 shrink-0"/> Ištrinti visam laikui ({visibleMarked.length})</Button></div>
   </div>}
   {view==="trash"&&<h2 className="flex items-center gap-2 font-bold"><Trash2 className="size-5"/> Ištrintos žinutės ({items.length})</h2>}
-  {!readError&&!loaded&&<p role="status" className="text-sm text-muted-foreground">Kraunami pranešimai…</p>}
+  {!readError&&!loaded&&<LoadingIndicator/>}
   {!readError&&loaded&&items.length===0?<p className="rounded-xl border p-6 text-sm text-muted-foreground">{view==="trash"?"Šiukšlinė tuščia.":"Šiuo metu pranešimų nėra."}</p>:
    items.map(({message,receipt})=><div key={receipt.id} className="relative overflow-hidden rounded-xl"
     onTouchStart={e=>{if(view==="gauti")onStart(e,receipt.id)}}
