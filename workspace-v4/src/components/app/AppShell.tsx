@@ -127,7 +127,7 @@ function AccountShell({ children }: { children: ReactNode }) {
   },[path]);
 
   return (
-    <div className="flex min-h-screen w-full">
+    <div className="flex min-h-screen w-full min-w-0 max-w-full">
       {/* Desktop sidebar */}
       <aside
         className={cn(
@@ -157,9 +157,9 @@ function AccountShell({ children }: { children: ReactNode }) {
 
       {/* Mobile drawer */}
       {drawer && (
-        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Meniu">
+        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Meniu" data-sa-custom-modal="true">
           <div className="absolute inset-0 bg-foreground/40" onClick={() => setDrawer(false)} />
-          <div className="absolute inset-y-0 left-0 flex h-dvh w-72 flex-col overflow-hidden bg-sidebar p-4 shadow-xl">
+          <div data-sa-modal-panel="true" className="absolute inset-y-0 left-0 flex h-dvh w-72 max-w-full flex-col overflow-hidden bg-sidebar p-4 shadow-xl">
             <div className="mb-6 flex items-center justify-between">
               <Brand />
               <button onClick={() => setDrawer(false)} className="rounded-md p-2 text-sidebar-foreground" aria-label="Uždaryti meniu">
@@ -173,16 +173,16 @@ function AccountShell({ children }: { children: ReactNode }) {
         </div>
       )}
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col max-w-full">
 
-        <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b bg-card/90 px-4 backdrop-blur lg:hidden">
+        <header className="sticky top-0 z-30 flex w-full min-w-0 h-14 items-center gap-3 border-b bg-card/90 px-4 backdrop-blur lg:hidden">
           <button onClick={() => setDrawer(true)} className="relative -ml-2 rounded-md p-2" aria-label={unread?"Atidaryti meniu · "+unread+" neperskaitytų pranešimų":"Atidaryti meniu"}>
             <Menu className="size-5" /><UnreadBadge count={unread} overlay/>
           </button>
           <span className="text-sm font-bold">Švari Aplinka</span>
           <span className="hidden text-sm text-muted-foreground sm:inline">· Darbų valdymas</span>{previewIndicator(location.hostname)&&<span className="text-xs font-bold text-primary">TEST</span>}<div className="ml-auto"><ReleaseBell state={releaseNotice} unreadMessages={unread}/></div>
         </header>
-        <main className="relative mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-5 sm:px-6 lg:pb-10 lg:pt-8">
+        <main className="relative mx-auto w-full min-w-0 max-w-6xl flex-1 px-4 pb-28 pt-5 sm:px-6 lg:pb-10 lg:pt-8">
           {blocked ? <section className="card-surface mx-auto max-w-xl space-y-3 p-6" role="alert">
             <h1 className="text-xl font-semibold">Šiai funkcijai prieiga nesuteikta</h1>
             <p className="text-sm text-muted-foreground">Administratorius gali pakeisti tavo paskyros leidimus. Šis puslapis ir jo duomenys nepasiekiami.</p>

@@ -5,8 +5,8 @@ import {inventoryIconCatalog,inventoryIconIds,inventoryIconGroups,filterInventor
 import {inventoryCommand,inventoryIcons} from "../server/inventory-contract.mjs";
 const read=p=>readFileSync(new URL(p,import.meta.url),"utf8");
 const id="10000000-0000-4000-8000-000000000001";
-test("V4.5.31 local inventory catalog has 70 unique IDs and preserves all legacy IDs",()=>{
- assert.equal(inventoryIconIds.length,70);assert.equal(new Set(inventoryIconIds).size,70);
+test("Local inventory catalog has 130 unique IDs and preserves all legacy IDs",()=>{
+ assert.equal(inventoryIconIds.length,130);assert.equal(new Set(inventoryIconIds).size,130);
  for(const old of ["package","car-front","wrench","spray-can","brush","trash-2","shield","droplets","fuel","hammer","shovel","boxes","circle-help"])assert.ok(inventoryIconIds.includes(old));
  assert.deepEqual(inventoryIcons,inventoryIconIds);
  assert.ok(inventoryIconCatalog.every(x=>x.label&&/^[a-z0-9-]+$/.test(x.id)&&inventoryIconGroups.some(g=>g.id===x.group)));
@@ -14,7 +14,7 @@ test("V4.5.31 local inventory catalog has 70 unique IDs and preserves all legacy
 test("Lithuanian icon search is accent-insensitive and category scoped",()=>{
  assert.ok(filterInventoryIcons("valymas","sluoste").some(x=>x.id==="cloth"));
  assert.deepEqual(filterInventoryIcons("irankiai","sluoste"),[]);
- assert.equal(filterInventoryIcons("all","").length,70);
+ assert.equal(filterInventoryIcons("all","").length,130);
  assert.deepEqual(filterInventoryIcons("all","unavailable-random-item"),[]);
 });
 test("exact shared server allowlist accepts all catalog IDs and rejects unknown IDs",()=>{

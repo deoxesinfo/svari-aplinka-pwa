@@ -490,7 +490,429 @@ export const inventoryIconCatalog=Object.freeze([
     "symbol": "Container",
     "color": "#0d9488"
   }
-].map(Object.freeze));
+,
+
+  {
+    "id": "toilet-brush",
+    "label": "Tualeto šepetys",
+    "group": "valymas",
+    "symbol": "Brush",
+    "color": "#64748b"
+  },
+  {
+    "id": "microfiber",
+    "label": "Mikropluošto šluostė",
+    "group": "valymas",
+    "symbol": "Layers",
+    "color": "#0ea5e9"
+  },
+  {
+    "id": "glass-cleaner",
+    "label": "Stiklų valiklis",
+    "group": "valymas",
+    "symbol": "SprayCan",
+    "color": "#0284c7"
+  },
+  {
+    "id": "floor-cleaner",
+    "label": "Grindų valiklis",
+    "group": "valymas",
+    "symbol": "FlaskConical",
+    "color": "#15803d"
+  },
+  {
+    "id": "degreaser",
+    "label": "Riebalų valiklis",
+    "group": "valymas",
+    "symbol": "SprayCan",
+    "color": "#ea580c"
+  },
+  {
+    "id": "descaler",
+    "label": "Kalkių valiklis",
+    "group": "valymas",
+    "symbol": "FlaskConical",
+    "color": "#2563eb"
+  },
+  {
+    "id": "air-freshener",
+    "label": "Oro gaiviklis",
+    "group": "valymas",
+    "symbol": "SprayCan",
+    "color": "#a855f7"
+  },
+  {
+    "id": "scraper",
+    "label": "Grandiklis",
+    "group": "valymas",
+    "symbol": "Paintbrush",
+    "color": "#64748b"
+  },
+  {
+    "id": "duster",
+    "label": "Dulkių šluotelė",
+    "group": "valymas",
+    "symbol": "Brush",
+    "color": "#a855f7"
+  },
+  {
+    "id": "wet-wipes",
+    "label": "Drėgnos servetėlės",
+    "group": "valymas",
+    "symbol": "Package",
+    "color": "#0d9488"
+  },
+  {
+    "id": "sponge-pad",
+    "label": "Šveitimo kempinė",
+    "group": "valymas",
+    "symbol": "RectangleHorizontal",
+    "color": "#15803d"
+  },
+  {
+    "id": "mop-head",
+    "label": "Šluotos antgalis",
+    "group": "valymas",
+    "symbol": "Layers",
+    "color": "#64748b"
+  },
+  {
+    "id": "laundry-powder",
+    "label": "Skalbimo milteliai",
+    "group": "valymas",
+    "symbol": "Box",
+    "color": "#2563eb"
+  },
+  {
+    "id": "dish-liquid",
+    "label": "Indų ploviklis",
+    "group": "valymas",
+    "symbol": "Droplets",
+    "color": "#eab308"
+  },
+  {
+    "id": "water-bottle",
+    "label": "Vandens butelis",
+    "group": "valymas",
+    "symbol": "Droplets",
+    "color": "#0ea5e9"
+  },
+  {
+    "id": "mallet",
+    "label": "Guminis plaktukas",
+    "group": "irankiai",
+    "symbol": "Hammer",
+    "color": "#475569"
+  },
+  {
+    "id": "socket-set",
+    "label": "Galvučių rinkinys",
+    "group": "irankiai",
+    "symbol": "Boxes",
+    "color": "#64748b"
+  },
+  {
+    "id": "allen-key",
+    "label": "Šešiakampis raktas",
+    "group": "irankiai",
+    "symbol": "Wrench",
+    "color": "#64748b"
+  },
+  {
+    "id": "adjustable-wrench",
+    "label": "Reguliuojamas raktas",
+    "group": "irankiai",
+    "symbol": "Wrench",
+    "color": "#64748b"
+  },
+  {
+    "id": "wire-cutters",
+    "label": "Vielos žnyplės",
+    "group": "irankiai",
+    "symbol": "Scissors",
+    "color": "#dc2626"
+  },
+  {
+    "id": "garden-shears",
+    "label": "Sekatorius",
+    "group": "irankiai",
+    "symbol": "Scissors",
+    "color": "#15803d"
+  },
+  {
+    "id": "pruning-saw",
+    "label": "Genėjimo pjūklas",
+    "group": "irankiai",
+    "symbol": "Wrench",
+    "color": "#ea580c"
+  },
+  {
+    "id": "crowbar",
+    "label": "Laužtuvas",
+    "group": "irankiai",
+    "symbol": "Wrench",
+    "color": "#64748b"
+  },
+  {
+    "id": "file-tool",
+    "label": "Dildė",
+    "group": "irankiai",
+    "symbol": "Ruler",
+    "color": "#64748b"
+  },
+  {
+    "id": "chisel",
+    "label": "Kaltas",
+    "group": "irankiai",
+    "symbol": "Wrench",
+    "color": "#a16207"
+  },
+  {
+    "id": "drill-bit",
+    "label": "Grąžtas",
+    "group": "irankiai",
+    "symbol": "Pin",
+    "color": "#64748b"
+  },
+  {
+    "id": "paint-tray",
+    "label": "Dažų vonelė",
+    "group": "irankiai",
+    "symbol": "PaintBucket",
+    "color": "#2563eb"
+  },
+  {
+    "id": "hand-trowel",
+    "label": "Mentelė",
+    "group": "irankiai",
+    "symbol": "Shovel",
+    "color": "#a16207"
+  },
+  {
+    "id": "screw-box",
+    "label": "Varžtų dėžė",
+    "group": "irankiai",
+    "symbol": "Boxes",
+    "color": "#a16207"
+  },
+  {
+    "id": "utility-knife",
+    "label": "Statybinis peilis",
+    "group": "irankiai",
+    "symbol": "Scissors",
+    "color": "#eab308"
+  },
+  {
+    "id": "wet-vacuum",
+    "label": "Plaunantis siurblys",
+    "group": "iranga",
+    "symbol": "Wind",
+    "color": "#2563eb"
+  },
+  {
+    "id": "steam-cleaner",
+    "label": "Garų valytuvas",
+    "group": "iranga",
+    "symbol": "Wind",
+    "color": "#0d9488"
+  },
+  {
+    "id": "carpet-cleaner",
+    "label": "Kilimų plovimo mašina",
+    "group": "iranga",
+    "symbol": "Cog",
+    "color": "#2563eb"
+  },
+  {
+    "id": "leaf-vacuum",
+    "label": "Lapų siurblys",
+    "group": "iranga",
+    "symbol": "Fan",
+    "color": "#ea580c"
+  },
+  {
+    "id": "snow-blower",
+    "label": "Sniego valytuvas",
+    "group": "iranga",
+    "symbol": "Cog",
+    "color": "#2563eb"
+  },
+  {
+    "id": "wheelbarrow",
+    "label": "Karutis",
+    "group": "iranga",
+    "symbol": "ShoppingCart",
+    "color": "#15803d"
+  },
+  {
+    "id": "hand-truck",
+    "label": "Krovinių vežimėlis",
+    "group": "iranga",
+    "symbol": "ShoppingCart",
+    "color": "#64748b"
+  },
+  {
+    "id": "hose-reel",
+    "label": "Žarnos ritė",
+    "group": "iranga",
+    "symbol": "Cable",
+    "color": "#15803d"
+  },
+  {
+    "id": "water-pump",
+    "label": "Vandens siurblys",
+    "group": "iranga",
+    "symbol": "Gauge",
+    "color": "#0284c7"
+  },
+  {
+    "id": "compressor",
+    "label": "Kompresorius",
+    "group": "iranga",
+    "symbol": "Gauge",
+    "color": "#dc2626"
+  },
+  {
+    "id": "power-strip",
+    "label": "Ilgintuvas su lizdais",
+    "group": "iranga",
+    "symbol": "Plug",
+    "color": "#64748b"
+  },
+  {
+    "id": "work-light",
+    "label": "Darbinis šviestuvas",
+    "group": "iranga",
+    "symbol": "Flashlight",
+    "color": "#eab308"
+  },
+  {
+    "id": "battery-pack",
+    "label": "Baterija",
+    "group": "iranga",
+    "symbol": "BatteryCharging",
+    "color": "#64748b"
+  },
+  {
+    "id": "sprayer",
+    "label": "Purkštuvas",
+    "group": "iranga",
+    "symbol": "SprayCan",
+    "color": "#ea580c"
+  },
+  {
+    "id": "salt-spreader",
+    "label": "Druskos barstytuvas",
+    "group": "iranga",
+    "symbol": "ShoppingCart",
+    "color": "#2563eb"
+  },
+  {
+    "id": "ear-protection",
+    "label": "Ausinės nuo triukšmo",
+    "group": "kitos",
+    "symbol": "Shield",
+    "color": "#ea580c"
+  },
+  {
+    "id": "respirator",
+    "label": "Respiratorius",
+    "group": "kitos",
+    "symbol": "ShieldCheck",
+    "color": "#64748b"
+  },
+  {
+    "id": "knee-pads",
+    "label": "Antkeliai",
+    "group": "kitos",
+    "symbol": "Shield",
+    "color": "#64748b"
+  },
+  {
+    "id": "raincoat",
+    "label": "Lietpaltis",
+    "group": "kitos",
+    "symbol": "Shirt",
+    "color": "#eab308"
+  },
+  {
+    "id": "work-jacket",
+    "label": "Darbo striukė",
+    "group": "kitos",
+    "symbol": "Shirt",
+    "color": "#2563eb"
+  },
+  {
+    "id": "work-trousers",
+    "label": "Darbo kelnės",
+    "group": "kitos",
+    "symbol": "Shirt",
+    "color": "#475569"
+  },
+  {
+    "id": "safety-cone",
+    "label": "Įspėjamasis kūgis",
+    "group": "kitos",
+    "symbol": "TriangleAlert",
+    "color": "#ea580c"
+  },
+  {
+    "id": "wet-floor-sign",
+    "label": "Slidžių grindų ženklas",
+    "group": "kitos",
+    "symbol": "TriangleAlert",
+    "color": "#eab308"
+  },
+  {
+    "id": "fire-extinguisher",
+    "label": "Gesintuvas",
+    "group": "kitos",
+    "symbol": "SprayCan",
+    "color": "#dc2626"
+  },
+  {
+    "id": "storage-shelf",
+    "label": "Sandėlio lentyna",
+    "group": "kitos",
+    "symbol": "Layers",
+    "color": "#64748b"
+  },
+  {
+    "id": "locker",
+    "label": "Spintelė",
+    "group": "kitos",
+    "symbol": "Box",
+    "color": "#64748b"
+  },
+  {
+    "id": "label-tag",
+    "label": "Etiketė",
+    "group": "kitos",
+    "symbol": "ClipboardList",
+    "color": "#0d9488"
+  },
+  {
+    "id": "notebook",
+    "label": "Užrašų knygelė",
+    "group": "kitos",
+    "symbol": "ClipboardList",
+    "color": "#2563eb"
+  },
+  {
+    "id": "rope",
+    "label": "Virvė",
+    "group": "kitos",
+    "symbol": "Cable",
+    "color": "#a16207"
+  },
+  {
+    "id": "cable-ties",
+    "label": "Laidų dirželiai",
+    "group": "kitos",
+    "symbol": "Cable",
+    "color": "#475569"
+  }
+] .map(Object.freeze));
 export const inventoryIconGroups=Object.freeze([{id:"all",label:"Visos"},{id:"valymas",label:"Valymas"},{id:"irankiai",label:"Įrankiai"},{id:"iranga",label:"Įranga"},{id:"kitos",label:"Kitos"}].map(Object.freeze));
 export const inventoryIconIds=Object.freeze(inventoryIconCatalog.map(x=>x.id));
 const normalize=v=>String(v??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();

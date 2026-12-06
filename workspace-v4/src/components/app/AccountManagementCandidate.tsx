@@ -1,3 +1,4 @@
+import {useAppConfirm} from "@/components/app/AppConfirmProvider";
 import { useCallback, useEffect, useState, useRef, type FormEvent } from "react";
 import { Check, ChevronDown, ChevronUp, MailPlus, RefreshCcw, ShieldCheck, UserRound, Lock, Unlock, Trash2, Copy, ExternalLink } from "lucide-react";
 import {useRouteToast} from "@/lib/route-toast";
@@ -31,6 +32,7 @@ const ROLE_LABEL:{[key:string]:string}={
 
 // Original account management card and permission layout, staged; no public route yet.
 export function AccountManagementCandidate(){
+ const ask=useAppConfirm();
  const toast=useRouteToast();
   const {data:{people},mutate,busy:coreBusy}=useCoreData();
   const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState("");
@@ -100,7 +102,7 @@ export function AccountManagementCandidate(){
   }
   async function generate(a:ManagedAccount){
     if(lock.current||!manualEnabled)return;
-    if(!window.confirm("Sukurti naują vienkartinę nuorodą? Ankstesnė šios paskirties nuoroda nebegalios."))return;
+    if(!(await ask({title:"Sukurti naują vienkartinę nuorodą?",text:"Ankstesnė šios paskirties nuoroda nebegalios.",confirmLabel:"Sukurti nuorodą"}))||lock.current)return;
     lock.current=true;setBusy(true);setLink(null);
     try{showLink(await invoke({action:a.state==="pending"?"invite":"reset_password",userId:a.userId,revision:a.revision}));}
     catch{toast.error("Nuorodos sukūrimas nepatvirtintas. Patikrinkite paskyrą.");}
@@ -114,7 +116,7 @@ export function AccountManagementCandidate(){
   const toggle=async(a:ManagedAccount)=>{
     if(a.state==="deleted"||a.role==="admin")return;
     const restore=a.state==="suspended";
-    if(!window.confirm(restore?"Atblokuoti paskyrą? Ankstesnės teisės išliks, bet reikės aktyvuoti paskyrą, jei dar nėra slaptažodžio.":"Sustabdyti paskyrą ir atšaukti visas jos sesijas?"))return;
+    if(!(await ask({title:restore?"Atblokuoti paskyrą?":"Sustabdyti paskyrą?",text:restore?"Ankstesnės teisės išliks, bet reikės aktyvuoti paskyrą, jei dar nėra slaptažodžio.":"Visos jos sesijos bus atšauktos.",confirmLabel:restore?"Atblokuoti":"Sustabdyti",confirmVariant:restore?"default":"destructive"})))return;
     await run({action:restore?"restore":"suspend",userId:a.userId,revision:a.revision},restore?"Paskyros blokavimas panaikintas":"Paskyra sustabdyta");
   };
   const deleteAccount=async()=>{

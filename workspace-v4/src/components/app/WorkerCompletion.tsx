@@ -1,3 +1,4 @@
+import {useAppConfirm} from "@/components/app/AppConfirmProvider";
 import {useEffect,useRef,useState} from "react";
 import {Button} from "@/components/ui/button";
 import {usePendingPhotos} from "@/lib/photo-pending";
@@ -5,11 +6,12 @@ import {pendingPhotos,holdUpdate} from "@/lib/pwa-update-contract.mjs";
 import {currentLocation} from "@/lib/location-permission";
 import {useRouteToast} from "@/lib/route-toast";
 export function WorkerCompletion({item,refresh}:{item:any;refresh:()=>void}){
+ const ask=useAppConfirm();
  const [busy,setBusy]=useState(false),[gps,setGps]=useState(false),[uncertain,setUncertain]=useState(false),[error,setError]=useState("");const lock=useRef(false),controller=useRef<AbortController|null>(null),pending=usePendingPhotos(),toast=useRouteToast();
  useEffect(()=>()=>controller.current?.abort(),[]);
  async function complete(){
   if(lock.current||pendingPhotos()||uncertain||item.status!=="laukia")return;
-  if(!window.confirm("Pažymėti šį darbą atliktu?"))return;
+  if(!(await ask({title:"Pažymėti šį darbą atliktu?",confirmLabel:"Pažymėti atliktu"})))return;
   lock.current=true;setBusy(true);setError("");const release=holdUpdate(),c=new AbortController();controller.current=c;let attempted=false,timer:ReturnType<typeof setTimeout>|undefined;
   try{
    const position=gps?await currentLocation():null;if(c.signal.aborted||pendingPhotos())return;

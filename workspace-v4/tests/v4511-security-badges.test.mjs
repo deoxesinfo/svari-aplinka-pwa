@@ -36,5 +36,5 @@ test("compact footer wraps on narrow screens and retains agreed accessible SVG a
  assert.match(badge,/M15 21v-7a9 9 0 0 1 18 0v7M24 30v5/);
  assert.match(badge,/M24 4 41 11v13c0 10-7 17-17 21C14 41 7 34 7 24V11Z/);
  assert.match(read("../src/lib/release-version.ts"),/SA_RELEASE_VERSION=RELEASE_NOTICE\.version/);
- assert.match(read("../src/lib/release-notice.mjs"),/version:"V4\.5\.31"/);
+ assert.match(read("../src/lib/release-notice.mjs"),/version:"V4\.5\.32"/);
 });

@@ -295,3 +295,17 @@ main .sa-page-loading{position:absolute;inset:0 0 max(4.5rem,env(safe-area-inset
 .sa-fuel-month input{box-sizing:border-box;min-width:0;max-width:100%;margin:0;}
 .sa-fuel-month input::-webkit-date-and-time-value{text-align:left;min-width:0;}
 .sa-fuel-month input::-webkit-datetime-edit{min-width:0;max-width:100%;overflow:hidden;}
+
+/* V4.5.32: constrain layout at each grid boundary, not by hiding overflowing content. */
+.sa-inventory, .sa-inventory section, .sa-inventory select {min-width:0;max-width:100%;}
+.sa-inventory .grid > * {min-width:0;}
+.sa-inventory table {overflow-wrap:anywhere;}
+@media screen {html,body,#root {max-width:100%;} .sa-inventory {overflow-wrap:anywhere;}}
+
+/* Shared modal scroll lock; CSS owns the freeze, existing dialog inline styles stay intact. */
+@media screen {
+ html.sa-modal-locked{overflow:hidden;overscroll-behavior:none;}
+ html.sa-modal-locked body{position:fixed;top:var(--sa-scroll-top,0px);left:var(--sa-scroll-left,0px);width:calc(100% - var(--sa-scroll-gap,0px));max-width:100%;overflow:hidden;overscroll-behavior:none;}
+ [role="dialog"],[role="alertdialog"],[data-sa-modal-panel]{overscroll-behavior:contain;}
+ .sa-confirm-panel{width:calc(100% - 2rem);max-width:32rem;}
+}

@@ -4,6 +4,13 @@
 > **Atnaujinama po kiekvienos patvirtintos funkcijos ar pataisos.**  
 > Pilna chronologija pateikta programėlėje **Meniu → Pakeitimai** ir versijuojama faile [src/lib/changelog.ts](./src/lib/changelog.ts). GitHub komitai yra techninės istorijos šaltinis.
 
+## V4.5.32 · 2026-12-06 · kandidatas
+
+- Išskleistos inventoriaus kortelės telpa puslapyje; lentelės slenka savo viduje, antraštė ir navigacija išlaiko plotį.
+- Fiksuoto aukščio ikonėlių langas ir 130 vietinių ikonėlių, išsaugant visus ankstesnius ID.
+- Bendras apvalintas patvirtinimų dizainas, tarpai nuo ekrano kraštų, aiškūs veiksmai.
+- Atidarius meniu ar dialogą fonas užrakinamas; vidinis slinkimas ir nuotraukų gestai išsaugomi. D1 ir R2 nekeičiami.
+
 ## V4.5.31 · 2026-12-06 · kandidatas
 
 - Vienodas centruotas užkrovimo indikatorius ir tekstas visuose puslapių užkrovimuose; vietinės operacijos išlaikytos.
