@@ -20,7 +20,7 @@ export function MessageThread({org,receipt,side,allowed,canReply=allowed,onRefre
   if(pending.current&&pending.current.text!==value){setError("Ankstesnis siuntimas nepatvirtintas. Pirma atnaujinkite pokalbį.");return;}
   lock.current=true;setBusy(true);setError("");
   if(!pending.current)pending.current={text:value,id:crypto.randomUUID()};
-  try{await sendThreadReply(org,receipt.id,side,pending.current.id,value);pending.current=null;setText("");setOpen(false);await onRefresh();}
+  try{await sendThreadReply(org,receipt.id,side,pending.current.id,value);pending.current=null;setText("");setOpen(false);window.dispatchEvent(new Event("sa-message-updated"));await onRefresh();}
   catch{setError("Siuntimas nepatvirtintas. Pakartokite tą patį atsakymą arba atnaujinkite pokalbį.");}
   finally{lock.current=false;setBusy(false);}
  }
@@ -33,13 +33,13 @@ export function MessageThread({org,receipt,side,allowed,canReply=allowed,onRefre
  return <div className="mt-3 min-w-0 space-y-2 rounded-xl border p-3">
   <div className="flex flex-wrap items-center justify-between gap-2"><strong className="flex items-center gap-1 text-sm"><MessageCircle className="size-4"/> Susirašinėjimas</strong><span className="text-xs text-muted-foreground">{used}/2 jūsų atsakymai</span></div>
   {replies.map(r=><div key={r.id} className={"flex "+(r.side===side?"justify-end":"justify-start")}><div className={"max-w-[88%] min-w-0 rounded-xl px-3 py-2 text-sm "+(r.side===side?"bg-primary text-primary-foreground":"bg-muted")}>
-   <p className="text-xs opacity-80">{r.side===side?"Jūs":r.side==="sender"?"Siuntėjas":"Gavėjas"}</p><VisibleMessageRead identity={org+":"+receipt.id+":"+side+":"+r.id} enabled={allowed&&r.id!=="legacy"&&r.side!==side&&!r.read_at} onRead={()=>readVisible(r.id)}><p className="whitespace-pre-wrap break-words">{r.text}</p></VisibleMessageRead><p className="mt-1 flex flex-wrap items-center gap-1 text-xs opacity-80">{fmt(r.created_at)}{r.side===side&&r.id!=="legacy"&&<>{r.read_at?<><CheckCheck className="size-3"/> Perskaityta</>:<><Check className="size-3"/> Išsaugota</>}</>}</p>
+   <p className="flex items-center gap-1 text-xs opacity-80">{r.side===side?"Jūs":r.side==="sender"?"Siuntėjas":"Gavėjas"}{allowed&&r.id!=="legacy"&&r.side!==side&&!r.read_at&&<span className="rounded-full bg-primary/10 px-2 py-0.5 font-semibold text-primary">Nauja</span>}</p><VisibleMessageRead identity={org+":"+receipt.id+":"+side+":"+r.id} enabled={allowed&&r.id!=="legacy"&&r.side!==side&&!r.read_at} onRead={()=>readVisible(r.id)}><p className="whitespace-pre-wrap break-words">{r.text}</p></VisibleMessageRead><p className="mt-1 flex flex-wrap items-center gap-1 text-xs opacity-80">{fmt(r.created_at)}{r.side===side&&r.id!=="legacy"&&<>{r.read_at?<><CheckCheck className="size-3"/> Perskaityta</>:<><Check className="size-3"/> Išsaugota</>}</>}</p>
 
   </div></div>)}
   {replies.some(r=>r.push_status)&&<details className="text-xs text-muted-foreground"><summary className="cursor-pointer">Pristatymo diagnostika</summary>{replies.filter(r=>r.push_status).map(r=><p key={r.id} className="mt-1 break-words">{fmt(r.created_at)} · {pushDeliveryLabel(r.push_status,r.push_code,pushLabels)}{r.push_code&&" · "+safeDiagnosticCode(r.push_code)}</p>)}</details>}
   {canReply&&remaining>0&&<><Button type="button" className="w-full min-h-11 whitespace-normal" disabled={busy} onClick={()=>setOpen(v=>!v)}><Reply className="size-4"/> Atsakyti ({remaining} liko)</Button>{open&&<div className="space-y-2"><textarea aria-label="Atsakymas" className="w-full rounded-lg border bg-card p-3 text-base" rows={2} maxLength={300} value={text} disabled={busy||!!pending.current} onChange={e=>setText(e.target.value)}/><Button type="button" size="sm" disabled={busy||!text.trim()} onClick={()=>void send()}><Send className="size-4"/> Siųsti atsakymą</Button></div>}</>}
   {canReply&&!remaining&&<p className="text-xs text-muted-foreground">Panaudoti abu atsakymai.</p>}
-  {allowed&&!canReply&&<p className="text-xs text-muted-foreground">Istorija išsaugota. Kitas dalyvis savo kopiją pašalino visam laikui; nauji atsakymai nebesiunčiami.</p>}
+  {allowed&&!canReply&&<p className="text-xs text-muted-foreground">Istorija išsaugota. Šiame pokalbyje atsakyti negalima.</p>}
   {error&&<p role="alert" className="text-xs text-destructive">{error}</p>}
  </div>;
 }

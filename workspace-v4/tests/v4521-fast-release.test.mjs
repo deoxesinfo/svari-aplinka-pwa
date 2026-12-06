@@ -7,7 +7,7 @@ test("V4.5.21 responsive slide-over uses confirmed account acknowledgement and a
  assert.match(c,/slide-in-from-bottom/);assert.match(c,/slide-in-from-right/);assert.match(c,/DialogPrimitive\.Content/);
  assert.match(c,/Perskaičiau/);assert.match(c,/Naujų atnaujinimų nėra/);
  assert.ok(c.includes('referrerPolicy:version?"strict-origin":"no-referrer"'));
- assert.ok(c.includes('if(version&&next!==null)throw Error("NOTICE_WRITE_UNCONFIRMED")'));
+ assert.ok(c.includes('if(version&&next.some(n=>n.version===version))throw Error("NOTICE_WRITE_UNCONFIRMED")'));
  assert.ok(c.includes('setNotice(next)'));assert.ok(c.includes('inflight.current.abort()'));
  assert.doesNotMatch(c,/localStorage\.|sessionStorage\./);
 });

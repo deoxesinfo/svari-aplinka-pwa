@@ -1,5 +1,144 @@
-// The latest release notice and version label share a single source. No private history in this public summary.
-export const RELEASE_NOTICE=Object.freeze({version:"V4.5.33",date:"2026-12-06",title:"Naujas programėlės atnaujinimas",details:Object.freeze(["Automatinis žinučių perskaitymas, tikslesni neperskaitytų žinučių skaitikliai ir patogesnis susirašinėjimas."])});
+// Public release summaries, starting with V4.5.20 (release acknowledgement introduced).
+const history=[
+  {
+    "version": "V4.5.20",
+    "date": "2026-12-05",
+    "title": "Automatiniai atnaujinimai, asmeniniai versijų pranešimai ir gyvenamoji vieta",
+    "details": [
+      "Pašalintas programėlės atnaujinimo raginimas, palikta automatinio saugaus atsinaujinimo apsauga. Vykdomos operacijos ir duomenų atnaujinimo funkcijos išsaugotos.",
+      "Desktop ir Mobile varpelis rodo paskutinį naują leidimą, kol konkreti paskyra patvirtina peržiūrą. D1 saugoma viena versijos peržiūros būsena paskyrai, nesiunčiamas papildomas Push."
+    ]
+  },
+  {
+    "version": "V4.5.21",
+    "date": "2026-12-05",
+    "title": "Atnaujinimų skydelis ir automatinis duomenų atnaujinimas",
+    "details": [
+      "Pranešimų skydelis dešinėje kompiuteryje, apačioje telefone; perskaitymo POST naudoja tikslų saugų Origin, serverio paskyrų izoliacija nepakeista.",
+      "Pašalinti įprasti apžvalgos, gavėjų ir priminimų būsenos atnaujinimo mygtukai; automatiniai skaitymai, funkcinės operacijos ir klaidų atkūrimas išsaugoti."
+    ]
+  },
+  {
+    "version": "V4.5.22",
+    "date": "2026-12-05",
+    "title": "Atskiras versijos perskaitymo patvirtinimas kiekvienai paskyrai",
+    "details": [
+      "Aiškus version-only POST, palaikomas ir tuščias HTTP srautas. Išlaikyta tikslaus Origin, aktyvios sesijos ir versijos kontrolė.",
+      "D1 rašymas ir patikrinimas viename batch pagal patvirtintus įmonės ir naudotojo ID, būsenos atskirtos ir išlieka tarp įrenginių. Klaidoms rodomas konkretus saugus kodas."
+    ]
+  },
+  {
+    "version": "V4.5.23",
+    "date": "2026-12-05",
+    "title": "Masinis žinučių trynimas ir atskira šiukšliadėžė",
+    "details": [
+      "Gautos žinutės trinamos vienu grupiniu veiksmu iki 50 įrašų vienoje D1 transakcijoje; didesnis pasirinkimas padalijamas į grupes. Patvirtinami konkretūs ID, o ne triggerių paveiktų eilučių skaičius.",
+      "Atskira Šiukšliadėžė su grįžimo veiksmu, gautų ir išsiųstų ištrintų žinučių skiltimis bei aiškiais valdymo mygtukais."
+    ]
+  },
+  {
+    "version": "V4.5.24",
+    "date": "2026-12-05",
+    "title": "Greitieji atsakymai ir maksimaliai didelė nuotraukų peržiūra",
+    "details": [
+      "Nauji greitųjų atsakymų tipai: Taip / Ne, Atlikta / Neatlikta ir Dalyvausiu / Nedalyvausiu. Individualios būsenos, suvestinė, atsakymo laikas, atskiras deduplikuotas Push įvykis.",
+      "Nuotraukos peržiūrimos beveik visame ekrane, valdikliai virš nuotraukos. Išlaikyti 100–500 % didinimas, swipe, pinch ir klaviatūra; pridėtas pelės ratukas."
+    ]
+  },
+  {
+    "version": "V4.5.25",
+    "date": "2026-12-05",
+    "title": "Paprastesnė nuotraukų peržiūra ir personalo nuotraukos",
+    "details": [
+      "Mobiliajame telefone vienas nuolatinis valdymas: informacija, minusas, atstatymas paspaudus procentus, pliusas. Kompiuteryje papildomai išplėtimas.",
+      "Kompaktiškos galerijos kortelės pagal patvirtintą vizualą, išlaikant visus filtrus, metaduomenis ir veiksmus."
+    ]
+  },
+  {
+    "version": "V4.5.26",
+    "date": "2026-12-05",
+    "title": "Darbuotojo nuotraukos peržiūros pataisymas",
+    "details": [
+      "Profilio redagavimo lange nuotrauka apribota fiksuotu 80 × 80 px apskritimu, nepriklausomai nuo nuotraukos proporcijų. Įkėlimo ženkliukas lieka matomas už apskritimo krašto.",
+      "Personalo sąrašas, formos laukai, nuotraukų įkėlimo ir pašalinimo logika, autorizacija, R2 ir D1 0014 schema nekeičiami."
+    ]
+  },
+  {
+    "version": "V4.5.27",
+    "date": "2026-12-05",
+    "title": "Bendros nuotraukų galerijos masinis valdymas",
+    "details": [
+      "Kompaktiški checkbox nuotraukų viršuje kairėje, pasirinkimo skaitiklis, Visos, Atšaukti ir šiukšliadėžės ikona su kiekiu.",
+      "Visos apima visus aktyvaus sąrašo puslapius. Tik patvirtinti ID siunčiami esamam administratoriaus soft-trash mechanizmui; fizinis trynimas nevykdomas."
+    ]
+  },
+  {
+    "version": "V4.5.28",
+    "date": "2026-12-05",
+    "title": "Inventorius ir kompaktiška navigacija",
+    "details": [
+      "Grupuotas meniu, inventoriaus ir nustatymų submeniu, individualus gautų pranešimų skaitiklis.",
+      "Automobiliai, kuras, priemonės, įrankiai, individualios kategorijos, matavimo vienetai, judėjimo ir priskyrimų istorija."
+    ]
+  },
+  {
+    "version": "V4.5.29",
+    "date": "2026-12-06",
+    "title": "Inventoriaus kortelių perbraukimas ir archyvas",
+    "details": [
+      "Perbraukus kortelę į kairę – redaguoti arba perkelti į archyvą. Įprastas paspaudimas išlaikytas.",
+      "Automobilių, priemonių ir įrankių archyvas, atkūrimas su būsenos pasirinkimu."
+    ]
+  },
+  {
+    "version": "V4.5.30",
+    "date": "2026-12-06",
+    "title": "Automobilių priežiūra, ridos data ir archyvo trynimas",
+    "details": [
+      "Rodomi tik įvesti techninės priežiūros terminai; alyvos keitimo data ir rida bei likę kilometrai.",
+      "Automobilio ridos data atnaujinama tik pasikeitus ridai; istorinės datos neišgalvojamos."
+    ]
+  },
+  {
+    "version": "V4.5.31",
+    "date": "2026-12-06",
+    "title": "Bendras užkrovimas, kuro filtrai ir vizualus ikonėlių katalogas",
+    "details": [
+      "Vienodas centruotas užkrovimo indikatorius ir tekstas visuose puslapių užkrovimuose; vietinės operacijos išlaikytos.",
+      "Kuro mėnesio ir automobilio filtrai atskirti, vienodo aukščio; mėnesio laukas apribotas Safari naršyklėje."
+    ]
+  },
+  {
+    "version": "V4.5.32",
+    "date": "2026-12-06",
+    "title": "Stabilus mobilus išdėstymas, ikonėlės ir dialogai",
+    "details": [
+      "Išskleistos inventoriaus kortelės telpa puslapyje; lentelės slenka savo viduje, antraštė ir navigacija išlaiko plotį.",
+      "Fiksuoto aukščio ikonėlių langas ir 130 vietinių ikonėlių, išsaugant visus ankstesnius ID."
+    ]
+  },
+  {
+    "version": "V4.5.33",
+    "date": "2026-12-06",
+    "title": "Automatinis žinučių perskaitymas",
+    "details": [
+      "Gautos žinutės ir atskiri atsakymai pažymimi perskaitytais tik matomame aktyviame lange; fone ir šiukšliadėžėje nepažymimi.",
+      "Neperskaitytų žinučių skaitikliai apima pokalbių atsakymus, išlaikant paskyrų izoliaciją."
+    ]
+  },
+  {
+    "version": "V4.5.34",
+    "date": "2026-12-06",
+    "title": "Pranešimų būsenos, versijų istorija ir pokalbių atkūrimas",
+    "details": [
+      "Sinchronizuoti neperskaitytų žinučių skaitikliai ir atskirti gautų bei išsiųstų pokalbių atsakymai.",
+      "Visi nepatvirtinti versijų pranešimai nuo seniausio iki naujausio; kiekviena versija patvirtinama atskirai.",
+      "Naujas kito dalyvio atsakymas grąžina jo paslėptą pokalbį į aktyvų sąrašą; Push ir individualios būsenos išlaikomos."
+    ]
+  }
+];
+export const RELEASE_HISTORY=Object.freeze(history.map(n=>Object.freeze({...n,details:Object.freeze(n.details)})));
+export const RELEASE_NOTICE=RELEASE_HISTORY.at(-1);
 export function releaseOrdinal(version){
  const m=/^V(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(version);
  if(!m)throw Error("RELEASE_VERSION_INVALID");
@@ -8,3 +147,6 @@ export function releaseOrdinal(version){
  return n;
 }
 export const RELEASE_ORDINAL=releaseOrdinal(RELEASE_NOTICE.version);
+
+export const pendingReleaseNotices=cursor=>RELEASE_HISTORY.filter(n=>releaseOrdinal(n.version)>cursor);
+export const knownReleaseVersion=version=>RELEASE_HISTORY.some(n=>n.version===version);

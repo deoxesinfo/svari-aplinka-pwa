@@ -108,7 +108,7 @@ export function AppShell({children}:{children:ReactNode}){
 function AccountShell({ children }: { children: ReactNode }) {
   const {logout,session}=useWorkspace();
   const releaseNotice=useReleaseNotice();
-  const unread=useUnreadMessages(session.organization.id,canView("messages"));
+  const unreadCounts=useUnreadMessages(session.organization.id,canView("messages"));const unread=unreadCounts?.total??null;
   useEffect(()=>{document.documentElement.dataset.saTextSize=String(readTextSize(session.user.id,window.localStorage));return()=>{delete document.documentElement.dataset.saTextSize;};},[session.user.id]);
   const [collapsed, setCollapsed] = useState(false);
   const [drawer, setDrawer] = useState(false);
@@ -138,7 +138,7 @@ function AccountShell({ children }: { children: ReactNode }) {
         <div className={cn("mb-3 shrink-0 flex items-center px-1 pt-1", collapsed ? "justify-center" : "justify-between")}>
           <Brand compact={collapsed} />
         </div>
-        <div className="mb-2 flex shrink-0 items-center justify-start"><ReleaseBell state={releaseNotice} unreadMessages={unread}/></div>
+        <div className="mb-2 flex shrink-0 items-center justify-start"><ReleaseBell state={releaseNotice} unreadMessages={unread} unreadCounts={unreadCounts}/></div>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-3">
           <NavList collapsed={collapsed} unread={unread} />
         </div>
@@ -180,7 +180,7 @@ function AccountShell({ children }: { children: ReactNode }) {
             <Menu className="size-5" /><UnreadBadge count={unread} overlay/>
           </button>
           <span className="text-sm font-bold">Švari Aplinka</span>
-          <span className="hidden text-sm text-muted-foreground sm:inline">· Darbų valdymas</span>{previewIndicator(location.hostname)&&<span className="text-xs font-bold text-primary">TEST</span>}<div className="ml-auto"><ReleaseBell state={releaseNotice} unreadMessages={unread}/></div>
+          <span className="hidden text-sm text-muted-foreground sm:inline">· Darbų valdymas</span>{previewIndicator(location.hostname)&&<span className="text-xs font-bold text-primary">TEST</span>}<div className="ml-auto"><ReleaseBell state={releaseNotice} unreadMessages={unread} unreadCounts={unreadCounts}/></div>
         </header>
         <main className="relative mx-auto w-full min-w-0 max-w-6xl flex-1 px-4 pb-28 pt-5 sm:px-6 lg:pb-10 lg:pt-8">
           {blocked ? <section className="card-surface mx-auto max-w-xl space-y-3 p-6" role="alert">

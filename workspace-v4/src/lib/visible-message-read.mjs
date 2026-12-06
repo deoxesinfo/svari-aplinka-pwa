@@ -1,13 +1,14 @@
 // Shared foreground observer: bounded writes, no speculative read receipts.
 export const READ_DWELL_MS=800;
 export function visibleReadTarget(el,doc,win){
- if(doc.visibilityState!=="visible"||!doc.hasFocus()||doc.documentElement.classList.contains("sa-modal-locked")||!el.isConnected)return false;
+ const standalone=win.matchMedia?.("(display-mode: standalone)")?.matches||win.navigator?.standalone===true;
+ if(doc.visibilityState!=="visible"||(!doc.hasFocus()&&!standalone)||doc.documentElement.classList.contains("sa-modal-locked")||!el.isConnected)return false;
  const r=el.getBoundingClientRect(),width=Math.min(win.innerWidth,doc.documentElement.clientWidth),height=Math.min(win.innerHeight,doc.documentElement.clientHeight);
  const l=Math.max(0,r.left),t=Math.max(0,r.top),right=Math.min(width,r.right),bottom=Math.min(height,r.bottom);
  if(r.width<=0||r.height<=0||right-l<r.width*.5||bottom-t<Math.min(r.height*.6,96))return false;
  // Hit testing excludes sticky navigation, overlays, offscreen and clipped content.
  const x=(l+right)/2;
- return [.25,.5,.75].every(f=>{const hit=doc.elementFromPoint(x,t+(bottom-t)*f);return hit&&el.contains(hit);});
+ return [.25,.5,.75].filter(f=>{const hit=doc.elementFromPoint(x,t+(bottom-t)*f);return hit&&el.contains(hit);}).length>=2;
 }
 export function createVisibleReadObserver(doc,win){
  const jobs=new Map(),visible=new Set();let timer=null,active=0,stopped=false;

@@ -73,7 +73,7 @@ export function StaffInbox({targetMessageId,view="gauti",onBusyChange}:{targetMe
   targetVisited.current=item.receipt.id;
  },[org,targetMessageId,view,items,load]);
  const refreshed=async()=>{await load();window.dispatchEvent(new Event("sa-message-updated"))};
- const readVisible=async(id:string)=>{if(view!=="gauti"||busyRef.current||busy)return false;await acknowledgeStaffMessage(org,id);await refreshed();return true;};
+ const readVisible=async(id:string)=>{if(view!=="gauti"||busyRef.current||busy)return false;await acknowledgeStaffMessage(org,id);window.dispatchEvent(new Event("sa-message-updated"));await refreshed();return true;};
  const visibleMarked=marked.filter(id=>items.some(x=>x.receipt.id===id));
  const ack=async(item:InboxMessage,reply?: "sutinku"|"nesutinku")=>{
   if(!org||busy)return;
@@ -162,7 +162,7 @@ export function StaffInbox({targetMessageId,view="gauti",onBusyChange}:{targetMe
       <p className="mt-2 text-xs text-muted-foreground">{new Date(item.message.scheduled_for).toLocaleString("lt-LT")}</p>
       
       {answerButtons(item)}
-      <MessageThread org={org} receipt={item.receipt} side="recipient" allowed={!item.receipt.hidden_at} canReply={!item.receipt.hidden_at&&!item.receipt.sender_purged} onRefresh={refreshed}/>
+      <MessageThread org={org} receipt={item.receipt} side="recipient" allowed={!item.receipt.hidden_at} canReply={!item.receipt.hidden_at} onRefresh={refreshed}/>
    </article>)}
  </section>;
  return <section className="space-y-3">
@@ -242,7 +242,7 @@ export function StaffInbox({targetMessageId,view="gauti",onBusyChange}:{targetMe
       <Button type="button" size="sm" variant="ghost" className="sm:hidden"
        onClick={()=>setToHide({message,receipt})}><Trash2 className="size-4"/> Į šiukšlinę</Button>
      </div>}
-     <MessageThread org={org} receipt={receipt} side="recipient" allowed={view==="gauti"&&!receipt.hidden_at} canReply={view==="gauti"&&!receipt.hidden_at&&!receipt.sender_purged} onRefresh={refreshed}/>
+     <MessageThread org={org} receipt={receipt} side="recipient" allowed={view==="gauti"&&!receipt.hidden_at} canReply={view==="gauti"&&!receipt.hidden_at} onRefresh={refreshed}/>
      {receipt.read_at&&<p className="mt-2 text-xs text-muted-foreground">Perskaityta: {new Date(receipt.read_at).toLocaleString("lt-LT")}</p>}
      {receipt.responded_at&&<p className="text-xs text-muted-foreground">Atsakyta: {new Date(receipt.responded_at).toLocaleString("lt-LT")}</p>}
     </article>

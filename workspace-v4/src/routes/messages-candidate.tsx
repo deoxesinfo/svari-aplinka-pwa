@@ -58,6 +58,7 @@ export function MessagesCandidate(){
  const previousTab=useRef<"gauti"|"kurti"|"issiusti">("gauti");
  const pendingSend=useRef<{key:string;id:string}|null>(null);
  useEffect(()=>{if(search.tab){setTab(search.tab);setSentView("sent");}},[search.tab,search.message]);
+ useEffect(()=>{const select=(e:Event)=>{const next=(e as CustomEvent).detail;if(next==="gauti"||next==="issiusti"){setTab(next);setSentView("sent");}};window.addEventListener("sa-message-open-tab",select);return()=>window.removeEventListener("sa-message-open-tab",select);},[]);
  // Deep links only select items already visible through existing RLS policies.
  useEffect(()=>{
   if(tab!=="issiusti"||!search.message||!messages.some(m=>m.id===search.message))return;
@@ -219,7 +220,7 @@ export function MessagesCandidate(){
          {r.responded_at?" · "+new Date(r.responded_at).toLocaleString("lt-LT"):r.read_at?" · "+new Date(r.read_at).toLocaleString("lt-LT"):""}
          {r.push_status&&<PushStatus status={r.push_status} code={r.push_code}/>}
          {r.reply_text&&<PushStatus status={r.reply_push_status} code={r.reply_push_code}/>}
-         <MessageThread org={org} receipt={r} side="sender" allowed={delivered&&m.sender_id===session.user.id&&sentView==="sent"} canReply={delivered&&m.sender_id===session.user.id&&sentView==="sent"&&!r.purged_at} onRefresh={refresh}/> 
+         <MessageThread org={org} receipt={r} side="sender" allowed={delivered&&m.sender_id===session.user.id&&sentView==="sent"} canReply={delivered&&m.sender_id===session.user.id&&sentView==="sent"} onRefresh={refresh}/> 
         </div>)}
        </div>
       </article>;
