@@ -4,6 +4,12 @@
 > **Atnaujinama po kiekvienos patvirtintos funkcijos ar pataisos.**  
 > Pilna chronologija pateikta programėlėje **Meniu → Pakeitimai** ir versijuojama faile [src/lib/changelog.ts](./src/lib/changelog.ts). GitHub komitai yra techninės istorijos šaltinis.
 
+## V4.5.30 · 2026-12-06 · kandidatas
+
+- Rodomi tik įvesti techninės priežiūros terminai; alyvos keitimo data ir rida bei likę kilometrai.
+- Automobilio ridos data atnaujinama tik pasikeitus ridai; istorinės datos neišgalvojamos.
+- Galutinis archyvo trynimas patvirtinus: išvalomi susiję inventoriaus įrašai ir privačios nuotraukos. D1 schema nekeičiama.
+
 ## V4.5.29 · 2026-12-06 · kandidatas
 
 - Inventoriaus kortelių SWIPE, archyvas, atkūrimas su būsenos pasirinkimu ir saugus galutinis trynimas tik be susijusių duomenų.
