@@ -1,3 +1,4 @@
+import {LoadingIndicator} from "@/components/app/LoadingIndicator";
 import {useCallback,useEffect,useMemo,useRef,useState,type FormEvent} from "react";
 import {Send,Clock,MessageSquare,Trash2,Undo2,ArrowLeft} from "lucide-react";
 import {Button} from "@/components/ui/button";
@@ -196,7 +197,7 @@ export function MessagesCandidate(){
     {removable.length>0&&<div className={"flex flex-wrap items-center gap-3 rounded-xl border p-3 "+(sentView==="trash"?"bg-muted/40":"")} >{sentView==="trash"&&<h2 className="flex w-full items-center gap-2 font-semibold"><Trash2 className="size-5"/> Šiukšliadėžės valdymas</h2>}<label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={removable.every(id=>marked.includes(id))} disabled={hidingSent} onChange={e=>setMarkedSent(e.target.checked?removable:[])}/> Pažymėti visus ({removable.length})</label>{sentView==="trash"&&<Button type="button" variant="outline" size="sm" disabled={hidingSent||!marked.length} onClick={()=>void hideSent(true)}><Undo2 className="size-4"/> Atkurti ({marked.length})</Button>}<Button type="button" variant={sentView==="trash"?"destructive":"outline"} size="sm" disabled={hidingSent||!marked.length} onClick={()=>setConfirmSent(true)}><Trash2 className="size-4"/> {sentView==="trash"?"Ištrinti visam laikui":"Į šiukšlinę"} ({marked.length})</Button></div>}
     <Confirm open={confirmSent} onOpenChange={v=>{if(!hidingSent)setConfirmSent(v)}} title={(sentView==="trash"?"Galutinai ištrinti ":"Perkelti į šiukšlinę ")+marked.length+" išsiųstus pranešimus?"} text={sentView==="trash"?"Jūsų kopijos atkurti nebegalėsite. Gavėjų kopijos ir jų pokalbio istorija išliks. Bendri duomenys pašalinami tik kai jų nebereikia nė vienam dalyviui.":"Pranešimai bus perkelti tik į jūsų šiukšlinę. Gavėjų kopijos ir suplanuoti pranešimai nepaveikiami."} confirmLabel={sentView==="trash"?"Ištrinti visam laikui":"Į šiukšlinę"} busy={hidingSent} onConfirm={()=>void hideSent()}/>
     {sentView==="trash"&&<h2 className="flex items-center gap-2 font-bold"><Trash2 className="size-5"/> Ištrintos žinutės ({messages.length})</h2>}
-    {messages.length===0?<p className="rounded-xl border p-4 text-sm text-muted-foreground">{sentView==="trash"?"Šiukšlinė tuščia.":"Pranešimų istorija tuščia."}</p>:
+    {loadedScope!==scopeKey&&!error?<LoadingIndicator/>:messages.length===0?<p className="rounded-xl border p-4 text-sm text-muted-foreground">{sentView==="trash"?"Šiukšlinė tuščia.":"Pranešimų istorija tuščia."}</p>:
      messages.map(m=>{
       const own=receipts.filter(r=>r.message_id===m.id),choices=answerLabels(m.kind),counts=answerCounts(own);
       const delivered=new Date(m.scheduled_for).getTime()<=Date.now();
