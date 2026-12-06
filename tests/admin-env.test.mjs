@@ -227,7 +227,7 @@ check('staged person writes require admin, retain history, enforce revision and 
  const linked=await req(cookie,{action:'archive',id:p.id,expectedUpdatedAt:back.updatedAt,endedAt:'2026-12-01'});
  assert.equal(linked.status,409);assert.equal((await linked.json()).code,'PERSON_LINKED_ADDRESSES');
  assert.equal(f.db.prepare("select count(*) n from sa_activity_log where subject_type='person'").get().n,3);
- assert.equal((await req(cookie,{action:'purge',id:p.id,expectedUpdatedAt:back.updatedAt,confirmation:'PAŠALINTI'})).status,400);
+ assert.equal((await req(cookie,{action:'purge',id:p.id,expectedUpdatedAt:back.updatedAt,confirmation:'PAŠALINTI'})).status,409);
  f.db.exec("UPDATE sa_memberships SET role='worker'");assert.equal((await req(cookie,command)).status,403);
  f.db.exec("UPDATE sa_sessions SET revoked_at='2026-12-01T00:00:00Z'");assert.equal((await req(cookie,command)).status,401);
 });
@@ -350,8 +350,17 @@ check('recruitment links are tenant-scoped, admin-only, HTTPS and audited',async
  f.db.prepare('insert into sa_recruitment_links(id,organization_id,data_json) values(?,?,?)').run('foreign','other',JSON.stringify(command.data));
  assert.equal((await req({action:'delete',id:'foreign'})).status,409);
  assert.equal((await req({action:'delete',id:item.id})).status,200);
+ assert.equal(count(f,'sa_recruitment_links'),2);
+ assert.ok(f.db.prepare("SELECT json_extract(data_json,'$._trashedAt') AS stamp FROM sa_recruitment_links WHERE id=?").get(item.id).stamp);
+ assert.equal((await req({action:'restore',id:item.id})).status,200);
+ assert.equal(f.db.prepare("SELECT json_extract(data_json,'$._trashedAt') AS stamp FROM sa_recruitment_links WHERE id=?").get(item.id).stamp,null);
+ assert.equal((await req({action:'purge',id:item.id,confirmed:true})).status,409);
+ assert.equal((await req({action:'delete',id:item.id})).status,200);
+ assert.equal((await req({action:'purge',id:'foreign',confirmed:true})).status,409);
+ assert.equal((await req({action:'purge',id:item.id,confirmed:true})).status,200);
  assert.equal(count(f,'sa_recruitment_links'),1);
- assert.equal(f.db.prepare("select count(*) n from sa_activity_log where subject_type='recruitment_link'").get().n,2);
+ assert.ok(f.db.prepare('SELECT id FROM sa_recruitment_links WHERE id=?').get('foreign'));
+ assert.equal(f.db.prepare("select count(*) n from sa_activity_log where subject_type='recruitment_link'").get().n,5);
  f.db.exec("UPDATE sa_memberships SET role='worker'");assert.equal((await req(command)).status,403);
 });
 
@@ -379,7 +388,7 @@ test('core preview gate cannot be used on production or alternate origins',async
 check('staged account management creates linked pending identity, minimal access and revokes sessions on lifecycle changes',async f=>{
  const login=await attempt(f);assert.equal(login.status,200);const cookie=login.headers.get('set-cookie').split(';')[0];
  const req=(data,c=cookie,host=origin)=>accountAdmin({request:new Request(host+'/api/workspace/accounts',{method:data===undefined?'GET':'POST',headers:{...(c?{cookie:c}:{}),...(data===undefined?{}:{origin:host,'content-type':'application/json'})},...(data===undefined?{}:{body:JSON.stringify(data)})}),env:{...f.env,...envCfg}});
- const pr=(data)=>writePerson({request:new Request(origin+'/api/workspace/people',{method:'POST',headers:{cookie,origin,'content-type':'application/json'},body:JSON.stringify(data)}),env:{...f.env,...envCfg}});
+ const pr=(data,host=origin,override={})=>writePerson({request:new Request(host+'/api/workspace/people',{method:'POST',headers:{cookie,origin:host,'content-type':'application/json'},body:JSON.stringify(data)}),env:{...f.env,...envCfg,...override}});
  const draft={name:'Synthetic worker',role:'darbuotojas',status:'aktyvus',startedAt:'2026-01-01',notes:''};
  const personResponse=await pr({action:'create',data:draft});assert.equal(personResponse.status,201);const person=(await personResponse.json()).person;
  const command={action:'prepare',personId:person.id,email:'worker@example.com'};
@@ -426,9 +435,22 @@ check('staged account management creates linked pending identity, minimal access
  const reused=await req(command);assert.equal(reused.status,201);let nextAccount=(await reused.json()).account;
  assert.notEqual(nextAccount.userId,oldUser);assert.equal(nextAccount.permissions.jobs,'none');
  const endedAgain=await pr({action:'update',id:person.id,expectedUpdatedAt:rehired.updatedAt,data:{...draft,startedAt:'2026-12-02',status:'nebedirba'}});assert.equal(endedAgain.status,200);const finalArchived=(await endedAgain.json()).person;
- assert.equal((await pr({action:'purge',id:person.id,expectedUpdatedAt:finalArchived.updatedAt,confirmation:'wrong'})).status,400);
- const purge=await pr({action:'purge',id:person.id,expectedUpdatedAt:finalArchived.updatedAt,confirmation:'PAŠALINTI'});assert.equal(purge.status,200);
- assert.ok(f.db.prepare('SELECT deleted_at FROM sa_people WHERE id=?').get(person.id).deleted_at);
+ assert.equal((await pr({action:'purge',id:person.id,expectedUpdatedAt:finalArchived.updatedAt,confirmation:'PAŠALINTI'})).status,409);
+ const trash=await pr({action:'trash',id:person.id,expectedUpdatedAt:finalArchived.updatedAt});assert.equal(trash.status,200);
+ const trashRow=()=>f.db.prepare('SELECT deleted_at,updated_at FROM sa_people WHERE id=?').get(person.id);
+ assert.ok(trashRow().deleted_at);
+ assert.equal((await pr({action:'restoreTrash',id:person.id,expectedUpdatedAt:trashRow().updated_at})).status,200);
+ assert.equal(trashRow().deleted_at,null);
+ assert.equal((await pr({action:'trash',id:person.id,expectedUpdatedAt:trashRow().updated_at})).status,200);
+ const expectedUpdatedAt=trashRow().updated_at;
+ assert.equal((await pr({action:'purge',id:person.id,expectedUpdatedAt,confirmation:'wrong'})).status,400);
+ const purgeCommand={action:'purge',id:person.id,expectedUpdatedAt,confirmation:'PAŠALINTI'};
+ assert.equal((await pr(purgeCommand)).status,503);
+ const objects=new Map();const bucket={get:async k=>objects.get(k)??null,put:async(k,bytes,o)=>{const prior=objects.get(k);if(prior?o.onlyIf.get('If-Match')!==prior.httpEtag:o.onlyIf.get('If-None-Match')!=='*')return null;const item={etag:'synthetic-avatar-fence',httpEtag:'"synthetic-avatar-fence"',size:bytes.length,customMetadata:o.customMetadata,httpMetadata:o.httpMetadata};objects.set(k,item);return item;}};
+ const purge=await pr(purgeCommand,CORE_PREVIEW_ORIGIN,{SA_V4_ORIGIN:CORE_PREVIEW_ORIGIN,SA_TEST_R2:bucket});assert.equal(purge.status,200);
+ assert.equal((await purge.json()).removed,true);
+ assert.equal(trashRow(),undefined);
+ assert.equal(objects.size,1);assert.equal([...objects.values()][0].size,0);
  assert.equal(f.db.prepare('SELECT email FROM sa_users WHERE id=?').get(oldUser).email,'removed-'+oldUser+'@sa.invalid');
  const freshPerson=await pr({action:'create',data:draft});assert.equal(freshPerson.status,201);const fresh=(await freshPerson.json()).person;
  const freshAccount=await req({...command,personId:fresh.id});assert.equal(freshAccount.status,201);const next=(await freshAccount.json()).account;
