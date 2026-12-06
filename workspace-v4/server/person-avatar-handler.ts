@@ -2,7 +2,7 @@ import {json,cookieValue,sha256} from "../../server/sa-v3-access.ts";
 import {CURRENT_ACCESS_SQL} from "../../server/sa-v3-current-access.ts";
 import {sameOriginPost} from "../../server/security/request-origin.ts";
 import {corePreviewAllowed,coreProductionAllowed} from "./core-preview-guard.ts";
-import {mediaPrefix} from "./media-environment.mjs";
+import {mediaPrefix,mediaId} from "./media-environment.mjs";
 import {avatarKey,avatarContext,avatarQuery,readAvatarBody,verifiedAvatar,writeAvatarObject} from "./person-avatar.mjs";
 const fail=(status:number,code:string)=>json(status,{ok:false,code});
 const hash=async(bytes:Uint8Array)=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes))).map(v=>v.toString(16).padStart(2,"0")).join("");
@@ -20,7 +20,7 @@ export async function personAvatar(ctx:any){
  try{
   const sessionHash=await sha256(token);
   if(list){
-   const current=()=>media.db.prepare(CURRENT_ACCESS_SQL).bind(sessionHash).first(),actor=await current();if(actor?.role!=="admin")return fail(403,"AVATAR_ACCESS_DENIED");
+   const current=()=>media.db.prepare(CURRENT_ACCESS_SQL).bind(sessionHash).first(),actor=await current();if(actor?.role!=="admin"||!mediaId(actor.organizationId)||!mediaId(actor.userId))return fail(403,"AVATAR_ACCESS_DENIED");
    const prefix=mediaPrefix(media.mode)+actor.organizationId+"/person-avatar/",items:any[]=[],seen=new Set<string>();let cursor:string|undefined;
    for(let page=0;;page++){
     if(page>=10)throw Error("AVATAR_LIST_LIMIT");
