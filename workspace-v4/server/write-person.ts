@@ -37,8 +37,8 @@ export const PERSON_SQL={
  createAudit:auditInsert+authGuard+" AND NOT EXISTS(SELECT 1 FROM sa_people WHERE id=?) AND "+duplicateGuard,
  updateAudit:auditInsert+authGuard+" AND "+existingGuard+" AND "+duplicateGuard,
  departureAudit:auditInsert+authGuard+" AND "+departureGuard+" AND "+duplicateGuard,
- purgeAudit:auditInsert+authGuard+" AND EXISTS(SELECT 1 FROM sa_people p WHERE p.organization_id=? AND p.id=? AND p.updated_at=? AND p.deleted_at IS NULL AND p.status='nebedirba' AND "+lifecycleGuard+")",
- purge:"UPDATE sa_people SET deleted_at=?,updated_at=? WHERE organization_id=? AND id=? AND updated_at=? AND status='nebedirba' AND deleted_at IS NULL AND "+auditExists,
+ purgeAudit:auditInsert+authGuard+" AND EXISTS(SELECT 1 FROM sa_people p WHERE p.organization_id=? AND p.id=? AND p.updated_at=? AND p.deleted_at IS NOT NULL AND json_type(p.data_json,'$._trashAt')='text' AND p.status='nebedirba' AND "+lifecycleGuard+")",
+ purge:"UPDATE sa_people SET deleted_at=?,updated_at=?,data_json=json_remove(data_json,'$._trashAt') WHERE organization_id=? AND id=? AND updated_at=? AND status='nebedirba' AND deleted_at IS NOT NULL AND json_type(data_json,'$._trashAt')='text' AND "+auditExists,
  create:"INSERT INTO sa_people(id,organization_id,data_json,status,updated_at) SELECT ?,?,?,?,? WHERE "+auditExists,
  update:"UPDATE sa_people SET data_json=?,status=?,updated_at=? WHERE organization_id=? AND id=? AND updated_at=? AND deleted_at IS NULL AND "+auditExists,
  readback:"SELECT id,data_json,status,updated_at,deleted_at FROM sa_people WHERE organization_id=? AND id=? AND updated_at=? AND "+auditExists
@@ -52,19 +52,29 @@ async function readCommand(request){
 }
 export async function writePerson(ctx){
  const request=ctx.request,env=ctx.env;
- if(request.method!=="POST")return json(405,{ok:false,code:"METHOD_NOT_ALLOWED"});
- if(!configuredAuthOrigin(request,env.SA_V4_ORIGIN)||!sameOriginPost(request))return json(403,{ok:false,code:"ORIGIN_DENIED"});
+ const u=new URL(request.url);if(!(request.method==="POST"&&!u.search||request.method==="GET"&&u.search==="?trash=1"))return json(405,{ok:false,code:"METHOD_NOT_ALLOWED"});
+ if(!configuredAuthOrigin(request,env.SA_V4_ORIGIN)||request.method==="POST"&&!sameOriginPost(request))return json(403,{ok:false,code:"ORIGIN_DENIED"});
  const token=cookieValue(request);if(!token)return json(401,{ok:false,code:"LOGIN_REQUIRED"});
  const access=await dispatch({...ctx,request:new Request(request.url,{method:"GET",headers:{cookie:request.headers.get("cookie")||""}})},"access");
  if(access.status!==200)return access;
  const principal=await access.json();
  if(principal.ok!==true||principal.role!=="admin"||principal.permissions?.people!=="edit"||typeof principal.organization?.id!=="string"||typeof principal.user?.id!=="string")return json(403,{ok:false,code:"PERSON_ACCESS_DENIED"});
+ if(request.method==="GET"){
+  try{const q=await env.SA_DB.prepare("SELECT id,json_extract(data_json,'$.name') AS title,updated_at AS updatedAt,deleted_at AS trashedAt FROM sa_people WHERE organization_id=? AND deleted_at IS NOT NULL AND json_type(data_json,'$._trashAt')='text' AND "+authGuard+" ORDER BY deleted_at DESC,id LIMIT 1001").bind(principal.organization.id,await sha256(token),principal.user.id,principal.organization.id).all();if(q.success!==true||!Array.isArray(q.results)||q.results.length>1000)throw Error("PERSON_READ_UNCONFIRMED");return json(200,{ok:true,organizationId:principal.organization.id,items:q.results});}catch{return json(503,{ok:false,code:"PERSON_READ_UNCONFIRMED"});}
+ }
  let command;
  try{command=await readCommand(request);}catch{return json(400,{ok:false,code:"PERSON_COMMAND_INVALID"});}
  const org=principal.organization.id,actor=principal.user.id,db=env.SA_DB;
  try{
+  if(["trash","restoreTrash"].includes(command?.action)){
+   if(Object.keys(command).sort().join(",")!=="action,expectedUpdatedAt,id"||typeof command.id!=="string"||!command.id||command.id.length>128||!Number.isFinite(Date.parse(command.expectedUpdatedAt)))return json(400,{ok:false,code:"PERSON_COMMAND_INVALID"});
+   const deleting=command.action==="trash",now=new Date(Math.max(Date.now(),Date.parse(command.expectedUpdatedAt)+1)).toISOString(),auditId=crypto.randomUUID(),auth=[await sha256(token),actor,org],state=deleting?"deleted_at IS NULL AND json_type(data_json,'$._trashAt') IS NULL":"deleted_at IS NOT NULL AND json_type(data_json,'$._trashAt')='text'";
+   const a=db.prepare(auditInsert+authGuard+" AND EXISTS(SELECT 1 FROM sa_people WHERE organization_id=? AND id=? AND updated_at=? AND status='nebedirba' AND "+state+")").bind(auditId,org,actor,"person."+command.action,command.id,...auth,org,command.id,command.expectedUpdatedAt);
+   const w=db.prepare("UPDATE sa_people SET deleted_at=?,updated_at=?,data_json="+(deleting?"json_set(data_json,'$._trashAt',?)":"json_remove(data_json,'$._trashAt')")+" WHERE organization_id=? AND id=? AND updated_at=? AND status='nebedirba' AND "+state+" AND "+auditExists+" RETURNING id").bind(deleting?now:null,now,...(deleting?[now]:[]),org,command.id,command.expectedUpdatedAt,auditId,org,command.id);
+   const out=await db.batch([a,w]);if(!Array.isArray(out)||out.length!==2||out.some(r=>r.success!==true))throw Error("PERSON_WRITE_UNCONFIRMED");if(out[0].meta?.changes===0&&out[1].meta?.changes===0)return json(409,{ok:false,code:"PERSON_CONFLICT"});if(out[0].meta?.changes!==1||out[1].results?.[0]?.id!==command.id)throw Error("PERSON_WRITE_UNCONFIRMED");return json(200,{ok:true,id:command.id});
+  }
   // The transaction duplicate guard checks the entire tenant, not a capped client snapshot.
-  const previous=command?.action!=="create"?await targetRow(db,"people",org,command?.id):null;
+  const previous=command?.action==="purge"&&typeof command.id==="string"?(await (async()=>{const r=await db.prepare("SELECT id,data_json,status,updated_at,deleted_at FROM sa_people WHERE organization_id=? AND id=? AND deleted_at IS NOT NULL AND json_type(data_json,'$._trashAt')='text'").bind(org,command.id).first();return r?rowOf("people",r):null})()):command?.action!=="create"?await targetRow(db,"people",org,command?.id):null;
   const people=previous?[previous]:[];
   let p;
   try{p=preparePerson(command,people,crypto.randomUUID(),new Date().toISOString());}
