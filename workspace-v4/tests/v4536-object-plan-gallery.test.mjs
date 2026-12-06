@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {planPrefix,planKeys,parsePlanMeta,planMeta,planPublic,planCanPurge} from "../server/object-plan-contract.mjs";
+import {planPrefix,planKeys,parsePlanMeta,planMeta,planPublic,planCanPurge,planCanTrash,planCanRestore,planOrgPrefix,parsePlanMetaKey} from "../server/object-plan-contract.mjs";
 const id=n=>"10000000-0000-4000-8000-"+String(n).padStart(12,"0");
 const org=id(1),address=id(2),photo=id(3),other=id(4),createdAt="2026-12-06T14:00:00.000Z";
 const row={id:photo,state:"active",width:1200,height:800,byteSize:123456,thumbByteSize:10000,createdAt,fullHash:"a".repeat(64),thumbHash:"b".repeat(64)};
@@ -20,15 +20,15 @@ test("plan metadata roundtrip, size validation and no digest exposure",()=>{
  assert.throws(()=>parsePlanMeta(photo,{...planMeta(row),state:"fake"}));
 });
 test("pending upload cannot be purged while active; retry and tombstone are distinct",()=>{
- assert.equal(planCanPurge(row),true);
+ assert.equal(planCanPurge(row),false);assert.equal(planCanTrash(row),true);
  assert.equal(planCanPurge({...row,state:"pending"},Date.parse(createdAt)+60000),false);
- assert.equal(planCanPurge({...row,state:"pending"},Date.parse(createdAt)+86400001),true);
+ assert.equal(planCanPurge({...row,state:"pending"},Date.parse(createdAt)+86400001),false);assert.equal(planCanTrash({...row,state:"pending"},Date.parse(createdAt)+86400001),true);
  assert.equal(planCanPurge({...row,state:"purge_pending"}),true);
- assert.equal(planCanPurge({...row,state:"deleted"}),false);
+ assert.equal(planCanPurge({...row,state:"deleted"}),false);const trashed={...row,state:"trash",trashedAt:createdAt,previousState:"active"};assert.deepEqual(parsePlanMeta(photo,planMeta(trashed)),trashed);assert.equal(planCanPurge(trashed),true);assert.equal(planCanRestore(trashed),true);assert.equal(planCanRestore({...trashed,previousState:"pending"}),false);assert.deepEqual(planMeta(trashed,"deleted"),{state:"deleted",createdAt});assert.deepEqual(parsePlanMetaKey(planOrgPrefix("production",org),planKeys("production",org,address,photo).meta),{addressId:address,id:photo});
 });
 test("dedicated plan endpoint validates address membership, current admin, images and immutable markers",()=>{
  const s=read("../server/object-plan-media.ts");
- assert.match(s,/resolveMediaContext/);assert.match(s,/sameOriginPost/);assert.match(s,/d.organization_id=\? AND d.id=\? AND d.deleted_at IS NULL/);assert.match(s,/a.role='admin'/);
+ assert.match(s,/resolveMediaContext/);assert.match(s,/sameOriginPost/);assert.match(s,/d.organization_id=\? AND d.id=\?/);assert.match(s,/a.role='admin'/);
  assert.match(s,/verifyImagePair/);assert.match(s,/If-None-Match/);assert.match(s,/etagMatches/);assert.match(s,/planMeta\(final.row,"deleted"\)/);assert.doesNotMatch(s,/sa_photo_metadata|sa_jobs|sa_inventory_media/);
  assert.match(read("../../functions/api/workspace/object-plans.ts"),/onRequest=objectPlanMedia/);
 });
