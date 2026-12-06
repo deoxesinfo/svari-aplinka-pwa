@@ -3,6 +3,9 @@ import {CURRENT_ACCESS_SQL} from "../../server/sa-v3-current-access.ts";
 import {sameOriginPost} from "../../server/security/request-origin.ts";
 import {reminderDue,reminderMatches} from "./inventory-reminder-contract.mjs";
 import {inventoryCommand,inventoryId} from "./inventory-contract.mjs";
+import {resolveMediaContext} from "./media-environment.mjs";
+import {purgeArchivedInventory} from "./inventory-archive-purge.mjs";
+import {vehicleDetailsWithMileageDate} from "./inventory-vehicle-details.mjs";
 const fail=(s:number,code:string)=>json(s,{ok:false,code});
 const guard="EXISTS(SELECT 1 FROM ("+CURRENT_ACCESS_SQL+") a WHERE a.role='admin' AND a.organizationId=? AND a.userId=?)";
 async function body(r:Request){if(r.headers.get("content-type")?.split(";")[0].trim()!=="application/json"||!r.body)throw Error("INVALID");const rd=r.body.getReader(),b=new Uint8Array(16384);let n=0;try{for(;;){const {done,value}=await rd.read();if(done)break;if(n+value.length>b.length){await rd.cancel();throw Error("INVALID");}b.set(value,n);n+=value.length;}return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(b.subarray(0,n)));}finally{rd.releaseLock();}}
@@ -48,7 +51,13 @@ export async function inventory(ctx:any){
  if(c.action==="category_create"){
   sql="INSERT INTO sa_inventory_categories(organization_id,id,kind,name,icon) SELECT ?,?,?,?,? WHERE "+guard+" RETURNING id";args=[org,c.id,c.kind,c.name,c.icon,...auth];
  }else if(c.action==="item_save"){
-  const values=[c.categoryId,c.name,c.unit,c.minimumMilli,c.location,c.status,c.icon,c.visual,JSON.stringify(c.details),now];
+  let savedDetails=c.details;
+  if(c.kind==="vehicle"){
+   const previous=c.revision===0?null:await db.prepare("SELECT details_json FROM sa_inventory_items WHERE organization_id=? AND id=? AND kind='vehicle' AND revision=? AND archived_at IS NULL AND "+guard).bind(org,c.id,c.revision,...auth).first();
+   if(c.revision!==0&&!previous)return fail(409,"INVENTORY_CONFLICT");
+   savedDetails=vehicleDetailsWithMileageDate(c.details,previous?JSON.parse(previous.details_json):null,now);
+  }
+  const values=[c.categoryId,c.name,c.unit,c.minimumMilli,c.location,c.status,c.icon,c.visual,JSON.stringify(savedDetails),now];
   const catGuard="(? IS NULL OR EXISTS(SELECT 1 FROM sa_inventory_categories WHERE organization_id=? AND id=? AND kind=? AND archived_at IS NULL))";
   const category=[c.categoryId,org,c.categoryId,c.kind];
   if(c.revision===0){sql="INSERT INTO sa_inventory_items(organization_id,id,kind,quantity_milli,category_id,name,unit,minimum_milli,location,status,icon,visual,details_json,updated_at,created_at) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE "+guard+" AND "+catGuard+" RETURNING id";args=[org,c.id,c.kind,c.kind==="vehicle"?1000:0,...values,now,...auth,...category];}
@@ -70,12 +79,13 @@ export async function inventory(ctx:any){
  }else if(c.action==="reminder_disable"){
   sql="UPDATE sa_inventory_reminders SET enabled=0 WHERE organization_id=? AND owner_id=? AND id=? AND enabled=1 AND "+guard+" RETURNING id";args=[org,user,c.id,...auth];
  }else if(c.action==="item_archive"){
-  sql="UPDATE sa_inventory_items SET archived_at=?,updated_at=?,revision=revision+1 WHERE organization_id=? AND id=? AND revision=? AND archived_at IS NULL AND NOT EXISTS(SELECT 1 FROM sa_inventory_assignments x WHERE x.organization_id=sa_inventory_items.organization_id AND x.item_id=sa_inventory_items.id AND x.returned_at IS NULL) AND "+guard+" RETURNING id";args=[now,now,org,c.id,c.revision,...auth];
+  sql="UPDATE sa_inventory_items SET archived_at=?,updated_at=?,status=\x27inactive\x27,revision=revision+1 WHERE organization_id=? AND id=? AND revision=? AND archived_at IS NULL AND NOT EXISTS(SELECT 1 FROM sa_inventory_assignments x WHERE x.organization_id=sa_inventory_items.organization_id AND x.item_id=sa_inventory_items.id AND x.returned_at IS NULL) AND "+guard+" RETURNING id";args=[now,now,org,c.id,c.revision,...auth];
  }else if(c.action==="item_restore"){
-  sql="UPDATE sa_inventory_items SET archived_at=NULL,updated_at=?,status=?,revision=revision+1 WHERE organization_id=? AND id=? AND revision=? AND archived_at IS NOT NULL AND "+guard+" RETURNING id";args=[now,c.status,org,c.id,c.revision,...auth];
+  sql="UPDATE sa_inventory_items SET archived_at=NULL,updated_at=?,status=?,revision=revision+1 WHERE organization_id=? AND id=? AND revision=? AND archived_at IS NOT NULL AND json_extract(details_json,\x27$._archivePurgePending\x27) IS NULL AND "+guard+" RETURNING id";args=[now,c.status,org,c.id,c.revision,...auth];
  }else if(c.action==="item_delete"){
-  // Preserve all related history and private R2 media. Only empty archived items can be permanently deleted.
-  sql="DELETE FROM sa_inventory_items WHERE organization_id=? AND id=? AND revision=? AND archived_at IS NOT NULL AND NOT EXISTS(SELECT 1 FROM sa_inventory_movements x WHERE x.organization_id=sa_inventory_items.organization_id AND x.item_id=sa_inventory_items.id) AND NOT EXISTS(SELECT 1 FROM sa_inventory_fuel x WHERE x.organization_id=sa_inventory_items.organization_id AND x.vehicle_id=sa_inventory_items.id) AND NOT EXISTS(SELECT 1 FROM sa_inventory_assignments x WHERE x.organization_id=sa_inventory_items.organization_id AND x.item_id=sa_inventory_items.id) AND NOT EXISTS(SELECT 1 FROM sa_inventory_media x WHERE x.organization_id=sa_inventory_items.organization_id AND x.item_id=sa_inventory_items.id) AND NOT EXISTS(SELECT 1 FROM sa_inventory_reminders x WHERE x.organization_id=sa_inventory_items.organization_id AND x.item_id=sa_inventory_items.id) AND "+guard+" RETURNING id";args=[org,c.id,c.revision,...auth];
+  const result=await purgeArchivedInventory({db,org,auth,guard,id:c.id,revision:c.revision,media:resolveMediaContext(r,ctx.env),authorize:async()=>{const fresh=await inventoryActor(ctx);return fresh?.org===org&&fresh?.user===user;}});
+  if(!result.ok)return fail(result.status,result.code);
+  return ok({id:c.id});
  }else{return fail(400,"INVENTORY_INVALID");}
  const result=await db.prepare(sql).bind(...args).all();if(result.success!==true||result.results?.length!==1||result.results[0].id!==c.id)return fail(409,"INVENTORY_CONFLICT");
  return ok({id:c.id});
