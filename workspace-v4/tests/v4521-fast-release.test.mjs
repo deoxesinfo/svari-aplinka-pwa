@@ -8,7 +8,7 @@ test("V4.5.21 responsive slide-over uses confirmed account acknowledgement and a
  assert.match(c,/Perskaičiau/);assert.match(c,/Naujų atnaujinimų nėra/);
  assert.ok(c.includes('referrerPolicy:version?"strict-origin":"no-referrer"'));
  assert.ok(c.includes('if(version&&next.some(n=>n.version===version))throw Error("NOTICE_WRITE_UNCONFIRMED")'));
- assert.ok(c.includes('setNotice(next)'));assert.ok(c.includes('inflight.current.abort()'));
+ assert.ok(c.includes('setNotices(next)'));assert.ok(c.includes('inflight.current.abort()'));
  assert.doesNotMatch(c,/localStorage\.|sessionStorage\./);
 });
 test("routine refresh buttons removed, bounded automatic reads and safety guards retained",()=>{
