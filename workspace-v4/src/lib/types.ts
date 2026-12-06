@@ -82,6 +82,8 @@ export interface Address {
 
   type: AddressType;
   entrances: number;
+  entranceDetails?: {number:number;code:string}[];
+  planPhotoIds?: string[];
   stairwellVisitsPerWeek?: number;
   territoryVisitsPerWeek?: number;
   instructions: string;
