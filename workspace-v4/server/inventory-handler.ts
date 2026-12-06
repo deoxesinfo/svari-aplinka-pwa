@@ -39,7 +39,8 @@ export async function inventory(ctx:any){
   const items=await select("SELECT i.*,(SELECT p.id FROM sa_inventory_media p WHERE p.organization_id=i.organization_id AND p.item_id=i.id AND p.purpose=\x27photo\x27 AND p.state=\x27active\x27 ORDER BY p.is_cover DESC,p.created_at DESC,p.id LIMIT 1) AS cover_id FROM sa_inventory_items i WHERE i.organization_id=? AND i.archived_at IS NULL AND "+guard+" ORDER BY name,id LIMIT 1001",[org]);
   const fuel=await select("SELECT f.*,i.name AS vehicle_name FROM sa_inventory_fuel f JOIN sa_inventory_items i ON i.organization_id=f.organization_id AND i.id=f.vehicle_id WHERE f.organization_id=? AND f.deleted_at IS NULL AND "+guard+" ORDER BY f.filled_on DESC,f.id DESC LIMIT 1001",[org]);
   const people=await select("SELECT id,coalesce(json_extract(data_json,'$.name'),id) AS name FROM sa_people WHERE organization_id=? AND deleted_at IS NULL AND status IN('aktyvus','atostogos') AND "+guard+" ORDER BY name LIMIT 1001",[org]);
-  return ok({categories,items,fuel,people});
+  const archivedItems=await select("SELECT i.*,(SELECT p.id FROM sa_inventory_media p WHERE p.organization_id=i.organization_id AND p.item_id=i.id AND p.purpose='photo' AND p.state='active' ORDER BY p.is_cover DESC,p.created_at DESC,p.id LIMIT 1) AS cover_id FROM sa_inventory_items i WHERE i.organization_id=? AND i.archived_at IS NOT NULL AND "+guard+" ORDER BY archived_at DESC,id LIMIT 1001",[org]);
+  return ok({categories,items,archivedItems,fuel,people});
  }
  if(u.search)return fail(400,"INVENTORY_QUERY_INVALID");
  let c;try{c=inventoryCommand(await body(r));}catch{return fail(400,"INVENTORY_INVALID");}
@@ -69,7 +70,12 @@ export async function inventory(ctx:any){
  }else if(c.action==="reminder_disable"){
   sql="UPDATE sa_inventory_reminders SET enabled=0 WHERE organization_id=? AND owner_id=? AND id=? AND enabled=1 AND "+guard+" RETURNING id";args=[org,user,c.id,...auth];
  }else if(c.action==="item_archive"){
-  sql="UPDATE sa_inventory_items SET archived_at=?,updated_at=?,status='inactive',revision=revision+1 WHERE organization_id=? AND id=? AND revision=? AND archived_at IS NULL AND NOT EXISTS(SELECT 1 FROM sa_inventory_assignments x WHERE x.organization_id=sa_inventory_items.organization_id AND x.item_id=sa_inventory_items.id AND x.returned_at IS NULL) AND "+guard+" RETURNING id";args=[now,now,org,c.id,c.revision,...auth];
+  sql="UPDATE sa_inventory_items SET archived_at=?,updated_at=?,revision=revision+1 WHERE organization_id=? AND id=? AND revision=? AND archived_at IS NULL AND NOT EXISTS(SELECT 1 FROM sa_inventory_assignments x WHERE x.organization_id=sa_inventory_items.organization_id AND x.item_id=sa_inventory_items.id AND x.returned_at IS NULL) AND "+guard+" RETURNING id";args=[now,now,org,c.id,c.revision,...auth];
+ }else if(c.action==="item_restore"){
+  sql="UPDATE sa_inventory_items SET archived_at=NULL,updated_at=?,status=?,revision=revision+1 WHERE organization_id=? AND id=? AND revision=? AND archived_at IS NOT NULL AND "+guard+" RETURNING id";args=[now,c.status,org,c.id,c.revision,...auth];
+ }else if(c.action==="item_delete"){
+  // Preserve all related history and private R2 media. Only empty archived items can be permanently deleted.
+  sql="DELETE FROM sa_inventory_items WHERE organization_id=? AND id=? AND revision=? AND archived_at IS NOT NULL AND NOT EXISTS(SELECT 1 FROM sa_inventory_movements x WHERE x.organization_id=sa_inventory_items.organization_id AND x.item_id=sa_inventory_items.id) AND NOT EXISTS(SELECT 1 FROM sa_inventory_fuel x WHERE x.organization_id=sa_inventory_items.organization_id AND x.vehicle_id=sa_inventory_items.id) AND NOT EXISTS(SELECT 1 FROM sa_inventory_assignments x WHERE x.organization_id=sa_inventory_items.organization_id AND x.item_id=sa_inventory_items.id) AND NOT EXISTS(SELECT 1 FROM sa_inventory_media x WHERE x.organization_id=sa_inventory_items.organization_id AND x.item_id=sa_inventory_items.id) AND NOT EXISTS(SELECT 1 FROM sa_inventory_reminders x WHERE x.organization_id=sa_inventory_items.organization_id AND x.item_id=sa_inventory_items.id) AND "+guard+" RETURNING id";args=[org,c.id,c.revision,...auth];
  }else{return fail(400,"INVENTORY_INVALID");}
  const result=await db.prepare(sql).bind(...args).all();if(result.success!==true||result.results?.length!==1||result.results[0].id!==c.id)return fail(409,"INVENTORY_CONFLICT");
  return ok({id:c.id});
