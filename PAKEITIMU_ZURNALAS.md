@@ -4,6 +4,12 @@
 > **Atnaujinama po kiekvienos patvirtintos funkcijos ar pataisos.**  
 > Pilna chronologija pateikta programėlėje **Meniu → Pakeitimai** ir versijuojama faile [src/lib/changelog.ts](./src/lib/changelog.ts). GitHub komitai yra techninės istorijos šaltinis.
 
+## V4.5.31 · 2026-12-06 · kandidatas
+
+- Vienodas centruotas užkrovimo indikatorius ir tekstas visuose puslapių užkrovimuose; vietinės operacijos išlaikytos.
+- Kuro mėnesio ir automobilio filtrai atskirti, vienodo aukščio; mėnesio laukas apribotas Safari naršyklėje.
+- 70 vietinių spalvotų ikonėlių ir miniatiūrų, lietuviški pavadinimai, paieška, kategorijos bei patvirtinimas. Esami ikonėlių ID, D1 schema ir R2 nuotraukos išsaugoti.
+
 ## V4.5.30 · 2026-12-06 · kandidatas
 
 - Rodomi tik įvesti techninės priežiūros terminai; alyvos keitimo data ir rida bei likę kilometrai.
