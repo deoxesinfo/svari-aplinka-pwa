@@ -1,26 +1,28 @@
 import {useEffect,useRef,useState} from "react";
-import {Layers,Images,UploadCloud,Trash2,Eye} from "lucide-react";
+import {Layers,Images,UploadCloud,Trash2,Eye,RotateCcw} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {useWorkspace} from "@/lib/workspace";
+import {useCoreData} from "@/lib/core-data";
+import {fmtDateTime} from "@/lib/dates";
 import {useAppConfirm} from "@/components/app/AppConfirmProvider";
 import {PhotoViewer,type ViewerPhoto} from "./PhotoViewer";
 import {processImage} from "@/lib/process-image";
 import {holdPhoto,holdUpdate} from "@/lib/pwa-update-contract.mjs";
 const endpoint="/api/workspace/object-plans";
 type PlanPhoto={id:string;state:"active"|"pending"|"purge_pending";createdAt:string;width:number;height:number;byteSize:number;thumbByteSize:number};
-const url=(addressId:string,id?:string,kind?:"full"|"thumb")=>endpoint+"?"+new URLSearchParams({addressId,...(id&&kind?{id,kind}:{})});
+const url=(addressId:string,id?:string,kind?:"full"|"thumb",trash=false)=>endpoint+"?"+new URLSearchParams({addressId,...(id&&kind?{id,kind}:{}) ,...(trash?{trash:"1"}:{})});
 const viewer=(addressId:string,p:PlanPhoto):ViewerPhoto=>({id:p.id,jobId:"",addressId,tag:"po",displayLabel:"Objekto planas",createdAt:p.createdAt,trashedAt:null,width:p.width,height:p.height,byteSize:p.byteSize,thumbByteSize:p.thumbByteSize,mimeType:"image/webp",thumbMimeType:"image/webp"});
 async function request(org:string,path:string,body?:FormData|Record<string,unknown>,signal?:AbortSignal){
  const r=await fetch(path,{method:body?"POST":"GET",...(body?{body:body instanceof FormData?body:JSON.stringify(body),...(body instanceof FormData?{}:{headers:{"content-type":"application/json"}})}:{}),credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:body?"strict-origin":"no-referrer",signal:signal??AbortSignal.timeout(90000)});
  const v=await r.json();if(!r.ok||v?.ok!==true||v.organizationId!==org)throw Error("Plano veiksmas nepatvirtintas ("+r.status+").");return v;
 }
-function usePlanPicture(addressId:string,photo:PlanPhoto|undefined,revision:number){
+function usePlanPicture(addressId:string,photo:PlanPhoto|undefined,revision:number,trash=false){
  const [state,setState]=useState<{url?:string;failed:boolean}>({failed:false});
  useEffect(()=>{setState({failed:false});if(!photo)return;
   const c=new AbortController();let object:string|undefined;const timer=setTimeout(()=>{if(!c.signal.aborted)setState({failed:true});c.abort();},25000);
-  void(async()=>{try{const r=await fetch(url(addressId,photo.id,"full"),{credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",signal:c.signal});if(!r.ok)throw Error("PLAN_READ_FAILED");const blob=await r.blob();if(blob.type!=="image/webp"||blob.size!==photo.byteSize)throw Error("PLAN_READ_INVALID");if(c.signal.aborted)return;object=URL.createObjectURL(blob);setState({url:object,failed:false});}catch{if(!c.signal.aborted)setState({failed:true});}finally{clearTimeout(timer)}})();
+  void(async()=>{try{const r=await fetch(url(addressId,photo.id,"full",trash),{credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",signal:c.signal});if(!r.ok)throw Error("PLAN_READ_FAILED");const blob=await r.blob();if(blob.type!=="image/webp"||blob.size!==photo.byteSize)throw Error("PLAN_READ_INVALID");if(c.signal.aborted)return;object=URL.createObjectURL(blob);setState({url:object,failed:false});}catch{if(!c.signal.aborted)setState({failed:true});}finally{clearTimeout(timer)}})();
   return()=>{c.abort();clearTimeout(timer);if(object)URL.revokeObjectURL(object)};
- },[addressId,photo?.id,revision]);
+ },[addressId,photo?.id,revision,trash]);
  return state;
 }
 export function ObjectPlanGallery({addressId,archived=false}:{addressId:string;archived?:boolean}){
@@ -57,5 +59,37 @@ function PlanGallery({org,addressId,archived}:{org:string;addressId:string;archi
   {active.length>0&&<><div className="grid grid-cols-3 gap-2 sm:grid-cols-4">{active.map(p=><div key={p.id} className="relative min-w-0 overflow-hidden rounded-lg border bg-muted/40"><button type="button" className="block aspect-square w-full" aria-label="Peržiūrėti objekto planą" onClick={()=>setSelected(p.id)}><img className="h-full w-full object-contain" src={url(addressId,p.id,"thumb")} loading="lazy" decoding="async" referrerPolicy="no-referrer" alt="Objekto planas"/></button>{!archived&&<button type="button" disabled={busy} className="absolute right-1 top-1 rounded-md bg-card/90 p-1.5 text-muted-foreground shadow-sm" aria-label="Perkelti plano nuotrauką į šiukšliadėžę" onClick={()=>void remove(p.id)}><Trash2 className="size-4"/></button>}</div>)}</div><Button type="button" variant="outline" className="w-full text-primary" onClick={()=>setSelected(active[0].id)}><Eye className="size-4"/> Peržiūrėti</Button></>}
   {!archived&&rows.filter(p=>p.state!=="active").map(p=><div key={p.id} className="flex items-center justify-between gap-2 text-xs text-muted-foreground"><span>Nebaigta plano operacija</span><Button variant="outline" size="sm" disabled={busy} onClick={()=>void remove(p.id)}>Pašalinti</Button></div>)}
   {photo&&<PhotoViewer photos={active.map(p=>viewer(addressId,p))} selected={viewer(addressId,photo)} onSelect={p=>setSelected(p.id)} onClose={()=>setSelected(undefined)} fullUrl={picture.url} failed={picture.failed} onRetry={()=>setPictureRev(n=>n+1)}/>}
+ </section>;
+}
+
+type TrashPlan=Omit<PlanPhoto,"state">&{addressId:string;state:"trash"|"purge_pending";restorable?:boolean;trashedAt?:string};
+export function ObjectPlanTrash(){
+ const {session}=useWorkspace();if(session.role!=="admin")return null;
+ return <PlanTrash key={session.organization.id+":"+session.user.id} org={session.organization.id}/>;
+}
+function PlanTrash({org}:{org:string}){
+ const {data:{addresses}}=useCoreData(),ask=useAppConfirm();
+ const [rows,setRows]=useState<TrashPlan[]>([]),[chosen,setChosen]=useState<string[]>([]),[selected,setSelected]=useState<string>(),[rev,setRev]=useState(0),[pictureRev,setPictureRev]=useState(0),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(""),[notice,setNotice]=useState("");
+ const lock=useRef(false),alive=useRef(true);
+ useEffect(()=>{alive.current=true;const changed=()=>{if(!lock.current){setChosen([]);setRev(n=>n+1)}};window.addEventListener("sa-photos-changed",changed);return()=>{alive.current=false;window.removeEventListener("sa-photos-changed",changed)}},[]);
+ useEffect(()=>{const c=new AbortController(),timer=setTimeout(()=>{if(!c.signal.aborted){setError("Plano šiukšliadėžės užklausa užtruko.");setLoading(false);}c.abort();},30000);setLoading(true);setError("");setSelected(undefined);void request(org,endpoint+"?trash=1",undefined,c.signal).then(v=>{if(!Array.isArray(v.items))throw Error("Sąrašas nepatvirtintas");if(!c.signal.aborted){setRows(v.items);setLoading(false);}}).catch(e=>{if(!c.signal.aborted){setError(e.message);setLoading(false)}}).finally(()=>clearTimeout(timer));return()=>{c.abort();clearTimeout(timer)}},[org,rev]);
+ const key=(p:TrashPlan)=>p.addressId+":"+p.id,canRestore=(p:TrashPlan)=>p.state==="trash"&&p.restorable===true;
+ const marked=rows.filter(p=>chosen.includes(key(p))),photo=rows.find(p=>key(p)===selected&&canRestore(p));
+ const picture=usePlanPicture(photo?.addressId??"",photo?{...photo,state:"active"}:undefined,pictureRev,true);
+ async function change(action:"restore"|"purge",items:TrashPlan[]){
+  if(lock.current||busy||loading||error||!items.length||action==="restore"&&items.some(p=>!canRestore(p)))return;
+  if(!await ask({title:action==="restore"?"Atkurti "+items.length+" plano nuotr.?":"Ištrinti visam laikui "+items.length+" plano nuotr.?",text:action==="restore"?"Nuotraukos grįš į originalių objektų planus.":"Originalai ir miniatiūros bus fiziškai pašalinti iš saugyklos.",confirmLabel:action==="restore"?"Atkurti":"Ištrinti visam laikui",confirmVariant:action==="purge"?"destructive":"default"}))return;
+  if(lock.current||!alive.current)return;lock.current=true;setBusy(true);setError("");setNotice("");const release=holdUpdate();let n=0;
+  try{for(const p of items){if(!alive.current)break;const v=await request(org,endpoint,{action,addressId:p.addressId,id:p.id,confirmed:true});if(v.id!==p.id)throw Error("Veiksmas nepatvirtintas");n++;}if(alive.current)setNotice((action==="restore"?"Atkurta: ":"Pašalinta: ")+n+" nuotr.");}
+  catch(e){if(alive.current)setNotice("Patvirtinta "+n+" iš "+items.length+". "+(e instanceof Error?e.message:"Veiksmas nepatvirtintas."))}
+  finally{release();lock.current=false;if(alive.current){setBusy(false);setSelected(undefined);setChosen([]);setRev(x=>x+1);window.dispatchEvent(new Event("sa-photos-changed"));}}
+ }
+ return <section className="card-surface min-w-0 space-y-3 p-4 sm:p-5" aria-label="Objektų planų šiukšliadėžė">
+  <div className="flex items-center justify-between gap-2"><h2 className="flex items-center gap-2 text-lg font-semibold"><Layers className="size-5"/> Objektų planai</h2><span className="text-sm text-muted-foreground">{loading||error?"—":rows.length+" nuotr."}</span></div>
+  {loading&&<p role="status" className="text-sm text-muted-foreground">Įkeliama…</p>}{error&&<p role="alert" className="text-sm text-destructive">{error} <button type="button" className="underline" onClick={()=>setRev(n=>n+1)}>Bandyti dar kartą</button></p>}{notice&&<p role="status" className="text-sm">{notice}</p>}
+  {!loading&&!error&&!rows.length&&<p className="text-sm text-muted-foreground">Objektų planų šiukšliadėžė tuščia.</p>}
+  {!loading&&!error&&rows.length>0&&<><div className="flex flex-wrap items-center gap-2"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={chosen.length===rows.length} disabled={busy} onChange={e=>setChosen(e.target.checked?rows.map(key):[])}/>Visos</label>{chosen.length>0&&<Button variant="ghost" size="sm" onClick={()=>setChosen([])} disabled={busy}>Atšaukti</Button>}{marked.length>0&&<Button variant="outline" size="sm" disabled={busy||marked.some(p=>!canRestore(p))} onClick={()=>void change("restore",marked)}><RotateCcw className="size-4"/> Atkurti ({marked.length})</Button>}<Button variant="destructive" size="sm" disabled={busy} onClick={()=>void change("purge",marked.length?marked:rows)}><Trash2 className="size-4"/>{marked.length?"Ištrinti pažymėtas ("+marked.length+")":"Ištuštinti planų šiukšliadėžę"}</Button></div>
+  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{rows.map(p=><article key={key(p)} className="sa-gallery-card relative min-w-0 overflow-hidden border bg-card"><label className="sa-gallery-photo-check" title="Pasirinkti nuotrauką"><input type="checkbox" aria-label="Pažymėti plano nuotrauką" checked={chosen.includes(key(p))} disabled={busy} onChange={()=>setChosen(old=>old.includes(key(p))?old.filter(id=>id!==key(p)):[...old,key(p)])}/></label><button type="button" className="sa-gallery-thumb" disabled={busy||!canRestore(p)} onClick={()=>setSelected(key(p))}>{canRestore(p)?<img src={url(p.addressId,p.id,"thumb",true)} alt="Objekto planas" loading="lazy" decoding="async" referrerPolicy="no-referrer"/>:<Trash2 className="mx-auto"/>}</button><div className="sa-gallery-meta space-y-1"><strong className="sa-gallery-title">Objekto planas</strong><p className="text-xs">{addresses.find(a=>a.id===p.addressId)?.street??"Išsaugotas objektas"}</p><p className="text-xs text-muted-foreground">{fmtDateTime(p.trashedAt??p.createdAt)}</p>{chosen.includes(key(p))&&canRestore(p)&&<Button className="w-full" variant="outline" size="sm" disabled={busy} onClick={()=>void change("restore",[p])}>Atkurti</Button>}</div></article>)}</div></>}
+  {photo&&<PhotoViewer photos={rows.filter(canRestore).map(p=>viewer(p.addressId,{...p,state:"active"}))} selected={viewer(photo.addressId,{...photo,state:"active"})} onSelect={p=>setSelected(p.addressId+":"+p.id)} onClose={()=>setSelected(undefined)} fullUrl={picture.url} failed={picture.failed} onRetry={()=>setPictureRev(n=>n+1)}/>}
  </section>;
 }
