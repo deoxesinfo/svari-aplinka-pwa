@@ -4,7 +4,8 @@ import {CoreDataGate,useCoreData} from "@/lib/core-data";
 import {PageHeader,EmptyState} from "@/components/app/ui-bits";
 import {JobPhotoGallery,PhotoStorageSummary} from "@/components/app/JobPhotoGallery";
 import {PagedPhotoGallery} from "@/components/app/PagedPhotoGallery";
-export function TrashCandidate(){return <CoreDataGate><div className="space-y-4"><PageHeader title="Šiukšliadėžė"/><section className="card-surface p-4"><PagedPhotoGallery trash/></section></div></CoreDataGate>}
+import {ObjectPlanTrash} from "@/components/app/ObjectPlanGallery";
+export function TrashCandidate(){return <CoreDataGate><div className="space-y-4"><PageHeader title="Šiukšliadėžė"/><section className="card-surface p-4"><PagedPhotoGallery trash/></section><ObjectPlanTrash/></div></CoreDataGate>}
 export function PhotosCandidate(){return <CoreDataGate><PhotoJobs storage={false}/></CoreDataGate>}
 export function StorageCandidate(){return <CoreDataGate><PhotoJobs storage/></CoreDataGate>}
 function PhotoJobs({storage}:{storage:boolean}){
