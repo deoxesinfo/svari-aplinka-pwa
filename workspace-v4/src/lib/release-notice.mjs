@@ -135,6 +135,15 @@ const history=[
       "Visi nepatvirtinti versijų pranešimai nuo seniausio iki naujausio; kiekviena versija patvirtinama atskirai.",
       "Naujas kito dalyvio atsakymas grąžina jo paslėptą pokalbį į aktyvų sąrašą; Push ir individualios būsenos išlaikomos."
     ]
+  },
+  {
+    "version": "V4.5.35",
+    "date": "2026-12-06",
+    "title": "Individualūs laiptinių kodai, objekto planas ir datos",
+    "details": [
+      "Laiptinių numeriai ir individualūs kodai visiems valymo tipams, ankstesni bendri kodai išsaugomi.",
+      "Sulyginti laiptinių ir aptarnavimo datų laukai, objekto planai rodomi iš esamų nuotraukų."
+    ]
   }
 ];
 export const RELEASE_HISTORY=Object.freeze(history.map(n=>Object.freeze({...n,details:Object.freeze(n.details)})));
