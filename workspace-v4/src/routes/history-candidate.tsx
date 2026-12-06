@@ -1,3 +1,4 @@
+import {LoadingIndicator} from "@/components/app/LoadingIndicator";
 import { useEffect, useState } from "react";
 import { BookOpen, Download, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -63,7 +64,7 @@ function HistoryPage(){
     <p className="text-xs text-muted-foreground">Žurnale įrašomas laikas, veiksmas ir autorius, bet ne slapti durų kodai. Rodomi tik išlikę Production D1 veiksmai. Senų Supabase įrašų istorija nebuvo importuota.</p>
    </div>
    {error?<p className="rounded-lg border p-3 text-sm text-destructive">{error}</p>:
-    loading?<p className="text-sm text-muted-foreground">Kraunama istorija…</p>:
+    loading?<LoadingIndicator/>:
     events.length?<div className="card-surface divide-y">
      {events.map(e=>{
       const job=e.entity_type==="sa_jobs"?jobs.find(j=>j.id===e.entity_id):undefined;
