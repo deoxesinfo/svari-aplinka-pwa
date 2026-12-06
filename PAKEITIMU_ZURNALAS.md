@@ -4,6 +4,12 @@
 > **Atnaujinama po kiekvienos patvirtintos funkcijos ar pataisos.**  
 > Pilna chronologija pateikta programėlėje **Meniu → Pakeitimai** ir versijuojama faile [src/lib/changelog.ts](./src/lib/changelog.ts). GitHub komitai yra techninės istorijos šaltinis.
 
+## V4.5.33 · 2026-12-06 · kandidatas
+
+- Gautos žinutės ir atskiri atsakymai pažymimi perskaitytais tik matomame aktyviame lange; fone ir šiukšliadėžėje nepažymimi.
+- Neperskaitytų žinučių skaitikliai apima pokalbių atsakymus, išlaikant paskyrų izoliaciją.
+- Pašalinti rankinio perskaitymo mygtukai, vienas aiškus atsakymo mygtukas, pristatymo diagnostika išskleidžiama. D1 schema ir Push siuntimas nekeičiami.
+
 ## V4.5.32 · 2026-12-06 · kandidatas
 
 - Išskleistos inventoriaus kortelės telpa puslapyje; lentelės slenka savo viduje, antraštė ir navigacija išlaiko plotį.

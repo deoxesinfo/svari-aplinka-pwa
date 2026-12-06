@@ -3,6 +3,7 @@ import {useCallback,useEffect,useRef,useState,type TouchEvent} from "react";
 import {Check,Clock3,Trash2,Undo2,Inbox} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {holdUpdate} from "@/lib/pwa-update-contract.mjs";
+import {VisibleMessageRead} from "./VisibleMessageRead";
 import {MessageThread} from "./MessageThread";
 import {answerLabels,answerLabel,isQuickKind} from "@/lib/quick-replies.mjs";
 import {Confirm} from "@/components/app/ui-bits";
@@ -67,14 +68,12 @@ export function StaffInbox({targetMessageId,view="gauti",onBusyChange}:{targetMe
   if(!org||!targetMessageId||view!=="gauti")return;
   const item=items.find(entry=>entry.message.id===targetMessageId);
   if(!item)return;
+  if(targetVisited.current===item.receipt.id)return;
   document.getElementById("sa-receipt-"+item.receipt.id)?.scrollIntoView?.({block:"center",behavior:"smooth"});
-  if(item.receipt.read_at||targetVisited.current===item.receipt.id)return;
   targetVisited.current=item.receipt.id;
-  void acknowledgeStaffMessage(org,item.receipt.id)
-    .then(()=>{window.dispatchEvent(new Event("sa-message-updated"));return load()})
-    .catch(e=>setError(e instanceof Error?e.message:"Nepavyko pažymėti pranešimo perskaitytu"));
  },[org,targetMessageId,view,items,load]);
  const refreshed=async()=>{await load();window.dispatchEvent(new Event("sa-message-updated"))};
+ const readVisible=async(id:string)=>{if(view!=="gauti"||busyRef.current||busy)return false;await acknowledgeStaffMessage(org,id);await refreshed();return true;};
  const visibleMarked=marked.filter(id=>items.some(x=>x.receipt.id===id));
  const ack=async(item:InboxMessage,reply?: "sutinku"|"nesutinku")=>{
   if(!org||busy)return;
@@ -159,10 +158,9 @@ export function StaffInbox({targetMessageId,view="gauti",onBusyChange}:{targetMe
         <span className="text-xs text-muted-foreground">{answerLabel(item.message.kind,item.receipt.response)||(item.receipt.read_at?"Perskaityta":"Nauja")}</span>
       </div>
       <p className="mt-2 text-xs text-muted-foreground">Nuo: <strong>{participantNames.get(item.message.sender_id)||"Paskyra "+item.message.sender_id.slice(0,8)}</strong> · Kam: man</p>
-      <p className="mt-2 whitespace-pre-wrap break-words text-sm">{item.message.body}</p>
+      <VisibleMessageRead identity={scopeKey+":"+item.receipt.id} enabled={view==="gauti"&&!item.receipt.read_at&&!item.receipt.hidden_at} onRead={()=>readVisible(item.receipt.id)}><p className="mt-2 whitespace-pre-wrap break-words text-sm">{item.message.body}</p></VisibleMessageRead>
       <p className="mt-2 text-xs text-muted-foreground">{new Date(item.message.scheduled_for).toLocaleString("lt-LT")}</p>
-      {!item.receipt.read_at&&<Button type="button" size="sm" variant="outline" className="mt-3"
-        disabled={!!busy} onClick={()=>void ack(item)}><Check className="size-4"/> Perskaičiau</Button>}
+      
       {answerButtons(item)}
       <MessageThread org={org} receipt={item.receipt} side="recipient" allowed={!item.receipt.hidden_at} canReply={!item.receipt.hidden_at&&!item.receipt.sender_purged} onRefresh={refreshed}/>
    </article>)}
@@ -226,7 +224,7 @@ export function StaffInbox({targetMessageId,view="gauti",onBusyChange}:{targetMe
       </span>
      </div>
      <p className="mt-2 text-xs text-muted-foreground">Nuo: <strong>{participantNames.get(message.sender_id)||"Paskyra "+message.sender_id.slice(0,8)}</strong> · Kam: man</p>
-     <p className="mt-2 whitespace-pre-wrap break-words text-sm">{message.body}</p>
+     <VisibleMessageRead identity={scopeKey+":"+receipt.id} enabled={view==="gauti"&&!receipt.read_at&&!receipt.hidden_at} onRead={()=>readVisible(receipt.id)}><p className="mt-2 whitespace-pre-wrap break-words text-sm">{message.body}</p></VisibleMessageRead>
      <div className="mt-2 flex items-center gap-1 text-xs text-muted-foreground">
       <Clock3 className="size-3"/>{new Date(message.scheduled_for).toLocaleString("lt-LT")}
      </div>
@@ -239,8 +237,7 @@ export function StaffInbox({targetMessageId,view="gauti",onBusyChange}:{targetMe
         finally{setBusy("")}
        })()}><Undo2 className="size-4"/> Atkurti</Button>
      </div>:<div className="mt-3 flex flex-wrap gap-2">
-      {!receipt.read_at&&<Button type="button" size="sm" variant="outline" disabled={!!busy}
-       onClick={()=>void ack({message,receipt})}><Check className="size-4"/> Perskaičiau</Button>}
+      
       {answerButtons({message,receipt})}
       <Button type="button" size="sm" variant="ghost" className="sm:hidden"
        onClick={()=>setToHide({message,receipt})}><Trash2 className="size-4"/> Į šiukšlinę</Button>

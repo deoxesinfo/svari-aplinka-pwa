@@ -7,6 +7,7 @@ import {staffPreviewEnabled,staffEligibility} from "./staff-preview-guard.ts";
 import {queueMessagePush,queueThreadPush,dispatchQuickAnswerPush} from "./message-push.mjs";
 import {messagePushFields,THREAD_PUSH_JOIN,THREAD_PUSH_STATUS} from "./message-push-status.mjs";
 import {pushFailureCode} from "./web-push.mjs";
+import {unreadMessageCountSql} from "./message-unread-count.mjs";
 import {messageCommand,messageReadQuery} from "./message-contract.mjs";
 import {isQuickKind} from "../src/lib/quick-replies.mjs";
 import {quickReplyReady} from "../../server/security/quick-reply-schema.mjs";
@@ -62,7 +63,7 @@ export async function messages(ctx:any){
   stage="read";
   let q;try{q=messageReadQuery([...new URL(request.url).searchParams.entries()]);}catch{return fail(400,"MESSAGE_QUERY_INVALID");}
   if(q.action==="unread_count"){
-   const found=await rows(actor+"SELECT count(*) AS count FROM actor a JOIN sa_staff_message_receipts r ON r.organization_id=a.organizationId AND r.recipient_id=a.userId JOIN sa_staff_messages m ON m.organization_id=r.organization_id AND m.id=r.message_id WHERE "+view+" AND "+due+" AND m.deleted_at IS NULL AND r.hidden_at IS NULL AND r.read_at IS NULL",[],1);
+   const found=await rows(unreadMessageCountSql(actor,view,edit,due,senderHidden),[],1);
    const count=found[0]?.count;if(!Number.isSafeInteger(count)||count<0)return fail(503,"MESSAGE_COUNT_UNCONFIRMED");
    return ok({count});
   }
