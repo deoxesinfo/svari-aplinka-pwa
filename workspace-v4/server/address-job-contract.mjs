@@ -1,5 +1,6 @@
+import {normalizeEntranceDetails,normalizePlanPhotoIds} from "../src/lib/address-extensions.mjs";
 // V4.1 address/job commands. Candidate, never accepts tenant or authentication data from the caller.
-const addressesFields=["street","city","type","entrances","status","isPriority","stairwellVisitsPerWeek","territoryVisitsPerWeek","instructions","accessCode","notes","serviceStartedAt","serviceEndedAt","latitude","longitude","gpsLocationConfirmed","gpsReference","gpsProtectionEnabled"],jobFields=["addressId","type","worker","assignedPersonId","managerId","date","priority","instructions","status","notes","gpsRequired","gpsRadiusMeters"];
+const addressesFields=["street","city","type","entrances","entranceDetails","planPhotoIds","status","isPriority","stairwellVisitsPerWeek","territoryVisitsPerWeek","instructions","accessCode","notes","serviceStartedAt","serviceEndedAt","latitude","longitude","gpsLocationConfirmed","gpsReference","gpsProtectionEnabled"],jobFields=["addressId","type","worker","assignedPersonId","managerId","date","priority","instructions","status","notes","gpsRequired","gpsRadiusMeters"];
 function obj(v){return v!==null&&typeof v==="object"&&!Array.isArray(v);}
 function day(v){if(typeof v!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;const d=new Date(v+"T00:00:00Z");return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===v;}
 function dateOpt(v){if(v==null||v==="")return undefined;if(!day(v))throw Error("CORE_DATE_INVALID");return v;}
@@ -29,6 +30,8 @@ function addressDraft(input){
  const serviceStartedAt=dateOpt(input.serviceStartedAt),serviceEndedAt=dateOpt(input.serviceEndedAt);
  if(status==="nebeaptarnaujamas"&&!serviceEndedAt||serviceStartedAt&&serviceEndedAt&&serviceEndedAt<serviceStartedAt)throw Error("ADDRESS_SERVICE_DATES_INVALID");
  const a={street,city,type,status,entrances:integer(input.entrances,0,10000),isPriority:optBool(input.isPriority),instructions:txt(input.instructions,8000),accessCode:txt(input.accessCode,250),notes:txt(input.notes,8000),gpsLocationConfirmed:optBool(input.gpsLocationConfirmed),gpsProtectionEnabled:optBool(input.gpsProtectionEnabled)};
+ if(input.entranceDetails!==undefined){a.entranceDetails=normalizeEntranceDetails(input.entranceDetails);a.entrances=a.entranceDetails.length;}
+ if(input.planPhotoIds!==undefined)a.planPhotoIds=normalizePlanPhotoIds(input.planPhotoIds);
  if(serviceStartedAt)a.serviceStartedAt=serviceStartedAt;if(serviceEndedAt)a.serviceEndedAt=serviceEndedAt;
  for(const [k,allowed] of [["stairwellVisitsPerWeek",type!=="teritorija"],["territoryVisitsPerWeek",type!=="laiptine"]])if(allowed&&input[k]!=null)a[k]=integer(input[k],1,7);
  if(input.latitude!=null||input.longitude!=null){
@@ -80,6 +83,8 @@ export function prepareAddress(cmd,addresses,id,now,today){
  let a,cascade=null;
  if(create||cmd.action==="update"){
   a={...addressDraft(cmd.data),id:create?id:previous.id,createdAt:previous?.createdAt??now};
+  if(previous?.entranceDetails!==undefined&&cmd.data.entranceDetails===undefined){a.entranceDetails=previous.entranceDetails;a.entrances=previous.entranceDetails.length;}
+  if(previous?.planPhotoIds!==undefined&&cmd.data.planPhotoIds===undefined)a.planPhotoIds=previous.planPhotoIds;
   if(previous?.archivedAt)a={...a,status:"sustabdytas",archivedAt:previous.archivedAt,preArchiveStatus:previous.preArchiveStatus};
  }else if(cmd.action==="archive"){
   if(previous.archivedAt)throw Error("ADDRESS_STATE_INVALID");
