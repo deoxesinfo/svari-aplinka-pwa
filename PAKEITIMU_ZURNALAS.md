@@ -4,6 +4,13 @@
 > **Atnaujinama po kiekvienos patvirtintos funkcijos ar pataisos.**  
 > Pilna chronologija pateikta programėlėje **Meniu → Pakeitimai** ir versijuojama faile [src/lib/changelog.ts](./src/lib/changelog.ts). GitHub komitai yra techninės istorijos šaltinis.
 
+## V4.5.36 · 2026-12-06 · kandidatas
+
+- Atskiras objekto plano įkėlimas į privačią R2 saugyklą; nepriklauso nuo darbo nuotraukų ar darbų. Kelių failų įkėlimas, didinimas ir perbraukimas.
+- Pašalintas dubliuotas adreso nuotraukų istorijos blokas ir ankstesnis darbo nuotraukų priskyrimas planui.
+- Kompaktiški žymų ir datų filtrai, pažymėtų darbo nuotraukų perkėlimas į esamą šiukšliadėžę.
+- Ankstesnės nuotraukos bei jų priskyrimų duomenys neperrašomi. D1 SQL migracijos nereikia.
+
 ## V4.5.35 · 2026-12-06 · kandidatas
 
 - Individualios laiptinės ir kodai visiems valymo tipams, automatinis skaičius; ankstesni bendri kodai išsaugomi.
