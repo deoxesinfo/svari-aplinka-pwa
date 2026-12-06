@@ -4,6 +4,11 @@
 > **Atnaujinama po kiekvienos patvirtintos funkcijos ar pataisos.**  
 > Pilna chronologija pateikta programėlėje **Meniu → Pakeitimai** ir versijuojama faile [src/lib/changelog.ts](./src/lib/changelog.ts). GitHub komitai yra techninės istorijos šaltinis.
 
+## V4.5.29 · 2026-12-06 · kandidatas
+
+- Inventoriaus kortelių SWIPE, archyvas, atkūrimas su būsenos pasirinkimu ir saugus galutinis trynimas tik be susijusių duomenų.
+- 0015 schema, R2 ir ankstesnė nuotraukų sistema nekeičiamos.
+
 ## V4.5.28 · 2026-12-05 · kandidatas
 
 - Grupuotas meniu, inventoriaus ir nustatymų submeniu, individualus gautų pranešimų skaitiklis.
