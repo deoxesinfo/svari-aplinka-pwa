@@ -22,7 +22,7 @@ const KINDS:Record<MessageKind,string>={
 };
 const pushLabels:Record<string,string>={sent:"Push paslauga priėmė",failed:"Push nepavyko",processing:"Vykdomas siuntimas",processing_unconfirmed:"Siuntimas nepatvirtintas; automatiškai nekartojamas",expired:"Pasibaigė siuntimo laikas",not_required:"Siuntimas nebereikalingas",no_queue:"Siuntimo eilės įrašo nėra",scheduled:"Suplanuota",no_active_device:"Nėra aktyvaus gavėjo įrenginio",pending:"Laukia siuntimo"};
 function PushStatus({status,code}:{status?:string;code?:string|null}){const [copied,setCopied]=useState("");const label=pushDeliveryLabel(status,code,pushLabels);const safe=code?safeDiagnosticCode(code):null;const diagnostic="ŠA "+SA_RELEASE_VERSION+" | "+label+(safe?" | "+safe:"");return <details className="mt-1 text-xs text-muted-foreground"><summary className="cursor-pointer">Pristatymo diagnostika</summary><span className="block">Push: {label}{safe&&" · "+safe}{status==="sent"&&" (gavimas telefone nepatvirtintas)"}{status&&(status!=="sent"||Boolean(safe))&&status!=="not_required"&&<><Button type="button" size="sm" variant="outline" className="ml-1" onClick={()=>void (async()=>{try{await navigator.clipboard.writeText(diagnostic);setCopied("Nukopijuota.");}catch{setCopied(diagnostic);}})()}>Kopijuoti diagnostiką</Button>{copied&&<span role="status" className="block break-all select-all">{copied}</span>}</>}</span></details>}
-export function MessagesCandidate(){
+export function MessagesCandidate({trashOnly=false}:{trashOnly?:boolean}={}){
  const {session}=useWorkspace();
  const org=session.organization.id;
  const raw=new URLSearchParams(location.hash.split("?")[1]||"");
@@ -44,7 +44,7 @@ export function MessagesCandidate(){
  const [success,setSuccess]=useState("");
  const [rawMessages,setMessages]=useState<StaffMessage[]>([]);
  const [rawReceipts,setReceipts]=useState<MessageReceipt[]>([]);
- const [sentView,setSentView]=useState<"sent"|"trash">("sent"),[loadedScope,setLoadedScope]=useState("");
+ const [sentView,setSentView]=useState<"sent"|"trash">(trashOnly?"trash":"sent"),[loadedScope,setLoadedScope]=useState("");
  const scopeKey=org+":"+session.user.id+":"+sentView;
  const messages=scopeKey===loadedScope?rawMessages:[],receipts=scopeKey===loadedScope?rawReceipts:[];
  const loadEpoch=useRef(0);
@@ -52,13 +52,13 @@ export function MessagesCandidate(){
  const hideLock=useRef(false);
  const removable=messages.filter(m=>m.sender_id===session.user.id&&Date.parse(m.scheduled_for)<=Date.now()).map(m=>m.id);
  const marked=markedSent.filter(id=>removable.includes(id));
- const [tab,setTab]=useState<"gauti"|"kurti"|"issiusti"|"trash">(search.tab||"gauti");
+ const [tab,setTab]=useState<"gauti"|"kurti"|"issiusti"|"trash">(trashOnly?"trash":search.tab||"gauti");
  const [trashSide,setTrashSide]=useState<"gauti"|"issiusti">("gauti");
  const [inboxBusy,setInboxBusy]=useState(false);
  const previousTab=useRef<"gauti"|"kurti"|"issiusti">("gauti");
  const pendingSend=useRef<{key:string;id:string}|null>(null);
- useEffect(()=>{if(search.tab){setTab(search.tab);setSentView("sent");}},[search.tab,search.message]);
- useEffect(()=>{const select=(e:Event)=>{const next=(e as CustomEvent).detail;if(next==="gauti"||next==="issiusti"){setTab(next);setSentView("sent");}};window.addEventListener("sa-message-open-tab",select);return()=>window.removeEventListener("sa-message-open-tab",select);},[]);
+ useEffect(()=>{if(!trashOnly&&search.tab){setTab(search.tab);setSentView("sent");}},[trashOnly,search.tab,search.message]);
+ useEffect(()=>{const select=(e:Event)=>{if(trashOnly)return;const next=(e as CustomEvent).detail;if(next==="gauti"||next==="issiusti"){setTab(next);setSentView("sent");}};window.addEventListener("sa-message-open-tab",select);return()=>window.removeEventListener("sa-message-open-tab",select);},[trashOnly]);
  // Deep links only select items already visible through existing RLS policies.
  useEffect(()=>{
   if(tab!=="issiusti"||!search.message||!messages.some(m=>m.id===search.message))return;
@@ -127,10 +127,10 @@ export function MessagesCandidate(){
  };
  if(!org)return <div className="p-4">Pranešimai prieinami tik prisijungus prie įmonės paskyros.</div>;
  return <div className="space-y-6">
-  <PageHeader title={tab==="trash"&&canSend?"Šiukšliadėžė":"Pranešimai"} subtitle={tab==="trash"&&canSend?"Ištrintos žinutės":canSend?"Asmeninės žinutės, planavimas ir gavėjų būsenos":"Gauti įmonės pranešimai"}/>
+  {!trashOnly&&<PageHeader title={tab==="trash"&&canSend?"Šiukšliadėžė":"Pranešimai"} subtitle={tab==="trash"&&canSend?"Ištrintos žinutės":canSend?"Asmeninės žinutės, planavimas ir gavėjų būsenos":"Gauti įmonės pranešimai"}/>}
   {canSend&&<>
    {tab==="trash"?<>
-    <Button type="button" variant="outline" disabled={inboxBusy||hidingSent} onClick={()=>navigate(previousTab.current)}><ArrowLeft className="size-4"/> Grįžti į žinutes</Button>
+    {!trashOnly&&<Button type="button" variant="outline" disabled={inboxBusy||hidingSent} onClick={()=>navigate(previousTab.current)}><ArrowLeft className="size-4"/> Grįžti į žinutes</Button>}
     <div className="grid grid-cols-2 gap-2" role="tablist" aria-label="Šiukšliadėžės skiltys">
      {([["gauti","Gautos ištrintos"],["issiusti","Išsiųstos ištrintos"]] as const).map(([key,label])=><button key={key} type="button" role="tab" disabled={inboxBusy||hidingSent} aria-selected={trashSide===key} onClick={()=>{setTrashSide(key);setMarkedSent([]);setError("");setSuccess("");}} className={"min-h-11 rounded-lg border px-2 text-sm font-semibold "+(trashSide===key?"border-primary bg-primary text-primary-foreground":"bg-card")}>{label}</button>)}
     </div>
@@ -227,6 +227,6 @@ export function MessagesCandidate(){
      })}
    </section>}
   </>}
-  {!canSend&&<StaffInbox targetMessageId={search.tab==="gauti"?search.message:undefined}/>}
+  {!canSend&&<StaffInbox view={trashOnly?"trash":"gauti"} targetMessageId={!trashOnly&&search.tab==="gauti"?search.message:undefined}/>}
  </div>;
 }

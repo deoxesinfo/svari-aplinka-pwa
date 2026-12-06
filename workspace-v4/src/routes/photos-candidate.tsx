@@ -7,7 +7,7 @@ import {PagedPhotoGallery} from "@/components/app/PagedPhotoGallery";
 import {ObjectPlanTrash} from "@/components/app/ObjectPlanGallery";
 import {InventoryMediaTrash} from "@/components/app/InventoryGallery";
 import {RecordTrash} from "@/components/app/RecordTrash";
-export function TrashCandidate(){return <CoreDataGate><div className="space-y-4"><PageHeader title="Šiukšliadėžė"/><section className="card-surface p-4"><PagedPhotoGallery trash/></section><ObjectPlanTrash/><InventoryMediaTrash/><RecordTrash/></div></CoreDataGate>}
+export function TrashCandidate(){return <CoreDataGate><div className="space-y-4"><PageHeader title="Šiukšliadėžė"/><section className="card-surface space-y-3 p-4"><h2 className="text-lg font-semibold">Darbo nuotraukos</h2><PagedPhotoGallery trash/></section><ObjectPlanTrash/><InventoryMediaTrash/><RecordTrash/></div></CoreDataGate>}
 export function PhotosCandidate(){return <CoreDataGate><PhotoJobs storage={false}/></CoreDataGate>}
 export function StorageCandidate(){return <CoreDataGate><PhotoJobs storage/></CoreDataGate>}
 function PhotoJobs({storage}:{storage:boolean}){

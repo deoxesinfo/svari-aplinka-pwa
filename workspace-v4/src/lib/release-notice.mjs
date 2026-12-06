@@ -153,7 +153,8 @@ const history=[
       "Objekto planai įkeliami tiesiai į atskirą kortelę, nepriskiriant darbo nuotraukų.",
       "Pašalintas dubliuotas nuotraukų istorijos blokas. Adreso nuotraukoms – kompaktiški žymų ir datų filtrai, pažymėtų nuotraukų perkėlimas į šiukšliadėžę."
     ]
-  }
+  },
+  {"version":"V4.5.37","date":"2026-12-06","title":"Vienoda pasirinkimo išvaizda ir bendra šiukšliadėžė","details":["Vienodi pasirinkimo langeliai kairėje, ryškesni datų laukų rėmeliai ir atkūrimo mygtukai.","Objektų planai, darbo ir inventoriaus failai bei profilio nuotraukos turi atkuriamą trynimą. Atskirti archyvai ir šiukšliadėžė; galutinį įrašų šalinimą riboja susietų duomenų apsauga."]}
 ];
 export const RELEASE_HISTORY=Object.freeze(history.map(n=>Object.freeze({...n,details:Object.freeze(n.details)})));
 export const RELEASE_NOTICE=RELEASE_HISTORY.at(-1);

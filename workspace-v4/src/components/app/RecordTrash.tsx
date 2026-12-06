@@ -5,7 +5,7 @@ import {useCoreData,type CoreJob} from "@/lib/core-data";
 import {useAppConfirm} from "@/components/app/AppConfirmProvider";
 import {loadInventory,writeInventory,type InventoryItem} from "@/lib/inventory-client";
 import {holdUpdate} from "@/lib/pwa-update-contract.mjs";
-import {Link} from "@tanstack/react-router";
+import {MessagesCandidate} from "@/routes/messages-candidate";
 type LinkRow={id:string;title:string;trashedAt:string};
 const message=(e:unknown)=>e instanceof Error?["CORE_PURGE_LINKED","PERSON_CONFLICT_OR_LINKED","CORE_PURGE_PLAN_LINKED"].includes(e.message)?"Galutinai pašalinti negalima, kol yra susietų darbų, grafikų, įkėlimų, nuotraukų ar kitų įrašų. Pirmiausia sutvarkykite priklausomybes.":e.message:"Veiksmas nepatvirtintas.";
 function Status({loading,error,count,retry}:{loading:boolean;error:string;count:number;retry:()=>void}){
@@ -13,7 +13,7 @@ function Status({loading,error,count,retry}:{loading:boolean;error:string;count:
 }
 export function RecordTrash(){
  const {session}=useWorkspace();if(session.role!=="admin")return null;
- return <div key={session.organization.id+":"+session.user.id} className="space-y-4"><RemovedJobs/><RemovedCoreRecords org={session.organization.id} kind="addresses"/><RemovedCoreRecords org={session.organization.id} kind="people"/><AvatarTrash org={session.organization.id}/><ArchivedInventory org={session.organization.id}/><RecruitmentTrash org={session.organization.id}/><section className="card-surface space-y-2 p-4"><h2 className="text-lg font-semibold">Pranešimai</h2><p className="text-sm text-muted-foreground">Gautų ir išsiųstų pranešimų šiukšliadėžė yra atskira kiekvienai paskyrai.</p><Link to="/pranesimai" className="text-sm font-medium text-primary underline">Atidaryti pranešimus</Link></section></div>;
+ return <div key={session.organization.id+":"+session.user.id} className="space-y-4"><RemovedJobs/><RemovedCoreRecords org={session.organization.id} kind="addresses"/><RemovedCoreRecords org={session.organization.id} kind="people"/><AvatarTrash org={session.organization.id}/><ArchivedInventory org={session.organization.id}/><RecruitmentTrash org={session.organization.id}/><section className="card-surface space-y-2 p-4"><h2 className="text-lg font-semibold">Pranešimai</h2><p className="text-sm text-muted-foreground">Gautų ir išsiųstų pranešimų šiukšliadėžė yra atskira kiekvienai paskyrai.</p><MessagesCandidate trashOnly/></section></div>;
 }
 function RemovedJobs(){
  const {data:{jobs,addresses},busy,mutate}=useCoreData(),ask=useAppConfirm(),[chosen,setChosen]=useState<string[]>([]),[error,setError]=useState(""),[working,setWorking]=useState(false);
