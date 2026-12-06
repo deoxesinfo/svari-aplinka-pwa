@@ -6,6 +6,8 @@ import {rowOf} from "./core-contract.mjs";
 import {targetRow} from "./core-target.mjs";
 import {preparePerson,linkedProfileEditAllowed,linkedDeparture,linkedRehire} from "./person-contract.mjs";
 import {lifecycleGuard,personLifecycleStatements} from "./person-lifecycle-sql.mjs";
+import {avatarKey,avatarContext,writeAvatarObject} from "./person-avatar.mjs";
+import {corePreviewAllowed,coreProductionAllowed} from "./core-preview-guard.ts";
 // Staged only. No Pages route. Linked profiles are gated until assignment/account lifecycle is ready.
 const authGuard="EXISTS(SELECT 1 FROM ("+CURRENT_ACCESS_SQL+") actor WHERE actor.userId=? AND actor.organizationId=? AND actor.role='admin')";
 const duplicateGuard="NOT EXISTS(SELECT 1 FROM sa_people peer WHERE peer.organization_id=? AND peer.deleted_at IS NULL AND peer.id<>? AND (json_extract(peer.data_json,'$.normalizedName')=? OR lower(trim(json_extract(peer.data_json,'$.name')))=lower(?) OR (?<>'' AND json_extract(peer.data_json,'$.employeeCode')=?)))";
@@ -22,6 +24,7 @@ workRelations.push({code:"PERSON_LINKED_ACCOUNT_JOBS",sql:"NOT EXISTS(SELECT 1 F
 const workGuard=workRelations.map(x=>x.sql).join(" AND ");
 const accountGuard="NOT EXISTS(SELECT 1 FROM sa_person_accounts rel WHERE rel.organization_id=p.organization_id AND rel.person_id=p.id)";
 const linkedGuard=accountGuard+" AND "+workGuard;
+const personPurgeGuard=workGuard+" AND "+lifecycleGuard+" AND NOT EXISTS(SELECT 1 FROM sa_inventory_assignments i WHERE i.organization_id=p.organization_id AND i.person_id=p.id)";
 const departureGuard="EXISTS(SELECT 1 FROM sa_people p WHERE p.organization_id=? AND p.id=? AND p.updated_at=? AND p.deleted_at IS NULL AND p.status=? AND "+workGuard+" AND "+lifecycleGuard+")";
 async function conflictReason(db,org,person,departure){
  if(!person)return "PERSON_CONFLICT";
@@ -60,7 +63,7 @@ export async function writePerson(ctx){
  const principal=await access.json();
  if(principal.ok!==true||principal.role!=="admin"||principal.permissions?.people!=="edit"||typeof principal.organization?.id!=="string"||typeof principal.user?.id!=="string")return json(403,{ok:false,code:"PERSON_ACCESS_DENIED"});
  if(request.method==="GET"){
-  try{const q=await env.SA_DB.prepare("SELECT id,json_extract(data_json,'$.name') AS title,updated_at AS updatedAt,deleted_at AS trashedAt FROM sa_people WHERE organization_id=? AND deleted_at IS NOT NULL AND json_type(data_json,'$._trashAt')='text' AND "+authGuard+" ORDER BY deleted_at DESC,id LIMIT 1001").bind(principal.organization.id,await sha256(token),principal.user.id,principal.organization.id).all();if(q.success!==true||!Array.isArray(q.results)||q.results.length>1000)throw Error("PERSON_READ_UNCONFIRMED");return json(200,{ok:true,organizationId:principal.organization.id,items:q.results});}catch{return json(503,{ok:false,code:"PERSON_READ_UNCONFIRMED"});}
+  try{const q=await env.SA_DB.prepare("SELECT id,json_extract(data_json,'$.name') AS title,updated_at AS updatedAt,deleted_at AS trashedAt,json_extract(data_json,'$._purgePending') AS purgePending FROM sa_people WHERE organization_id=? AND deleted_at IS NOT NULL AND json_type(data_json,'$._trashAt')='text' AND "+authGuard+" ORDER BY deleted_at DESC,id LIMIT 1001").bind(principal.organization.id,await sha256(token),principal.user.id,principal.organization.id).all();if(q.success!==true||!Array.isArray(q.results)||q.results.length>1000)throw Error("PERSON_READ_UNCONFIRMED");return json(200,{ok:true,organizationId:principal.organization.id,items:q.results});}catch{return json(503,{ok:false,code:"PERSON_READ_UNCONFIRMED"});}
  }
  let command;
  try{command=await readCommand(request);}catch{return json(400,{ok:false,code:"PERSON_COMMAND_INVALID"});}
@@ -68,7 +71,7 @@ export async function writePerson(ctx){
  try{
   if(["trash","restoreTrash"].includes(command?.action)){
    if(Object.keys(command).sort().join(",")!=="action,expectedUpdatedAt,id"||typeof command.id!=="string"||!command.id||command.id.length>128||!Number.isFinite(Date.parse(command.expectedUpdatedAt)))return json(400,{ok:false,code:"PERSON_COMMAND_INVALID"});
-   const deleting=command.action==="trash",now=new Date(Math.max(Date.now(),Date.parse(command.expectedUpdatedAt)+1)).toISOString(),auditId=crypto.randomUUID(),auth=[await sha256(token),actor,org],state=deleting?"deleted_at IS NULL AND json_type(data_json,'$._trashAt') IS NULL":"deleted_at IS NOT NULL AND json_type(data_json,'$._trashAt')='text'";
+   const deleting=command.action==="trash",now=new Date(Math.max(Date.now(),Date.parse(command.expectedUpdatedAt)+1)).toISOString(),auditId=crypto.randomUUID(),auth=[await sha256(token),actor,org],state=deleting?"deleted_at IS NULL AND json_type(data_json,'$._trashAt') IS NULL":"deleted_at IS NOT NULL AND json_type(data_json,'$._trashAt')='text' AND json_extract(data_json,'$._purgePending') IS NULL";
    const a=db.prepare(auditInsert+authGuard+" AND EXISTS(SELECT 1 FROM sa_people WHERE organization_id=? AND id=? AND updated_at=? AND status='nebedirba' AND "+state+")").bind(auditId,org,actor,"person."+command.action,command.id,...auth,org,command.id,command.expectedUpdatedAt);
    const w=db.prepare("UPDATE sa_people SET deleted_at=?,updated_at=?,data_json="+(deleting?"json_set(data_json,'$._trashAt',?)":"json_remove(data_json,'$._trashAt')")+" WHERE organization_id=? AND id=? AND updated_at=? AND status='nebedirba' AND "+state+" AND "+auditExists+" RETURNING id").bind(deleting?now:null,now,...(deleting?[now]:[]),org,command.id,command.expectedUpdatedAt,auditId,org,command.id);
    const out=await db.batch([a,w]);if(!Array.isArray(out)||out.length!==2||out.some(r=>r.success!==true))throw Error("PERSON_WRITE_UNCONFIRMED");if(out[0].meta?.changes===0&&out[1].meta?.changes===0)return json(409,{ok:false,code:"PERSON_CONFLICT"});if(out[0].meta?.changes!==1||out[1].results?.[0]?.id!==command.id)throw Error("PERSON_WRITE_UNCONFIRMED");return json(200,{ok:true,id:command.id});
@@ -80,15 +83,22 @@ export async function writePerson(ctx){
   try{p=preparePerson(command,people,crypto.randomUUID(),new Date().toISOString());}
   catch(e){const code=e instanceof Error?e.message:"PERSON_COMMAND_INVALID";return json(["PERSON_CONFLICT","PERSON_DUPLICATE_NAME","PERSON_DUPLICATE_CODE"].includes(code)?409:400,{ok:false,code:code.startsWith("PERSON_")?code:"PERSON_COMMAND_INVALID"});}
   if(p.action==="purge"){
-   const auditId=crypto.randomUUID(),auth=[await sha256(token),actor,org],audit=[auditId,org,p.id];
-   const statement=db.prepare(PERSON_SQL.purgeAudit).bind(auditId,org,actor,"person.purge",p.id,...auth,org,p.id,p.expectedUpdatedAt);
-   const write=db.prepare(PERSON_SQL.purge).bind(p.updatedAt,p.updatedAt,org,p.id,p.expectedUpdatedAt,...audit);
+   const auth=[await sha256(token),actor,org],target="p.organization_id=? AND p.id=? AND p.updated_at=? AND p.deleted_at IS NOT NULL AND json_type(p.data_json,'$._trashAt')='text' AND p.status='nebedirba' AND "+personPurgeGuard+" AND "+authGuard,args=[org,p.id,p.expectedUpdatedAt,...auth];
+   // Before touching R2, prevent restoration and require that no linked work or inventory references remain.
+   const media=avatarContext(env,corePreviewAllowed(request,env),coreProductionAllowed(request,env));if(!media)return json(503,{ok:false,code:"PERSON_PURGE_MEDIA_DISABLED"});
+   const claim=await db.prepare("UPDATE sa_people AS p SET data_json=json_set(data_json,'$._purgePending',1) WHERE "+target+" RETURNING id").bind(...args).first();
+   if(claim?.id!==p.id)return json(409,{ok:false,code:"PERSON_CONFLICT_OR_LINKED"});
+   const locked=target+" AND json_extract(p.data_json,'$._purgePending')=1",authorized=async()=>!!await db.prepare("SELECT p.id FROM sa_people p WHERE "+locked).bind(...args).first();
+   const hash=async b=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",b))).map(n=>n.toString(16).padStart(2,"0")).join("");
+   await writeAvatarObject({bucket:media.bucket,key:avatarKey(media.mode,org,p.id),input:{action:"purgePerson",bytes:new Uint8Array(0)},hash,authorized});
+   const auditId=crypto.randomUUID(),audit=[auditId,org,p.id];
+   const statement=db.prepare(auditInsert+authGuard+" AND EXISTS(SELECT 1 FROM sa_people p WHERE "+locked+")").bind(auditId,org,actor,"person.purge",p.id,...auth,...args);
    const lifecycle=personLifecycleStatements("purge",{org,person:p.id,actor,now:p.updatedAt,auditId});
-   const read=db.prepare(PERSON_SQL.readback).bind(org,p.id,p.updatedAt,...audit);
-   const out=await db.batch([statement,write,...lifecycle.map(s=>db.prepare(s.sql).bind(...s.args)),read]);
-   if(!Array.isArray(out)||out.length!==3+lifecycle.length||out.some(r=>r.success!==true))throw Error("PERSON_WRITE_UNCONFIRMED");
-   if(out[0].meta?.changes===0&&out[1].meta?.changes===0&&out.slice(2,-1).every(r=>r.meta?.changes===0))return json(409,{ok:false,code:"PERSON_CONFLICT_OR_LINKED"});
-   if(out[0].meta?.changes!==1||out[1].meta?.changes!==1||out.at(-1).results?.length!==1||out.at(-1).results[0].deleted_at!==p.updatedAt)throw Error("PERSON_WRITE_UNCONFIRMED");
+   const remove=db.prepare("DELETE FROM sa_people WHERE organization_id=? AND id=? AND updated_at=? AND deleted_at IS NOT NULL AND json_extract(data_json,'$._purgePending')=1 AND "+auditExists+" RETURNING id").bind(org,p.id,p.expectedUpdatedAt,...audit);
+   const out=await db.batch([statement,...lifecycle.map(s=>db.prepare(s.sql).bind(...s.args)),remove]);
+   if(!Array.isArray(out)||out.length!==2+lifecycle.length||out.some(r=>r.success!==true))throw Error("PERSON_WRITE_UNCONFIRMED");
+   if(out[0].meta?.changes===0&&out.slice(1).every(r=>r.meta?.changes===0))return json(409,{ok:false,code:"PERSON_CONFLICT_OR_LINKED"});
+   if(out[0].meta?.changes!==1||out.at(-1).results?.[0]?.id!==p.id)throw Error("PERSON_WRITE_UNCONFIRMED");
    return json(200,{ok:true,id:p.id,removed:true});
   }
   const auditId=crypto.randomUUID(),creating=p.action==="create",departure=linkedDeparture(previous,p),rehire=linkedRehire(previous,p),serialized=JSON.stringify(p.data),auth=[await sha256(token),actor,org];
