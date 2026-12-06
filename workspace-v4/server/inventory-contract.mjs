@@ -1,3 +1,4 @@
+import {inventoryIconIds} from "../src/lib/inventory-icon-catalog.mjs";
 // Explicit server-side commands; no request-supplied tenant, actor or storage key.
 export const inventoryId=v=>typeof v==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(v);
 const object=v=>!!v&&typeof v==="object"&&!Array.isArray(v);
@@ -5,7 +6,7 @@ const exact=(v,keys)=>object(v)&&Object.keys(v).sort().join(",")===[...keys].sor
 const text=(v,max,required=false)=>typeof v==="string"&&v.length<=max&&(!required||!!v.trim())&&!/[\x00-\x1f\x7f]/.test(v);
 const integer=(v,min,max)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
 export const inventoryKinds=["vehicle","supply","tool"];
-export const inventoryIcons=["package","car-front","wrench","spray-can","brush","trash-2","shield","droplets","fuel","hammer","shovel","boxes","circle-help"];
+export const inventoryIcons=inventoryIconIds;
 export function inventoryDate(v){if(typeof v!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(v)||!Number.isFinite(Date.parse(v))||new Date(v).toISOString().slice(0,10)!==v)return false;return true;}
 const optionalDate=v=>v===null||inventoryDate(v);
 const nullableId=v=>v===null||inventoryId(v);
