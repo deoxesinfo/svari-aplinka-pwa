@@ -343,5 +343,5 @@ input[type=checkbox]:checked::after{content:"";width:6px;height:11px;border:soli
 input[type=checkbox]:indeterminate::after{content:"";width:10px;height:2px;background:#fff;}
 input[type=checkbox]:focus-visible{outline:2px solid #206647;outline-offset:2px;}
 input[type=checkbox]:disabled{opacity:.55;cursor:not-allowed;}
-.sa-object-photo-date{border:1px solid var(--border);background:var(--background);border-radius:.5rem;}
+.sa-object-photo-date{border:1px solid color-mix(in oklch,var(--border) 70%,var(--muted-foreground));background:var(--background);border-radius:.5rem;}
 .sa-object-photo-date:focus-within{outline:2px solid var(--primary);outline-offset:1px;}

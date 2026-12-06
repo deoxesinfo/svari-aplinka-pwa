@@ -99,7 +99,7 @@ export async function objectPlanMedia(ctx:any){
  }
  if(r.headers.get("content-type")?.split(";")[0]!=="application/json")return fail(400,"PLAN_MEDIA_INVALID");
  let c;try{c=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await bounded(r,4096)));if(!c||Object.keys(c).sort().join(",")!=="action,addressId,confirmed,id"||!["trash","restore","purge"].includes(c.action)||c.confirmed!==true||!mediaId(c.addressId)||!mediaId(c.id))throw Error("INVALID");}catch{return fail(400,"PLAN_MEDIA_INVALID");}
- if(!await authorized(c.addressId,true,c.action!=="restore"))return fail(404,"NOT_FOUND");
+ if(!await authorized(c.addressId,c.action!=="restore",c.action!=="restore"))return fail(404,"NOT_FOUND");
  const k=keys(c.addressId,c.id),meta=await getMeta(c.addressId,c.id);if(!meta)return fail(404,"NOT_FOUND");
  if(c.action==="trash"){
   if(meta.row.state==="trash")return ok({id:c.id});
@@ -111,7 +111,7 @@ export async function objectPlanMedia(ctx:any){
  if(c.action==="restore"){
   if(!planCanRestore(meta.row))return fail(409,"PLAN_MEDIA_CONFLICT");
   await verify(c.addressId,meta.row,"full");await verify(c.addressId,meta.row,"thumb");
-  if(!await authorized(c.addressId,true))return fail(403,"PLAN_ACCESS_DENIED");
+  if(!await authorized(c.addressId))return fail(403,"PLAN_ACCESS_DENIED");
   const next=planMeta(meta.row,"active");if(!await bucket.put(k.meta,JSON.stringify(next),{onlyIf:{etagMatches:meta.object.etag},customMetadata:next}))return fail(409,"PLAN_MEDIA_CONFLICT");
   return ok({id:c.id});
  }

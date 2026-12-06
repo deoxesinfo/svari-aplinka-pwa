@@ -304,7 +304,7 @@ function PeoplePage(){
       text="Paskyra ir prisijungimas bus panaikinti, el. paštas atlaisvintas. Ankstesni darbai, nuotraukos ir darbo laikotarpių istorija išliks. Šio veiksmo atšaukti negalima."
       confirmLabel="Galutinai pašalinti" busy={busy} onConfirm={async()=>{if(!purging||busy)return;try{await mutate("people",{action:"purge",id:purging.id,expectedUpdatedAt:purging.updatedAt,confirmation:"PAŠALINTI"});setPurging(null);toast.success("Darbuotojas pašalintas; el. paštas atlaisvintas.");}catch{toast.error("Pašalinimas nepatvirtintas. Patikrinkite duomenis.");}}}/>
     <Confirm open={!!removeLinkId} onOpenChange={o=>!busy&&!o&&setRemoveLinkId(null)} title="Pašalinti skelbimo nuorodą?"
-      text="Bus pašalinta tik iš įmonės nuorodų sąrašo. Skelbimo svetainėje niekas nebus ištrinta."
+      text="Nuoroda bus perkelta į šiukšliadėžę, o priminimai sustabdyti. Skelbimo svetainėje niekas nebus ištrinta."
       busy={busy} onConfirm={async()=>{if(!removeLinkId||busy)return;try{await mutate("recruitmentLinks",{action:"delete",id:removeLinkId});setRemoveLinkId(null);toast.success("Nuoroda pašalinta");}catch{toast.error("Pašalinimas nepatvirtintas.");}}}/>
   </div>;
 }

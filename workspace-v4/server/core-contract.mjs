@@ -7,7 +7,7 @@ export const CORE_QUERIES=Object.freeze({
   "people": "SELECT id,data_json,status,updated_at,deleted_at FROM sa_people WHERE organization_id=? AND deleted_at IS NULL ORDER BY id LIMIT ?",
   "addresses": "SELECT id,data_json,status,updated_at,archived_at,deleted_at FROM sa_addresses WHERE organization_id=? AND deleted_at IS NULL ORDER BY id LIMIT ?",
   "jobs": "SELECT j.id,j.address_id,j.data_json,j.status,j.scheduled_date,j.updated_at,j.archived_at,j.deleted_at,a.person_id AS assigned_person_id FROM sa_jobs j LEFT JOIN sa_job_account_assignments a ON a.organization_id=j.organization_id AND a.job_id=j.id WHERE j.organization_id=? ORDER BY j.id LIMIT ?",
-  "recruitmentLinks": "SELECT id,data_json,created_at FROM sa_recruitment_links WHERE organization_id=? ORDER BY id LIMIT ?",
+  "recruitmentLinks": "SELECT id,data_json,created_at FROM sa_recruitment_links WHERE organization_id=? AND json_type(data_json,'$._trashedAt') IS NULL ORDER BY id LIMIT ?",
   "schedules": "SELECT id,address_id,person_id,recurrence,service_types,stair_days,yard_days,single_date,start_date,start_time,travel_mode,company_pass,pass_valid_until,notes,active,created_at,updated_at FROM sa_schedule_rules WHERE organization_id=? ORDER BY id LIMIT ?"
 });
 const fields={

@@ -42,7 +42,7 @@ function PlanGallery({org,addressId,archived}:{org:string;addressId:string;archi
   if(!files?.length||lock.current||archived)return;const inputs=Array.from(files);lock.current=true;setBusy(true);setError("");const release=holdPhoto();let n=0;
   try{for(const file of inputs){if(!alive.current)break;setProgress("Įkeliama "+(n+1)+" iš "+inputs.length+"…");const p=await processImage(file),id=crypto.randomUUID(),form=new FormData();form.append("full",p.full,"full.webp");form.append("thumb",p.thumb,"thumb.webp");form.append("meta",JSON.stringify({id,addressId,width:p.width,height:p.height}));const v=await request(org,endpoint,form);if(v.id!==id)throw Error("Plano nuotrauka nepatvirtinta");n++;}}
   catch(e){if(alive.current)setError("Įkelta "+n+" iš "+inputs.length+". "+(e instanceof Error?e.message:"Veiksmas nepatvirtintas."))}
-  finally{release();lock.current=false;if(alive.current){setBusy(false);setProgress("");setRev(v=>v+1)}}
+  finally{release();lock.current=false;if(alive.current){setBusy(false);setProgress("");setRev(v=>v+1);window.dispatchEvent(new Event("sa-photos-changed"));}}
  }
  async function remove(id:string){
   if(lock.current||archived||!await ask({title:"Perkelti plano nuotrauką į šiukšliadėžę?",text:"Nuotrauką galėsite atkurti į šio objekto planą.",confirmLabel:"Perkelti"}))return;

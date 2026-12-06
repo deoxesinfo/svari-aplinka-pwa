@@ -13,22 +13,34 @@ async function body(r){
 }
 export async function writeRecruitment(ctx){
  const r=ctx.request,e=ctx.env;
- if(r.method!=="POST")return json(405,{ok:false,code:"METHOD_NOT_ALLOWED"});
- if(!configuredAuthOrigin(r,e.SA_V4_ORIGIN)||!sameOriginPost(r))return json(403,{ok:false,code:"ORIGIN_DENIED"});
+ const u=new URL(r.url);if(!(r.method==="POST"&&!u.search||r.method==="GET"&&u.search==="?trash=1"))return json(405,{ok:false,code:"METHOD_NOT_ALLOWED"});
+ if(!configuredAuthOrigin(r,e.SA_V4_ORIGIN)||r.method==="POST"&&!sameOriginPost(r))return json(403,{ok:false,code:"ORIGIN_DENIED"});
  const token=cookieValue(r);if(!token)return json(401,{ok:false,code:"LOGIN_REQUIRED"});
  const access=await dispatch({...ctx,request:new Request(r.url,{method:"GET",headers:{cookie:r.headers.get("cookie")||""}})},"access");
  if(access.status!==200)return access;
  const p=await access.json();if(p.ok!==true||p.role!=="admin"||p.permissions?.people!=="edit"||typeof p.organization?.id!=="string"||typeof p.user?.id!=="string")return json(403,{ok:false,code:"LINK_ACCESS_DENIED"});
+ if(r.method==="GET"){
+  try{const q=await e.SA_DB.prepare("SELECT id,json_extract(data_json,'$.title') AS title,json_extract(data_json,'$._trashedAt') AS trashedAt FROM sa_recruitment_links WHERE organization_id=? AND json_type(data_json,'$._trashedAt')='text' AND "+auth+" ORDER BY trashedAt DESC,id LIMIT 1001").bind(p.organization.id,await sha256(token),p.user.id,p.organization.id).all();if(q.success!==true||!Array.isArray(q.results)||q.results.length>1000)throw Error("LINK_READ_UNCONFIRMED");return json(200,{ok:true,organizationId:p.organization.id,items:q.results});}catch{return json(503,{ok:false,code:"LINK_READ_UNCONFIRMED"});}
+ }
  let command;
  try{command=validateLinkCommand(await body(r));if(command.action==="create"){const u=new URL(command.data.url);if(u.protocol!=="https:"||u.username||u.password||!u.hostname)throw Error("LINK_URL_INVALID");command.data.url=u.href;}}catch{return json(400,{ok:false,code:"LINK_COMMAND_INVALID"});}
  const org=p.organization.id,actor=p.user.id,db=e.SA_DB,create=command.action==="create",id=create?crypto.randomUUID():command.id,log=crypto.randomUUID(),now=new Date().toISOString();
  try{
-  const guard=create?"NOT EXISTS(SELECT 1 FROM sa_recruitment_links WHERE id=?)":"EXISTS(SELECT 1 FROM sa_recruitment_links WHERE organization_id=? AND id=?)";
+  const state=command.action==="delete"?"json_type(data_json,'$._trashedAt') IS NULL":"json_type(data_json,'$._trashedAt')='text'";
+  const guard=create?"NOT EXISTS(SELECT 1 FROM sa_recruitment_links WHERE id=?)":"EXISTS(SELECT 1 FROM sa_recruitment_links WHERE organization_id=? AND id=? AND "+state+")";
   const a=db.prepare("INSERT INTO sa_activity_log(id,organization_id,actor_id,action,subject_type,subject_id,details_json) SELECT ?,?,?,?,'recruitment_link',?,'{}' WHERE "+auth+" AND "+guard).bind(log,org,actor,"recruitment."+command.action,id,await sha256(token),actor,org,...(create?[id]:[org,id]));
-  const w=create?db.prepare("INSERT INTO sa_recruitment_links(id,organization_id,data_json,created_at) SELECT ?,?,?,? WHERE "+audit).bind(id,org,JSON.stringify(command.data),now,log,org,id):db.prepare("DELETE FROM sa_recruitment_links WHERE organization_id=? AND id=? AND "+audit).bind(org,id,log,org,id);
-  const out=await db.batch([a,w]);
-  if(!Array.isArray(out)||out.length!==2||out.some(x=>x.success!==true))throw Error("LINK_WRITE_UNCONFIRMED");
-  const x=out[0].meta?.changes,y=out[1].meta?.changes;
+  const auditArgs=[log,org,id];
+  const scoped="organization_id=? AND id=? AND "+state+" AND "+audit;
+  let statements,wIndex;
+  if(create){statements=[a,db.prepare("INSERT INTO sa_recruitment_links(id,organization_id,data_json,created_at) SELECT ?,?,?,? WHERE "+audit).bind(id,org,JSON.stringify(command.data),now,...auditArgs)];wIndex=1;}
+  else if(command.action==="delete"){
+   statements=[a,db.prepare("UPDATE sa_recruitment_links SET data_json=json_set(data_json,'$._trashedAt',?,'$._trashEnabledUsers',json((SELECT json_group_array(user_id) FROM sa_ad_reminders WHERE organization_id=? AND link_id=? AND enabled=1))) WHERE "+scoped).bind(now,org,id,org,id,...auditArgs),db.prepare("UPDATE sa_ad_reminders SET enabled=0 WHERE organization_id=? AND link_id=? AND "+audit).bind(org,id,...auditArgs)];wIndex=1;
+  }else if(command.action==="restore"){
+   statements=[a,db.prepare("UPDATE sa_ad_reminders SET enabled=1 WHERE organization_id=? AND link_id=? AND user_id IN (SELECT j.value FROM sa_recruitment_links l JOIN json_each(l.data_json,'$._trashEnabledUsers') j WHERE l.organization_id=? AND l.id=? AND json_type(l.data_json,'$._trashedAt')='text') AND "+audit).bind(org,id,org,id,...auditArgs),db.prepare("UPDATE sa_recruitment_links SET data_json=json_remove(data_json,'$._trashedAt','$._trashEnabledUsers') WHERE "+scoped).bind(org,id,...auditArgs)];wIndex=2;
+  }else{statements=[a,db.prepare("DELETE FROM sa_recruitment_links WHERE "+scoped).bind(org,id,...auditArgs)];wIndex=1;}
+  const out=await db.batch(statements);
+  if(!Array.isArray(out)||out.length!==statements.length||out.some(x=>x.success!==true))throw Error("LINK_WRITE_UNCONFIRMED");
+  const x=out[0].meta?.changes,y=out[wIndex].meta?.changes;
   if(x===0&&y===0)return json(409,{ok:false,code:"LINK_CONFLICT"});
   if(x!==1||y!==1)throw Error("LINK_WRITE_UNCONFIRMED");
   return json(create?201:200,{ok:true,id,...(create?{item:{id,...command.data,createdAt:now}}:{})});
