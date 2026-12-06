@@ -182,7 +182,7 @@ function AccountShell({ children }: { children: ReactNode }) {
           <span className="text-sm font-bold">Švari Aplinka</span>
           <span className="hidden text-sm text-muted-foreground sm:inline">· Darbų valdymas</span>{previewIndicator(location.hostname)&&<span className="text-xs font-bold text-primary">TEST</span>}<div className="ml-auto"><ReleaseBell state={releaseNotice} unreadMessages={unread}/></div>
         </header>
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-5 sm:px-6 lg:pb-10 lg:pt-8">
+        <main className="relative mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-5 sm:px-6 lg:pb-10 lg:pt-8">
           {blocked ? <section className="card-surface mx-auto max-w-xl space-y-3 p-6" role="alert">
             <h1 className="text-xl font-semibold">Šiai funkcijai prieiga nesuteikta</h1>
             <p className="text-sm text-muted-foreground">Administratorius gali pakeisti tavo paskyros leidimus. Šis puslapis ir jo duomenys nepasiekiami.</p>
