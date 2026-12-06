@@ -12,7 +12,7 @@ export function planKeys(mode,org,address,id){
 }
 const hex=v=>typeof v==="string"&&/^[a-f0-9]{64}$/.test(v);
 export function parsePlanMeta(id,m){
- if(!mediaId(id)||!m||!["pending","active","purge_pending"].includes(m.state)||!hex(m.fullHash)||!hex(m.thumbHash)||typeof m.createdAt!=="string"||!Number.isFinite(Date.parse(m.createdAt)))throw Error("PLAN_META_INVALID");
+ if(!mediaId(id)||!m||!["pending","active","purge_pending","deleted"].includes(m.state)||!hex(m.fullHash)||!hex(m.thumbHash)||typeof m.createdAt!=="string"||!Number.isFinite(Date.parse(m.createdAt)))throw Error("PLAN_META_INVALID");
  const width=Number(m.width),height=Number(m.height),byteSize=Number(m.byteSize),thumbByteSize=Number(m.thumbByteSize);
  if(![width,height,byteSize,thumbByteSize].every(Number.isSafeInteger)||width<1||height<1||byteSize<1||byteSize>limits.full||thumbByteSize<1||thumbByteSize>limits.thumb)throw Error("PLAN_META_INVALID");
  return {id,state:m.state,width,height,byteSize,thumbByteSize,createdAt:m.createdAt,fullHash:m.fullHash,thumbHash:m.thumbHash};
