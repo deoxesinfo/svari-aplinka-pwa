@@ -17,7 +17,7 @@ function fixture(){
  }
  const db={prepare(q){return {bind(...args){const stmt=sql.prepare(q);return {first:async()=>stmt.get(...args),all:async()=>({success:true,results:stmt.all(...args)}),run:()=>({success:true,results:stmt.all(...args)})};}};},async batch(stmts){sql.exec("BEGIN");try{const result=stmts.map(s=>s.run());sql.exec("COMMIT");return result;}catch(e){sql.exec("ROLLBACK");throw e;}}};
  const objects=new Set([org,id(2)].flatMap(o=>["full","thumb"].map(v=>inventoryPhotoKey("test",o,item,id(6),v))));
- const media={mode:"test",bucket:{delete:async k=>objects.delete(k),head:async k=>objects.has(k)?{}:null}};
+ const media={mode:"test",bucket:{delete:async keys=>{for(const k of keys)objects.delete(k);},list:async ({prefix})=>({objects:[...objects].filter(k=>k.startsWith(prefix)),truncated:false})}};
  const input={db,org,id:item,revision:1,guard:"1",auth:[],media,authorize:async()=>true};
  return {sql,objects,input};
 }
@@ -44,7 +44,7 @@ test("pending upload and disabled storage fail before deletion; R2 failure leave
  assert.equal((await purgeArchivedInventory(input)).code,"INVENTORY_UPLOAD_PENDING");
  sql.prepare("UPDATE sa_inventory_media SET state='active' WHERE organization_id=?").run(org);
  assert.equal((await purgeArchivedInventory({...input,media:null})).code,"INVENTORY_PURGE_MEDIA_DISABLED");
- const broken={...input.media,bucket:{delete:async()=>{throw Error("R2");},head:async()=>null}};
+ const broken={...input.media,bucket:{delete:async()=>{throw Error("R2");},list:async()=>({objects:[],truncated:false})}};
  await assert.rejects(purgeArchivedInventory({...input,media:broken}),/R2/);
  assert.equal(sql.prepare("SELECT json_extract(details_json,'$._archivePurgePending') n FROM sa_inventory_items WHERE organization_id=?").get(org).n,1);
  assert.equal(objects.size,4);
