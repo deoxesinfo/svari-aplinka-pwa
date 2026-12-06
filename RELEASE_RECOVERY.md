@@ -25,10 +25,10 @@ This is operational guidance, not an authorization or executable deployment. Thi
   "productionBaselineDeployment": "d9e3703a-76c2-43ed-bc49-664278b5ed56",
   "resourceId": "2d9a6a68-fe82-4ead-955e-a181f46c562c",
   "testPlan": {"id":"99eac448-38d9-4e35-81db-e372e8f4fb70","hash":"42831e2f8eb0d7fa57ca023cc3a3d928fde57a07d2948d3500b3fd7c67fdc5d6","expiresAt":"2026-12-06T13:30:07.399326+00:00"},
-  "stage":"TEST_AWAITING_OWNER_APPROVAL",
-  "previewDeploymentId":null,
+  "stage":"TEST_BUILD_QUEUED",
+  "previewDeploymentId":"ae90396a-ca92-4c00-b5bd-287517d2a98a",
   "tests":"NOT_RUN",
-  "next":"Verify current ledger; obtain exact owner MASTER TEST approval before executing."
+  "next":"Verify existing TEST deployment; do not create another build. Stop before LIVE."
 }
 ```
 
