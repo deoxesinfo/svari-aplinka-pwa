@@ -309,3 +309,15 @@ main .sa-page-loading{position:absolute;inset:0 0 max(4.5rem,env(safe-area-inset
  [role="dialog"],[role="alertdialog"],[data-sa-modal-panel]{overscroll-behavior:contain;}
  .sa-confirm-panel{width:calc(100% - 2rem);max-width:32rem;}
 }
+
+/* V4.5.35: equal-height entrance inputs and iOS-safe contained native dates. */
+.sa-address-entrance-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 2.5rem;gap:.5rem;align-items:center;min-width:0;}
+.sa-address-entrance-row input,.sa-address-entrance-row select{box-sizing:border-box;width:100%;height:44px;min-height:44px;min-width:0;max-width:100%;padding-inline:.5rem;}
+.sa-address-dates{grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;width:100%;align-items:end;}
+.sa-address-date-field{position:relative;min-width:0;width:100%;height:44px;overflow:hidden;border-radius:.375rem;}
+.sa-address-dates .sa-address-date-field input[type=date]{position:absolute;inset:0;box-sizing:border-box;width:100%;min-width:0;max-width:100%;height:100%;min-height:44px;appearance:none;-webkit-appearance:none;padding:0 .375rem 0 1.65rem;overflow:hidden;}
+.sa-address-date-icon{position:absolute;z-index:1;left:.375rem;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--muted-foreground);}
+.sa-address-date-placeholder{position:absolute;z-index:1;left:1.65rem;right:.25rem;top:50%;transform:translateY(-50%);pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.75rem;color:var(--muted-foreground);}
+.sa-address-date-field input[data-empty=true]::-webkit-datetime-edit{opacity:0;}
+.sa-address-date-field input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;margin:0;}
+@media(max-width:300px){.sa-address-dates{grid-template-columns:minmax(0,1fr);}.sa-address-entrance-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 2rem;}}
