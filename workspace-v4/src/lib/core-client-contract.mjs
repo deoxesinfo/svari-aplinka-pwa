@@ -22,6 +22,7 @@ export function confirmMutation(kind,command,value){
  if(value?.ok!==true)throw Error("CORE_MUTATION_UNCONFIRMED");
  const item=kind==="people"?value.person:kind==="schedules"?value.schedule:value.item;
  if(kind==="people"&&["trash","restoreTrash"].includes(command.action)){if(value.id!==command.id)throw Error("CORE_MUTATION_UNCONFIRMED");return value;}
+ if(["addresses","jobs"].includes(kind)&&command.action==="purge"){if(value.id!==command.id||value.removed!==true)throw Error("CORE_MUTATION_UNCONFIRMED");return value;}
  if(kind==="people"&&command.action==="purge"){if(value.id!==command.id||value.removed!==true)throw Error("CORE_MUTATION_UNCONFIRMED");return value;}
  if(kind==="recruitmentLinks"&&["delete","restore","purge"].includes(command.action)){if(value.id!==command.id)throw Error("CORE_MUTATION_UNCONFIRMED");return value;}
  if(!validId(item?.id)||command.action!=="create"&&item.id!==command.id)throw Error("CORE_MUTATION_UNCONFIRMED");
