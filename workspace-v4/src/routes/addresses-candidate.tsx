@@ -53,7 +53,7 @@ function Addresses(){
    const a=remove;if(!a||busy)return;
    try{
      await mutate("addresses",{action:"delete",id:a.id,expectedUpdatedAt:a.updatedAt});
-     toast.success("Adresas pažymėtas ištrintu. Susiję duomenys išsaugoti.");
+     toast.success("Adresas perkeltas į šiukšliadėžę. Susiję duomenys išsaugoti.");
      setRemove(null);
    }catch(e){toast.error(e instanceof Error?e.message:"Tik administratorius gali ištrinti adresą")}
 

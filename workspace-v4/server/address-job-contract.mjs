@@ -74,11 +74,11 @@ function jobDraft(input,previous,addresses,people){
  return {addressId:address.id,type,worker:person?.name||"",assignedPersonId:person?.id,managerId:manager?.id,date,priority,instructions:txt(input.instructions,8000)||address.instructions||"",status:nextStatus,notes:txt(input.notes,8000)};
 }
 export function prepareAddress(cmd,addresses,id,now,today){
- assertCommand(cmd,["create","update","archive","restore","delete"]);
+ assertCommand(cmd,["create","update","archive","restore","delete","restoreDeleted"]);
  if(!Array.isArray(addresses)||!day(today))throw Error("CORE_STATE_INVALID");
  const create=cmd.action==="create",previous=create?null:addresses.find(a=>a.id===cmd.id);
  if(!create)checkRevision(previous,cmd);
- if(!create&&previous.deletedAt)throw Error("ADDRESS_DELETED");
+ if(!create&&Boolean(previous.deletedAt)!==(cmd.action==="restoreDeleted"))throw Error("ADDRESS_DELETED");
  const updatedAt=timeOf(now,previous);
  let a,cascade=null;
  if(create||cmd.action==="update"){
@@ -94,8 +94,12 @@ export function prepareAddress(cmd,addresses,id,now,today){
   if(!previous.archivedAt)throw Error("ADDRESS_STATE_INVALID");
   a={...previous,status:previous.preArchiveStatus||"aktyvus",archivedAt:undefined,preArchiveStatus:undefined};
   cascade={mode:"restore",at:updatedAt,archiveAt:previous.archivedAt,today};
+ }else if(cmd.action==="restoreDeleted"){
+  const old=previous.preDeleteStatus??(previous.archivedAt?"sustabdytas":previous.preArchiveStatus??"sustabdytas");
+  a={...previous,status:old,deletedAt:undefined,preDeleteStatus:undefined};
+  if(!previous.archivedAt&&["aktyvus","naujas"].includes(old))cascade={mode:"restore",at:updatedAt,archiveAt:previous.deletedAt,today};
  }else{
-  a={...previous,status:"sustabdytas",deletedAt:updatedAt};
+  a={...previous,status:"sustabdytas",preDeleteStatus:previous.status,deletedAt:updatedAt};
   cascade={mode:"suspend",at:updatedAt,today};
  }
  if(typeof a.id!=="string"||!a.id||create&&addresses.some(x=>x.id===a.id))throw Error("CORE_ID_INVALID");

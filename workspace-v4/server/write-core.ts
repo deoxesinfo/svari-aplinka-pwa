@@ -20,13 +20,17 @@ async function readCommand(request){
 export async function writeCore(ctx,entity){
  const request=ctx.request,env=ctx.env;
  if(!["addresses","jobs"].includes(entity))return json(404,{ok:false,code:"NOT_FOUND"});
- if(request.method!=="POST")return json(405,{ok:false,code:"METHOD_NOT_ALLOWED"});
- if(!configuredAuthOrigin(request,env.SA_V4_ORIGIN)||!sameOriginPost(request))return json(403,{ok:false,code:"ORIGIN_DENIED"});
+ const u=new URL(request.url);if(!(request.method==="POST"&&!u.search||request.method==="GET"&&entity==="addresses"&&u.search==="?trash=1"))return json(405,{ok:false,code:"METHOD_NOT_ALLOWED"});
+ if(!configuredAuthOrigin(request,env.SA_V4_ORIGIN)||request.method==="POST"&&!sameOriginPost(request))return json(403,{ok:false,code:"ORIGIN_DENIED"});
  const token=cookieValue(request);if(!token)return json(401,{ok:false,code:"LOGIN_REQUIRED"});
  const access=await dispatch({...ctx,request:new Request(request.url,{method:"GET",headers:{cookie:request.headers.get("cookie")||""}})},"access");
  if(access.status!==200)return access;
  const principal=await access.json();
  if(principal.ok!==true||typeof principal.organization?.id!=="string"||typeof principal.user?.id!=="string")return json(403,{ok:false,code:"CORE_ACCESS_DENIED"});
+ if(request.method==="GET"){
+  if(principal.role!=="admin"||principal.permissions?.addresses!=="edit")return json(403,{ok:false,code:"CORE_ACCESS_DENIED"});
+  try{const q=await env.SA_DB.prepare("SELECT id,data_json,status,updated_at,archived_at,deleted_at FROM sa_addresses WHERE organization_id=? AND deleted_at IS NOT NULL AND EXISTS(SELECT 1 FROM ("+CURRENT_ACCESS_SQL+") a WHERE a.organizationId=? AND a.userId=? AND a.role='admin') ORDER BY deleted_at DESC,id LIMIT 1001").bind(principal.organization.id,await sha256(token),principal.organization.id,principal.user.id).all();if(q.success!==true||!Array.isArray(q.results)||q.results.length>1000)throw Error("CORE_READ_UNCONFIRMED");return json(200,{ok:true,organizationId:principal.organization.id,items:q.results.map(r=>rowOf("addresses",r))});}catch{return json(503,{ok:false,code:"CORE_READ_UNCONFIRMED"});}
+ }
  let command;
  try{command=await readCommand(request);}catch{return json(400,{ok:false,code:"CORE_COMMAND_INVALID"});}
  const manager=principal.role==="manager",admin=principal.role==="admin"&&["people","addresses","jobs","calendar"].every(k=>principal.permissions?.[k]==="edit");

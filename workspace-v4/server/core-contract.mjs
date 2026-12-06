@@ -49,7 +49,8 @@ const fields={
     "isPriority",
     "serviceStartedAt",
     "serviceEndedAt",
-    "preArchiveStatus"
+    "preArchiveStatus",
+    "preDeleteStatus"
   ],
   "jobs": [
     "type",
