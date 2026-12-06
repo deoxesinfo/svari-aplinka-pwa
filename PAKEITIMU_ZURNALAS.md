@@ -4,6 +4,13 @@
 > **Atnaujinama po kiekvienos patvirtintos funkcijos ar pataisos.**  
 > Pilna chronologija pateikta programėlėje **Meniu → Pakeitimai** ir versijuojama faile [src/lib/changelog.ts](./src/lib/changelog.ts). GitHub komitai yra techninės istorijos šaltinis.
 
+## V4.5.35 · 2026-12-06 · kandidatas
+
+- Individualios laiptinės ir kodai visiems valymo tipams, automatinis skaičius; ankstesni bendri kodai išsaugomi.
+- Vienodo aukščio laiptinių laukai ir į modalą telpančios datos.
+- Esamas galerijos nuotraukas galima pažymėti objekto planu; peržiūra objekto informacijoje, be R2 dubliavimo.
+- Papildomi adreso JSON laukai; D1 SQL migracijos nereikia. Išlaikyta esama administratoriaus prieiga.
+
 ## V4.5.34 · 2026-12-06 · kandidatas
 
 - Sinchronizuoti neperskaitytų žinučių skaitikliai ir atskirti gautų bei išsiųstų pokalbių atsakymai.
