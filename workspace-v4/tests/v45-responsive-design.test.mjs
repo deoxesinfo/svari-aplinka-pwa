@@ -13,14 +13,13 @@ test("V4.5 blank entrance selection is not silently coerced; zero and 1–10 val
  assert.deepEqual(entranceOptions(15),[0,1,2,3,4,5,6,7,8,9,10,15]);
  assert.deepEqual(entranceFieldsForSave("abu","15","abc",{entrances:15}),{entrances:15,accessCode:"abc"});
 });
-test("territory disables inputs, keeps existing saved data and initializes new addresses without stairs",()=>{
- assert.deepEqual(entranceFieldsForSave("teritorija","","unused",undefined),{entrances:0,accessCode:""});
+test("V4.5.35 all cleaning types share editable entrance rows; legacy helper remains compatible",()=>{
  assert.deepEqual(entranceFieldsForSave("teritorija","","draft",{entrances:3,accessCode:"existing"}),{entrances:3,accessCode:"existing"});
  const f=read("../src/components/app/forms.tsx");
- assert.match(f,/disabled=\{v\.type==="teritorija"\}/);
- assert.match(f,/"Netaikoma":"Pasirinkti"/);
+ assert.doesNotMatch(f,/disabled=\{v\.type==="teritorija"\}/);
+ assert.match(f,/Pridėti laiptinę/);
  assert.match(f,/className="sa-address-pair sa-address-dates"/);
- assert.match(f,/entranceFieldsForSave\(v\.type,entranceChoice/);
+ assert.match(f,/normalizeEntranceDetails\(rows\)/);
  assert.match(read("../src/lib/types.ts"),/teritorija: "Teritorija"/);
 });
 test("responsive date pairs and storage meters use width-safe layout and truthful unknown-state labels",()=>{
