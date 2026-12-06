@@ -386,6 +386,8 @@ test('core preview gate cannot be used on production or alternate origins',async
 });
 
 check('staged account management creates linked pending identity, minimal access and revokes sessions on lifecycle changes',async f=>{
+ // Match the deployed inventory extension without changing production migration files.
+ f.db.exec(readFileSync('research/sa-inventory-v1/0015-candidate.sql','utf8'));
  const login=await attempt(f);assert.equal(login.status,200);const cookie=login.headers.get('set-cookie').split(';')[0];
  const req=(data,c=cookie,host=origin)=>accountAdmin({request:new Request(host+'/api/workspace/accounts',{method:data===undefined?'GET':'POST',headers:{...(c?{cookie:c}:{}),...(data===undefined?{}:{origin:host,'content-type':'application/json'})},...(data===undefined?{}:{body:JSON.stringify(data)})}),env:{...f.env,...envCfg}});
  const pr=(data,host=origin,override={})=>writePerson({request:new Request(host+'/api/workspace/people',{method:'POST',headers:{cookie,origin:host,'content-type':'application/json'},body:JSON.stringify(data)}),env:{...f.env,...envCfg,...override}});
