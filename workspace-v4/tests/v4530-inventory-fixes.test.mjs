@@ -11,7 +11,7 @@ function fixture(){
  sql.exec(readFileSync(new URL("../../research/sa-inventory-v1/0015-candidate.sql",import.meta.url),"utf8"));
  for(const o of [org,id(2)]){
  sql.prepare("INSERT INTO sa_organizations VALUES(?)").run(o);
- sql.prepare("INSERT INTO sa_inventory_items(organization_id,id,kind,name,unit,quantity_milli,status,details_json,created_at,updated_at,archived_at) VALUES(?,?,'vehicle','Caddy','vnt.',1000,'inactive','{}','old','old','old')").run(o,item);
+ sql.prepare("INSERT INTO sa_inventory_items(organization_id,id,kind,name,unit,quantity_milli,status,details_json,created_at,updated_at,archived_at) VALUES(?,?,'vehicle','Caddy','vnt.',1000,'inactive','{"_trashAt":"old"}','old','old','old')").run(o,item);
  sql.prepare("INSERT INTO sa_inventory_fuel(organization_id,id,vehicle_id,actor_id,filled_on,liters_milli,cents,created_at) VALUES(?,?,?,?,?,1000,100,'now')").run(o,id(4),item,id(5),"2026-12-06");
  sql.prepare("INSERT INTO sa_inventory_media(organization_id,id,item_id,purpose,fuel_id,mime_type,bytes,thumb_bytes,full_sha256,state,created_at) VALUES(?,?,?,'fuel_receipt',?,'image/webp',1,1,?,'active','now')").run(o,id(6),item,id(4),"a".repeat(64));
  }
