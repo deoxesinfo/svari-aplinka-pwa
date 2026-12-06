@@ -285,3 +285,13 @@ body{font-size:calc(1rem * var(--sa-text-scale,1));}
 .sa-gallery-photo-check>input:checked{background:#206647;border-color:#206647}
 .sa-gallery-photo-check>input:checked::after{content:"";width:6px;height:11px;border:solid white;border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg)}
 .sa-gallery-photo-check>input:focus-visible{outline:2px solid #206647;outline-offset:2px}.sa-gallery-photo-check>input:disabled{opacity:.55;cursor:not-allowed}
+
+/* Shared full-page loading center, excluding persistent mobile navigation. */
+.sa-page-loading{display:grid;place-items:center;min-height:calc(100dvh - 13rem);}
+main:has(.sa-page-loading){min-height:calc(100dvh - 3.5rem);}
+main .sa-page-loading{position:absolute;inset:0 0 max(4.5rem,env(safe-area-inset-bottom));min-height:0;pointer-events:none;}
+@media (min-width:1024px){main:has(.sa-page-loading){min-height:100dvh;}main .sa-page-loading{bottom:0;}}
+/* Safari month control must not exceed its grid cell or overlap the adjacent select. */
+.sa-fuel-month input{box-sizing:border-box;min-width:0;max-width:100%;margin:0;}
+.sa-fuel-month input::-webkit-date-and-time-value{text-align:left;min-width:0;}
+.sa-fuel-month input::-webkit-datetime-edit{min-width:0;max-width:100%;overflow:hidden;}
