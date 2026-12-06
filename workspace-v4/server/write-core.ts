@@ -39,6 +39,15 @@ export async function writeCore(ctx,entity){
   let plan;
   try{plan=entity==="addresses"?prepareAddress(command,state.addresses,crypto.randomUUID(),now,overviewDate(new Date(now))):prepareJob(command,state,crypto.randomUUID(),now,{id:actor,displayName:principal.user.displayName,role:principal.role});}
   catch(e){const code=e instanceof Error?e.message:"CORE_COMMAND_INVALID";return json(code==="CORE_CONFLICT"?409:400,{ok:false,code:/^(CORE_|JOB_|ADDRESS_)[A-Z_]+$/.test(code)?code:"CORE_COMMAND_INVALID"});}
+  if(entity==="addresses"&&["create","update"].includes(command.action)&&command.data.planPhotoIds!==undefined){
+   const old=state.addresses.find(x=>x.id===plan.record.id)?.planPhotoIds??[];
+   const added=(plan.record.planPhotoIds??[]).filter(id=>!old.includes(id));
+   if(added.length){
+    const marks=added.map(()=>"?").join(",");
+    const result=await db.prepare("SELECT m.id FROM sa_photo_metadata m JOIN sa_v4_media_uploads i ON i.id=m.id AND i.organization_id=m.organization_id AND i.address_id=m.address_id AND i.job_id=m.job_id AND i.user_id=m.uploaded_by AND i.state='committed' WHERE m.organization_id=? AND m.address_id=? AND m.trashed_at IS NULL AND m.purged_at IS NULL AND m.id IN ("+marks+")").bind(org,plan.record.id,...added).all();
+    if(result.success!==true||result.results.length!==added.length)return json(400,{ok:false,code:"ADDRESS_PLAN_PHOTOS_INVALID"});
+   }
+  }
   const batch=buildWriteBatch(plan,{org,actor,sessionHash,auditId:crypto.randomUUID(),state,principal},CURRENT_ACCESS_SQL);
   const results=await db.batch(batch.map(s=>db.prepare(s.sql).bind(...s.args)));
   const confirmed=validateWriteResults(batch,results);
