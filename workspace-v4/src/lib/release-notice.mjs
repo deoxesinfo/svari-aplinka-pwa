@@ -144,6 +144,15 @@ const history=[
       "Laiptinių numeriai ir individualūs kodai visiems valymo tipams, ankstesni bendri kodai išsaugomi.",
       "Sulyginti laiptinių ir aptarnavimo datų laukai, objekto planai rodomi iš esamų nuotraukų."
     ]
+  },
+  {
+    "version": "V4.5.36",
+    "date": "2026-12-06",
+    "title": "Atskiras objekto planas ir patogesnės nuotraukos",
+    "details": [
+      "Objekto planai įkeliami tiesiai į atskirą kortelę, nepriskiriant darbo nuotraukų.",
+      "Pašalintas dubliuotas nuotraukų istorijos blokas. Adreso nuotraukoms – kompaktiški žymų ir datų filtrai, pažymėtų nuotraukų perkėlimas į šiukšliadėžę."
+    ]
   }
 ];
 export const RELEASE_HISTORY=Object.freeze(history.map(n=>Object.freeze({...n,details:Object.freeze(n.details)})));
