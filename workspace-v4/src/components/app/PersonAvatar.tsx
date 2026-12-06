@@ -10,7 +10,7 @@ export async function savePersonAvatar(id:string,draft:Exclude<AvatarDraft,null>
  const c=new AbortController(),timer=setTimeout(()=>c.abort(),30000);
  try{
  const r=await fetch(path(id),{method:"POST",body:draft==="remove"?JSON.stringify({action:"remove"}):draft,headers:{"content-type":draft==="remove"?"application/json":"image/webp"},credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",signal:c.signal});
- const v=await r.json();if(!r.ok||v?.ok!==true||v.personId!==id||v.removed!==(draft==="remove"))throw Error("AVATAR_UNCONFIRMED");
+ const v=await r.json();if(!r.ok||v?.ok!==true||v.personId!==id||v.removed!==(draft==="remove"))throw Error(v?.code==="AVATAR_TRASH_FIRST"?"Pirmiausia atkurkite arba galutinai pašalinkite ankstesnę profilio nuotrauką šiukšliadėžėje.":"AVATAR_UNCONFIRMED");window.dispatchEvent(new Event("sa-photos-changed"));
  }finally{clearTimeout(timer);}
 }
 function useAvatar(id:string,revision:number){

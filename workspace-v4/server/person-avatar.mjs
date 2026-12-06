@@ -22,29 +22,44 @@ export async function readAvatarBody(request){
  const r=request.body.getReader(),buffer=new Uint8Array(max);let n=0;
  try{for(;;){const {done,value}=await r.read();if(done)break;if(n+value.length>max){await r.cancel();throw Error("AVATAR_SIZE_INVALID");}buffer.set(value,n);n+=value.length;}}finally{r.releaseLock();}
  const bytes=buffer.slice(0,n);
- if(remove){if(new TextDecoder().decode(bytes)!=='{"action":"remove"}')throw Error("AVATAR_FORMAT_INVALID");return {remove:true,bytes:new Uint8Array(0)};}
+ if(remove){const raw=new TextDecoder().decode(bytes);if(raw==='{"action":"remove"}')return {remove:true,bytes:new Uint8Array(0)};if(raw==='{"action":"restore","confirmed":true}')return {action:"restore",bytes:new Uint8Array(0)};if(raw==='{"action":"purge","confirmed":true}')return {action:"purge",bytes:new Uint8Array(0)};throw Error("AVATAR_FORMAT_INVALID");}
  inspectImage(bytes,"image/webp","thumb");return {remove:false,bytes};
 }
-export async function verifiedAvatar(bucket,key,hash){
+export async function verifiedAvatar(bucket,key,hash,trash=false){
  const object=await bucket.get(key);
  if(!object)return null;
  if(object.size===0&&object.customMetadata?.removed==="true")return null;
+ if(Boolean(object.customMetadata?.trashedAt)!==trash)return null;
  if(object.httpMetadata?.contentType!=="image/webp"||object.size<20||object.size>limits.thumb||typeof object.arrayBuffer!=="function")throw Error("AVATAR_STORAGE_INVALID");
  const bytes=new Uint8Array(await object.arrayBuffer());
  if(bytes.length!==object.size||await hash(bytes)!==object.customMetadata?.sha256)throw Error("AVATAR_STORAGE_INVALID");
  inspectImage(bytes,"image/webp","thumb");return bytes;
 }
+// Every explicit deletion is recoverable; only purge erases bytes. A zero-byte
+// immutable-key fence prevents an already-running conditional upload from resurrecting them.
 export async function writeAvatarObject({bucket,key,input,hash,authorized}){
- // Conditional replacement retains only one image. Removal overwrites it with a zero-byte private tombstone.
- const previous=await bucket.get(key);
- const digest=await hash(input.bytes);
+ const previous=await bucket.get(key),action=input.action??(input.remove?"trash":"upload");
+ const trashed=Boolean(previous?.customMetadata?.trashedAt),absent=!previous||previous.size===0&&previous.customMetadata?.removed==="true";
+ if(!await authorized())throw Error("AVATAR_ACCESS_DENIED");
+ if(action==="trash"&&(absent||trashed))return {removed:true};
+ if(action==="upload"&&trashed)throw Error("AVATAR_TRASH_FIRST");
+ if(action==="restore"&&!trashed||action==="purge"&&!trashed)throw Error("AVATAR_CONFLICT");
+ let bytes=input.bytes,metadata;
+ if(action==="trash"||action==="restore"){
+  bytes=await verifiedAvatar(bucket,key,hash,action==="restore");
+  if(!bytes||!previous||bytes.length!==previous.size||await hash(bytes)!==previous.customMetadata?.sha256)throw Error("AVATAR_CONFLICT");
+  metadata={sha256:await hash(bytes),...(action==="trash"?{trashedAt:new Date().toISOString()}:{})};
+ }else if(action==="purge"||action==="purgePerson"){bytes=new Uint8Array(0);metadata={removed:"true"};}
+ else if(action==="upload")metadata={sha256:await hash(bytes)};
+ else throw Error("AVATAR_CONFLICT");
+ const digest=await hash(bytes),erased=metadata.removed==="true";
  if(!await authorized())throw Error("AVATAR_ACCESS_DENIED");
  const onlyIf=new Headers(previous?{"If-Match":previous.httpEtag??'"'+previous.etag+'"'}:{"If-None-Match":"*"});
- const result=await bucket.put(key,input.bytes,{onlyIf,httpMetadata:{contentType:input.remove?"application/octet-stream":"image/webp",cacheControl:"private, no-store"},customMetadata:input.remove?{removed:"true"}:{sha256:digest},sha256:digest});
+ const result=await bucket.put(key,bytes,{onlyIf,httpMetadata:{contentType:erased?"application/octet-stream":"image/webp",cacheControl:"private, no-store"},customMetadata:metadata,sha256:digest});
  if(!result)throw Error("AVATAR_CONFLICT");
  const saved=await bucket.get(key);
- if(!saved||saved.etag!==result.etag||saved.size!==input.bytes.length||!await authorized())throw Error("AVATAR_WRITE_UNCONFIRMED");
- if(input.remove){if(saved.customMetadata?.removed!=="true"||saved.size!==0)throw Error("AVATAR_WRITE_UNCONFIRMED");}
- else {const bytes=await verifiedAvatar(bucket,key,hash);if(!bytes||await hash(bytes)!==digest)throw Error("AVATAR_WRITE_UNCONFIRMED");}
- return {removed:input.remove};
+ if(!saved||saved.etag!==result.etag||saved.size!==bytes.length||!await authorized())throw Error("AVATAR_WRITE_UNCONFIRMED");
+ if(erased){if(saved.customMetadata?.removed!=="true"||saved.size!==0)throw Error("AVATAR_WRITE_UNCONFIRMED");}
+ else {const b=await verifiedAvatar(bucket,key,hash,action==="trash");if(!b||await hash(b)!==digest)throw Error("AVATAR_WRITE_UNCONFIRMED");}
+ return {removed:action==="trash"||erased};
 }

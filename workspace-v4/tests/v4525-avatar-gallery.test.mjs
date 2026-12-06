@@ -30,7 +30,10 @@ test("verified replace, remove and unauthorized write fail closed",async()=>{
  const b=bucket(),key=avatarKey("test",org,person),input={remove:false,bytes};
  await assert.rejects(writeAvatarObject({bucket:b,key,input,hash,authorized:async()=>false}));assert.equal(await verifiedAvatar(b,key,hash),null);
  await writeAvatarObject({bucket:b,key,input,hash,authorized:async()=>true});assert.deepEqual(await verifiedAvatar(b,key,hash),bytes);
- await writeAvatarObject({bucket:b,key,input:{remove:true,bytes:new Uint8Array()},hash,authorized:async()=>true});assert.equal(await verifiedAvatar(b,key,hash),null);
+ await writeAvatarObject({bucket:b,key,input:{remove:true,bytes:new Uint8Array()},hash,authorized:async()=>true});assert.equal(await verifiedAvatar(b,key,hash),null);assert.deepEqual(await verifiedAvatar(b,key,hash,true),bytes);
+ await assert.rejects(writeAvatarObject({bucket:b,key,input,hash,authorized:async()=>true}),/AVATAR_TRASH_FIRST/);
+ await writeAvatarObject({bucket:b,key,input:{action:"restore",bytes:new Uint8Array()},hash,authorized:async()=>true});assert.deepEqual(await verifiedAvatar(b,key,hash),bytes);
+ await writeAvatarObject({bucket:b,key,input:{remove:true,bytes:new Uint8Array()},hash,authorized:async()=>true});await writeAvatarObject({bucket:b,key,input:{action:"purge",bytes:new Uint8Array()},hash,authorized:async()=>true});assert.equal((await b.get(key)).size,0);assert.equal(await verifiedAvatar(b,key,hash,true),null);
  await writeAvatarObject({bucket:b,key,input,hash,authorized:async()=>true});assert.deepEqual(await verifiedAvatar(b,key,hash),bytes);
 });
 test("personnel fields and access remain unchanged; optional photo only after confirmed save",()=>{
