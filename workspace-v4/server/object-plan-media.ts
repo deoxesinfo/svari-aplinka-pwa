@@ -2,7 +2,7 @@ import {json,cookieValue,sha256} from "../../server/sa-v3-access.ts";
 import {CURRENT_ACCESS_SQL} from "../../server/sa-v3-current-access.ts";
 import {sameOriginPost} from "../../server/security/request-origin.ts";
 import {resolveMediaContext,mediaId} from "./media-environment.mjs";
-import {planPrefix,planOrgPrefix,planKeys,parsePlanMetaKey,parsePlanMeta,planPublic,planCanPurge,planCanTrash,planCanRestore} from "./object-plan-contract.mjs";
+import {planPrefix,planOrgPrefix,planKeys,parsePlanMetaKey,parsePlanMeta,planMeta,planPublic,planCanPurge,planCanTrash,planCanRestore} from "./object-plan-contract.mjs";
 import {limits,verifyImagePair,inspectImage} from "../src/lib/photo-format.mjs";
 const fail=(s:number,code:string)=>json(s,{ok:false,code});
 const digest=async(b:Uint8Array)=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",b))).map(n=>n.toString(16).padStart(2,"0")).join("");

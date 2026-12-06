@@ -1,3 +1,4 @@
+import {objectPlanMedia} from '../workspace-v4/server/object-plan-media.ts';
 import {fenceInstallSql} from "../research/sa-mailbox-fence/mailbox-fence-prototype.mjs";
 import {MAILBOX_TABLES} from "../research/sa-mailbox-fence/mailbox-fence-transition.mjs";
 import {writeMailboxBatch} from "../workspace-v4/server/mailbox-fence-writer.mjs";
@@ -757,3 +758,38 @@ check('V4.5.15 explicitly releases a legacy deleted account email, no automatic 
 });
 
 check("V4.5.16 runtime probe forbidden outside exact Preview, even for admin",async f=>{const r=await attempt(f);const cookie=r.headers.get("set-cookie").split(";")[0];const p=await accountAdmin({request:new Request(origin+"/api/workspace/accounts",{method:"POST",headers:{cookie,origin,"content-type":"application/json"},body:JSON.stringify({action:"runtime_kdf_probe",algorithm:"candidate"})}),env:{...f.env,...envCfg}});assert.equal(p.status,403);});
+
+check('object plan endpoint uploads, verifies, restores and purges real request lifecycle in isolated test storage',async f=>{
+ const login=await attempt(f);assert.equal(login.status,200);const cookie=login.headers.get('set-cookie').split(';')[0];
+ const org=f.db.prepare('select id from sa_organizations').get().id,address=crypto.randomUUID(),id=crypto.randomUUID(),foreign=crypto.randomUUID(),foreignAddress=crypto.randomUUID();
+ f.db.prepare('insert into sa_addresses(id,organization_id,data_json) values(?,?,?)').run(address,org,'{}');
+ f.db.prepare('insert into sa_organizations(id,name) values(?,?)').run(foreign,'Other');
+ f.db.prepare('insert into sa_addresses(id,organization_id,data_json) values(?,?,?)').run(foreignAddress,foreign,'{}');
+ const objects=new Map();let seq=0;
+ const bucket={
+  async head(k){return objects.get(k)??null},async get(k){return objects.get(k)??null},
+  async put(k,value,o={}){const prev=objects.get(k),c=o.onlyIf;
+   if(c instanceof Headers&&c.get('if-none-match')==='*'&&prev||c?.etagMatches&&c.etagMatches!==prev?.etag)return null;
+   const b=typeof value==='string'?new TextEncoder().encode(value):Uint8Array.from(value);
+   if(o.sha256)assert.equal(createHash('sha256').update(b).digest('hex'),o.sha256);
+   const item={key:k,etag:String(++seq),size:b.length,customMetadata:o.customMetadata,httpMetadata:o.httpMetadata,arrayBuffer:async()=>b.slice().buffer};objects.set(k,item);return item;
+  },async delete(k){objects.delete(k)},async list({prefix}){return {objects:[...objects.values()].filter(o=>o.key.startsWith(prefix)),truncated:false}}
+ };
+ const env={...f.env,...envCfg,SA_V4_ORIGIN:CORE_PREVIEW_ORIGIN,SA_V4_MEDIA_SCHEMA_READY:'true',SA_V4_MEDIA_PREVIEW_ENABLED:'true',SA_TEST_R2:bucket};
+ const req=(query='',body,headers={})=>objectPlanMedia({env,request:new Request(CORE_PREVIEW_ORIGIN+'/api/workspace/object-plans'+query,{method:body===undefined?'GET':'POST',headers:{cookie,...(body===undefined?{}:{origin:CORE_PREVIEW_ORIGIN}),...(body!==undefined&&!(body instanceof FormData)?{'content-type':'application/json'}:{}),...headers},...(body===undefined?{}:{body:body instanceof FormData?body:JSON.stringify(body)})})});
+ const bytes=Uint8Array.from([82,73,70,70,18,0,0,0,87,69,66,80,86,80,56,76,5,0,0,0,47,0,0,0,0,0]);
+ const form=(addressId=address)=>{const f=new FormData();f.append('full',new Blob([bytes],{type:'image/webp'}),'full.webp');f.append('thumb',new Blob([bytes],{type:'image/webp'}),'thumb.webp');f.append('meta',JSON.stringify({id,addressId,width:1,height:1}));return f;};
+ assert.equal((await req('',form(foreignAddress))).status,404);assert.equal(objects.size,0);
+ const uploaded=await req('',form());assert.equal(uploaded.status,200,await uploaded.clone().text());assert.equal((await uploaded.json()).id,id);assert.equal(objects.size,3);
+ const q='?addressId='+address,photo=q+'&id='+id+'&kind=full';
+ assert.equal((await (await req(q)).json()).items[0].id,id);assert.deepEqual(new Uint8Array(await (await req(photo)).arrayBuffer()),bytes);
+ assert.equal((await req('',form())).status,409);
+ const command=action=>({action,addressId:address,id,confirmed:true});
+ assert.equal((await req('',command('purge'))).status,409);
+ assert.equal((await req('',command('trash'))).status,200);
+ assert.equal((await (await req(q)).json()).items.length,0);assert.equal((await (await req('?trash=1')).json()).items[0].id,id);
+ assert.equal((await req(photo)).status,404);assert.deepEqual(new Uint8Array(await (await req(photo+'&trash=1')).arrayBuffer()),bytes);
+ assert.equal((await req('',command('restore'))).status,200);assert.equal((await (await req(q)).json()).items[0].id,id);
+ assert.equal((await req('',command('trash'))).status,200);assert.equal((await req('',command('purge'))).status,200);assert.equal(objects.size,1);assert.equal([...objects.values()][0].customMetadata.state,'deleted');
+ assert.equal((await (await req('?trash=1')).json()).items.length,0);assert.equal((await req('',form())).status,409);
+});
