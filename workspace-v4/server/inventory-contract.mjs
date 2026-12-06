@@ -24,6 +24,8 @@ export function inventoryCommand(v){
  if(["reminder_create","reminder_update"].includes(v.action)&&exact(v,["action","id","itemId","kind","days","date","thresholdMilli","push","email",...(v.action==="reminder_update"?["revision"]:[])])&&(v.action!=="reminder_update"||integer(v.revision,1,1000000000))&&inventoryId(v.itemId)&&["inspection","insurance","oil","expiry","maintenance","low_stock","custom"].includes(v.kind)&&v.push===true&&v.email===false&&(v.kind==="low_stock"?v.days===null&&v.date===null&&integer(v.thresholdMilli,0,1000000000000):[7,14,30].includes(v.days)&&inventoryDate(v.date)&&v.thresholdMilli===null))return v;
  if(v.action==="reminder_disable"&&exact(v,["action","id"]))return v;
  if(v.action==="item_archive"&&exact(v,["action","id","revision"])&&integer(v.revision,1,1000000000))return v;
+ if(v.action==="item_restore"&&exact(v,["action","id","revision","status"])&&integer(v.revision,1,1000000000)&&["active","service","inactive"].includes(v.status))return v;
+ if(v.action==="item_delete"&&exact(v,["action","id","revision","confirmed"])&&integer(v.revision,1,1000000000)&&v.confirmed===true)return v;
  throw Error("INVENTORY_INVALID");
 }
 export function inventoryPhotoKey(mode,org,item,id,variant){
