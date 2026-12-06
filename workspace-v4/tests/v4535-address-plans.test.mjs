@@ -47,10 +47,10 @@ test("plan photo references bounded and plan gallery filter requires active same
  const q=galleryPageQueries(scope,"SELECT ? AS userId",opts);assert.match(q.page.sql,/d.organization_id=m.organization_id AND d.id=m.address_id/);assert.match(q.page.sql,/m.trashed_at IS NULL AND m.purged_at IS NULL/);assert.match(q.page.sql,/j.value=m.id/);
  assert.equal(q.page.args.length,(q.page.sql.match(/\?/g)||[]).length);assert.throws(()=>galleryPageQueries({...scope,role:"worker"},"SELECT ?",opts));
 });
-test("date wrapper, individual masks and conditional plan viewer reuse existing photo data",()=>{
+test("date wrapper, individual masks and separate plan viewer with legacy reference compatibility",()=>{
  const f=read("../src/components/app/forms.tsx"),css=read("../src/styles.css"),detail=read("../src/routes/address-detail-candidate.tsx"),gallery=read("../src/components/app/PagedPhotoGallery.tsx"),write=read("../server/write-core.ts");
  assert.match(f,/sa-address-entrance-row/);assert.match(f,/sa-address-date-field/);assert.match(css,/\.sa-address-dates \.sa-address-date-field input\[type=date\]/);
- assert.match(detail,/AccessCode code=\{row.code\}/);assert.match(detail,/AddressPlanPreview/);
- assert.match(gallery,/if\(!photos.length\)return null/);assert.match(gallery,/planOnly:true/);assert.match(gallery,/PhotoViewer photos=\{photos\}/);
+ assert.match(detail,/AccessCode code=\{row.code\}/);assert.match(detail,/ObjectPlanGallery/);
+ assert.doesNotMatch(gallery,/Priskirti objekto planui/);assert.doesNotMatch(gallery,/AddressPhotoHistory/);assert.match(gallery,/PhotoViewer photos=\{photos\}/);
  assert.match(write,/m.organization_id=\? AND m.address_id=\? AND m.trashed_at IS NULL/);
 });
