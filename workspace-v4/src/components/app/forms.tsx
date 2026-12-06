@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
+import {CalendarDays,Plus,Trash2} from "lucide-react";
+import {MAX_ENTRANCE_ROWS,nextEntranceNumber,normalizeEntranceDetails} from "@/lib/address-extensions.mjs";
 import {useRouteToast} from "@/lib/route-toast";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -11,7 +13,7 @@ import { Field, inputCls, textareaCls } from "./ui-bits";
 import { AddressLocationPicker } from "./AddressLocationPicker";
 import { hasConfirmedPin } from "@/lib/address-gps";
 import { isAvailableJobAddress, selectDefaultJobAddressId } from "@/lib/job-address";
-import {splitStreet,joinStreet,cityFields,joinCity,entranceOptions,entranceFieldsForSave} from "@/lib/address-fields.mjs";
+import {splitStreet,joinStreet,cityFields,joinCity} from "@/lib/address-fields.mjs";
 
 const emptyAddress: AddressInput = { street: "", city: "Kaunas", gpsProtectionEnabled:false, type: "abu", status: "aktyvus", isPriority: false, entrances: 0, stairwellVisitsPerWeek: 1, territoryVisitsPerWeek: 1, instructions: "", accessCode: "", notes: "" };
 
@@ -21,10 +23,10 @@ export function AddressFormDialog({
  const toast=useRouteToast();
   const {busy,mutate}=useCoreData();
   const [v, setV] = useState<AddressInput>(emptyAddress);
-  const [entranceChoice,setEntranceChoice]=useState("");
+  const [rows,setRows]=useState<NonNullable<Address["entranceDetails"]>>([]),[rowsEdited,setRowsEdited]=useState(false);
   const [parts,setParts]=useState(()=>splitStreet("")),[city,setCity]=useState(()=>cityFields("Kaunas"));
   useEffect(() => {
-    if (open){const initial=address?{...address}:{...emptyAddress};setV(initial);setEntranceChoice(address?String(address.entrances):"");setParts(splitStreet(initial.street));setCity(cityFields(initial.city));}
+    if (open){const initial=address?{...address}:{...emptyAddress};setV(initial);setRows(initial.entranceDetails??[]);setRowsEdited(false);setParts(splitStreet(initial.street));setCity(cityFields(initial.city));}
   }, [open, address]);
   const up = <K extends keyof AddressInput>(k: K, val: AddressInput[K]) => setV((s) => ({
     ...s,[k]:val,
@@ -36,9 +38,8 @@ export function AddressFormDialog({
     e.preventDefault();
     if (!parts.street.trim() || !v.street.trim() || !v.city.trim() || (city.choice==="Kauno rajonas"&&!city.custom.trim()&&(!address||address.city!==v.city))) return toast.error("Įveskite gatvę ir miestą");
     if(v.gpsProtectionEnabled&&!hasConfirmedPin(v))return toast.error("GPS apsaugai patvirtinkite tikslią objekto vietą žemėlapyje");
-    const entrances=entranceFieldsForSave(v.type,entranceChoice,v.accessCode,address);
-    if(!entrances)return toast.error("Pasirinkite laiptinių skaičių");
-    const saved: AddressInput = { ...v,...entrances,
+    let details:Address["entranceDetails"];try{details=rowsEdited||!address||address.entranceDetails!==undefined?normalizeEntranceDetails(rows):undefined;}catch{return toast.error("Patikrinkite laiptinių numerius ir kodus");}
+    const saved: AddressInput = { ...v,entranceDetails:details,entrances:details?.length??v.entrances,
       stairwellVisitsPerWeek: v.type === "teritorija" ? undefined : v.stairwellVisitsPerWeek,
       territoryVisitsPerWeek: v.type === "laiptine" ? undefined : v.territoryVisitsPerWeek
     };
@@ -69,7 +70,19 @@ export function AddressFormDialog({
                 {Object.entries(ADDRESS_TYPE_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
               </select>
             </Field>
-            <div className="sa-address-pair"><Field label="Laiptinių skaičius"><select className={inputCls} disabled={v.type==="teritorija"} value={v.type==="teritorija"?"":entranceChoice} onChange={e=>setEntranceChoice(e.target.value)}><option value="">{v.type==="teritorija"?"Netaikoma":"Pasirinkti"}</option>{entranceOptions(address?.entrances).map(n=><option key={n} value={n}>{n}</option>)}</select></Field><Field label="Laiptinės kodas"><input className={inputCls} disabled={v.type==="teritorija"} value={v.type==="teritorija"?"":v.accessCode} onChange={e=>up("accessCode",e.target.value)} autoComplete="off"/></Field></div>
+            <div className="space-y-2 rounded-lg border p-3">
+              <div className="sa-address-entrance-row text-sm font-medium"><span>Laiptinė</span><span>Laiptinės kodas</span><span/></div>
+              {address&&address.entranceDetails===undefined&&address.entrances>0&&!rowsEdited&&<p className="text-xs text-muted-foreground">Ankstesnis laiptinių skaičius: {address.entrances}. Pridėkite konkrečias laiptines; išsaugojus sąrašą skaičius bus atnaujintas.</p>}
+              {rows.map((row,i)=><div className="sa-address-entrance-row" key={i}>
+                <select aria-label={`Laiptinė ${i+1}`} className={inputCls} value={row.number} onChange={e=>{setRowsEdited(true);setRows(old=>old.map((x,j)=>j===i?{...x,number:Number(e.target.value)}:x));}}>
+                  {Array.from(new Set([...Array.from({length:100},(_,j)=>j+1),row.number])).sort((a,b)=>a-b).map(n=><option key={n} value={n} disabled={n!==row.number&&rows.some(x=>x.number===n)}>{n} laiptinė</option>)}
+                </select>
+                <input aria-label={`Laiptinės kodas ${i+1}`} className={inputCls} value={row.code} maxLength={250} placeholder="Kodas" autoComplete="off" onChange={e=>{setRowsEdited(true);setRows(old=>old.map((x,j)=>j===i?{...x,code:e.target.value}:x));}}/>
+                <button type="button" className="flex size-10 items-center justify-center rounded-md text-muted-foreground hover:bg-muted" aria-label={`Pašalinti ${row.number} laiptinę`} onClick={()=>{setRowsEdited(true);setRows(old=>old.filter((_,j)=>j!==i));}}><Trash2 className="size-4"/></button>
+              </div>)}
+              <Button type="button" variant="outline" className="w-full text-primary" disabled={rows.length>=MAX_ENTRANCE_ROWS} onClick={()=>{setRowsEdited(true);setRows(old=>[...old,{number:nextEntranceNumber(old),code:""}]);}}><Plus className="size-4"/> Pridėti laiptinę</Button>
+              {address?.accessCode&&<Field label="Ankstesnis bendras durų kodas"><input className={inputCls} value={v.accessCode} autoComplete="off" maxLength={250} onChange={e=>up("accessCode",e.target.value)}/></Field>}
+            </div>
           </div>
           <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-amber-300 bg-amber-50/60 p-3">
             <input type="checkbox" className="mt-1 size-5 accent-amber-600" checked={Boolean(v.isPriority)} onChange={e=>up("isPriority",e.target.checked)}/>
@@ -82,8 +95,8 @@ export function AddressFormDialog({
                 {Object.entries(OBJECT_STATUS_LABEL).map(([key,label])=><option key={key} value={key}>{label}</option>)}
               </select>
             </Field>
-            <div className="sa-address-pair sa-address-dates"><Field label="Aptarnavimo pradžia"><input type="date" className={inputCls} value={v.serviceStartedAt ?? ""} onChange={e=>up("serviceStartedAt",e.target.value || undefined)}/></Field>
-            <Field label="Aptarnavimo pabaiga"><input type="date" className={inputCls} value={v.serviceEndedAt ?? ""} onChange={e=>up("serviceEndedAt",e.target.value || undefined)}/></Field></div>
+            <div className="sa-address-pair sa-address-dates"><Field label="Aptarnavimo pradžia"><div className="sa-address-date-field"><CalendarDays className="sa-address-date-icon size-4" aria-hidden="true"/>{!v.serviceStartedAt&&<span className="sa-address-date-placeholder">Pasirinkite datą</span>}<input type="date" aria-label="Aptarnavimo pradžia" className={inputCls} data-empty={!v.serviceStartedAt} value={v.serviceStartedAt ?? ""} onChange={e=>up("serviceStartedAt",e.target.value || undefined)}/></div></Field>
+            <Field label="Aptarnavimo pabaiga"><div className="sa-address-date-field"><CalendarDays className="sa-address-date-icon size-4" aria-hidden="true"/>{!v.serviceEndedAt&&<span className="sa-address-date-placeholder">Pasirinkite datą</span>}<input type="date" aria-label="Aptarnavimo pabaiga" className={inputCls} data-empty={!v.serviceEndedAt} value={v.serviceEndedAt ?? ""} onChange={e=>up("serviceEndedAt",e.target.value || undefined)}/></div></Field></div>
           </div>
           <div className="rounded-lg border bg-muted/30 p-3">
   <p className="mb-3 text-sm font-semibold">Valymo kartai per savaitę</p>
