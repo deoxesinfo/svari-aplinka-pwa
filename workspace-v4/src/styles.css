@@ -321,3 +321,17 @@ main .sa-page-loading{position:absolute;inset:0 0 max(4.5rem,env(safe-area-inset
 .sa-address-date-field input[data-empty=true]::-webkit-datetime-edit{opacity:0;}
 .sa-address-date-field input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;margin:0;}
 @media(max-width:300px){.sa-address-dates{grid-template-columns:minmax(0,1fr);}.sa-address-entrance-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 2rem;}}
+
+/* V4.5.36: address-only compact photo filters and native iOS-safe dates. */
+.sa-object-photo-dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;min-width:0;}
+.sa-object-photo-date{position:relative;min-width:0;width:100%;height:44px;border:1px solid hsl(var(--border));border-radius:.5rem;background:hsl(var(--background));overflow:hidden;}
+.sa-object-photo-date>svg{position:absolute;left:.625rem;top:50%;transform:translateY(-50%);z-index:1;pointer-events:none;color:hsl(var(--muted-foreground));}
+.sa-object-photo-date>span{position:absolute;left:2rem;right:.25rem;top:50%;transform:translateY(-50%);font-size:.875rem;pointer-events:none;z-index:1;color:hsl(var(--muted-foreground));}
+.sa-object-photo-date>input{position:absolute;inset:0;box-sizing:border-box;width:100%;min-width:0;max-width:100%;height:100%;margin:0;padding:0 .25rem 0 2rem;appearance:none;-webkit-appearance:none;background:transparent;font-size:16px;overflow:hidden;border:0;}
+.sa-object-photo-date input::-webkit-date-and-time-value,.sa-object-photo-date input::-webkit-datetime-edit{min-width:0;max-width:100%;padding:0;text-align:left;}
+.sa-object-photo-date input[data-empty=true]::-webkit-datetime-edit{opacity:0;}
+.sa-object-photo-date input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;margin:0;}
+.sa-object-photo-grid .sa-gallery-card{padding:0;border-radius:12px;}
+.sa-object-photo-grid .sa-gallery-thumb{border-radius:11px 11px 0 0;}
+.sa-object-photo-grid .sa-gallery-meta{padding:.5rem;}
+.sa-object-photo-grid .sa-gallery-photo-check{left:auto;right:4px;top:4px;place-items:start end;}
