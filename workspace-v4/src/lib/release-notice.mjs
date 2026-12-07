@@ -157,6 +157,8 @@ const history=[
   {"version":"V4.5.37","date":"2026-12-06","title":"Vienoda pasirinkimo išvaizda ir bendra šiukšliadėžė","details":["Vienodi pasirinkimo langeliai kairėje, ryškesni datų laukų rėmeliai ir atkūrimo mygtukai.","Objektų planai, darbo ir inventoriaus failai bei profilio nuotraukos turi atkuriamą trynimą. Atskirti archyvai ir šiukšliadėžė; galutinį įrašų šalinimą riboja susietų duomenų apsauga."]}
 ,
   {"version":"V4.5.38","date":"2026-12-07","title":"Darbuotojų importas ir neprivaloma darbo pradžia","details":["Darbuotojo kortelę galima sukurti be darbo pradžios datos, vėliau ją papildyti. Esami darbo laikotarpiai išsaugomi.","Administratoriaus darbuotojų importas iš dviejų stulpelių, peržiūra ir dublikatų patikra. Prisijungimo paskyros automatiškai nekuriamos."]}
+,
+  {"version":"V4.5.39","date":"2026-12-07","title":"Atskira DC personalo prieigos kontrolė","details":["Administratorius gali aiškiai suteikti ir atšaukti tik darbuotojų kortelių valdymo prieigą konkrečiai DC paskyrai.","Prieigos kontrolė atskirta nuo prisijungimo paskyrų, kitų modulių bei kitų projektų. Aktyvacija tik po atskiros duomenų bazės migracijos."]}
 ];
 export const RELEASE_HISTORY=Object.freeze(history.map(n=>Object.freeze({...n,details:Object.freeze(n.details)})));
 export const RELEASE_NOTICE=RELEASE_HISTORY.at(-1);

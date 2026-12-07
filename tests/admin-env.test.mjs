@@ -1,3 +1,4 @@
+import {dcPersonnelGrants} from "../workspace-v4/server/dc-personnel-grants.ts";
 import {objectPlanMedia} from '../workspace-v4/server/object-plan-media.ts';
 import {fenceInstallSql} from "../research/sa-mailbox-fence/mailbox-fence-prototype.mjs";
 import {MAILBOX_TABLES} from "../research/sa-mailbox-fence/mailbox-fence-transition.mjs";
@@ -807,4 +808,26 @@ check('personnel batch is atomic, tenant-bound, preserves unknown dates and neve
  assert.equal((await req({...cmd,rows:[{...rows[0],name:'New Synthetic'},rows[1]]})).status,409);assert.equal(count(f,'sa_people'),2);
  const updated=await req({action:'update',id:saved[0].id,expectedUpdatedAt:saved[0].updatedAt,data:{...rows[0],startedAt:'2026-01-01'}});assert.equal(updated.status,200);assert.equal((await updated.json()).person.employmentPeriods[0].startedAt,'2026-01-01');
  f.db.exec("UPDATE sa_memberships SET role='worker'");assert.equal((await req(cmd)).status,403);assert.equal(count(f,'sa_people'),2);
+});
+
+check("DC personnel grant requires authenticated SA admin, exact origin, explicit scope and revocation",async f=>{
+ const login=await attempt(f);assert.equal(login.status,200);const cookie=login.headers.get("set-cookie").split(";")[0];
+ const req=(data,headers={})=>dcPersonnelGrants({request:new Request(origin+"/api/workspace/dc-personnel-grants",{method:data===undefined?"GET":"POST",headers:{cookie,...(data===undefined?{}:{origin,"content-type":"application/json"}),...headers},...(data===undefined?{}:{body:JSON.stringify(data)})}),env:{...f.env,...envCfg}});
+ assert.equal((await (await req()).json()).ready,false);
+ const actorId="00000000-0000-4000-8000-000000000023",c={action:"grant",actorId,actorEmail:"synthetic-delegate@example.invalid",confirmation:"SUTEIKTI DC PERSONALUI"};
+ assert.equal((await req(c)).status,503);
+ f.db.exec(readFileSync("research/sa-dc-personnel/0016-candidate.sql","utf8"));
+ assert.equal((await req(c,{cookie:""})).status,401);
+ assert.equal((await req(c,{origin:"https://other.invalid"})).status,403);
+ assert.equal((await req({...c,organizationId:"foreign"})).status,400);
+ assert.equal((await req({...c,confirmation:"wrong"})).status,400);
+ const saved=await req(c);assert.equal(saved.status,200,await saved.clone().text());const id=(await saved.json()).id;
+ assert.equal((await (await req()).json()).grants[0].actorId,actorId);
+ assert.equal((await req(c)).status,409);
+ assert.equal(count(f,"sa_users"),1);assert.equal(count(f,"sa_person_accounts"),0);
+ f.db.exec("UPDATE sa_memberships SET role='worker'");assert.equal((await req()).status,403);assert.equal((await req({action:"revoke",id,confirmation:"ATŠAUKTI DC PERSONALĄ"})).status,403);f.db.exec("UPDATE sa_memberships SET role='admin'");
+ assert.equal((await req({action:"revoke",id:"00000000-0000-4000-8000-000000000099",confirmation:"ATŠAUKTI DC PERSONALĄ"})).status,409);
+ assert.equal((await req({action:"revoke",id,confirmation:"ATŠAUKTI DC PERSONALĄ"})).status,200);
+ assert.equal((await (await req()).json()).grants.length,0);assert.ok(f.db.prepare("SELECT revoked_at FROM sa_dc_personnel_grants WHERE id=?").get(id).revoked_at);
+ assert.equal(f.db.prepare("SELECT count(*) n FROM sa_activity_log WHERE subject_type='dc_personnel_grant'").get().n,2);
 });
