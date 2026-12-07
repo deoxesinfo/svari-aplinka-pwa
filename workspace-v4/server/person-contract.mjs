@@ -19,7 +19,7 @@ export function validatePersonDraft(input,previous){
  if(employeeCode&&!/^[0-9]{1,12}$/.test(employeeCode))throw Error("PERSON_CODE_INVALID");
  if(phone&&(!/^[+()0-9 .-]{6,22}$/.test(phone)||phone.replace(/\D/g,"").length<6))throw Error("PERSON_PHONE_INVALID");
  const startedAt=dateField(input.startedAt),endedAt=dateField(input.endedAt);
- if(working(status)&&!startedAt)throw Error("PERSON_WORK_PERIOD_INVALID");
+ if(working(status)&&!startedAt&&(previous?.startedAt||previous?.status==="nebedirba"))throw Error("PERSON_WORK_PERIOD_INVALID");
  // Original personnel form allows an unknown end date and active personnel may have a recorded end date.
  if(role==="kandidatas"&&(startedAt||endedAt))throw Error("PERSON_CANDIDATE_DATE_INVALID");
  if(startedAt&&endedAt&&endedAt<startedAt)throw Error("PERSON_WORK_PERIOD_INVALID");
@@ -31,7 +31,7 @@ export function derivePeriods(previous,input){
  if(input.role==="kandidatas")return periods;
  const wasWorking=previous?working(previous.status):false,nowWorking=working(input.status),start=input.startedAt||"";
  if(nowWorking&&!wasWorking){if(start)periods.push({startedAt:start});}
- else if(nowWorking&&wasWorking){const last=periods.at(-1);if(last&&!last.endedAt&&start)last.startedAt=start;else if(!last&&start)periods.push({startedAt:start});}
+ else if(nowWorking&&wasWorking){const last=periods.at(-1);if(last&&!last.endedAt&&start)last.startedAt=start;else if((!last||last.endedAt)&&start)periods.push({startedAt:start});}
  else if(!nowWorking&&wasWorking){const last=periods.at(-1);if(last&&!last.endedAt)last.endedAt=input.endedAt;else if(!last)periods.push({startedAt:start||undefined,endedAt:input.endedAt});}
  else if(!nowWorking&&periods.length){const last=periods.at(-1);if(last){if(input.endedAt)last.endedAt=input.endedAt;else delete last.endedAt;}}
  return periods;
@@ -72,7 +72,7 @@ export function preparePerson(command,people,id,now){
 // Role, status, name and dates remain guarded until coordinated lifecycle is implemented.
 export function linkedProfileEditAllowed(previous,plan){
  if(!previous||plan?.action!=="update"||plan.id!==previous.id||plan.expectedUpdatedAt!==previous.updatedAt||!plan.data)return false;
- return previous.status===plan.status&&["name","role","startedAt","endedAt"].every(k=>(previous[k]??null)===(plan.data[k]??null));
+ return previous.status===plan.status&&["name","role","endedAt"].every(k=>(previous[k]??null)===(plan.data[k]??null))&&((previous.startedAt??null)===(plan.data.startedAt??null)||(!previous.startedAt&&working(previous.status)&&!!plan.data.startedAt&&!previous.employmentPeriods?.some(p=>p.startedAt&&!p.endedAt)));
 }
 
 // A status-only departure may suspend the linked login, not change identity.

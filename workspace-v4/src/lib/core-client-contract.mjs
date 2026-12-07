@@ -20,6 +20,7 @@ export async function collectPages(kind,fetchPage,max=MAX_PAGES){
 }
 export function confirmMutation(kind,command,value){
  if(value?.ok!==true)throw Error("CORE_MUTATION_UNCONFIRMED");
+ if(kind==="people"&&command.action==="createBatch"){if(!Array.isArray(command.rows)||!Array.isArray(value.people)||value.people.length!==command.rows.length||new Set(value.people.map(p=>p?.id)).size!==command.rows.length||value.people.some((p,i)=>!validId(p?.id)||p.name!==command.rows[i].name||p.positionTitle!==command.rows[i].positionTitle))throw Error("CORE_MUTATION_UNCONFIRMED");return value;}
  const item=kind==="people"?value.person:kind==="schedules"?value.schedule:value.item;
  if(kind==="people"&&["trash","restoreTrash"].includes(command.action)){if(value.id!==command.id)throw Error("CORE_MUTATION_UNCONFIRMED");return value;}
  if(["addresses","jobs"].includes(kind)&&command.action==="purge"){if(value.id!==command.id||value.removed!==true)throw Error("CORE_MUTATION_UNCONFIRMED");return value;}

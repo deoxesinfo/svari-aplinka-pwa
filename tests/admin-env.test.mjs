@@ -793,3 +793,18 @@ check('object plan endpoint uploads, verifies, restores and purges real request 
  assert.equal((await req('',command('trash'))).status,200);assert.equal((await req('',command('purge'))).status,200);assert.equal(objects.size,1);assert.equal([...objects.values()][0].customMetadata.state,'deleted');
  assert.equal((await (await req('?trash=1')).json()).items.length,0);assert.equal((await req('',form())).status,409);
 });
+
+check('personnel batch is atomic, tenant-bound, preserves unknown dates and never creates accounts',async f=>{
+ const login=await attempt(f);assert.equal(login.status,200);const cookie=login.headers.get('set-cookie').split(';')[0];
+ const req=(data,c=cookie)=>writePerson({request:new Request(origin+'/api/workspace/people',{method:'POST',headers:{origin,'content-type':'application/json',...(c?{cookie:c}:{})},body:JSON.stringify(data)}),env:{...f.env,...envCfg}});
+ const rows=[{name:'Synthetic One',role:'darbuotojas',status:'aktyvus',position:'valytojas',positionTitle:'Valytoja'},{name:'Synthetic Two',role:'vadybininkas',status:'aktyvus',position:'vadybininkas',positionTitle:'Vadybininkė'}];
+ const cmd={action:'createBatch',rows};
+ assert.equal((await req(cmd,'')).status,401);assert.equal((await req({...cmd,org:'other'})).status,400);
+ assert.equal((await req({...cmd,rows:[rows[0],rows[0]]})).status,400);
+ assert.equal((await req({...cmd,rows:[rows[0],{...rows[1],startedAt:'2026-02-31'}]})).status,400);assert.equal(count(f,'sa_people'),0);
+ const result=await req(cmd);assert.equal(result.status,201,await result.clone().text());const saved=(await result.json()).people;assert.equal(saved.length,2);assert.equal(saved[0].name,rows[0].name);assert.equal(saved[0].startedAt,undefined);assert.deepEqual(saved[0].employmentPeriods,[]);
+ assert.equal(count(f,'sa_users'),1);assert.equal(count(f,'sa_person_accounts'),0);assert.equal(count(f,'sa_people'),2);assert.equal(f.db.prepare("select count(*) n from sa_activity_log where subject_type='person'").get().n,2);
+ assert.equal((await req({...cmd,rows:[{...rows[0],name:'New Synthetic'},rows[1]]})).status,409);assert.equal(count(f,'sa_people'),2);
+ const updated=await req({action:'update',id:saved[0].id,expectedUpdatedAt:saved[0].updatedAt,data:{...rows[0],startedAt:'2026-01-01'}});assert.equal(updated.status,200);assert.equal((await updated.json()).person.employmentPeriods[0].startedAt,'2026-01-01');
+ f.db.exec("UPDATE sa_memberships SET role='worker'");assert.equal((await req(cmd)).status,403);assert.equal(count(f,'sa_people'),2);
+});

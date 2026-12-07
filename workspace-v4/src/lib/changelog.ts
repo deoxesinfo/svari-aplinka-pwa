@@ -577,6 +577,7 @@ export const LEGACY_ROADMAP: PlannedEntry[] = [
 ];
 
 export const CHANGELOG:ChangeEntry[]=[
+ {"version":"V4.5.38","date":"2026-12-07","title":"Darbuotojų importas ir neprivaloma darbo pradžia","details":["Darbuotojo kortelę galima sukurti be darbo pradžios datos, vėliau ją papildyti. Esami darbo laikotarpiai išsaugomi.","Administratoriaus darbuotojų importas iš dviejų stulpelių, peržiūra ir dublikatų patikra. Prisijungimo paskyros automatiškai nekuriamos."],"category":"funkcija"},
  {"date":"2026-12-06","version":"V4.5.37","category":"funkcija","title":"Vienoda pasirinkimo išvaizda ir bendra šiukšliadėžė","details":["Vienoda varnelė ir datų filtrų rėmeliai.","Atkūrimas į originalią vietą, atskirti archyvai, galutinis failų šalinimas bei saugios susietų įrašų patikros."]},
  {"date":"2026-12-06","version":"V4.5.36","category":"funkcija","title":"Atskiras objekto planas ir patogesnės nuotraukos","details":["Atskiras kelių plano nuotraukų įkėlimas, peržiūra ir pašalinimas; darbo nuotraukos nekeičiamos.","Vienas nuotraukų blokas su žymų, datų filtrais ir pažymėtų nuotraukų perkėlimu į šiukšliadėžę."]},
  {"date":"2026-12-06","version":"V4.5.35","category":"funkcija","title":"Individualūs laiptinių kodai, objekto planas ir datos","details":["Individualios laiptinės ir kodai visiems valymo tipams; ankstesni bendri kodai išsaugomi.","Vienodo aukščio laiptinių laukai ir į modalą telpančios aptarnavimo datos.","Objekto informacijoje rodomos pažymėtos plano nuotraukos, naudojant esamą galeriją ir prieigos kontrolę."]},

@@ -69,6 +69,23 @@ export async function writePerson(ctx){
  try{command=await readCommand(request);}catch{return json(400,{ok:false,code:"PERSON_COMMAND_INVALID"});}
  const org=principal.organization.id,actor=principal.user.id,db=env.SA_DB;
  try{
+  if(command?.action==="createBatch"){
+   if(Object.keys(command).sort().join(",")!=="action,rows"||!Array.isArray(command.rows)||!command.rows.length||command.rows.length>100)return json(400,{ok:false,code:"PERSON_COMMAND_INVALID"});
+   let plans;
+   try{const now=new Date().toISOString();plans=command.rows.map(data=>preparePerson({action:"create",data},[],crypto.randomUUID(),now));if(new Set(plans.map(p=>p.data.normalizedName)).size!==plans.length)throw Error("PERSON_DUPLICATE_NAME");const codes=plans.map(p=>p.data.employeeCode).filter(Boolean);if(new Set(codes).size!==codes.length)throw Error("PERSON_DUPLICATE_CODE");}
+   catch(e){const code=e instanceof Error?e.message:"PERSON_COMMAND_INVALID";return json(400,{ok:false,code:code.startsWith("PERSON_")?code:"PERSON_COMMAND_INVALID"});}
+   const packed=JSON.stringify(plans.map(p=>({...p,auditId:crypto.randomUUID()}))),auth=[await sha256(token),actor,org];
+   // One D1 transaction. All candidates must be absent in this tenant, including recoverable trash.
+   // No caller-supplied org, SQL, account, password or user IDs.
+   const audit=db.prepare("INSERT INTO sa_activity_log(id,organization_id,actor_id,action,subject_type,subject_id,details_json) SELECT json_extract(j.value,'$.auditId'),?,?,'person.create','person',json_extract(j.value,'$.id'),'{}' FROM json_each(?) j WHERE "+authGuard+" AND NOT EXISTS(SELECT 1 FROM sa_people p JOIN json_each(?) c ON (p.id=json_extract(c.value,'$.id') OR p.organization_id=? AND (json_extract(p.data_json,'$.normalizedName')=json_extract(c.value,'$.data.normalizedName') OR lower(trim(json_extract(p.data_json,'$.name')))=lower(trim(json_extract(c.value,'$.data.name'))) OR (json_extract(c.value,'$.data.employeeCode')<>'' AND json_extract(p.data_json,'$.employeeCode')=json_extract(c.value,'$.data.employeeCode')))))").bind(org,actor,packed,...auth,packed,org);
+   const write=db.prepare("INSERT INTO sa_people(id,organization_id,data_json,status,updated_at) SELECT json_extract(j.value,'$.id'),?,json_extract(j.value,'$.data'),json_extract(j.value,'$.status'),json_extract(j.value,'$.updatedAt') FROM json_each(?) j WHERE EXISTS(SELECT 1 FROM sa_activity_log a WHERE a.id=json_extract(j.value,'$.auditId') AND a.organization_id=? AND a.actor_id=? AND a.subject_type='person' AND a.subject_id=json_extract(j.value,'$.id') AND a.action='person.create')").bind(org,packed,org,actor);
+   const read=db.prepare("SELECT p.id,p.data_json,p.status,p.updated_at,p.deleted_at FROM sa_people p JOIN json_each(?) j ON p.id=json_extract(j.value,'$.id') AND p.updated_at=json_extract(j.value,'$.updatedAt') WHERE p.organization_id=? AND p.deleted_at IS NULL").bind(packed,org);
+   const out=await db.batch([audit,write,read]);if(!Array.isArray(out)||out.length!==3||out.some(r=>r.success!==true))throw Error("PERSON_WRITE_UNCONFIRMED");
+   if(out[0].meta?.changes===0&&out[1].meta?.changes===0)return json(409,{ok:false,code:"PERSON_DUPLICATE_OR_CONFLICT"});
+   if(out[0].meta?.changes!==plans.length||out[1].meta?.changes!==plans.length||out[2].results?.length!==plans.length)throw Error("PERSON_WRITE_UNCONFIRMED");
+   const saved=new Map(out[2].results.map(row=>[row.id,row]));if(plans.some(p=>!saved.has(p.id)))throw Error("PERSON_WRITE_UNCONFIRMED");
+   return json(201,{ok:true,people:plans.map(p=>rowOf("people",saved.get(p.id)))});
+  }
   if(["trash","restoreTrash"].includes(command?.action)){
    if(Object.keys(command).sort().join(",")!=="action,expectedUpdatedAt,id"||typeof command.id!=="string"||!command.id||command.id.length>128||!Number.isFinite(Date.parse(command.expectedUpdatedAt)))return json(400,{ok:false,code:"PERSON_COMMAND_INVALID"});
    const deleting=command.action==="trash",now=new Date(Math.max(Date.now(),Date.parse(command.expectedUpdatedAt)+1)).toISOString(),auditId=crypto.randomUUID(),auth=[await sha256(token),actor,org],state=deleting?"deleted_at IS NULL AND json_type(data_json,'$._trashAt') IS NULL":"deleted_at IS NOT NULL AND json_type(data_json,'$._trashAt')='text' AND json_extract(data_json,'$._purgePending') IS NULL";

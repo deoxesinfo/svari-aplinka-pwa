@@ -11,6 +11,7 @@ import { todayISO } from "@/lib/dates";
 import {holdUpdate} from "@/lib/pwa-update-contract.mjs";
 import { PersonAvatar, PersonAvatarEditor,savePersonAvatar,type AvatarDraft } from "@/components/app/PersonAvatar";
 import { PersonnelDateField } from "@/components/app/PersonnelDateField";
+import {parsePeopleImport} from "@/lib/people-import.mjs";
 
 import { formatDays,travelModes } from "@/lib/assignment-labels";
 import { Link } from "@tanstack/react-router";
@@ -25,7 +26,7 @@ const STATUSES: Record<PersonStatus,string>={
 type Tab = "personalas" | "archyvas" | "skelbimai";
 const newPerson=():PersonInput=>({
   name:"",role:"darbuotojas",showPersonnelGroup:true,position:"valytojas",status:"aktyvus",
-  startedAt:todayISO(),endedAt:undefined,notes:"",phone:"",employeeCode:"",positionTitle:"",homeAddress:"",homeCity:"",homeCityOther:""
+  startedAt:undefined,endedAt:undefined,notes:"",phone:"",employeeCode:"",positionTitle:"",homeAddress:"",homeCity:"",homeCityOther:""
 });
 function PeoplePage(){
  const toast=useRouteToast();
@@ -37,6 +38,10 @@ function PeoplePage(){
   const [tab,setTab]=useState<Tab>(()=>location.hash.includes("skelbimai=1")?"skelbimai":"personalas");
   useEffect(()=>{const wake=()=>{if(location.hash.includes("skelbimai=1"))setTab("skelbimai")};window.addEventListener("hashchange",wake);return()=>window.removeEventListener("hashchange",wake)},[]);
   const [search,setSearch]=useState("");
+  const [importOpen,setImportOpen]=useState(false),[importText,setImportText]=useState(""),[importError,setImportError]=useState(""),[importing,setImporting]=useState(false);
+  const importPreview=useMemo(()=>{try{return {rows:parsePeopleImport(importText),error:""}}catch(e){return {rows:[],error:importText.trim()?(e instanceof Error?e.message:"Netinkamas sąrašas"):""}}},[importText]);
+  const importDuplicates=importPreview.rows.filter(row=>people.some(p=>p.name.trim().normalize("NFC").toLocaleLowerCase("lt")===row.name.toLocaleLowerCase("lt")));
+  async function importPeople(){if(busy||submitLock.current||!importPreview.rows.length||importPreview.error||importDuplicates.length)return;submitLock.current=true;setImporting(true);setImportError("");const release=holdUpdate();try{const saved=await mutate("people",{action:"createBatch",rows:importPreview.rows});toast.success("Įtraukta darbuotojų: "+saved.people.length);setImportText("");setImportOpen(false);}catch(e){setImportError(relationMessage(e,"Importas nepatvirtintas. Patikrinkite darbuotojų sąrašą prieš kartodami."));}finally{release();submitLock.current=false;setImporting(false);}}
   const [filter,setFilter]=useState("visi");
   const [editing,setEditing]=useState<CorePerson|null>(null);
   const [opened,setOpened]=useState(false);
@@ -77,7 +82,7 @@ function PeoplePage(){
       ...d,role,showPersonnelGroup:true,
       position:role==="vadybininkas"?"vadybininkas":d.position==="vadybininkas"?"valytojas":d.position,
       status:role==="kandidatas"?"kandidatas":d.status==="kandidatas"?"aktyvus":d.status,
-      startedAt:role==="kandidatas"?undefined:d.startedAt||todayISO(),endedAt:role==="kandidatas"?undefined:d.endedAt
+      startedAt:role==="kandidatas"?undefined:d.startedAt,endedAt:role==="kandidatas"?undefined:d.endedAt
     }));
   };
   const changeStatus=(status:PersonStatus)=>{
@@ -96,7 +101,7 @@ function PeoplePage(){
       return;
     }
     const working=draft.status==="aktyvus"||draft.status==="atostogos";
-    if(working && !draft.startedAt){toast.error("Nurodykite darbo pradžios datą");return}
+    if(working && !draft.startedAt&&(editing?.startedAt||editing?.status==="nebedirba")){toast.error("Esamo ar naujo darbo laikotarpio pradžia būtina");return}
     if(draft.startedAt&&draft.endedAt&&draft.endedAt<draft.startedAt){
       toast.error("Darbo pabaiga negali būti ankstesnė už pradžią");return;
     }
@@ -147,7 +152,7 @@ function PeoplePage(){
 
   return <div>
     <PageHeader title="Darbuotojai" subtitle="Personalas, priskirti objektai ir darbo laikotarpių istorija"
-      actions={<Button disabled={busy} onClick={()=>openForm()}><Plus/> Pridėti asmenį</Button>}/>
+      actions={<div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy} onClick={()=>{setImportError("");setImportOpen(true)}}>Importuoti</Button><Button disabled={busy} onClick={()=>openForm()}><Plus/> Pridėti asmenį</Button></div>}/>
     <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
       {[
         ["Dirbantys",active],["Archyve",archived],["Vadybininkai",people.filter(p=>p.role==="vadybininkas"&&p.status!=="nebedirba").length],["Darbo laikotarpiai",totalHires]
@@ -248,6 +253,7 @@ function PeoplePage(){
         </article>;
       }):<EmptyState icon={<Users className="size-8"/>} title={tab==="archyvas"?"Archyvas tuščias":"Asmenų nerasta"} text="Pabandykite pakeisti paiešką ar filtrą."/>}</div>
     </>}
+    <Dialog open={importOpen} onOpenChange={o=>{if(!importing&&!busy){setImportOpen(o);if(!o){setImportText("");setImportError("");}}}}><DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg"><DialogHeader><DialogTitle>Importuoti darbuotojus</DialogTitle><DialogDescription>Įklijuokite vardą ir pavardę bei pareigas iš dviejų Excel stulpelių arba atskirkite kabliataškiu. Darbo pradžia paliekama nežinoma, prisijungimo paskyros nekuriamos.</DialogDescription></DialogHeader><Field label="Darbuotojų sąrašas"><textarea rows={7} className={textareaCls} value={importText} disabled={importing} onChange={e=>{setImportText(e.target.value);setImportError("")}} placeholder={"Vardas Pavardė; Pareigos"}/></Field>{(importPreview.error||importError)&&<p role="alert" className="text-sm text-destructive">{importPreview.error||importError}</p>}{importDuplicates.length>0&&<p role="alert" className="text-sm text-destructive">Jau yra: {importDuplicates.map(p=>p.name).join(", ")}. Pašalinkite dublikatus iš importo sąrašo.</p>}{importPreview.rows.length>0&&<div className="space-y-2"><p className="font-semibold">Paruošta: {importPreview.rows.length}</p><div className="max-h-48 overflow-auto rounded-lg border p-2">{importPreview.rows.map(p=><div key={p.name} className="border-b py-1 text-sm last:border-0">{p.name} · {p.positionTitle}</div>)}</div></div>}<DialogFooter><Button variant="outline" disabled={importing} onClick={()=>{setImportOpen(false);setImportText("")}}>Atšaukti</Button><Button disabled={busy||importing||!!importPreview.error||!!importDuplicates.length||!importPreview.rows.length} onClick={()=>void importPeople()}>{importing?"Importuojama…":"Patvirtinti importą"}</Button></DialogFooter></DialogContent></Dialog>
     <Dialog open={opened} onOpenChange={o=>{if(!busy&&!avatarSaving&&!avatarPreparing){if(!o)setAvatarDraft(null);setOpened(o);}}}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader><DialogTitle>{editing?"Redaguoti personalo profilį":"Naujas personalo profilis"}</DialogTitle>
@@ -275,7 +281,7 @@ function PeoplePage(){
           <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
             <PersonnelDateField
               label={editing?.status==="nebedirba"&&draft.status==="aktyvus"?"Naujo darbo laikotarpio pradžia":"Dirba nuo (data)"}
-              value={draft.startedAt} onChange={date=>setDraft(d=>({...d,startedAt:date}))}/>
+              value={draft.startedAt} onChange={date=>setDraft(d=>({...d,startedAt:date}))} clearable/>
             <PersonnelDateField label="Darbo pabaigos data"
               value={draft.endedAt}
               onChange={date=>setDraft(d=>({...d,endedAt:date}))} clearable/>
