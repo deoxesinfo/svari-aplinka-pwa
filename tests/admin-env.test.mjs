@@ -1,3 +1,4 @@
+import {dcControlScopes} from "../workspace-v4/server/dc-control-scopes.ts";
 import {dcPersonnelGrants} from "../workspace-v4/server/dc-personnel-grants.ts";
 import {objectPlanMedia} from '../workspace-v4/server/object-plan-media.ts';
 import {fenceInstallSql} from "../research/sa-mailbox-fence/mailbox-fence-prototype.mjs";
@@ -830,4 +831,29 @@ check("DC personnel grant requires authenticated SA admin, exact origin, explici
  assert.equal((await req({action:"revoke",id,confirmation:"ATŠAUKTI DC PERSONALĄ"})).status,200);
  assert.equal((await (await req()).json()).grants.length,0);assert.ok(f.db.prepare("SELECT revoked_at FROM sa_dc_personnel_grants WHERE id=?").get(id).revoked_at);
  assert.equal(f.db.prepare("SELECT count(*) n FROM sa_activity_log WHERE subject_type='dc_personnel_grant'").get().n,2);
+});
+
+check("DC Control Center scope expansion requires owner, parent, exact revision and revocation",async f=>{
+ const login=await attempt(f);assert.equal(login.status,200);const cookie=login.headers.get("set-cookie").split(";")[0];
+ const req=(handler,path,data,headers={})=>handler({request:new Request(origin+"/api/workspace/"+path,{method:data===undefined?"GET":"POST",headers:{cookie,...(data===undefined?{}:{origin,"content-type":"application/json"}),...headers},...(data===undefined?{}:{body:JSON.stringify(data)})}),env:{...f.env,...envCfg}});
+ const scopes=(data,headers)=>req(dcControlScopes,"dc-control-scopes",data,headers);
+ const grants=data=>req(dcPersonnelGrants,"dc-personnel-grants",data);
+ assert.equal((await (await scopes()).json()).ready,false);
+ f.db.exec(readFileSync("research/sa-dc-personnel/0016-candidate.sql","utf8"));
+ f.db.exec(readFileSync("research/sa-gpt-control-v2/0017-candidate.sql","utf8"));
+ const parent=await grants({action:"grant",actorId:"00000000-0000-4000-8000-000000000023",actorEmail:"synthetic-delegate@example.invalid",confirmation:"SUTEIKTI DC PERSONALUI"});assert.equal(parent.status,200);
+ const grantId=(await parent.json()).id;
+ const initial=await (await scopes()).json();assert.deepEqual(initial.grants[0].scopes,{});assert.equal(initial.grants[0].revision,null);
+ const cmd={action:"replace",grantId,expectedRevision:null,scopes:{jobs:"write",objects:"read"},confirmation:"PATVIRTINTI GPT MODULIU TEISES"};
+ assert.equal((await scopes(cmd,{cookie:""})).status,401);assert.equal((await scopes(cmd,{origin:"https://other.invalid"})).status,403);
+ assert.equal((await scopes({...cmd,scopes:{"*":"critical"}})).status,400);
+ assert.equal((await scopes({...cmd,grantId:"00000000-0000-4000-8000-000000000099"})).status,409);
+ const first=await scopes(cmd);assert.equal(first.status,200,await first.clone().text());const saved=await first.json();assert.deepEqual(saved.scopes,cmd.scopes);
+ assert.equal((await scopes(cmd)).status,409);
+ const next=await scopes({...cmd,expectedRevision:saved.revision,scopes:{}});assert.equal(next.status,200,await next.clone().text());const updated=await next.json();
+ f.db.exec("UPDATE sa_memberships SET role='worker'");assert.equal((await scopes()).status,403);f.db.exec("UPDATE sa_memberships SET role='admin'");
+ assert.equal((await grants({action:"revoke",id:grantId,confirmation:"ATŠAUKTI DC PERSONALĄ"})).status,200);
+ assert.equal((await (await scopes()).json()).grants.length,0);assert.equal((await scopes({...cmd,expectedRevision:updated.revision})).status,409);
+ assert.equal(f.db.prepare("SELECT count(*) n FROM sa_activity_log WHERE subject_type='dc_control_scope'").get().n,2);
+ assert.equal(count(f,"sa_users"),1);assert.equal(count(f,"sa_person_accounts"),0);
 });
