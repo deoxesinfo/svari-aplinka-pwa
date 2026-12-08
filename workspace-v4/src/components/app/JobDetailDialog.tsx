@@ -180,7 +180,7 @@ function JobDialogContent({ jobId, onClose }: { jobId: string; onClose: () => vo
         Vien lango uždarymas neužbaigia darbo.
       </p>
       <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
-        {!employee?<Button variant="outline" className="min-h-11 whitespace-normal" disabled={busy||!draft.trim()||noteState==="saving"} onClick={save}>{noteState==="saving"?<><LoaderCircle className="animate-spin"/> Išsaugoma…</>:noteState==="error"?<><AlertCircle/> Nepatvirtinta</>:draft.trim()?<><Save/> Neišsaugota pastaba</>:<><CheckCircle2 className="text-primary"/> Visi pakeitimai išsaugoti</>}</Button>:<div className="text-xs text-muted-foreground">Nuotrauka → Užbaigti</div>}
+        {!employee?<Button variant="outline" className="min-h-11 whitespace-normal" disabled={busy||!draft.trim()||noteState==="saving"} onClick={save}>{noteState==="saving"?<><LoaderCircle className="animate-spin"/> Išsaugoma…</>:pending>0?<><LoaderCircle className="animate-spin"/> Nuotraukos saugomos…</>:noteState==="error"?<><AlertCircle/> Nepatvirtinta</>:draft.trim()?<><Save/> Neišsaugota pastaba</>:<><CheckCircle2 className="text-primary"/> Visi pakeitimai išsaugoti</>}</Button>:<div className="text-xs text-muted-foreground">Nuotrauka → Užbaigti</div>}
         {done
           ? <Button variant="outline" className="min-h-11" disabled={busy} onClick={()=>void changeStatus("laukia")}>
               <RotateCcw /> Atidaryti iš naujo

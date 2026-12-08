@@ -158,7 +158,8 @@ const history=[
 ,
   {"version":"V4.5.38","date":"2026-12-07","title":"Darbuotojų importas ir neprivaloma darbo pradžia","details":["Darbuotojo kortelę galima sukurti be darbo pradžios datos, vėliau ją papildyti. Esami darbo laikotarpiai išsaugomi.","Administratoriaus darbuotojų importas iš dviejų stulpelių, peržiūra ir dublikatų patikra. Prisijungimo paskyros automatiškai nekuriamos."]}
 ,
-  {"version":"V4.5.39","date":"2026-12-07","title":"Atskira DC personalo prieigos kontrolė","details":["Administratorius gali aiškiai suteikti ir atšaukti tik darbuotojų kortelių valdymo prieigą konkrečiai DC paskyrai.","Prieigos kontrolė atskirta nuo prisijungimo paskyrų, kitų modulių bei kitų projektų. Aktyvacija tik po atskiros duomenų bazės migracijos."]}
+  {"version":"V4.5.39","date":"2026-12-07","title":"Atskira DC personalo prieigos kontrolė","details":["Administratorius gali aiškiai suteikti ir atšaukti tik darbuotojų kortelių valdymo prieigą konkrečiai DC paskyrai.","Prieigos kontrolė atskirta nuo prisijungimo paskyrų, kitų modulių bei kitų projektų. Aktyvacija tik po atskiros duomenų bazės migracijos."]},
+  {"version":"V4.5.40","date":"2026-12-08","title":"Darbų išsaugojimo būsena ir universalus dalijimasis","details":["Esamo darbo laukai automatiškai saugomi; kuriant naują darbą ir keičiant būseną išlieka aiškus patvirtinimas. Rodomos saugojimo, sėkmės ir klaidos būsenos.","Nuotraukų ir kortelių dalijimasis per telefono programėles, PDF / tekstas / paveikslėlis bei ZIP atsisiuntimas. Darbuotojų išorinis dalijimasis įjungiamas atskirai administratoriaus."]}
 ];
 export const RELEASE_HISTORY=Object.freeze(history.map(n=>Object.freeze({...n,details:Object.freeze(n.details)})));
 export const RELEASE_NOTICE=RELEASE_HISTORY.at(-1);
