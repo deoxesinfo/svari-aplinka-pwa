@@ -21,7 +21,7 @@ export async function targetRow(db,kind,org,id){
 export async function loadMutationState(db,org,entity,command){
  const result={people:[],addresses:[],jobs:[],schedules:[]};
  if(!command||typeof command!=="object"||Array.isArray(command))return result;
- if(entity==="addresses"){if(command.action!=="create"){const a=command.action==="restoreDeleted"&&typeof command.id==="string"&&command.id.length<=128?(await runTarget(db,"addresses",{sql:"SELECT id,data_json,status,updated_at,archived_at,deleted_at FROM sa_addresses WHERE organization_id=? AND id=? AND deleted_at IS NOT NULL LIMIT 2",args:[org,command.id]}))[0]:await targetRow(db,"addresses",org,command.id);if(a)result.addresses.push(a);}return result;}
+ if(entity==="addresses"){if(command.action!=="create"){const a=command.action==="restoreDeleted"&&typeof command.id==="string"&&command.id.length<=128?(await runTarget(db,"addresses",{sql:"SELECT id,data_json,status,updated_at,archived_at,deleted_at FROM sa_addresses WHERE organization_id=? AND id=? AND deleted_at IS NOT NULL AND json_extract(data_json,'$._addressRemoved') IS NULL LIMIT 2",args:[org,command.id]}))[0]:await targetRow(db,"addresses",org,command.id);if(a)result.addresses.push(a);}return result;}
  if(entity!=="jobs")throw Error("TARGET_INVALID");
  const old=command.action!=="create"?await targetRow(db,"jobs",org,command.id):null;
  if(old)result.jobs.push(old);

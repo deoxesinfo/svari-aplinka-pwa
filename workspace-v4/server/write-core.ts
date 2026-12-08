@@ -10,6 +10,7 @@ import {managerReviewAllowed,managerReviewGuard,reviewProjection} from "./job-re
 import {staffPreviewEnabled} from "./staff-preview-guard.ts";
 import {buildWriteBatch,validateWriteResults} from "./core-write-sql.mjs";
 import {purgeCoreRecord} from "./core-record-purge.mjs";
+import {removeAddressRetainingPhotos} from "./address-retained-removal.mjs";
 import {purgeOwnedJobMedia} from "./job-owned-media-purge.mjs";
 import {resolveMediaContext} from "./media-environment.mjs";
 async function readCommand(request){
@@ -32,7 +33,7 @@ export async function writeCore(ctx,entity){
  if(principal.ok!==true||typeof principal.organization?.id!=="string"||typeof principal.user?.id!=="string")return json(403,{ok:false,code:"CORE_ACCESS_DENIED"});
  if(request.method==="GET"){
   if(principal.role!=="admin"||principal.permissions?.addresses!=="edit")return json(403,{ok:false,code:"CORE_ACCESS_DENIED"});
-  try{const q=await env.SA_DB.prepare("SELECT id,data_json,status,updated_at,archived_at,deleted_at FROM sa_addresses WHERE organization_id=? AND deleted_at IS NOT NULL AND EXISTS(SELECT 1 FROM ("+CURRENT_ACCESS_SQL+") a WHERE a.organizationId=? AND a.userId=? AND a.role='admin') ORDER BY deleted_at DESC,id LIMIT 1001").bind(principal.organization.id,await sha256(token),principal.organization.id,principal.user.id).all();if(q.success!==true||!Array.isArray(q.results)||q.results.length>1000)throw Error("CORE_READ_UNCONFIRMED");return json(200,{ok:true,organizationId:principal.organization.id,items:q.results.map(r=>rowOf("addresses",r))});}catch{return json(503,{ok:false,code:"CORE_READ_UNCONFIRMED"});}
+  try{const q=await env.SA_DB.prepare("SELECT id,data_json,status,updated_at,archived_at,deleted_at FROM sa_addresses WHERE organization_id=? AND deleted_at IS NOT NULL AND json_extract(data_json,'$._addressRemoved') IS NULL AND EXISTS(SELECT 1 FROM ("+CURRENT_ACCESS_SQL+") a WHERE a.organizationId=? AND a.userId=? AND a.role='admin') ORDER BY deleted_at DESC,id LIMIT 1001").bind(principal.organization.id,await sha256(token),principal.organization.id,principal.user.id).all();if(q.success!==true||!Array.isArray(q.results)||q.results.length>1000)throw Error("CORE_READ_UNCONFIRMED");return json(200,{ok:true,organizationId:principal.organization.id,items:q.results.map(r=>rowOf("addresses",r))});}catch{return json(503,{ok:false,code:"CORE_READ_UNCONFIRMED"});}
  }
  let command;
  try{command=await readCommand(request);}catch{return json(400,{ok:false,code:"CORE_COMMAND_INVALID"});}
@@ -41,7 +42,7 @@ export async function writeCore(ctx,entity){
  const org=principal.organization.id,actor=principal.user.id,db=env.SA_DB;
  try{
   const sessionHash=await sha256(token);
-  if(command?.action==="purge"){if(!admin)return json(403,{ok:false,code:"CORE_ACCESS_DENIED"});const media=resolveMediaContext(request,env),today=overviewDate(new Date());if(entity==="jobs"){const owned=await purgeOwnedJobMedia({db,command,org,actor,sessionHash,accessSQL:CURRENT_ACCESS_SQL,media,env,today});if(!owned.ok)return json(409,{ok:false,code:owned.code});}const result=await purgeCoreRecord({db,entity,command,org,actor,sessionHash,accessSQL:CURRENT_ACCESS_SQL,media,auditId:crypto.randomUUID(),today,allowArchive:true});return json(result.status,result.body);}
+  if(command?.action==="purge"){if(!admin)return json(403,{ok:false,code:"CORE_ACCESS_DENIED"});const media=resolveMediaContext(request,env),today=overviewDate(new Date());if(entity==="jobs"){const owned=await purgeOwnedJobMedia({db,command,org,actor,sessionHash,accessSQL:CURRENT_ACCESS_SQL,media,env,today});if(!owned.ok)return json(409,{ok:false,code:owned.code});}const result=await purgeCoreRecord({db,entity,command,org,actor,sessionHash,accessSQL:CURRENT_ACCESS_SQL,media,auditId:crypto.randomUUID(),today,allowArchive:true});if(entity==="addresses"&&result.status===409&&result.body.code==="CORE_PURGE_LINKED"){const retained=await removeAddressRetainingPhotos({db,command,org,actor,sessionHash,accessSQL:CURRENT_ACCESS_SQL,media,auditId:crypto.randomUUID()});return json(retained.status,retained.body);}return json(result.status,result.body);}
   if(manager){const q=managerReviewGuard(principal,command.action,command.id,sessionHash,CURRENT_ACCESS_SQL);if(!await db.prepare(q.sql).bind(...q.args).first())return json(404,{ok:false,code:"NOT_FOUND"});}
   const state=await loadMutationState(db,org,entity,command),now=new Date().toISOString();
   let plan;
