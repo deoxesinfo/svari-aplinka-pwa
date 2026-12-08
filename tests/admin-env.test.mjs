@@ -440,7 +440,7 @@ check('staged account management creates linked pending identity, minimal access
  const reused=await req(command);assert.equal(reused.status,201);let nextAccount=(await reused.json()).account;
  assert.notEqual(nextAccount.userId,oldUser);assert.equal(nextAccount.permissions.jobs,'none');
  const endedAgain=await pr({action:'update',id:person.id,expectedUpdatedAt:rehired.updatedAt,data:{...draft,startedAt:'2026-12-02',status:'nebedirba'}});assert.equal(endedAgain.status,200);const finalArchived=(await endedAgain.json()).person;
- assert.equal((await pr({action:'purge',id:person.id,expectedUpdatedAt:finalArchived.updatedAt,confirmation:'PAŠALINTI'})).status,409);
+ const blockedPurge=await pr({action:'purge',id:person.id,expectedUpdatedAt:finalArchived.updatedAt,confirmation:'PAŠALINTI'});assert.equal(blockedPurge.status,503);assert.equal((await blockedPurge.json()).code,'PERSON_PURGE_MEDIA_DISABLED');assert.equal(f.db.prepare('SELECT deleted_at FROM sa_people WHERE id=?').get(person.id).deleted_at,null);
  const trash=await pr({action:'trash',id:person.id,expectedUpdatedAt:finalArchived.updatedAt});assert.equal(trash.status,200);
  const trashRow=()=>f.db.prepare('SELECT deleted_at,updated_at FROM sa_people WHERE id=?').get(person.id);
  assert.ok(trashRow().deleted_at);
@@ -452,7 +452,8 @@ check('staged account management creates linked pending identity, minimal access
  const purgeCommand={action:'purge',id:person.id,expectedUpdatedAt,confirmation:'PAŠALINTI'};
  assert.equal((await pr(purgeCommand)).status,503);
  const objects=new Map();const bucket={get:async k=>objects.get(k)??null,put:async(k,bytes,o)=>{const prior=objects.get(k);if(prior?o.onlyIf.get('If-Match')!==prior.httpEtag:o.onlyIf.get('If-None-Match')!=='*')return null;const item={etag:'synthetic-avatar-fence',httpEtag:'"synthetic-avatar-fence"',size:bytes.length,customMetadata:o.customMetadata,httpMetadata:o.httpMetadata};objects.set(k,item);return item;}};
- const purge=await pr(purgeCommand,CORE_PREVIEW_ORIGIN,{SA_V4_ORIGIN:CORE_PREVIEW_ORIGIN,SA_TEST_R2:bucket});assert.equal(purge.status,200);
+ const restoreBeforePurge=await pr({action:'restoreTrash',id:person.id,expectedUpdatedAt});assert.equal(restoreBeforePurge.status,200);assert.equal(trashRow().deleted_at,null);
+ const purge=await pr({...purgeCommand,expectedUpdatedAt:trashRow().updated_at},CORE_PREVIEW_ORIGIN,{SA_V4_ORIGIN:CORE_PREVIEW_ORIGIN,SA_TEST_R2:bucket});assert.equal(purge.status,200);
  assert.equal((await purge.json()).removed,true);
  assert.equal(trashRow(),undefined);
  assert.equal(objects.size,1);assert.equal([...objects.values()][0].size,0);
