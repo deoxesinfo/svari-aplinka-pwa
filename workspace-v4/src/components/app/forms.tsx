@@ -160,7 +160,7 @@ export function JobFormDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[open,job?.id]);
   const dirty=fingerprint(v)!==baseline.current;
-  const up=<K extends keyof JobInput>(k:K,val:JobInput[K])=>{setV(prev=>({...prev,[k]:val}));setSaveState("dirty");};
+  const up=<K extends keyof JobInput>(k:K,val:JobInput[K])=>{setV(prev=>({...prev,[k]:val}));setSaveState(prev=>prev==="saving"||prev==="error"?prev:"dirty");};
   const save=async(manual:boolean)=>{
     if(!open||lock.current||busy||(!manual&&(!job||!dirty||v.status!==initialStatus.current||saveState==="error")))return;
     if(job&&!dirty){setSaveState("saved");return;}
@@ -185,7 +185,7 @@ export function JobFormDialog({
           <DialogTitle>{job ? "Redaguoti darbą" : "Naujas darbas"}</DialogTitle>
           <DialogDescription>Neužbaigti darbai automatiškai perkeliami į šiandieną.</DialogDescription>
         </DialogHeader>
-        <form onSubmit={submit} className="grid min-w-0 w-full max-w-full grid-cols-1 gap-4"><fieldset disabled={saveState==="saving"} className="contents">
+        <form onSubmit={submit} onBlur={e=>{if(job&&e.target instanceof HTMLElement&&e.target.matches("input,textarea,select")&&e.relatedTarget instanceof HTMLElement&&!e.relatedTarget.matches("button,[role=button]")&&!lock.current)void save(false);}} className="grid min-w-0 w-full max-w-full grid-cols-1 gap-4"><fieldset disabled={!job&&saveState==="saving"} className="contents">
           <Field label="Adresas">
             <select className={inputCls} value={v.addressId} required onChange={(e) => up("addressId", e.target.value)}>
               {availableAddresses.length === 0 && <option value="">Nėra aktyvių adresų</option>}
@@ -205,7 +205,7 @@ export function JobFormDialog({
               </select>
             </Field>
             <Field label="Valymo darbuotojas">
-              <select className={inputCls} value={v.assignedPersonId??""} onChange={e=>{const p=workerChoices.find(x=>x.id===e.target.value);setV(prev=>({...prev,assignedPersonId:p?.id,worker:p?.name??""}));setSaveState("dirty");}}>
+              <select className={inputCls} value={v.assignedPersonId??""} onChange={e=>{const p=workerChoices.find(x=>x.id===e.target.value);setV(prev=>({...prev,assignedPersonId:p?.id,worker:p?.name??""}));setSaveState(prev=>prev==="saving"||prev==="error"?prev:"dirty");}}>
                 <option value="">Nepriskirtas</option>
                 {workerChoices.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
               </select>
