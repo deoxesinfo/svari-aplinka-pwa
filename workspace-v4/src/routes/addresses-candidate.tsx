@@ -109,14 +109,14 @@ function Addresses(){
    text={archiveConfirm?.archivedAt
     ?"Atkūrus adresą "+archiveConfirm.street+" bus galima tęsti grafikų generavimą."
     :"Archyvuoti "+(archiveConfirm?.street||"")+"? Naujų darbų generavimas bus sustabdytas, jau sukurti būsimi neatlikti darbai paslėpti. Istorija bei nuotraukos išliks."}
-   busy={busy} confirmLabel={archiveConfirm?.archivedAt?"Atkurti":"Archyvuoti"} onConfirm={()=>void submitArchive()}/>
+   busy={busy} closeBusy={foregroundBusy} confirmLabel={archiveConfirm?.archivedAt?"Atkurti":"Archyvuoti"} onConfirm={()=>void submitArchive()}/>
   <Confirm open={batchRemove.length>0} onOpenChange={v=>!foregroundBusy&&!batchBusy&&!v&&setBatchRemove([])}
    title={archived?"Pašalinti "+batchRemove.length+" archyvuotus adresus?":"Archyvuoti "+batchRemove.length+" adresus?"}
    text={archived?"Objektai ir jų darbai pašalinami iš sąrašų; grafikai sustabdomi, nuotraukos perkeliamos į šiukšliadėžę. Veiksmai vykdomi eilės tvarka, sustojama ties pirmu nepatvirtintu rezultatu. Jau patvirtinti veiksmai neatšaukiami.":"Pasirinkti objektai archyvuojami eilės tvarka. Istorija ir nuotraukos išlieka. Nepavykus vienam veiksmui, likę nevykdomi."}
-   busy={busy||batchBusy} confirmLabel={archived?"Pašalinti":"Archyvuoti"} onConfirm={()=>void submitBatchRemove()}/>
+   busy={busy||batchBusy} closeBusy={foregroundBusy||batchBusy} confirmLabel={archived?"Pašalinti":"Archyvuoti"} onConfirm={()=>void submitBatchRemove()}/>
   <Confirm open={Boolean(remove)} onOpenChange={v=>!foregroundBusy&&!v&&setRemove(null)}
    title={remove?.archivedAt?"Ištrinti adresą visam laikui?":"Archyvuoti adresą?"}
    text={remove?.archivedAt?"Adresas ir jo darbai bus pašalinti iš sąrašų, grafikai sustabdyti. Nuotraukos perkeliamos į nuotraukų šiukšliadėžę. Reikalingi techniniai ryšiai lieka duomenų bazėje; šis adreso pašalinimas neatšaukiamas.":"Adresas bus perkeltas į archyvą. Susijusi istorija išliks."}
-   busy={busy} confirmLabel="Ištrinti" onConfirm={()=>void submitDelete()}/>
+   busy={busy} closeBusy={foregroundBusy} confirmLabel="Ištrinti" onConfirm={()=>void submitDelete()}/>
  </div>;
 }
