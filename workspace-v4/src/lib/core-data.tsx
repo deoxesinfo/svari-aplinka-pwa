@@ -94,7 +94,7 @@ function AdminCoreDataProvider({children}:{children:ReactNode}){
    const result=await runAllFill(commands.slice(offset),command=>api("/api/workspace/schedules",c.signal,command),c.signal,runFill,automatic?pauseAuto:undefined);
    if(automatic)for(const command of commands.slice(offset,offset+result.processed))autoDone.current.add(keyOf(command));
    const updated=result.generated>0||!automatic?await readAll(c.signal):data;
-   if(current===epoch.current&&!c.signal.aborted){if(result.generated>0||!automatic){loadedAt.current=Date.now();setData(updated);}if(!result.remaining)autoKey.current=scheduleFillKey(today,fillPlan(updated.schedules,updated.addresses,updated.people,today));}
+   if(current===epoch.current&&!c.signal.aborted){if(result.generated>0||!automatic){loadedAt.current=Date.now();setData(updated);}if(!result.remaining)autoKey.current=scheduleFillKey(today,automatic?allCommands:fillPlan(updated.schedules,updated.addresses,updated.people,today));}
    return {...result,nextOffset:result.remaining?offset+result.processed:null};
   }catch(e){if(current===epoch.current&&!c.signal.aborted){setData(null);autoKey.current="";setError("Grafikų papildymas nevisiškai patvirtintas. Dalis darbų galėjo būti sukurta. Atnaujinkite duomenis; pakartojus esami darbai nedubliuojami.");}throw e;}
   finally{release();if(current===epoch.current){lock.current=false;setBusy(false);setForegroundBusy(false);}}
