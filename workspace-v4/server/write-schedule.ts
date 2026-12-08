@@ -8,6 +8,8 @@ import {overviewDate} from "./overview-contract.mjs";
 import {pin} from "./address-job-contract.mjs";
 import {validateScheduleDraft,planOccurrences,plusDay} from "./schedule-contract.mjs";
 import {scheduleBatch,confirmScheduleBatch} from "./schedule-write-sql.mjs";
+import {changeSchedule,activeAddressRules,assertNoOverlap} from "./change-schedule.ts";
+import {guardNewSchedule} from "./schedule-change-sql.mjs";
 async function readCommand(request){
  if(request.headers.get("content-type")?.split(";")[0].trim().toLowerCase()!=="application/json"||!request.body)throw Error("SCHEDULE_COMMAND_INVALID");
  const reader=request.body.getReader(),buffer=new Uint8Array(16384);let offset=0;
@@ -25,10 +27,11 @@ export async function writeSchedule(ctx){
  const principal=await access.json();
  if(principal.ok!==true||principal.role!=="admin"||!["people","addresses","jobs","calendar"].every(k=>principal.permissions?.[k]==="edit")||typeof principal.organization?.id!=="string"||typeof principal.user?.id!=="string")return json(403,{ok:false,code:"SCHEDULE_ACCESS_DENIED"});
  let command;
- try{command=await readCommand(request);if(!command||typeof command!=="object"||Array.isArray(command)||!["create","fill"].includes(command.action)||Object.keys(command).sort().join(",")!==(command.action==="create"?"action,data":"action,expectedUpdatedAt,id"))throw Error("SCHEDULE_COMMAND_INVALID");}catch{return json(400,{ok:false,code:"SCHEDULE_COMMAND_INVALID"});}
+ try{command=await readCommand(request);if(!command||typeof command!=="object"||Array.isArray(command)||!["create","fill","change"].includes(command.action)||(command.action!=="change"&&Object.keys(command).sort().join(",")!==(command.action==="create"?"action,data":"action,expectedUpdatedAt,id")))throw Error("SCHEDULE_COMMAND_INVALID");}catch{return json(400,{ok:false,code:"SCHEDULE_COMMAND_INVALID"});}
  const org=principal.organization.id,actor=principal.user.id,db=env.SA_DB;
  try{
   const now=new Date().toISOString(),today=overviewDate(new Date(now)),creating=command.action==="create";
+  if(command.action==="change")return changeSchedule({db,command,org,actor,sessionHash:await sha256(token),accessSQL:CURRENT_ACCESS_SQL,today,now});
   const existingRule=creating?null:await targetRow(db,"schedules",org,command.id);
   const addressId=creating?command.data?.address_id:existingRule?.address_id,personId=creating?command.data?.person_id:existingRule?.person_id;
   const [targetAddress,targetPerson]=await Promise.all([targetRow(db,"addresses",org,addressId),targetRow(db,"people",org,personId)]);
@@ -53,7 +56,10 @@ export async function writeSchedule(ctx){
   catch(e){return json(409,{ok:false,code:e instanceof Error&&/^SCHEDULE_[A-Z_]+$/.test(e.message)?e.message:"SCHEDULE_PLAN_INVALID"});}
   // An existing rule with no new eligible dates causes no write; no fake generated count.
   if(!creating&&!occurrences.length)return json(200,{ok:true,schedule:rule,generated:0});
+  let competing=[];
+  if(creating){try{competing=await activeAddressRules(db,org,rule.address_id);assertNoOverlap(rule,competing,today);}catch(e){return json(409,{ok:false,code:e instanceof Error&&e.message==="SCHEDULE_OVERLAP"?"SCHEDULE_OVERLAP":"SCHEDULE_PLAN_INVALID"});}}
   const batch=scheduleBatch({rule,creating,occurrences,now,addressAssignmentId:crypto.randomUUID()},{org,actor,sessionHash:await sha256(token),auditId:crypto.randomUUID(),state},CURRENT_ACCESS_SQL);
+  if(creating)guardNewSchedule(batch,org,rule.address_id,competing,occurrences);
   const out=await db.batch(batch.map(s=>db.prepare(s.sql).bind(...s.args)));
   const confirmed=confirmScheduleBatch(batch,out);
   if(confirmed.conflict)return json(409,{ok:false,code:"SCHEDULE_CONFLICT"});

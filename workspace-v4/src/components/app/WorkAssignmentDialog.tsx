@@ -46,7 +46,7 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
      const count=result.generated;
      toast.success((editRule?"Grafikas atnaujintas.":"Priskyrimas sukurtas.")+" Nauji darbai: "+count+".");
      onOpenChange(false);onSaved?.();
-   }catch(error){toast.error(error instanceof Error&&error.message==="SCHEDULE_CADENCE_SCHEMA_REQUIRED"?"Nauji periodai dar neaktyvuoti duomenų bazėje.":error instanceof Error?error.message:"Nepavyko išsaugoti priskyrimo");}
+   }catch(error){toast.error(error instanceof Error&&error.message==="SCHEDULE_OVERLAP"?"Pasirinktas objektas jau turi persidengiantį tos rūšies grafiką.":error instanceof Error&&error.message==="SCHEDULE_HISTORY_PROTECTED"?"Būsimi darbai turi istoriją, nuotraukų arba pavadavimų. Grafikas nepakeistas.":error instanceof Error&&error.message==="SCHEDULE_MONTHLY_ANCHOR_REVIEW"?"Pasirinkite naują mėnesinio grafiko pradžios datą.":error instanceof Error&&error.message==="SCHEDULE_CADENCE_SCHEMA_REQUIRED"?"Nauji periodai dar neaktyvuoti duomenų bazėje.":error instanceof Error?error.message:"Nepavyko išsaugoti priskyrimo");}
 
  };
  return <Dialog open={open} onOpenChange={busy?()=>{}:onOpenChange}>
@@ -152,7 +152,7 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
          Darbai sugeneruojami artimiausioms 4 savaitėms. Atidarant programėlę grafikas bus papildomas.
          Atliekami darbai išsaugomi atskirai, jų istorija lieka.
        </p>}
-       {editRule&&<p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900">Visas grafikas keičiamas nuo rytojaus. Ankstesni ir šiandienos darbai išsaugomi; būsimi nebaigti darbai su istorija, nuotraukomis ar pavadavimais blokuos pakeitimą. Paspaudę „Išsaugoti grafiką“ patvirtinsite pakeitimą.</p>}
+       {editRule&&<p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900">Visas grafikas keičiamas nuo rytojaus. Ankstesni ir šiandienos darbai išsaugomi; būsimi nepakeisti darbai archyvuojami ir generuojami iš naujo. Darbai su nuotraukomis, pakeitimais ar pavadavimais blokuos pakeitimą. Paspaudę „Išsaugoti grafiką“ patvirtinsite pakeitimą.</p>}
        <DialogFooter className="mt-3 flex flex-col-reverse gap-4 border-t pt-5 pb-[max(1rem,env(safe-area-inset-bottom))] sm:flex-row sm:gap-4 sm:space-x-0 [&>button]:min-h-11">
          <Button type="button" variant="outline" disabled={busy} onClick={()=>onOpenChange(false)}>Atšaukti</Button>
          <Button type="submit" disabled={busy||!workers.length}><Save className="size-4"/>

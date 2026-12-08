@@ -28,5 +28,6 @@ export function confirmMutation(kind,command,value){
  if(kind==="recruitmentLinks"&&["delete","restore","purge","deletePermanent"].includes(command.action)){if(value.id!==command.id)throw Error("CORE_MUTATION_UNCONFIRMED");return value;}
  if(!validId(item?.id)||command.action!=="create"&&item.id!==command.id)throw Error("CORE_MUTATION_UNCONFIRMED");
  if(kind==="schedules"&&(!Number.isSafeInteger(value.generated)||value.generated<0||value.generated>56))throw Error("CORE_MUTATION_UNCONFIRMED");
+ if(kind==="schedules"&&command.action==="change"){if(!Number.isSafeInteger(value.affected)||value.affected<0||value.affected>56)throw Error("CORE_MUTATION_UNCONFIRMED");if(command.scope==="rule"){if(item.active!==false||command.operation!=="remove"&&(!validId(value.replacement?.id)||value.replacement.id===item.id||value.replacement.active!==true||value.replacement.address_id!==item.address_id||value.replacement.person_id!==(command.operation==="transfer"?command.person_id:item.person_id))||command.operation==="remove"&&value.replacement!==null)throw Error("CORE_MUTATION_UNCONFIRMED");}else if(value.affected!==1||value.replacement!==null||value.generated!==0)throw Error("CORE_MUTATION_UNCONFIRMED");}
  return value;
 }
