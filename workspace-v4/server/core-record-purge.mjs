@@ -6,11 +6,11 @@ const types={
  jobs:{table:"sa_jobs",subject:"job",refs:[["sa_photo_metadata","job_id"],["sa_photo_upload_intents","job_id"],["sa_v4_media_uploads","job_id"],["sa_schedule_occurrences","job_id"]],owned:[["sa_inspections","job_id"],["sa_job_account_assignments","job_id"]]},
  addresses:{table:"sa_addresses",subject:"address",refs:[["sa_jobs","address_id"],["sa_schedule_rules","address_id"],["sa_photo_metadata","address_id"],["sa_photo_upload_intents","address_id"],["sa_v4_media_uploads","address_id"]],owned:[["sa_address_assignments","address_id"],["sa_address_account_access","address_id"]]}
 };
-export function corePurgeGuard(entity,today=null){
+export function corePurgeGuard(entity,today=null,allowOwnedMedia=false){
  if(today!==null&&(typeof today!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(today)))throw Error("CORE_PURGE_INVALID");
  if(!Object.hasOwn(types,entity))throw Error("CORE_PURGE_INVALID");
  const t=types[entity];
- return t.refs.map(([table,col])=>"NOT EXISTS(SELECT 1 FROM "+table+" x WHERE x.organization_id=p.organization_id AND x."+col+"=p.id"+(entity==="jobs"&&table==="sa_schedule_occurrences"&&today!==null?" AND x.work_date>=\'"+today+"\'":"")+")").concat(entity==="jobs"?["NOT EXISTS(SELECT 1 FROM sa_jobs x WHERE x.organization_id=p.organization_id AND x.id<>p.id AND json_extract(x.data_json,'$.parentJobId')=p.id)"]:[]).join(" AND ");
+ return t.refs.filter(([table])=>!(entity==="jobs"&&allowOwnedMedia&&["sa_photo_metadata","sa_v4_media_uploads"].includes(table))).map(([table,col])=>"NOT EXISTS(SELECT 1 FROM "+table+" x WHERE x.organization_id=p.organization_id AND x."+col+"=p.id"+(entity==="jobs"&&table==="sa_schedule_occurrences"&&today!==null?" AND x.work_date>=\'"+today+"\'":"")+")").concat(entity==="jobs"?["NOT EXISTS(SELECT 1 FROM sa_jobs x WHERE x.organization_id=p.organization_id AND x.id<>p.id AND json_extract(x.data_json,'$.parentJobId')=p.id)"]:[]).join(" AND ");
 }
 export async function planPayloadsAbsent(media,org,id){
  if(!media||!mediaId(org)||!mediaId(id)||typeof media.bucket?.list!=="function")return false;

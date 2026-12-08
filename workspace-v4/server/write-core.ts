@@ -10,6 +10,7 @@ import {managerReviewAllowed,managerReviewGuard,reviewProjection} from "./job-re
 import {staffPreviewEnabled} from "./staff-preview-guard.ts";
 import {buildWriteBatch,validateWriteResults} from "./core-write-sql.mjs";
 import {purgeCoreRecord} from "./core-record-purge.mjs";
+import {purgeOwnedJobMedia} from "./job-owned-media-purge.mjs";
 import {resolveMediaContext} from "./media-environment.mjs";
 async function readCommand(request){
  if(request.headers.get("content-type")?.split(";")[0].trim().toLowerCase()!=="application/json"||!request.body)throw Error("CORE_COMMAND_INVALID");
@@ -40,7 +41,7 @@ export async function writeCore(ctx,entity){
  const org=principal.organization.id,actor=principal.user.id,db=env.SA_DB;
  try{
   const sessionHash=await sha256(token);
-  if(command?.action==="purge"){if(!admin)return json(403,{ok:false,code:"CORE_ACCESS_DENIED"});const result=await purgeCoreRecord({db,entity,command,org,actor,sessionHash,accessSQL:CURRENT_ACCESS_SQL,media:resolveMediaContext(request,env),auditId:crypto.randomUUID(),today:overviewDate(new Date()),allowArchive:true});return json(result.status,result.body);}
+  if(command?.action==="purge"){if(!admin)return json(403,{ok:false,code:"CORE_ACCESS_DENIED"});const media=resolveMediaContext(request,env),today=overviewDate(new Date());if(entity==="jobs"){const owned=await purgeOwnedJobMedia({db,command,org,actor,sessionHash,accessSQL:CURRENT_ACCESS_SQL,media,env,today});if(!owned.ok)return json(409,{ok:false,code:owned.code});}const result=await purgeCoreRecord({db,entity,command,org,actor,sessionHash,accessSQL:CURRENT_ACCESS_SQL,media,auditId:crypto.randomUUID(),today,allowArchive:true});return json(result.status,result.body);}
   if(manager){const q=managerReviewGuard(principal,command.action,command.id,sessionHash,CURRENT_ACCESS_SQL);if(!await db.prepare(q.sql).bind(...q.args).first())return json(404,{ok:false,code:"NOT_FOUND"});}
   const state=await loadMutationState(db,org,entity,command),now=new Date().toISOString();
   let plan;

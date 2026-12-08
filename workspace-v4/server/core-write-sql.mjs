@@ -11,13 +11,17 @@ export function buildWriteBatch(plan,context,accessSQL){
  const scoped=manager?managerReviewGuard(principal,action,r.id,sessionHash,accessSQL):null;
  const guard=[scoped?"EXISTS("+scoped.sql+")":"EXISTS(SELECT 1 FROM ("+accessSQL+") actor WHERE actor.userId=? AND actor.organizationId=? AND actor.role='admin')"],args=scoped?[...scoped.args]:[sessionHash,actor,org];
  if(creating){guard.push("NOT EXISTS(SELECT 1 FROM "+table+" WHERE id=?)");args.push(r.id);}
- else{guard.push("EXISTS(SELECT 1 FROM "+table+" WHERE organization_id=? AND id=? AND updated_at=?)");args.push(org,r.id,expectedUpdatedAt);}
+ else{guard.push("EXISTS(SELECT 1 FROM "+table+" WHERE organization_id=? AND id=? AND updated_at=?"+(entity==="jobs"?" AND json_extract(data_json,'$._jobPurgePending') IS NULL":"")+")");args.push(org,r.id,expectedUpdatedAt);}
  const auditExists="EXISTS(SELECT 1 FROM sa_activity_log l WHERE l.id=? AND l.organization_id=? AND l.subject_type=? AND l.subject_id=?)",subject=entity==="addresses"?"address":"job",auditArgs=[auditId,org,subject,r.id];
  let cascadeWhere,cascadeArgs,historyText;
+ if(entity==="addresses"&&["create","update"].includes(action)){
+  const old=state.addresses.find(a=>a.id===r.id)?.planPhotoIds??[],added=(r.planPhotoIds??[]).filter(id=>!old.includes(id));
+  for(const id of added){guard.push("EXISTS(SELECT 1 FROM sa_photo_metadata m JOIN sa_v4_media_uploads i ON i.id=m.id AND i.organization_id=m.organization_id AND i.job_id=m.job_id AND i.address_id=m.address_id AND i.state='committed' WHERE m.organization_id=? AND m.address_id=? AND m.id=? AND m.trashed_at IS NULL AND m.purged_at IS NULL)");args.push(org,r.id,id);}
+ }
  if(entity==="addresses"&&plan.cascade){
   const c=plan.cascade;
   if(c.mode==="suspend"){cascadeWhere="organization_id=? AND address_id=? AND deleted_at IS NULL AND archived_at IS NULL AND status='laukia' AND scheduled_date>=?";cascadeArgs=[org,r.id,c.today];historyText="Būsimas darbas sustabdytas kartu su adresu";}
-  else if(c.mode==="restore"){cascadeWhere="organization_id=? AND address_id=? AND deleted_at IS NULL AND archived_at=? AND json_extract(data_json,'$.archivedByAddressAt')=?";cascadeArgs=[org,r.id,c.archiveAt,c.archiveAt];historyText="Būsimas darbas grąžintas atkūrus adresą";}
+  else if(c.mode==="restore"){cascadeWhere="organization_id=? AND address_id=? AND deleted_at IS NULL AND archived_at=? AND json_extract(data_json,'$.archivedByAddressAt')=? AND json_extract(data_json,'$._jobPurgePending') IS NULL";cascadeArgs=[org,r.id,c.archiveAt,c.archiveAt];historyText="Būsimas darbas grąžintas atkūrus adresą";}
   else throw Error("CORE_CASCADE_INVALID");
   guard.push("NOT EXISTS(SELECT 1 FROM sa_jobs WHERE "+cascadeWhere+" AND ((json_type(data_json,'$.history') IS NOT NULL AND json_type(data_json,'$.history')<>'array') OR json_array_length(data_json,'$.history')>=2000))");args.push(...cascadeArgs);
  }
