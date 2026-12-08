@@ -37,7 +37,7 @@ export function buildWriteBatch(plan,context,accessSQL){
   }
  }
  const statements=[{kind:"audit",sql:"INSERT INTO sa_activity_log(id,organization_id,actor_id,action,subject_type,subject_id,details_json) SELECT ?,?,?,?,?,?,'{}' WHERE "+guard.join(" AND "),args:[auditId,org,actor,subject+"."+action,subject,r.id,...args]}];
- const {id,updatedAt,status,archivedAt,deletedAt,addressId,date,assignedPersonId,...data}=r;
+ const {id,updatedAt,status,archivedAt,deletedAt,addressId,date,assignedPersonId,assignedPersonIds,scheduleId,scheduleService,occurrenceDate,...data}=r;
  const payload=JSON.stringify(data);
  if(entity==="addresses"){
   statements.push(creating?{kind:"write",sql:"INSERT INTO sa_addresses(id,organization_id,data_json,status,updated_at,archived_at,deleted_at) SELECT ?,?,?,?,?,?,? WHERE "+auditExists,args:[id,org,payload,status,updatedAt,archivedAt??null,deletedAt??null,...auditArgs]}:{kind:"write",sql:"UPDATE sa_addresses SET data_json=?,status=?,updated_at=?,archived_at=?,deleted_at=? WHERE organization_id=? AND id=? AND updated_at=? AND "+auditExists,args:[payload,status,updatedAt,archivedAt??null,deletedAt??null,org,id,expectedUpdatedAt,...auditArgs]});

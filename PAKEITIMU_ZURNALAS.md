@@ -1,3 +1,10 @@
+## V4.5.43 · 2026-12-08 · TEST kandidatas, STOP BEFORE LIVE
+
+- Darbuotojo kortelė remiasi esamais grafikais, objektų priskyrimais ir realiomis grafikų kalendoriaus datomis. Būsimos datos tik iš esamo grafiko, nėra savarankiško duomenų importo ar naujų darbo taisyklių. Valdymo veiksmai vykdomi tik administratoriui patvirtinus formą.
+- Savaitės filtras, darbo dienų spalvos, kompaktiškos redagavimo, perkėlimo, pašalinimo ikonėlės, naujo grafiko pridėjimas. Nuolatinio grafiko keitimas nuo rytojaus, saugomos senos taisyklės ir darbai; atskiras konkrečios datos veiksmas. Apsauga nuo persidengimų ir istorijos pakeitimo; sudėtingus atvejus blokuoja, o ne spėja.
+- Prieigos informacija redaguojama esamoje administratoriaus formoje; kodų masinis importas nevykdomas. Jokios schemos, konfigūracijos, OAuth, LIVE duomenų ar infrastruktūros mutacijos.
+- Ankstesnis DC V1.1.1 importas: 92 aktyvūs adresai, 120 laiptinių, 94 priskyrimai, 102 grafikai, 461 darbas patvirtinti po importo; šie skaičiai yra importo momentinė suvestinė, ne nekintantis dabartinis darbo skaičius. 23 neatitikimai lieka peržiūrai. LIVE rollback bazė c84935dd7bebf3b56c23e05fc5baf080120c10e3 / 3caa38cd-9bea-4579-b749-6063d4dfdfca. TEST rezultatai dar nepatvirtinti.
+
 ## V4.5.42 · 2026-12-08 · LIVE kodas ir schema; duomenų importas nebaigtas
 
 - LIVE c84935dd7bebf3b56c23e05fc5baf080120c10e3, deployment 3caa38cd-9bea-4579-b749-6063d4dfdfca, 677 PASS. 0019 TEST ir LIVE patikrinta, 17/17 operacijų, 56 lentelės, 146 objektai; backup SHA-256 patikrintas, atkūrimas netestuotas. Versijos etiketei ir pranešimui trūko V4.5.42 įrašo. Šis atskiras kodo pataisymas sinchronizuoja RELEASE_NOTICE ir Change Log, prideda tikslinį regresijos testą. Jokių DB, R2, konfigūracijos ar realių duomenų pakeitimų; masinis LIVE importas lieka išjungtas.

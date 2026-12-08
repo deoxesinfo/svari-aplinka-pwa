@@ -220,7 +220,7 @@ function PeoplePage(){
                 {personGroupLabel(p)&&<Pill>{personGroupLabel(p)}</Pill>}
                 <Pill tone={p.status==="aktyvus"?"success":p.status==="nebedirba"?"danger":"neutral"}>{STATUSES[p.status]}</Pill>
               </div>
-              <p className="text-xs leading-relaxed text-muted-foreground">{assigned.length} darbai (visi) · {buildingCount} objektai · {p.role==="darbuotojas"?summary.ruleCount:permanent.filter(r=>r.active).length} aktyvūs grafikai</p>
+              <p className="text-xs leading-relaxed text-muted-foreground">{p.role==="darbuotojas"?assigned.filter(j=>j.scheduleId).length:assigned.length} darbai {p.role==="darbuotojas"?"pagal grafikus":"(visi)"} · {buildingCount} objektai · {p.role==="darbuotojas"?summary.ruleCount:permanent.filter(r=>r.active).length} aktyvūs grafikai</p>
               {p.phone&&<a href={"tel:"+p.phone.replace(/[^+\d]/g,"")} className="inline-flex items-center gap-1 text-sm font-semibold text-primary underline"><Phone className="size-4"/> {p.phone}</a>}
               {p.role!=="kandidatas"&&<div className="flex items-center gap-1 min-w-0 text-sm text-muted-foreground"><Mail className="size-4 shrink-0"/><span className="break-all">{registeredEmail(p)}</span></div>}
               {(p.homeAddress||p.homeCity)&&<p className="flex items-start gap-1 text-sm text-muted-foreground"><House className="mt-0.5 size-4 shrink-0"/><span className="break-words min-w-0">{[p.homeAddress,p.homeCity==="Kitas"?p.homeCityOther:p.homeCity].filter(Boolean).join(", ")}</span></p>}
