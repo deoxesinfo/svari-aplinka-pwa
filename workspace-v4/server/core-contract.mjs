@@ -1,4 +1,4 @@
-import {normalizeEntranceDetails,normalizePlanPhotoIds} from "../src/lib/address-extensions.mjs";
+import {normalizeEntranceDetails,normalizePlanPhotoIds,normalizeTerritoryInfo} from "../src/lib/address-extensions.mjs";
 // ŠA V4.1 core data contract. No Supabase, local demo data or unverified photo counts.
 import {validateResidence} from "./person-residence.mjs";
 export const CORE_MODULES=Object.freeze(["people","addresses","jobs","recruitmentLinks","schedules"]);
@@ -37,6 +37,10 @@ const fields={
     "planPhotoIds",
     "stairwellVisitsPerWeek",
     "territoryVisitsPerWeek",
+    "territoryAreaM2",
+    "territoryAccessCode",
+    "territoryInstructions",
+    "territoryToolsLocation",
     "instructions",
     "accessCode",
     "notes",
@@ -116,6 +120,7 @@ export function rowOf(kind,row){
   out.archivedAt=row.archived_at||undefined;out.deletedAt=row.deleted_at||undefined;
   if(out.entranceDetails!==undefined){out.entranceDetails=normalizeEntranceDetails(out.entranceDetails);out.entrances=out.entranceDetails.length;}
   if(out.planPhotoIds!==undefined)out.planPhotoIds=normalizePlanPhotoIds(out.planPhotoIds);
+  Object.assign(out,normalizeTerritoryInfo(out));
   out.notes??="";out.instructions??="";out.accessCode??="";
  }else if(kind==="jobs"){
   if(!nonempty(row.address_id)||!dateOnly(row.scheduled_date)||!allow(out.status,["laukia","atlikta"])||!allow(out.type,["laiptine","teritorija","patikrinimas","abu"])||!allow(out.priority,["zema","vidutine","auksta"])||!optionalText(out.worker)||!optionalText(out.notes)||!optionalText(out.instructions)||!allow(out.inspection??null,[null,"patikrinta","taisyti"]))throw Error("CORE_JOB_INVALID");

@@ -82,10 +82,14 @@ export interface Address {
 
   type: AddressType;
   entrances: number;
-  entranceDetails?: {number:number;code:string}[];
+  entranceDetails?: {number:number;code:string;floorCount?:number|null;notes?:string;waterLocation?:string;toolLocation?:string}[];
   planPhotoIds?: string[];
   stairwellVisitsPerWeek?: number;
   territoryVisitsPerWeek?: number;
+  territoryAreaM2?: number|null;
+  territoryAccessCode?: string;
+  territoryInstructions?: string;
+  territoryToolsLocation?: string;
   instructions: string;
   accessCode: string;
   notes: string;
