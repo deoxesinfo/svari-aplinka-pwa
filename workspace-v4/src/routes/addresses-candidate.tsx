@@ -1,3 +1,4 @@
+import {LegacyArchivedRecords} from "@/components/app/RecordTrash";
 import {RecordShare} from "@/components/app/RecordShare";
 import {CoreDataGate,useCoreData,type CoreAddress} from "@/lib/core-data";
 import { useEffect,useMemo,useState,type ComponentProps } from "react";
@@ -80,6 +81,7 @@ function Addresses(){
    <EmptyState icon={<Building2 className="size-8"/>} title={archived?"Archyvas tuščias":"Adresų nerasta"}
     text="Pabandykite pakeisti paiešką arba pridėti adresą."/>}</div>
   <Pagination total={filtered.length} page={w.page} size={size} onPage={p=>{setPage(p);window.scrollTo(0,0)}}/>
+  {archived&&<LegacyArchivedRecords kind="addresses"/>}
   <AddressFormDialog open={open} onOpenChange={setOpen} address={edit}/>
   <WorkAssignmentDialog address={assignTo} open={Boolean(assignTo)} onOpenChange={v=>!busy&&!v&&setAssignTo(null)}/>
   <Confirm open={Boolean(archiveConfirm)} onOpenChange={v=>!busy&&!v&&setArchiveConfirm(null)}

@@ -49,7 +49,7 @@ export function JobRow({ job, showDate }: { job: CoreJob; showDate?: boolean }) 
   };
   const confirmDelete=async()=>{
     if(busy)return;
-    try{await mutate("jobs",{action:"delete",id:job.id,expectedUpdatedAt:job.updatedAt});toast.info("Darbas pažymėtas ištrintu. Jo istorija saugoma.");setDeleteOpen(false);setActionsOpen(false);}catch{toast.error("Darbo pašalinimas nepatvirtintas.");}
+    try{await mutate("jobs",job.archivedAt?{action:"purge",id:job.id,expectedUpdatedAt:job.updatedAt,confirmed:true}:{action:"archive",id:job.id,expectedUpdatedAt:job.updatedAt});toast.info(job.archivedAt?"Darbas ištrintas":"Darbas perkeltas į archyvą");setDeleteOpen(false);setActionsOpen(false);}catch{toast.error("Darbo pašalinimas nepatvirtintas.");}
   };
 
   return <>
@@ -125,8 +125,8 @@ export function JobRow({ job, showDate }: { job: CoreJob; showDate?: boolean }) 
     </div>
     {detailsOpen&&<JobDetailDialog jobId={job.id} open={detailsOpen} onOpenChange={setDetailsOpen}/>}
     {!employee&&editing&&<JobFormDialog job={job} open={editing} onOpenChange={setEditing}/>}
-    {!employee&&<Confirm open={deleteOpen} onOpenChange={o=>{if(!busy)setDeleteOpen(o);}} title="Ištrinti darbą?"
-      text="Tik administratoriui. Darbas bus paslėptas iš aktyvių sąrašų, tačiau istorija išsaugota auditui. Tai nėra fizinis duomenų ištrynimas."
+    {!employee&&<Confirm open={deleteOpen} onOpenChange={o=>{if(!busy)setDeleteOpen(o);}} title={job.archivedAt?"Ištrinti darbą visam laikui?":"Archyvuoti darbą?"}
+      text={job.archivedAt?"Darbas bus galutinai pašalintas, jeigu nėra saugomų priklausomybių.":"Darbas ir istorija bus perkelti į archyvą."}
       busy={busy} onConfirm={()=>void confirmDelete()}/>}
   </>;
 }

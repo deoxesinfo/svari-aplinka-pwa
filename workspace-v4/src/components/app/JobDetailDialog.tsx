@@ -195,9 +195,9 @@ function JobDialogContent({ jobId, onClose }: { jobId: string; onClose: () => vo
     <Confirm open={finishOpen} onOpenChange={setFinishOpen}
       title="Užbaigti darbą?" text="Darbas bus perkeltas į skirtuką „Atlikti“. GPS apsaugoti darbai šiame etape neužbaigiami."
       busy={busy} confirmLabel="Užbaigti darbą" onConfirm={()=>changeStatus("atlikta")} />
-    <Confirm open={deleteOpen} onOpenChange={setDeleteOpen} title="Pašalinti tik šį darbą?"
-      text={`Pašalinsite tik darbą „${JOB_TYPE_LABEL[job.type]}“ adresu ${address?.street || "Nežinomas adresas"}, ${address?.city || ""}. Adresas, kiti darbai, nuotraukos ir istorija išliks. Darbas bus paslėptas, jį galėsite atkurti per „Darbai“.`}
+    <Confirm open={deleteOpen} onOpenChange={setDeleteOpen} title={job.archivedAt?"Ištrinti šį darbą visam laikui?":"Archyvuoti šį darbą?"}
+      text={job.archivedAt?"Galutinis ištrynimas galimas tik kai nėra saugomų priklausomybių.":"Darbas ir jo istorija bus archyvuoti. Adresas ir kiti darbai išliks."}
       confirmLabel="Taip, pašalinti šį darbą"
-      busy={busy} onConfirm={async()=>{if(busy)return;try{await mutate("jobs",{action:"delete",id:job.id,expectedUpdatedAt:job.updatedAt});setDeleteOpen(false);toast.info("Darbas pašalintas iš sąrašo, jį galima atkurti");onClose();}catch{toast.error("Darbo pašalinimas nepatvirtintas.");}}} />
+      busy={busy} onConfirm={async()=>{if(busy)return;try{await mutate("jobs",job.archivedAt?{action:"purge",id:job.id,expectedUpdatedAt:job.updatedAt,confirmed:true}:{action:"archive",id:job.id,expectedUpdatedAt:job.updatedAt});setDeleteOpen(false);toast.info(job.archivedAt?"Darbas ištrintas":"Darbas perkeltas į archyvą");onClose();}catch{toast.error("Darbo pašalinimas nepatvirtintas.");}}} />
   </>;
 }

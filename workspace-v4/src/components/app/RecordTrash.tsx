@@ -5,7 +5,7 @@ import {useCoreData,type CoreJob} from "@/lib/core-data";
 import {useAppConfirm} from "@/components/app/AppConfirmProvider";
 import {loadInventory,writeInventory,type InventoryItem} from "@/lib/inventory-client";
 import {holdUpdate} from "@/lib/pwa-update-contract.mjs";
-import {MessagesCandidate} from "@/routes/messages-candidate";
+
 type LinkRow={id:string;title:string;trashedAt:string};
 const message=(e:unknown)=>e instanceof Error?["CORE_PURGE_LINKED","PERSON_CONFLICT_OR_LINKED","CORE_PURGE_PLAN_LINKED"].includes(e.message)?"Galutinai pašalinti negalima, kol yra susietų darbų, grafikų, įkėlimų, nuotraukų ar kitų įrašų. Pirmiausia sutvarkykite priklausomybes.":e.message:"Veiksmas nepatvirtintas.";
 function Status({loading,error,count,retry}:{loading:boolean;error:string;count:number;retry:()=>void}){
@@ -13,9 +13,11 @@ function Status({loading,error,count,retry}:{loading:boolean;error:string;count:
 }
 export function RecordTrash(){
  const {session}=useWorkspace();if(session.role!=="admin")return null;
- return <div key={session.organization.id+":"+session.user.id} className="space-y-4"><RemovedJobs/><RemovedCoreRecords org={session.organization.id} kind="addresses"/><RemovedCoreRecords org={session.organization.id} kind="people"/><AvatarTrash org={session.organization.id}/><ArchivedInventory org={session.organization.id}/><RecruitmentTrash org={session.organization.id}/><section className="card-surface space-y-2 p-4"><h2 className="text-lg font-semibold">Pranešimai</h2><p className="text-sm text-muted-foreground">Gautų ir išsiųstų pranešimų šiukšliadėžė yra atskira kiekvienai paskyrai.</p><MessagesCandidate trashOnly/></section></div>;
+ return <AvatarTrash key={session.organization.id+":"+session.user.id} org={session.organization.id}/>;
 }
-function RemovedJobs(){
+export function LegacyArchivedRecords({kind}:{kind:"addresses"|"people"|"links"}){const {session}=useWorkspace();if(session.role!=="admin")return null;return kind==="links"?<RecruitmentTrash org={session.organization.id}/>:<RemovedCoreRecords org={session.organization.id} kind={kind}/>;
+}
+export function RemovedJobs(){
  const {data:{jobs,addresses},busy,mutate}=useCoreData(),ask=useAppConfirm(),[chosen,setChosen]=useState<string[]>([]),[error,setError]=useState(""),[working,setWorking]=useState(false);
  const lock=useRef(false),rows=jobs.filter(j=>!!j.deletedAt);
  async function restore(items:CoreJob[],purge=false){
@@ -27,7 +29,7 @@ function RemovedJobs(){
  }
  return <section className="card-surface space-y-3 p-4"><div className="flex items-center justify-between"><h2 className="text-lg font-semibold">Pašalinti darbai</h2><span className="text-sm text-muted-foreground">{rows.length}</span></div>
  {!rows.length&&<p className="text-sm text-muted-foreground">Tuščia.</p>}{error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
- {rows.length>0&&<><p className="text-xs text-muted-foreground">Galutinis šalinimas leidžiamas tik pašalinus susietas nuotraukas, grafikus ir kitus priklausomus įrašus.</p><div className="flex items-center gap-2"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={rows.every(j=>chosen.includes(j.id))} disabled={busy||working} onChange={e=>setChosen(e.target.checked?rows.map(j=>j.id):[])}/>Visi</label><Button size="sm" variant="outline" disabled={busy||working||!rows.some(j=>chosen.includes(j.id))} onClick={()=>void restore(rows.filter(j=>chosen.includes(j.id)))}>Atkurti pažymėtus</Button><Button size="sm" variant="destructive" disabled={busy||working||!rows.some(j=>chosen.includes(j.id))} onClick={()=>void restore(rows.filter(j=>chosen.includes(j.id)),true)}>Ištrinti pažymėtus</Button></div></>}
+ {rows.length>0&&<><p className="text-xs text-muted-foreground">Seniau pašalintus darbus galima atkurti arba galutinai ištrinti. Saugomos bendros priklausomybės.</p><div className="flex items-center gap-2"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={rows.every(j=>chosen.includes(j.id))} disabled={busy||working} onChange={e=>setChosen(e.target.checked?rows.map(j=>j.id):[])}/>Visi</label><Button size="sm" variant="outline" disabled={busy||working||!rows.some(j=>chosen.includes(j.id))} onClick={()=>void restore(rows.filter(j=>chosen.includes(j.id)))}>Atkurti pažymėtus</Button><Button size="sm" variant="destructive" disabled={busy||working||!rows.some(j=>chosen.includes(j.id))} onClick={()=>void restore(rows.filter(j=>chosen.includes(j.id)),true)}>Ištrinti pažymėtus</Button></div></>}
  {rows.map(j=><div key={j.id} className="rounded-lg border p-3"><label className="flex items-start gap-2"><input type="checkbox" checked={chosen.includes(j.id)} disabled={busy||working} onChange={e=>setChosen(old=>e.target.checked?[...old,j.id]:old.filter(id=>id!==j.id))}/><span><strong className="text-sm">{addresses.find(a=>a.id===j.addressId)?.street??"Išsaugotas objektas"}</strong><span className="block text-xs text-muted-foreground">{j.date} · {j.type}</span></span></label>{chosen.includes(j.id)&&<Button size="sm" variant="outline" className="mt-2 w-full" disabled={busy||working} onClick={()=>void restore([j])}>Atkurti</Button>}</div>)}</section>;
 }
 function ArchivedInventory({org}:{org:string}){

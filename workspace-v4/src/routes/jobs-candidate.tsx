@@ -1,3 +1,4 @@
+import {RemovedJobs} from "@/components/app/RecordTrash";
 import {CoreDataGate,useCoreData} from "@/lib/core-data";
 import { useState } from "react";
 import { Plus, ClipboardList, RotateCcw } from "lucide-react";
@@ -104,10 +105,9 @@ function Jobs() {
       <button type="button" className="text-muted-foreground underline" onClick={()=>setView(view==="archive"?"all":"archive")}>
         {view==="archive"?"Grįžti į visus darbus":`Archyvas (${jobs.filter(j=>j.archivedAt&&!j.deletedAt).length})`}
       </button>
-      {!employee&&<button type="button" className="text-muted-foreground underline" onClick={()=>setView(view==="removed"?"all":"removed")}>
-        {view==="removed"?"Grįžti į aktyvius darbus":`Pašalinti darbai (${jobs.filter(j=>!!j.deletedAt).length})`}
-      </button>}
+
     </div>
+    {view==="archive"&&!employee&&jobs.some(j=>j.deletedAt)&&<RemovedJobs/>}
     {!employee&&<JobFormDialog open={open} onOpenChange={setOpen}/>}
   </div>;
 }
