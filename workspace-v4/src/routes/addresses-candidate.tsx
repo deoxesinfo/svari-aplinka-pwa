@@ -1,3 +1,4 @@
+import {ImportPreviewDialog} from "@/components/app/ImportPreviewDialog";
 import {addressRemovalError} from "@/lib/address-removal-message.mjs";
 import {LegacyArchivedRecords} from "@/components/app/RecordTrash";
 import {RecordShare} from "@/components/app/RecordShare";
@@ -64,7 +65,7 @@ function Addresses(){
  };
  return <div>
   <PageHeader title="Adresai" subtitle={"Objektai: "+active.length+" · Archyve: "+archivedAddresses.length}
-   actions={<Button onClick={()=>{setEdit(undefined);setOpen(true)}}><Plus/>Pridėti adresą</Button>}/>
+   actions={<div className="flex flex-wrap gap-2"><ImportPreviewDialog/><Button onClick={()=>{setEdit(undefined);setOpen(true)}}><Plus/>Pridėti adresą</Button></div>}/>
   <div className="relative mb-4"><Search className="absolute left-3 top-3 size-4 text-muted-foreground"/>
    <input aria-label="Ieškoti adresų" className={inputCls+" pl-10"} placeholder="Ieškoti pagal gatvę arba miestą…"
     value={term} onChange={e=>{setTerm(e.target.value);setPage(1)}}/></div>

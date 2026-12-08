@@ -6,6 +6,7 @@ export function importAddressKey(street,city){
  const normalize=v=>v.normalize("NFC").toLocaleLowerCase("lt-LT").replace(/[.,]/g," ").replace(/\s+/g," ").trim().replace(/(\d)\s+([a-z])$/i,"$1$2");
  return normalize(city)+"|"+normalize(street);
 }
+const date=v=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v+"T00:00:00Z"))&&new Date(v+"T00:00:00Z").toISOString().slice(0,10)===v;
 const array=(v,max)=>{if(!Array.isArray(v)||v.length>max)throw Error("IMPORT_MANIFEST_INVALID");return v};
 export function reviewSourceManifest(manifest,snapshot){
  if(manifest?.format!=="sa-v4542-source-review-v1"||manifest.stage!=="READ_ONLY_DRAFT_NOT_EXECUTABLE"||manifest.client!=="svari-aplinka")throw Error("IMPORT_MANIFEST_INVALID");
@@ -17,7 +18,7 @@ export function reviewSourceManifest(manifest,snapshot){
  for(const p of people){const c=String(p.employeeCode||"").trim();if(c){const group=codes.get(c)||new Set();group.add(p.id);codes.set(c,group)}}
  for(let i=0;i<patches.length;i++){
   const p=patches[i],live=personById.get(p?.personId);
-  if(!live||live.deletedAt||live.status!=="aktyvus"||live.name!==p.expectedName||live.updatedAt!==p.expectedUpdatedAt||personIds.has(p.personId)||typeof p.employeeCode!=="string"||!/^\d{3,20}$/.test(p.employeeCode)||p.phone!==undefined&&(typeof p.phone!=="string"||!/^\+370\d{8}$/.test(p.phone))){errors.push({section:"people",index:i,code:"PERSON_STALE_OR_INVALID"});continue}
+  if(!live||live.deletedAt||live.status!=="aktyvus"||live.name!==p.expectedName||live.updatedAt!==p.expectedUpdatedAt||personIds.has(p.personId)||typeof p.employeeCode!=="string"||!/^\d{3,12}$/.test(p.employeeCode)||p.phone!==undefined&&(typeof p.phone!=="string"||!/^\+370\d{8}$/.test(p.phone))){errors.push({section:"people",index:i,code:"PERSON_STALE_OR_INVALID"});continue}
   const owners=codes.get(p.employeeCode)||new Set();
   if([...owners].some(id=>id!==p.personId)){errors.push({section:"people",index:i,code:"PERSON_CODE_DUPLICATE"});continue}
   owners.add(p.personId);codes.set(p.employeeCode,owners);personIds.add(p.personId);counts.people++;if(p.phone)counts.phones++;if(p.review)warnings.push({section:"people",index:i,code:"PERSON_SOURCE_REVIEW"});
@@ -41,7 +42,7 @@ export function reviewSourceManifest(manifest,snapshot){
    const days=array(r.weeklySourceDays||[],7);if(new Set(days).size!==days.length||days.some(d=>!Number.isInteger(d)||d<1||d>7))throw Error("ASSIGNMENT_DAYS_INVALID");
    scheduleKeys.add(key);counts.assignments++;
    const prior=target.prior;
-   if(r.review||!days.length||r.startDate==null||target.a.tier!=="primary"||prior?.archivedAt||prior?.deletedAt||prior&&schedules.some(s=>s.active&&s.address_id===prior.id&&s.person_id===person.id&&s.service_types.includes(r.service))){counts.reviewAssignments++;warnings.push({section:"assignments",index:i,code:"ASSIGNMENT_REVIEW_OR_START_DATE_REQUIRED"})}
+   if(r.review||!days.length||!date(r.startDate)||target.a.tier!=="primary"||prior?.archivedAt||prior?.deletedAt||prior&&schedules.some(s=>s.active&&s.address_id===prior.id&&s.person_id===person.id&&s.service_types.includes(r.service))){counts.reviewAssignments++;warnings.push({section:"assignments",index:i,code:"ASSIGNMENT_REVIEW_OR_START_DATE_REQUIRED"})}
   }catch(e){errors.push({section:"assignments",index:i,code:e instanceof Error&&/^[A-Z_]+$/.test(e.message)?e.message:"ASSIGNMENT_INVALID"})}
  }
  return {readOnly:true,executable:false,counts,errors,warnings};
