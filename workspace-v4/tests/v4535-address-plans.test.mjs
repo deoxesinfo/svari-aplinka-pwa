@@ -54,3 +54,13 @@ test("date wrapper, individual masks and separate plan viewer with legacy refere
  assert.doesNotMatch(gallery,/Priskirti objekto planui/);assert.doesNotMatch(gallery,/AddressPhotoHistory/);assert.match(gallery,/PhotoViewer photos=\{photos\.filter\(p=>!p\.purgePending\)\}/);
  assert.match(write,/m.organization_id=\? AND m.address_id=\? AND m.trashed_at IS NULL/);
 });
+
+test("optional stairwell and territory information roundtrips through existing JSON and old clients",()=>{
+ const a=create({...base,entranceDetails:[{number:2,code:"001#",floorCount:5,notes:"Test",waterLocation:"Rūsys"}],territoryAreaM2:12.34,territoryInstructions:"Test",territoryAccessCode:"0001"});
+ const item=rowOf("addresses",{id:a.id,status:a.status,data_json:JSON.stringify(a),updated_at:a.updatedAt,archived_at:null,deleted_at:null});
+ assert.equal(item.entranceDetails[0].floorCount,5);assert.equal(item.territoryAreaM2,12.34);assert.equal(addressPayload(item).territoryAccessCode,"0001");
+ const old=update(a,{...base,entranceDetails:[{number:2,code:"002#"}]});assert.equal(old.entranceDetails[0].floorCount,5);assert.equal(old.territoryAreaM2,12.34);
+ const cleared=update(old,{...base,entranceDetails:[{number:2,code:"",floorCount:null,notes:""}],territoryAreaM2:null});assert.equal(cleared.entranceDetails[0].floorCount,null);assert.equal(cleared.territoryAreaM2,null);
+ const scoped=projectScoped("addresses",item);assert.equal(scoped.territoryAccessCode,undefined);assert.equal(scoped.entranceDetails,undefined);
+ assert.throws(()=>create({...base,territoryAreaM2:-1}));assert.throws(()=>create({...base,entranceDetails:[{number:1,code:"",floorCount:0}]}));
+});

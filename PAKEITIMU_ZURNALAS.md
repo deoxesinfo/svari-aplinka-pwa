@@ -1,7 +1,8 @@
 ## V4.5.42 · 2026-12-08 · kūrimo šaka, NE LIVE
 
 - Pradėtas patvirtintas MASTER UPDATE. Pirminė realizacija: universalus įrenginio dalijimasis, el. pašto juodraštis su rankiniu atsisiųsto failo pridėjimu, adresų kortelės viduje integruotas žymėjimas ir pasirinkimo režimas. Kelių objektų masinis šalinimas dar neįgyvendintas.
-- Konsoliduotas tikrų duomenų importas, kiti laukai, grafikai, darbuotojų kortelės, priklausomybių saugus šalinimas ir testai dar nebaigti. Tikri kodai, asmens duomenys ir importo failai į GitHub nerašomi. Esamas dc_release_stage nepalaiko ŠA LIVE duomenų masinio importo; prieš MASTER TEST būtina suderinti saugų dviejų etapų kelią. Jokio LIVE veiksmo ar diegimo.
+- Adreso JSON papildytas individualiais aukštų, vandens, įrankių ir laiptinės pastabų laukais bei teritorijos plotu, atskiru įėjimo kodu, instrukcijomis ir įrankių vieta. Esami kodai ir senų klientų nepateikti laukai saugomi; staff projekcija neplatinama. DDL nereikia.
+- Konsoliduotas tikrų duomenų importas, grafikai, darbuotojų kortelės, priklausomybių saugus šalinimas ir testai dar nebaigti. Tikri kodai, asmens duomenys ir importo failai į GitHub nerašomi. Esamas dc_release_stage nepalaiko ŠA LIVE duomenų masinio importo; prieš MASTER TEST būtina suderinti saugų dviejų etapų kelią. Jokio LIVE veiksmo ar diegimo.
 
 ## V4.5.41 · 2026-12-08 · LIVE
 

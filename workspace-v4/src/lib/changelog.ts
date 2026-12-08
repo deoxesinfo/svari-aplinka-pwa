@@ -8,7 +8,6 @@ export type ChangeEntry = {
 export type PlannedEntry = { title: string; summary: string; status: "Laukia" | "Vėlesnis etapas"; stage: string };
 
 export const LEGACY_CHANGELOG: ChangeEntry[] = [
-  {date:"2026-12-08",version:"V4.5.42",category:"planas",title:"V4.5.42 kandidato pirmieji UX pakeitimai (dar nepatvirtintas TEST)",details:["Universalus įrenginio failų dalijimasis ir el. pašto juodraštis su rankiniu failo pridėjimu.","Pasirinkimo režimas ir žymimasis langelis adreso kortelėje. Kiti MASTER paketo darbai bei masinis importas dar nebaigti."]},
   {date:"2026-10-29",version:"V2.3.26",category:"taisymas",
    title:"Nepasirinkta personalo grupė ir pareigos, be nereikalingų etikečių",
    details:[
@@ -578,6 +577,7 @@ export const LEGACY_ROADMAP: PlannedEntry[] = [
 ];
 
 export const CHANGELOG:ChangeEntry[]=[
+ {date:"2026-12-08",version:"V4.5.42",category:"planas",title:"V4.5.42 kandidato dalis (TEST dar nevykdytas)",details:["Universalus įrenginio dalijimasis, el. pašto juodraštis ir pasirinkimo režimas adreso kortelėje.","Individualūs laiptinių aukštai, vandens ir įrankių vieta, pastabos; teritorijos plotas, kodas ir instrukcijos esamame JSON. Kiti MASTER paketo darbai dar nebaigti."]},
  {"version":"V4.5.41","date":"2026-12-08","title":"Keturi praktiniai atnaujinimai","details":["Skelbimo istorijos išvalymas.","Vienas darbas laiptinei ir teritorijai, nuotraukų zonų filtras.","Archyvo galutinis trynimas ir supaprastinta nuotraukų šiukšliadėžė. Saugomi bendri grafikai, susietų įrašų kontrolė ir R2 patikros."],"category":"funkcija"},
  {"version":"V4.5.40","date":"2026-12-08","title":"Smart AutoSave UX ir Universal Sharing Manager","details":["Darbų kortelės išsaugojimo būsenos, esamo darbo automatinis saugojimas, naujo darbo ir būsenos patvirtinimas.","Vieningas nuotraukų ir kortelių dalijimasis, originalūs failai, PDF / tekstas / paveikslėlis, ZIP atsisiuntimo alternatyva. Atskiras darbuotojo dalijimosi leidimas, jokio automatinio el. laiško siuntimo."],"category":"funkcija"},
  {"version":"V4.5.39","date":"2026-12-07","title":"Atskira DC personalo prieigos kontrolė","details":["Administratorius gali aiškiai suteikti ir atšaukti tik darbuotojų kortelių valdymo prieigą konkrečiai DC paskyrai.","Prieigos kontrolė atskirta nuo prisijungimo paskyrų, kitų modulių bei kitų projektų. Aktyvacija tik po atskiros duomenų bazės migracijos."],"category":"funkcija"},
