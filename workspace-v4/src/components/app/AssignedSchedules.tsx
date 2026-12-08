@@ -1,6 +1,6 @@
 import {Link} from "@tanstack/react-router";
 import {CalendarDays,BusFront} from "lucide-react";
-import {formatDays,travelModes} from "@/lib/assignment-labels";
+import {formatRecurrence,travelModes} from "@/lib/assignment-labels";
 import {useCoreData} from "@/lib/core-data";
 export function AssignedSchedules({addressId,refreshToken=0}:{
  addressId:string;refreshToken?:number
@@ -13,8 +13,7 @@ export function AssignedSchedules({addressId,refreshToken=0}:{
     schedules.map(s=><article key={s.id} className="rounded-lg border p-3 text-sm">
      <p className="font-semibold">{people.find(p=>p.id===s.person_id)?.name||"Darbuotojas archyvuotas"}</p>
      <p className="mt-1 text-muted-foreground">{s.service_types.map(t=>t==="laiptine"?"Laiptinės":"Teritorija").join(" + ")}</p>
-     <p className="mt-1">{s.recurrence==="once"?"Vienkartinis – "+s.single_date:
-      [s.service_types.includes("laiptine")?"Laiptinės: "+formatDays(s.stair_days):"",s.service_types.includes("teritorija")?"Teritorija: "+formatDays(s.yard_days):""].filter(Boolean).join(" · ")}</p>
+     <p className="mt-1">{formatRecurrence(s)}</p>
      <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground"><BusFront className="size-3.5"/>{travelModes[s.travel_mode]}{s.company_pass?" · įmonės nuolatinis":""}{s.start_time?" · "+s.start_time:""}</p>
      {s.notes&&<p className="mt-1 text-xs text-muted-foreground">{s.notes}</p>}
      <p className="mt-1 text-xs text-muted-foreground">{s.active?"Aktyvus priskyrimas":"Sustabdytas priskyrimas"}</p>

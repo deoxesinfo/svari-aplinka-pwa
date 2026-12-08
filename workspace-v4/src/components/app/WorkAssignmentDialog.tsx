@@ -44,7 +44,7 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved}:{
      const count=result.generated;
      toast.success("Priskyrimas sukurtas. Į kalendorių įtraukta: "+count+" darbų.");
      onOpenChange(false);onSaved?.();
-   }catch(error){toast.error(error instanceof Error?error.message:"Nepavyko išsaugoti priskyrimo");}
+   }catch(error){toast.error(error instanceof Error&&error.message==="SCHEDULE_CADENCE_SCHEMA_REQUIRED"?"Nauji periodai dar neaktyvuoti duomenų bazėje.":error instanceof Error?error.message:"Nepavyko išsaugoti priskyrimo");}
 
  };
  return <Dialog open={open} onOpenChange={busy?()=>{}:onOpenChange}>
@@ -77,8 +77,10 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved}:{
          </label>
          <label className="flex items-center gap-2 text-sm">
            <input type="radio" checked={draft.recurrence==="weekly"} onChange={()=>update({recurrence:"weekly",single_date:null})}/>
-           Nuolatinis (pasikartojantis) darbas
+           Kiekvieną savaitę
          </label>
+         <label className="flex items-center gap-2 text-sm"><input type="radio" checked={draft.recurrence==="biweekly"} onChange={()=>update({recurrence:"biweekly",single_date:null})}/>Kas dvi savaites</label>
+         <label className="flex items-center gap-2 text-sm"><input type="radio" checked={draft.recurrence==="monthly"} onChange={()=>update({recurrence:"monthly",single_date:null})}/>Kartą per mėnesį</label>
        </div>
        {draft.recurrence==="once"?
          <Field label="Darbo data">
@@ -86,7 +88,7 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved}:{
              onChange={e=>update({single_date:e.target.value})}/>
          </Field>:
          <div className="space-y-3">
-           {draft.service_types.map(type=>{
+           {draft.recurrence!=="monthly"&&draft.service_types.map(type=>{
              const key=type==="laiptine"?"stair_days":"yard_days";
              return <div key={type} className="space-y-2">
                <p className="text-sm font-medium">{type==="laiptine"?"Laiptinių valymo dienos":"Teritorijos valymo dienos"}</p>
@@ -98,10 +100,12 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved}:{
                </div>
              </div>
            })}
-           <Field label="Grafiko pradžia">
+           <Field label={draft.recurrence==="monthly"?"Pirmojo mėnesinio darbo data":"Grafiko pradžia"}>
              <input type="date" min={todayISO()} className={inputCls} value={draft.start_date}
                onChange={e=>update({start_date:e.target.value})}/>
            </Field>
+           {draft.recurrence==="monthly"&&<p className="text-xs text-muted-foreground">Kartojama tą pačią mėnesio dieną. Trumpesnį mėnesį – paskutinę jo dieną.</p>}
+           {draft.recurrence==="biweekly"&&<p className="text-xs text-muted-foreground">Pasirinktos savaitės dienos kartojamos kas antrą kalendorinę savaitę nuo grafiko pradžios.</p>}
          </div>}
        <Field label="Darbo pradžios laikas (neprivalomas)">
          <div className="flex items-center gap-2">
@@ -142,7 +146,7 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved}:{
          <textarea rows={3} maxLength={2000} className={textareaCls} value={draft.notes}
            onChange={e=>update({notes:e.target.value})} placeholder="Pvz., susitikti su vairuotoju, paimti raktus…"/>
        </Field>
-       {draft.recurrence==="weekly"&&<p className="rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground">
+       {draft.recurrence!=="once"&&<p className="rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground">
          Darbai sugeneruojami artimiausioms 4 savaitėms. Atidarant programėlę grafikas bus papildomas.
          Atliekami darbai išsaugomi atskirai, jų istorija lieka.
        </p>}
