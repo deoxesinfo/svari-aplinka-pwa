@@ -1,0 +1,5 @@
+import test from "node:test";import assert from "node:assert/strict";
+import {checkShareBatch,safeFileName,zipShareFiles,SHARE_MAX_BYTES,SHARE_MAX_FILES} from "../src/lib/native-sharing.mjs";
+test("bounded file selection; no empty or oversized batch",()=>{assert.throws(()=>checkShareBatch([]));assert.throws(()=>checkShareBatch(Array.from({length:SHARE_MAX_FILES+1},()=>({size:1}))));assert.throws(()=>checkShareBatch([{size:SHARE_MAX_BYTES+1}]));assert.equal(checkShareBatch([{size:1}]).length,1);});
+test("safe local names",()=>assert.equal(safeFileName("a/b:c"),"a_b_c"));
+test("ZIP stored headers, sizes, UTF8 names and central directory",async()=>{const files=[new File(["abc"],"ą.txt"),new File(["xyz"],"b.txt")];const zip=await zipShareFiles(files);const bytes=new Uint8Array(await zip.arrayBuffer()),v=new DataView(bytes.buffer);assert.equal(v.getUint32(0,true),0x04034b50);assert.equal(v.getUint32(18,true),3);assert.equal(v.getUint32(bytes.length-22,true),0x06054b50);assert.equal(v.getUint16(bytes.length-12,true),2);assert.equal(v.getUint32(v.getUint32(bytes.length-6,true),true),0x02014b50);});

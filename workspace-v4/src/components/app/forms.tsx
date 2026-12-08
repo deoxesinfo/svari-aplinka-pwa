@@ -175,7 +175,7 @@ export function JobFormDialog({
   };
   useEffect(()=>{if(!open||!job||!dirty||busy||saveState==="saving"||saveState==="error"||v.status!==initialStatus.current)return;const timer=setTimeout(()=>void save(false),700);return()=>clearTimeout(timer);},[open,job?.id,v,busy,saveState]);
   const submit=(e:FormEvent)=>{e.preventDefault();void save(true);};
-  const close=()=>{if(!busy&&!lock.current){if(job&&dirty&&saveState!=="error"){toast.info("Pirmiausia išsaugokite pakeitimus.");return;}onOpenChange(false);}};
+  const close=()=>{if(!busy&&!lock.current){if(job&&dirty&&!window.confirm("Yra nepatvirtintų pakeitimų. Uždaryti jų neišsaugojus?"))return;onOpenChange(false);}};
 
   return (
     <Dialog open={open} onOpenChange={o=>{if(o)onOpenChange(true);else close();}}>

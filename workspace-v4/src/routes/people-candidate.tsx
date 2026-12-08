@@ -1,3 +1,4 @@
+import {RecordShare} from "@/components/app/RecordShare";
 import { CoreDataGate, useCoreData, type CorePerson } from "@/lib/core-data";
 import { useEffect,useMemo,useRef, useState, type FormEvent } from "react";
 import { Archive, BriefcaseBusiness, CalendarDays, ExternalLink, History, House, Mail, Pencil, Phone, Plus, RotateCcw, Search, Trash2, Users } from "lucide-react";
@@ -43,6 +44,8 @@ function PeoplePage(){
   const importDuplicates=importPreview.rows.filter(row=>people.some(p=>p.name.trim().normalize("NFC").toLocaleLowerCase("lt")===row.name.toLocaleLowerCase("lt")));
   async function importPeople(){if(busy||submitLock.current||!importPreview.rows.length||importPreview.error||importDuplicates.length)return;submitLock.current=true;setImporting(true);setImportError("");const release=holdUpdate();try{const saved=await mutate("people",{action:"createBatch",rows:importPreview.rows});toast.success("Įtraukta darbuotojų: "+saved.people.length);setImportText("");setImportOpen(false);}catch(e){setImportError(relationMessage(e,"Importas nepatvirtintas. Patikrinkite darbuotojų sąrašą prieš kartodami."));}finally{release();submitLock.current=false;setImporting(false);}}
   const [filter,setFilter]=useState("visi");
+  const [shareIds,setShareIds]=useState<string[]>([]);
+  useEffect(()=>setShareIds([]),[tab,filter,search]);
   const [editing,setEditing]=useState<CorePerson|null>(null);
   const [opened,setOpened]=useState(false);
   const [avatarDraft,setAvatarDraft]=useState<AvatarDraft>(null),[avatarPreparing,setAvatarPreparing]=useState(false),[avatarSaving,setAvatarSaving]=useState(false),[avatarRevision,setAvatarRevision]=useState<Record<string,number>>({});
@@ -195,6 +198,7 @@ function PeoplePage(){
       {tab==="archyvas"&&<p className="mb-3 rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
         Išėję darbuotojai saugomi archyve su darbo laikotarpiais. Sugrįžus spaudžiama „Grįžo“ – neprarandama ankstesnė istorija.
       </p>}
+      <RecordShare records={filtered.filter(p=>shareIds.includes(p.id)).map(p=>({id:p.id,title:p.name,fields:{"Pareigos":personPositionLabel(p)||personGroupLabel(p)||"","Būsena":STATUSES[p.status],"Telefonas":p.phone||"","Darbuotojo kodas":p.employeeCode||"","Darbo pradžia":p.startedAt||"Nežinoma"}}))} fields={["Pareigos","Būsena","Telefonas","Darbuotojo kodas","Darbo pradžia"]} defaults={["Pareigos","Būsena"]} disabled={busy} onClear={()=>setShareIds([])}/>
       <div className="space-y-2">{filtered.length?filtered.map(p=>{
         const workerJobs=jobs.filter(j=>!j.archivedAt&&!j.deletedAt&&p.role==="darbuotojas"&&j.assignedPersonId===p.id);
         const managerJobs=jobs.filter(j=>!j.archivedAt&&!j.deletedAt&&p.role==="vadybininkas"&&j.managerId===p.id);
@@ -203,6 +207,7 @@ function PeoplePage(){
         const periods=p.employmentPeriods||[];
         const permanent=workAssignments.filter(x=>x.person_id===p.id);
         return <article className="card-surface p-4" key={p.id}>
+          <label className="mb-2 flex w-fit items-center gap-2 text-xs"><input type="checkbox" className="size-5 accent-primary" aria-label={"Pažymėti darbuotoją "+p.name} checked={shareIds.includes(p.id)} disabled={busy} onChange={()=>setShareIds(v=>v.includes(p.id)?v.filter(x=>x!==p.id):[...v,p.id])}/> Pažymėti kortelę</label>
           <div className="grid grid-cols-[3rem_minmax(0,1fr)] items-start gap-3 sm:grid-cols-[3rem_minmax(0,1fr)_auto]">
             <PersonAvatar key={p.id} person={p} revision={avatarRevision[p.id]||0}/>
             <div className="min-w-0 space-y-1">
