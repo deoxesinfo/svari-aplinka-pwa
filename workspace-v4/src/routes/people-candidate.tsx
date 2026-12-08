@@ -15,8 +15,7 @@ import { PersonAvatar, PersonAvatarEditor,savePersonAvatar,type AvatarDraft } fr
 import { PersonnelDateField } from "@/components/app/PersonnelDateField";
 import {parsePeopleImport} from "@/lib/people-import.mjs";
 
-import { formatDays,travelModes } from "@/lib/assignment-labels";
-import { Link } from "@tanstack/react-router";
+import { EmployeeAssignments } from "@/components/app/EmployeeAssignments";
 import { PERSON_POSITION_LABEL, PERSON_ROLE_LABEL, personPositionLabel, personGroupLabel, type Person, type PersonRole, type PersonStatus, type PersonPosition } from "@/lib/types";
 
 // Original personnel UI, staged on the V4 branch. Registered in isolated V4.1 Preview candidate.
@@ -204,7 +203,7 @@ function PeoplePage(){
         const workerJobs=jobs.filter(j=>!j.archivedAt&&!j.deletedAt&&p.role==="darbuotojas"&&j.assignedPersonId===p.id);
         const managerJobs=jobs.filter(j=>!j.archivedAt&&!j.deletedAt&&p.role==="vadybininkas"&&j.managerId===p.id);
         const assigned=p.role==="darbuotojas"?workerJobs:managerJobs;
-        const buildingCount=new Set(assigned.map(j=>j.addressId).filter(id=>addresses.some(a=>a.id===id))).size;
+        const buildingCount=new Set([...assigned.map(j=>j.addressId),...workAssignments.filter(r=>r.person_id===p.id&&r.active).map(r=>r.address_id)].filter(id=>addresses.some(a=>a.id===id&&!a.archivedAt&&!a.deletedAt))).size;
         const periods=p.employmentPeriods||[];
         const permanent=workAssignments.filter(x=>x.person_id===p.id);
         return <article className="card-surface p-4" key={p.id}>
@@ -232,22 +231,7 @@ function PeoplePage(){
               <Button variant="outline" size="sm" className="min-h-10 w-full gap-1.5 sm:w-auto" onClick={()=>openForm(p)}><Pencil className="size-4"/> Redaguoti</Button>
             </div>
           </div>
-          {permanent.length>0&&<details className="mt-3 rounded-lg border p-3">
-            <summary className="cursor-pointer text-sm font-semibold">Priskirti objektai ({permanent.length})</summary>
-            <div className="mt-2 space-y-2">
-              {permanent.map(item=>{
-                const address=addresses.find(a=>a.id===item.address_id);
-                return <div key={item.id} className="rounded-md bg-muted/40 p-2 text-xs">
-                  {address?<Link to="/adresai/$addressId" params={{addressId:address.id}}
-                    className="font-semibold text-primary underline">{address.street}, {address.city}</Link>:
-                    <strong>Objektas archyve</strong>}
-                  <p className="mt-1">{item.service_types.map(t=>t==="laiptine"?"Laiptinės":"Teritorija").join(" + ")} · {item.recurrence==="once"?item.single_date:"Nuolatinis"}</p>
-                  {item.recurrence==="weekly"&&<p className="mt-1 text-muted-foreground">{item.service_types.includes("laiptine")?"Laiptinės: "+formatDays(item.stair_days)+" · ":""}{item.service_types.includes("teritorija")?"Teritorija: "+formatDays(item.yard_days):""}</p>}
-                  <p className="mt-1 text-muted-foreground">{travelModes[item.travel_mode]}{item.company_pass?" · suteiktas nuolatinis":""}</p>
-                </div>;
-              })}
-            </div>
-          </details>}
+          {p.role!=="kandidatas"&&<EmployeeAssignments rules={permanent} addresses={addresses}/>}
           {p.notes&&<p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">{p.notes}</p>}
           <details className="mt-3 rounded-lg border p-3">
             <summary className="cursor-pointer text-sm font-semibold"><History className="mr-2 inline size-4"/>Darbo laikotarpių istorija ({periods.length})</summary>
