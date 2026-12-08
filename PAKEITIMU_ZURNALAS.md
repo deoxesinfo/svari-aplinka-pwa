@@ -3,7 +3,8 @@
 - Pradėtas patvirtintas MASTER UPDATE. Pirminė realizacija: universalus įrenginio dalijimasis, el. pašto juodraštis su rankiniu atsisiųsto failo pridėjimu, adresų kortelės viduje integruotas žymėjimas ir pasirinkimo režimas. Kelių objektų masinis šalinimas dar neįgyvendintas.
 - Adreso JSON papildytas individualiais aukštų, vandens, įrankių ir laiptinės pastabų laukais bei teritorijos plotu, atskiru įėjimo kodu, instrukcijomis ir įrankių vieta. Esami kodai ir senų klientų nepateikti laukai saugomi; staff projekcija neplatinama. DDL nereikia.
 - Darbuotojo kortelėje parengtas nuolatinių savaitinių priskyrimų rodymas, unikalių objektų ir darbų skaitikliai, savaitės dienų filtras, objekto nuorodos bei atskira vienkartinių ir neaktyvių grafikų skiltis. Faktiniai darbai neperrašomi.
-- Konsoliduotas tikrų duomenų importas, nauji pasikartojimo tipai, priklausomybių saugus šalinimas ir testai dar nebaigti. D1 0005 recurrence CHECK leidžia tik once/weekly. Tikri kodai, asmens duomenys ir importo failai į GitHub nerašomi. Esamas dc_release_stage nepalaiko ŠA LIVE duomenų masinio importo; prieš MASTER TEST būtina suderinti saugų dviejų etapų kelią. Jokio LIVE veiksmo ar diegimo.
+- Parengtas tik skaitymui skirtas importo manifesto tikrinimo kontraktas: personalo revizijos, kodo unikalumas, adresų dublikatai, archyvo apsauga, laiptinių validacija, nuorodos ir grafiko išimtys. Juodraštis nėra vykdoma operacija; realus manifestas nelaikomas GitHub.
+- Konsoliduotas tikrų duomenų importas, nauji pasikartojimo tipai, priklausomybių saugus šalinimas ir testai dar nebaigti. D1 0005 recurrence CHECK leidžia tik once/weekly; adreso ir darbo FK reikalingi nuotraukų šiukšliadėžei. Tikri kodai, asmens duomenys ir importo failai į GitHub nerašomi. Esamas dc_release_stage nepalaiko ŠA LIVE duomenų masinio importo; prieš MASTER TEST būtina suderinti saugų dviejų etapų kelią. Jokio LIVE veiksmo ar diegimo.
 
 ## V4.5.41 · 2026-12-08 · LIVE
 
