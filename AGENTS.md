@@ -1,5 +1,21 @@
 # Švari Aplinka PWA – kūrimo taisyklės
 
+## SMART FAST RELEASE V1.0 – privaloma mažos rizikos pakeitimų tvarka (2026-12-08)
+
+Ši taisyklė patikslina žemiau esančią FAST RELEASE V4.5.21 ir turi pirmenybę prieš ankstesnius organizacinius nurodymus. Saugumo ir teisių ribos nekeičiamos.
+
+- Prieš programuojant klasifikuoti užduotį: FAST (UI, tekstai, kortelių laukai, filtrai, esamos struktūros pasirinkimai), STANDARD (funkcinė logika, esami API, eksportas), CRITICAL (tikrai būtina schema, autentifikacija, autorizacija, infrastruktūra, destruktyvūs veiksmai).
+- MIGRATION LAST. Patikrinti esamą D1 schemą, `data_json` ir kitus jau esančius duomenų modelius, API leidžiamų laukų sąrašus, normalizavimą ir rašymo logiką. Naujas neprivalomas informacinis darbuotojo, objekto ar darbo kortelės laukas paprastai turi būti saugomas esamame JSON, su tipo, ilgio, prieigos ir atgalinio suderinamumo validacija. Nepagrįstas naujos lentelės, stulpelio, migracijos arba DC valdiklio kūrimas draudžiamas. Nenaudoti JSON kaip būdo apeiti autorizaciją, DB vientisumą, tenant izoliaciją ar audito reikalavimus.
+- Esamus UI laukus perkelti / pervadinti be DB schemos pakeitimų. Papildomą reikšmę įrašyti per esamą serverio API; nežinomi laukai turi likti nepriimami, jei jie nepatvirtinti. Jokio esamų laukų ar istorijos praradimo. Jautrių laukų neskelbti staff API ar eksportuose pagal nutylėjimą.
+- FAST / STANDARD neliesti DC Intelligence repozitorijos, jei esamas API ir Release Manager jau leidžia išleisti pakeitimą. Nereikalauti GPT MCP funkcijos išplėtimo vien dėl PWA ekrano pakeitimo.
+- Savininko vienu metu pateikiami pakeitimai sudaro vieną konsoliduotą paketą. Nekurti atskiros versijos / build / patvirtinimo kiekvienam mygtukui ar laukui. Atskirti nebūtiną naują infrastruktūros funkciją nuo paprastų pakeitimų, jeigu ji blokuoja visą paketą; apie apimties pakeitimą pranešti ir gauti savininko sutikimą.
+- Naudoti esamą MASTER TEST / MASTER LIVE release stage, kai palaikoma; vienas TEST ir vienas LIVE tam pačiam tiksliam SHA. Bounded TEST retry tik pagal patvirtintą manifestą ir esamus leidžiamus kelius. Nekartoti PASS diegimų, nekurti papildomų infrastruktūros planų iš anksto. Išlaikyti privalomą atskirą LIVE patvirtinimą, kai nurodyta STOP BEFORE LIVE. Nekeisti planų ir neapeiti saugos mechanizmų.
+- Vykdyti tik susijusias išankstines patikras, o visus esamus automatinius testus palikti Cloudflare build etape. Fiksuoti faktinį build laiką ir atskirti nuo programavimo / tvirtinimo / provider laukimo. Nenaudoti pažadėtų fiksuotų laiko garantijų.
+- Prieš bet kurią CRITICAL migraciją įvardyti konkretų DB invariantą, kurio esama schema negali užtikrinti, ir kodėl paprastesnė realizacija netinka. Jei DDL būtina, išlaikyti atskiras TEST/LIVE DB, patvirtintus planus, backup, readback ir rollback. Jeigu reikia naujo DC valdiklio, tai yra atskiras išimties darbas, ne įprasta kiekvienos kortelės atnaujinimo dalis.
+- Naujus laukus per administratoriaus konfigūruojamą kortelės šabloną svarstyti tik kaip atskirai sutartą vienkartinį funkcionalumą. Kol jo nėra, nevadinti laukų konfigūruojamais be kodo. Jei reikės, projektuoti per esamą saugų JSON modelį, su griežtu laukų registru, validacija ir prieigos kontrole.
+- NO MICRO BATCH, jokių GitHub Actions, naujų Connections, DNS, mokamų paslaugų ar papildomo deployment vien taisyklei paskelbti. Change Log ir faktinis runtime patikrinimas lieka privalomi.
+
+
 ## FAST RELEASE (V4.5.21) – naujausia darbo tvarka
 
 - Viena savininko užduotis = vienas tikslinis mažos rizikos pakeitimų paketas. Dizainas, tekstai, stilius ir nedideli UI taisymai be schemos, autorizacijos, teisių, PUSH, Scheduler, mokėjimų ar konfigūracijos pakeitimų priskiriami FAST RELEASE. Esant aiškiam leidimui išleisti į LIVE nereikia papildomo bendro FINAL APPROVE; jei buvo sutarta sustoti prieš LIVE, laikomasi to sustojimo.
