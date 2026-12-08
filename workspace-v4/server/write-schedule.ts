@@ -8,8 +8,7 @@ import {overviewDate} from "./overview-contract.mjs";
 import {pin} from "./address-job-contract.mjs";
 import {validateScheduleDraft,planOccurrences,plusDay} from "./schedule-contract.mjs";
 import {scheduleBatch,confirmScheduleBatch} from "./schedule-write-sql.mjs";
-import {changeSchedule,activeAddressRules,assertNoOverlap} from "./change-schedule.ts";
-import {guardNewSchedule} from "./schedule-change-sql.mjs";
+import {changeSchedule} from "./change-schedule.ts";
 async function readCommand(request){
  if(request.headers.get("content-type")?.split(";")[0].trim().toLowerCase()!=="application/json"||!request.body)throw Error("SCHEDULE_COMMAND_INVALID");
  const reader=request.body.getReader(),buffer=new Uint8Array(16384);let offset=0;
@@ -56,10 +55,9 @@ export async function writeSchedule(ctx){
   catch(e){return json(409,{ok:false,code:e instanceof Error&&/^SCHEDULE_[A-Z_]+$/.test(e.message)?e.message:"SCHEDULE_PLAN_INVALID"});}
   // An existing rule with no new eligible dates causes no write; no fake generated count.
   if(!creating&&!occurrences.length)return json(200,{ok:true,schedule:rule,generated:0});
-  let competing=[];
-  if(creating){try{competing=await activeAddressRules(db,org,rule.address_id);assertNoOverlap(rule,competing,today);}catch(e){return json(409,{ok:false,code:e instanceof Error&&e.message==="SCHEDULE_OVERLAP"?"SCHEDULE_OVERLAP":"SCHEDULE_PLAN_INVALID"});}}
+  // Keep the existing create/fill contract: separate visits may legitimately share an address, service and date.
+  // Exact duplicate rules and occurrence replays remain guarded by scheduleBatch. The stricter overlap guard is for replacement of an existing rule.
   const batch=scheduleBatch({rule,creating,occurrences,now,addressAssignmentId:crypto.randomUUID()},{org,actor,sessionHash:await sha256(token),auditId:crypto.randomUUID(),state},CURRENT_ACCESS_SQL);
-  if(creating)guardNewSchedule(batch,org,rule.address_id,competing,occurrences);
   const out=await db.batch(batch.map(s=>db.prepare(s.sql).bind(...s.args)));
   const confirmed=confirmScheduleBatch(batch,out);
   if(confirmed.conflict)return json(409,{ok:false,code:"SCHEDULE_CONFLICT"});
