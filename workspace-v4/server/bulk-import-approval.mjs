@@ -38,3 +38,11 @@ export async function verifyImportBackup(bucket,{org,mode,nonce,approval,evidenc
 export function validateImportApproval(input,approval){
  if(input.confirmation!==IMPORT_APPROVAL_TEXT||!hex.test(input.digest)||input.digest!==approval.digest)throw Error("IMPORT_APPROVAL_MISMATCH");
 }
+
+// After exact core environment and admin authorization checks. Explicit false disables TEST.
+export function importExecutionBucket(mode,env){
+ if(!env)return null;
+ const flag=env.SA_IMPORT_EXECUTE_ENABLED;
+ const bucket=mode==="preview"&&!env.SA_PHOTOS&&!env.SA_IMPORT_BACKUPS&&(flag===undefined||flag==="true")?env.SA_TEST_R2:mode==="production"&&flag==="true"&&!env.SA_TEST_R2&&env.SA_PHOTOS&&env.SA_IMPORT_BACKUPS!==env.SA_PHOTOS?env.SA_IMPORT_BACKUPS:null;
+ return bucket&&typeof bucket.put==="function"&&typeof bucket.get==="function"?bucket:null;
+}

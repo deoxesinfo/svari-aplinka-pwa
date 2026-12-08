@@ -23,3 +23,13 @@ test("approval is bound to the exact snapshot and expires",async()=>{
  assert.notEqual(a.digest,(await prepareImportApproval({...args,evidence:{state,raw:{...state,people:[{id:"changed"}]}}})).digest);
  await assert.rejects(prepareImportApproval({...args,now:"2026-12-08T12:16:00.000Z"}),/IMPORT_APPROVAL_EXPIRED/);
 });
+
+import {importExecutionBucket} from "../server/bulk-import-approval.mjs";
+test("isolated TEST uses existing R2 without an extra activation flag; LIVE remains explicit and dedicated",()=>{
+ const t={put(){},get(){}},p={put(){},get(){}},b={put(){},get(){}};
+ assert.equal(importExecutionBucket("preview",{SA_TEST_R2:t}),t);
+ for(const env of [{SA_TEST_R2:t,SA_PHOTOS:p},{SA_TEST_R2:t,SA_IMPORT_BACKUPS:b},{SA_TEST_R2:t,SA_IMPORT_EXECUTE_ENABLED:"false"},{SA_TEST_R2:{}}])assert.equal(importExecutionBucket("preview",env),null);
+ for(const env of [{SA_PHOTOS:p},{SA_PHOTOS:p,SA_IMPORT_BACKUPS:b},{SA_PHOTOS:p,SA_IMPORT_BACKUPS:p,SA_IMPORT_EXECUTE_ENABLED:"true"},{SA_PHOTOS:p,SA_IMPORT_BACKUPS:b,SA_TEST_R2:t,SA_IMPORT_EXECUTE_ENABLED:"true"}])assert.equal(importExecutionBucket("production",env),null);
+ assert.equal(importExecutionBucket("production",{SA_PHOTOS:p,SA_IMPORT_BACKUPS:b,SA_IMPORT_EXECUTE_ENABLED:"true"}),b);
+ assert.equal(importExecutionBucket("other",{SA_TEST_R2:t}),null);
+});

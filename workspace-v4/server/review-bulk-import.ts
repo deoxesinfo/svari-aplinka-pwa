@@ -2,7 +2,7 @@ import {dispatch} from "../../server/sa-v4-auth.ts";
 import {json,cookieValue} from "../../server/sa-v3-access.ts";
 import {configuredAuthOrigin,sameOriginPost} from "../../server/security/request-origin.ts";
 import {loadImportEvidence} from "./bulk-import-snapshot.mjs";
-import {prepareImportApproval,validateImportApproval,verifyImportBackup} from "./bulk-import-approval.mjs";
+import {prepareImportApproval,validateImportApproval,verifyImportBackup,importExecutionBucket} from "./bulk-import-approval.mjs";
 import {importBatch,confirmImportBatch} from "./bulk-import-sql.mjs";
 import {CURRENT_ACCESS_SQL} from "../../server/sa-v3-current-access.ts";
 import {sha256} from "../../server/sa-v3-access.ts";
@@ -36,11 +36,8 @@ export async function reviewBulkImport(ctx){
   execute=keys==="confirmation,digest,issuedAt,manifest,nonce,options";
   if(!execute&&keys!=="manifest,options")throw Error("IMPORT_BODY_INVALID");
  }catch{return json(400,{ok:false,code:"IMPORT_BODY_INVALID"});}
- // The existing private backup bucket must be explicitly bound before production execution.
- // Preview accepts only its isolated test bucket. No fallback to the production photo bucket.
- const bucket=mode==="preview"?env.SA_TEST_R2:env.SA_IMPORT_BACKUPS;
- const executionEnabled=env.SA_IMPORT_EXECUTE_ENABLED==="true"&&!!bucket&&
-  (mode==="preview"?!env.SA_PHOTOS:!env.SA_TEST_R2&&!!env.SA_PHOTOS&&bucket!==env.SA_PHOTOS);
+ const bucket=importExecutionBucket(mode,env);
+ const executionEnabled=!!bucket;
  if(execute&&!executionEnabled)return json(503,{ok:false,code:"IMPORT_EXECUTION_DISABLED"});
  let evidence;try{evidence=await loadImportEvidence(env.SA_DB,org);}catch{return json(503,{ok:false,code:"IMPORT_SNAPSHOT_UNCONFIRMED"});}
  const now=new Date(),issuedAt=execute?input.issuedAt:now.toISOString(),nonce=execute?input.nonce:crypto.randomUUID();
