@@ -4,6 +4,14 @@
 > **Atnaujinama po kiekvienos patvirtintos funkcijos ar pataisos.**  
 > Pilna chronologija pateikta programėlėje **Meniu → Pakeitimai** ir versijuojama faile [src/lib/changelog.ts](./src/lib/changelog.ts). GitHub komitai yra techninės istorijos šaltinis.
 
+## V4.5.40 · 2026-12-08 · LIVE
+
+- Darbo kortelės automatinis išsaugojimas, faktinės išsaugojimo būsenos, klaidos ir apsauga nuo praradimo; nauji darbai ir būsenų keitimas tvirtinami aiškiai.
+- Nuotraukų, dokumentų ir pasirinktų darbuotojų, objektų bei inventoriaus kortelių dalijimasis per įrenginio palaikomas programas; nepalaikomais atvejais atsisiuntimas, keliems failams ZIP. Kortelės PDF, PNG arba tekstu; jautrūs laukai pagal nutylėjimą nepasirinkti. Darbuotojo darbo nuotraukų dalijimuisi atskiras administratoriaus leidimas. Ne visos kortelės turi masinį archyvavimą / trynimą; esami individualūs veiksmai išsaugoti.
+- 0018 staff sharing migracija: TEST ir LIVE EXECUTE/VERIFY PASS, 55 → 56 lentelės, išsaugota ankstesnė schema ir duomenys, patikrintos privačios R2 kopijos. Faktinis atsarginės kopijos atkūrimas šiuo etapu neatliktas. TEST 639 PASS, 0 FAIL, 0 SKIP; DC valdiklio Preview 3348 PASS, 0 FAIL, 3 SKIP.
+- Cloudflare LIVE 9a0ed024340921abb425eb36b452d6e020132060, deployment 2cb689c5-508a-4fde-a055-cc14acd680cc, provider SUCCESS (35.99 s), ankstesnis rollback fbc4cf8f-b17a-4940-87ff-f304127fbb59. D1 ir savininko scope readback PASS; praktinis autentifikuotas naršyklės bei telefono dalijimosi bandymas dar nepatvirtintas.
+- SMART FAST RELEASE V1.0: FAST / STANDARD / CRITICAL, MIGRATION LAST, esamos JSON struktūros, vienas konsoliduotas pakeitimų paketas, nereikalingų DC diegimų ir pakartotinių sėkmingų testų vengimas. Įrašyta AGENTS.md ir audite. Tik dokumentacijos commit po LIVE, be naujo programėlės diegimo. MASTER LIVE prepare grąžino read-only klaidą, todėl naudotas esamas atskiras patvirtintas infrastruktūros planas. Jokio saugos mechanizmų apėjimo.
+
 ## V4.5.36 · 2026-12-06 · kandidatas
 
 - Atskiras objekto plano įkėlimas į privačią R2 saugyklą; nepriklauso nuo darbo nuotraukų ar darbų. Kelių failų įkėlimas, didinimas ir perbraukimas.
