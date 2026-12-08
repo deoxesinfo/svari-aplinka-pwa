@@ -14,7 +14,11 @@ export function unpackImportSnapshot(results){
   return [kind,rows];
  }));
 }
-export async function loadImportSnapshot(db,org){
- const q=importSnapshotQueries(org);
- return unpackImportSnapshot(await db.batch(q.map(s=>db.prepare(s.sql).bind(...s.args))));
+export async function loadImportEvidence(db,org){
+ const q=importSnapshotQueries(org),results=await db.batch(q.map(s=>db.prepare(s.sql).bind(...s.args)));
+ const state=unpackImportSnapshot(results);
+ // Keep full original personnel JSON, not the UI projection, for backup and rollback.
+ const raw=Object.fromEntries(keys.map((kind,i)=>[kind,results[i].results]));
+ return {state,raw};
 }
+export async function loadImportSnapshot(db,org){return (await loadImportEvidence(db,org)).state;}
