@@ -7,7 +7,7 @@ import {verifyImagePair,limits} from "../src/lib/photo-format.mjs";
 import {checkPosition} from "./photo-gps-contract.mjs";
 import {objectKeys,targetQuery,reserveQuery,receiptQuery,commitBatch,confirmCommit} from "./media-write-sql.mjs";
 import {mediaPurgeReady,withMediaWriteLease} from "./media-write-lease.mjs";
-import {storeReservedPair} from "./media-r2.mjs";
+import {storeReservedPair,validPhotoArea} from "./media-r2.mjs";
 const MAX_BODY=limits.full+limits.thumb+65536;
 const uuid=(v:unknown)=>typeof v==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(v);
 const hashBytes=async(b:Uint8Array)=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",b))).map(n=>n.toString(16).padStart(2,"0")).join("");
@@ -23,7 +23,7 @@ async function readUpload(request:Request){
  const f=form.get("full"),t=form.get("thumb"),raw=form.get("meta");
  if(!(f instanceof Blob)||!(t instanceof Blob)||f.type!=="image/webp"||t.type!=="image/webp"||typeof raw!=="string"||raw.length>4096||f.size>limits.full||t.size>limits.thumb)throw Error("MEDIA_COMMAND_INVALID");
  const meta=JSON.parse(raw);
- if(!meta||typeof meta!=="object"||Array.isArray(meta)||Object.keys(meta).some(k=>!["requestId","addressId","jobId","tag","width","height","position"].includes(k))||![meta.requestId,meta.addressId,meta.jobId].every(uuid)||!["pries","po","problema"].includes(meta.tag))throw Error("MEDIA_COMMAND_INVALID");
+ if(!meta||typeof meta!=="object"||Array.isArray(meta)||Object.keys(meta).some(k=>!["requestId","addressId","jobId","tag","width","height","position","area"].includes(k))||![meta.requestId,meta.addressId,meta.jobId].every(uuid)||!["pries","po","problema"].includes(meta.tag)||meta.area!==undefined&&!validPhotoArea(meta.area))throw Error("MEDIA_COMMAND_INVALID");
  const full=new Uint8Array(await f.arrayBuffer()),thumb=new Uint8Array(await t.arrayBuffer());
  const pair=verifyImagePair({bytes:full,type:f.type},{bytes:thumb,type:t.type},meta);
  return {meta,full,thumb,pair};
@@ -53,9 +53,10 @@ export async function uploadMedia(ctx:any){
   // D1 columns override all JSON identity/state claims.
   const address={...JSON.parse(target.address_json),id:target.address_id,status:target.address_status,updatedAt:target.address_revision,archivedAt:null,deletedAt:null};
   const job={...JSON.parse(target.job_json),id:target.job_id,addressId:target.address_id,status:target.job_status,updatedAt:target.job_revision,archivedAt:null,deletedAt:null};
+  if(job.type==="abu"?!validPhotoArea(meta.area):meta.area!==undefined)return json(400,{ok:false,code:"MEDIA_AREA_INVALID"});
   const now=new Date().toISOString();
   let proof;try{proof=checkPosition(address,job,scope.role,meta.position,undefined,now,"upload");}catch(e){const code=e instanceof Error?e.message:"GPS_POSITION_INVALID";return json(409,{ok:false,code:/^(GPS_|PHOTO_)[A-Z_]+$/.test(code)?code:"MEDIA_COMMAND_INVALID"});}
-  const plan={...pair,id:crypto.randomUUID(),requestId:meta.requestId,tag:meta.tag,addressRevision:address.updatedAt,jobRevision:job.updatedAt,now,proof,sha256:await hashBytes(full),thumbSha256:await hashBytes(thumb)};
+  const plan={...pair,id:crypto.randomUUID(),requestId:meta.requestId,tag:meta.tag,...(meta.area===undefined?{}:{area:meta.area}),addressRevision:address.updatedAt,jobRevision:job.updatedAt,now,proof,sha256:await hashBytes(full),thumbSha256:await hashBytes(thumb)};
   const read=receiptQuery(scope,plan.requestId,CURRENT_ACCESS_SQL),load=()=>db.prepare(read.sql).bind(...read.args).first();
   let reserved=await load();
   if(!reserved){const reserve=reserveQuery(scope,plan,CURRENT_ACCESS_SQL),r=await db.prepare(reserve.sql).bind(...reserve.args).run();if(r.success!==true||![0,1].includes(r.meta?.changes))throw Error("MEDIA_RESERVATION_UNCONFIRMED");reserved=await load();}
@@ -67,6 +68,6 @@ export async function uploadMedia(ctx:any){
     if(confirmed.conflict)throw Error("MEDIA_COMMIT_UNCONFIRMED");
   }}});
   const result=await withMediaWriteLease({db,scope,photoId:reserved.id,leaseId:crypto.randomUUID(),accessSQL:CURRENT_ACCESS_SQL,perform});
-  return json(200,{ok:true,photo:receipt(result)});
+  return json(200,{ok:true,photo:{...receipt(result),...(plan.area===undefined?{}:{area:plan.area})}});
  }catch{return json(503,{ok:false,code:"MEDIA_WRITE_UNCONFIRMED"});}
 }

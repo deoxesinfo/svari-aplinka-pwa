@@ -1,5 +1,5 @@
 export type AddressType = "laiptine" | "teritorija" | "abu";
-export type JobType = "laiptine" | "teritorija" | "patikrinimas";
+export type JobType = "laiptine" | "teritorija" | "patikrinimas" | "abu";
 export type JobStatus = "laukia" | "atlikta";
 export type PhotoTag = "pries" | "po" | "problema";
 export type Inspection = "patikrinta" | "taisyti" | null;
@@ -169,6 +169,7 @@ export const JOB_TYPE_LABEL: Record<JobType, string> = {
   laiptine: "Laiptinių valymas",
   teritorija: "Teritorijos valymas",
   patikrinimas: "Patikrinimas",
+  abu: "Laiptinė + teritorija",
 };
 export const PRIORITY_LABEL: Record<Priority, string> = {
   zema: "Žemas",

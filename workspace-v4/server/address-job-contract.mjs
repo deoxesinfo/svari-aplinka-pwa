@@ -53,7 +53,7 @@ function jobDraft(input,previous,addresses,people){
  only(input,jobFields);
  const address=addresses.find(a=>a.id===input.addressId);
  if(!available(address))throw Error("JOB_ADDRESS_UNAVAILABLE");
- const type=one(input.type,["laiptine","teritorija","patikrinimas"]),priority=one(input.priority,["zema","vidutine","auksta"]);
+ const type=one(input.type,["laiptine","teritorija","patikrinimas","abu"]),priority=one(input.priority,["zema","vidutine","auksta"]);
  const status=one(input.status,["laukia","atlikta"]),date=dateOpt(input.date);
  if(!date)throw Error("CORE_DATE_INVALID");
  const worker=txt(input.worker,150);

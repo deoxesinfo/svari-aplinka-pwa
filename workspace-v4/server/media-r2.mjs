@@ -1,11 +1,14 @@
 import {validMediaKey,mediaObjectKeys} from './media-environment.mjs';
-export async function persistImmutable(bucket,key,bytes,mime,digest,sha,mode){
+export const validPhotoArea=v=>v==="laiptine"||v==="teritorija";
+const areaMatch=(o,area)=>area===undefined?o?.customMetadata?.saWorkArea===undefined:o?.customMetadata?.saWorkArea===area;
+export async function persistImmutable(bucket,key,bytes,mime,digest,sha,mode,area){
+ if(area!==undefined&&!validPhotoArea(area))throw Error("MEDIA_AREA_INVALID");
  if(!bucket||typeof bucket.get!=="function"||typeof bucket.put!=="function"||!(bytes instanceof Uint8Array)||!["image/webp","image/jpeg"].includes(mime)||typeof key!=="string"||!validMediaKey(mode,key)||!/^[a-f0-9]{64}$/.test(digest)||await sha(bytes)!==digest)throw Error("MEDIA_OBJECT_INVALID");
  // Conditional create. Never overwrite or delete an object, even on an uncertain retry.
  const existing=await bucket.get(key);
- if(!existing)await bucket.put(key,bytes,{onlyIf:new Headers({"If-None-Match":"*"}),httpMetadata:{contentType:mime,cacheControl:"private, no-store"},sha256:digest});
+ if(!existing)await bucket.put(key,bytes,{onlyIf:new Headers({"If-None-Match":"*"}),httpMetadata:{contentType:mime,cacheControl:"private, no-store"},sha256:digest,...(area===undefined?{}:{customMetadata:{saWorkArea:area}})});
  const saved=existing??await bucket.get(key);
- if(!saved||saved.size!==bytes.length||saved.httpMetadata?.contentType!==mime||typeof saved.arrayBuffer!=="function")throw Error("MEDIA_R2_UNCONFIRMED");
+ if(!saved||saved.size!==bytes.length||saved.httpMetadata?.contentType!==mime||!areaMatch(saved,area)||typeof saved.arrayBuffer!=="function")throw Error("MEDIA_R2_UNCONFIRMED");
  const readback=new Uint8Array(await saved.arrayBuffer());
  if(readback.length!==bytes.length||await sha(readback)!==digest)throw Error("MEDIA_R2_MISMATCH");
  return {size:saved.size,sha256:digest};
@@ -25,16 +28,16 @@ export async function storeReservedPair({bucket,ctx,plan,full,thumb,repository,s
  if(reserved.state==="committed"){
   for(const [key,bytes,mime,digest] of [[keys.full,full,plan.mimeType,plan.sha256],[keys.thumb,thumb,plan.thumbMimeType,plan.thumbSha256]]){
    const o=await bucket.get(key);
-   if(!o||o.size!==bytes.length||o.httpMetadata?.contentType!==mime||await sha(new Uint8Array(await o.arrayBuffer()))!==digest)throw Error("MEDIA_R2_UNCONFIRMED");
+   if(!o||o.size!==bytes.length||o.httpMetadata?.contentType!==mime||!areaMatch(o,plan.area)||await sha(new Uint8Array(await o.arrayBuffer()))!==digest)throw Error("MEDIA_R2_UNCONFIRMED");
   }
   const confirmed=matchReservation(await repository.load(),plan,ctx);
   if(confirmed.id!==reserved.id||confirmed.state!=="committed")throw Error("MEDIA_COMMIT_UNCONFIRMED");
   return confirmed;
  }
- await persistImmutable(bucket,keys.full,full,plan.mimeType,plan.sha256,sha,ctx.mediaMode);
+ await persistImmutable(bucket,keys.full,full,plan.mimeType,plan.sha256,sha,ctx.mediaMode,plan.area);
  const again=matchReservation(await repository.load(),plan,ctx);
  if(again.id!==reserved.id)throw Error("MEDIA_RESERVATION_MISMATCH");
- await persistImmutable(bucket,keys.thumb,thumb,plan.thumbMimeType,plan.thumbSha256,sha,ctx.mediaMode);
+ await persistImmutable(bucket,keys.thumb,thumb,plan.thumbMimeType,plan.thumbSha256,sha,ctx.mediaMode,plan.area);
  // A failed/uncertain commit leaves reserved private objects, never automatically deletes.
  await repository.commit(reserved.id);
  const confirmed=matchReservation(await repository.load(),plan,ctx);
