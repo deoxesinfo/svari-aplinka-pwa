@@ -2,7 +2,7 @@ import {json,cookieValue,sha256} from "../../server/sa-v3-access.ts";
 import {CURRENT_ACCESS_SQL} from "../../server/sa-v3-current-access.ts";
 import {sameOriginPost} from "../../server/security/request-origin.ts";
 import {resolveMediaContext,mediaId} from "./media-environment.mjs";
-import {planPrefix,planOrgPrefix,planKeys,parsePlanMetaKey,parsePlanMeta,planMeta,planPublic,planCanPurge,planCanTrash,planCanRestore} from "./object-plan-contract.mjs";
+import {planPrefix,planOrgPrefix,planKeys,parsePlanMetaKey,parsePlanMeta,planMeta,planPublic,planCanPurge,planCanTrash,planCanRestore,retainedPlanTrash} from "./object-plan-contract.mjs";
 import {limits,verifyImagePair,inspectImage} from "../src/lib/photo-format.mjs";
 const fail=(s:number,code:string)=>json(s,{ok:false,code});
 const digest=async(b:Uint8Array)=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",b))).map(n=>n.toString(16).padStart(2,"0")).join("");
@@ -36,6 +36,7 @@ export async function objectPlanMedia(ctx:any){
   const row=await db.prepare("SELECT d.id FROM sa_addresses d WHERE d.organization_id=? AND d.id=? "+(trash?"":"AND d.deleted_at IS NULL ")+(write&&!trash?"AND d.archived_at IS NULL ":"")+"AND EXISTS(SELECT 1 FROM ("+CURRENT_ACCESS_SQL+") a WHERE a.organizationId=d.organization_id AND a.userId=? AND a.role='admin')").bind(org,address,hash,user).first();
   return row?.id===address;
  };
+ const removedAt=async(address:string)=>{const row=await db.prepare("SELECT d.deleted_at AS removedAt FROM sa_addresses d WHERE d.organization_id=? AND d.id=? AND d.deleted_at IS NOT NULL AND json_extract(d.data_json,'$._addressRemoved')=1 AND EXISTS(SELECT 1 FROM ("+CURRENT_ACCESS_SQL+") a WHERE a.organizationId=d.organization_id AND a.userId=? AND a.role='admin')").bind(org,address,hash,user).first();return typeof row?.removedAt==="string"?row.removedAt:null;};
  const keys=(address:string,id:string)=>planKeys(mode,org,address,id);
  const getMeta=async(address:string,id:string)=>{const object=await bucket.head(keys(address,id).meta);return object?{object,row:parsePlanMeta(id,object.customMetadata)}:null;};
  const verify=async(address:string,row:any,variant:"full"|"thumb")=>{
@@ -53,7 +54,7 @@ export async function objectPlanMedia(ctx:any){
     if(page>=20)throw Error("PLAN_LIST_LIMIT");
     const result=await bucket.list({prefix,limit:500,include:["customMetadata"],...(cursor?{cursor}:{})});
     if(!Array.isArray(result?.objects)||typeof result.truncated!=="boolean")throw Error("PLAN_LIST_UNCONFIRMED");
-    for(const obj of result.objects){const key=obj.key;if(typeof key!=="string"||!key.startsWith(prefix)||seen.has(key))throw Error("PLAN_LIST_UNCONFIRMED");seen.add(key);const target=parsePlanMetaKey(prefix,key);if(!target)continue;const row=parsePlanMeta(target.id,obj.customMetadata);if(planCanPurge(row))items.push({...planPublic(row),addressId:target.addressId});}
+    for(const obj of result.objects){const key=obj.key;if(typeof key!=="string"||!key.startsWith(prefix)||seen.has(key))throw Error("PLAN_LIST_UNCONFIRMED");seen.add(key);const target=parsePlanMetaKey(prefix,key);if(!target)continue;const original=parsePlanMeta(target.id,obj.customMetadata),removed=await removedAt(target.addressId),row=retainedPlanTrash(original,removed);if(planCanPurge(row))items.push({...planPublic(row),...(removed?{restorable:false,viewable:planCanRestore(row)}:{}),addressId:target.addressId});}
     if(!result.truncated)break;if(typeof result.cursor!=="string"||!result.cursor||result.cursor===cursor)throw Error("PLAN_LIST_UNCONFIRMED");cursor=result.cursor;
    }
    const current=await db.prepare(CURRENT_ACCESS_SQL).bind(hash).first();if(current?.role!=="admin"||current.organizationId!==org||current.userId!==user)return fail(403,"PLAN_ACCESS_DENIED");
@@ -73,9 +74,9 @@ export async function objectPlanMedia(ctx:any){
    if(!await authorized(address!,false,trash))return fail(404,"NOT_FOUND");
    return ok({items:items.sort((a,b)=>a.createdAt.localeCompare(b.createdAt)||a.id.localeCompare(b.id))});
   }
-  const meta=await getMeta(address!,id!);if(!meta||(trash?!planCanRestore(meta.row):meta.row.state!=="active"))return fail(404,"NOT_FOUND");
+  const meta=await getMeta(address!,id!),removed=trash?await removedAt(address!):null;if(!meta||(trash?!planCanRestore(retainedPlanTrash(meta.row,removed)):meta.row.state!=="active"))return fail(404,"NOT_FOUND");
   const bytes=await verify(address!,meta.row,kind as "full"|"thumb"),fresh=await getMeta(address!,id!);
-  if(!fresh||fresh.object.etag!==meta.object.etag||(trash?!planCanRestore(fresh.row):fresh.row.state!=="active")||!await authorized(address!,false,trash))return fail(404,"NOT_FOUND");
+  if(!fresh||fresh.object.etag!==meta.object.etag||(trash?!planCanRestore(retainedPlanTrash(fresh.row,await removedAt(address!))):fresh.row.state!=="active")||!await authorized(address!,false,trash))return fail(404,"NOT_FOUND");
   return new Response(bytes,{headers:{"content-type":"image/webp","cache-control":"private, no-store","x-content-type-options":"nosniff","cross-origin-resource-policy":"same-origin","referrer-policy":"no-referrer","content-security-policy":"default-src 'none'; frame-ancestors 'none'"}});
  }
  if(u.search)return fail(400,"PLAN_QUERY_INVALID");
@@ -100,7 +101,14 @@ export async function objectPlanMedia(ctx:any){
  if(r.headers.get("content-type")?.split(";")[0]!=="application/json")return fail(400,"PLAN_MEDIA_INVALID");
  let c;try{c=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await bounded(r,4096)));if(!c||Object.keys(c).sort().join(",")!=="action,addressId,confirmed,id"||!["trash","restore","purge"].includes(c.action)||c.confirmed!==true||!mediaId(c.addressId)||!mediaId(c.id))throw Error("INVALID");}catch{return fail(400,"PLAN_MEDIA_INVALID");}
  if(!await authorized(c.addressId,c.action!=="restore",c.action!=="restore"))return fail(404,"NOT_FOUND");
- const k=keys(c.addressId,c.id),meta=await getMeta(c.addressId,c.id);if(!meta)return fail(404,"NOT_FOUND");
+ const k=keys(c.addressId,c.id);let meta=await getMeta(c.addressId,c.id);if(!meta)return fail(404,"NOT_FOUND");
+ // Explicit purge is the first R2 metadata mutation for an implicitly trashed plan.
+ if(c.action==="purge"&&meta.row.state==="active"){
+  const removed=await removedAt(c.addressId);if(!removed)return fail(409,"PLAN_MEDIA_CONFLICT");
+  const next=planMeta(retainedPlanTrash(meta.row,removed));
+  if(!await bucket.put(k.meta,JSON.stringify(next),{onlyIf:{etagMatches:meta.object.etag},customMetadata:next}))return fail(409,"PLAN_MEDIA_CONFLICT");
+  meta=await getMeta(c.addressId,c.id);if(!meta||meta.row.state!=="trash")return fail(503,"PLAN_MEDIA_UNCONFIRMED");
+ }
  if(c.action==="trash"){
   if(meta.row.state==="trash")return ok({id:c.id});
   if(!planCanTrash(meta.row))return fail(409,"PLAN_MEDIA_CONFLICT");

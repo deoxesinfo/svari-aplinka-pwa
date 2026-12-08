@@ -1,11 +1,11 @@
 import {mediaId,mediaPrefix} from "./media-environment.mjs";
-import {planPayloadsAbsent} from "./core-record-purge.mjs";
+import {planPayloadsRetainable} from "./object-plan-contract.mjs";
 // Terminal application removal, not physical erasure. Keep FK anchors for retained photos.
 // No R2 deletion, no cross-address or cross-organization changes. A single D1 batch is atomic.
 export async function removeAddressRetainingPhotos({db,command,org,actor,sessionHash,accessSQL,media,auditId,now=new Date().toISOString()}){
  const fail=(status,code)=>({status,body:{ok:false,code}});
  if(!command||Object.keys(command).sort().join(",")!=="action,confirmed,expectedUpdatedAt,id"||command.action!=="purge"||command.confirmed!==true||![org,actor,command.id,auditId].every(mediaId)||!Number.isFinite(Date.parse(command.expectedUpdatedAt))||!Number.isFinite(Date.parse(now)))return fail(400,"CORE_PURGE_INVALID");
- if(!media||!await planPayloadsAbsent(media,org,command.id))return fail(409,"CORE_PURGE_PLAN_LINKED");
+ if(!media||!await planPayloadsRetainable(media,org,command.id))return fail(409,"CORE_PURGE_PLAN_LINKED");
  const id=command.id,prefix=mediaPrefix(media.mode);
  const guard="p.organization_id=? AND p.id=? AND p.updated_at=? AND (p.archived_at IS NOT NULL OR p.deleted_at IS NOT NULL) AND json_extract(p.data_json,'$._addressRemoved') IS NULL"+
  " AND EXISTS(SELECT 1 FROM ("+accessSQL+") a WHERE a.organizationId=p.organization_id AND a.userId=? AND a.role='admin')"+

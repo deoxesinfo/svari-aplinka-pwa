@@ -41,3 +41,13 @@ test("pending uploads, stale revision, wrong scope and unconfirmed commands leav
  assert.equal((await removeAddressRetainingPhotos({...input,command:{...input.command,confirmed:false}})).status,400);
  assert.equal(sql.prepare("SELECT count(*) n FROM sa_activity_log").get().n,0);assert.equal(sql.prepare("SELECT count(*) n FROM sa_photo_metadata WHERE trashed_at IS NOT NULL").get().n,0);
  }finally{sql.close();}});
+
+import {planKeys,planMeta,planPayloadsRetainable,retainedPlanTrash} from "../server/object-plan-contract.mjs";
+test("archived object plans retain bytes and enter virtual trash only after removed marker",async()=>{
+ const k=planKeys("test",org,address,photo),row={id:photo,state:"active",createdAt:now,width:1,height:1,byteSize:1,thumbByteSize:1,fullHash:"a".repeat(64),thumbHash:"b".repeat(64)};
+ const media={mode:"test",bucket:{list:async()=>({objects:[{key:k.meta,customMetadata:planMeta(row)},{key:k.full},{key:k.thumb}],truncated:false})}};
+ assert.equal(await planPayloadsRetainable(media,org,address),true);
+ assert.equal(retainedPlanTrash(row,null).state,"active");const trash=retainedPlanTrash(row,now);assert.equal(trash.state,"trash");assert.equal(trash.trashedAt,now);assert.equal(row.state,"active");
+ assert.equal(await planPayloadsRetainable({mode:"test",bucket:{list:async()=>({objects:[{key:k.meta,customMetadata:planMeta(row,"pending")},{key:k.full}],truncated:false})}},org,address),false);
+ assert.equal(await planPayloadsRetainable({mode:"test",bucket:{list:async()=>({objects:[{key:k.meta,customMetadata:planMeta(row)},{key:k.full}],truncated:false})}},org,address),false);
+});
