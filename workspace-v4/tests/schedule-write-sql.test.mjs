@@ -17,3 +17,5 @@ test("no authorized audit means conflict and no rows",()=>{const b=build(plan);e
 test("candidate job IDs must be unique",()=>fails(()=>build({...plan,occurrences:[...plan.occurrences,...plan.occurrences]})));
 test("maximum horizon remains bounded",()=>fails(()=>build({...plan,occurrences:Array.from({length:57},(_,i)=>({...plan.occurrences[0],id:"j"+i}))})));
 test("foreign account assignment uses server relation",()=>expect(build(plan).find(x=>x.kind==="jobAssignments").sql.includes("sa_person_accounts")&&build(plan).find(x=>x.kind==="jobAssignments").sql.includes("m.active=1")));
+
+test("new recurrence is gated atomically on real 0019 marker, weekly unchanged",()=>{expect(!build(plan)[0].sql.includes("version='0019'"));for(const recurrence of ["biweekly","monthly"])for(const creating of [true,false])expect(build({...plan,creating,rule:{...rule,recurrence}})[0].sql.includes("EXISTS(SELECT 1 FROM sa_schema_versions WHERE version='0019')"));});

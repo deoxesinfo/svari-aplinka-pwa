@@ -1,5 +1,9 @@
 -- CANDIDATE ONLY. Not in automatic migration directory. Requires exact schema and backed-up atomic D1 execution.
 -- Preserve every original rule/occurrence ID, date, service and foreign key.
+-- Every failed guard violates the existing NOT NULL marker constraint and aborts the provider transaction.
+INSERT INTO sa_schema_versions(version) SELECT NULL WHERE EXISTS(SELECT 1 FROM sa_schema_versions WHERE version='0019') OR NOT EXISTS(SELECT 1 FROM sa_schema_versions WHERE version='0005') OR EXISTS(SELECT 1 FROM pragma_foreign_key_check);
+INSERT INTO sa_schema_versions(version) SELECT NULL WHERE EXISTS(SELECT 1 FROM sqlite_schema WHERE tbl_name IN ('sa_schedule_rules','sa_schedule_occurrences') AND type IN ('trigger','index') AND sql IS NOT NULL);
+INSERT INTO sa_schema_versions(version) SELECT NULL WHERE EXISTS(SELECT 1 FROM sqlite_schema s,pragma_foreign_key_list(s.name) f WHERE s.type='table' AND s.name NOT IN ('sa_schedule_rules','sa_schedule_occurrences') AND f.[table] IN ('sa_schedule_rules','sa_schedule_occurrences'));
 CREATE TABLE sa_schedule_rules_v4542 (
  id TEXT PRIMARY KEY NOT NULL,organization_id TEXT NOT NULL,address_id TEXT NOT NULL,person_id TEXT NOT NULL,
  recurrence TEXT NOT NULL CHECK(recurrence IN ('once','weekly','biweekly','monthly')),
@@ -27,8 +31,11 @@ CREATE TABLE sa_schedule_occurrences_v4542 (
  FOREIGN KEY(organization_id,job_id) REFERENCES sa_jobs(organization_id,id)
 );
 INSERT INTO sa_schedule_occurrences_v4542 SELECT organization_id,schedule_id,work_date,service,job_id FROM sa_schedule_occurrences;
+INSERT INTO sa_schema_versions(version) SELECT NULL WHERE EXISTS(SELECT * FROM sa_schedule_rules EXCEPT SELECT * FROM sa_schedule_rules_v4542) OR EXISTS(SELECT * FROM sa_schedule_rules_v4542 EXCEPT SELECT * FROM sa_schedule_rules) OR (SELECT count(*) FROM sa_schedule_rules)<>(SELECT count(*) FROM sa_schedule_rules_v4542);
+INSERT INTO sa_schema_versions(version) SELECT NULL WHERE EXISTS(SELECT * FROM sa_schedule_occurrences EXCEPT SELECT * FROM sa_schedule_occurrences_v4542) OR EXISTS(SELECT * FROM sa_schedule_occurrences_v4542 EXCEPT SELECT * FROM sa_schedule_occurrences) OR (SELECT count(*) FROM sa_schedule_occurrences)<>(SELECT count(*) FROM sa_schedule_occurrences_v4542);
 DROP TABLE sa_schedule_occurrences;
 DROP TABLE sa_schedule_rules;
 ALTER TABLE sa_schedule_rules_v4542 RENAME TO sa_schedule_rules;
 ALTER TABLE sa_schedule_occurrences_v4542 RENAME TO sa_schedule_occurrences;
 INSERT INTO sa_schema_versions(version) VALUES('0019');
+INSERT INTO sa_schema_versions(version) SELECT NULL WHERE EXISTS(SELECT 1 FROM pragma_foreign_key_check);

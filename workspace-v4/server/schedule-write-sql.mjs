@@ -9,6 +9,7 @@ export function scheduleBatch(plan,ctx,accessSQL){
  const payload=JSON.stringify(candidates),services=JSON.stringify([...r.service_types].sort()),stair=JSON.stringify(r.stair_days),yard=JSON.stringify(r.yard_days);
  const guard=["EXISTS(SELECT 1 FROM ("+accessSQL+") actor WHERE actor.userId=? AND actor.organizationId=? AND actor.role='admin')","EXISTS(SELECT 1 FROM sa_addresses WHERE organization_id=? AND id=? AND updated_at=? AND archived_at IS NULL AND deleted_at IS NULL AND status NOT IN('sustabdytas','nebeaptarnaujamas'))","EXISTS(SELECT 1 FROM sa_people WHERE organization_id=? AND id=? AND updated_at=? AND deleted_at IS NULL AND status='aktyvus' AND json_extract(data_json,'$.role')='darbuotojas')","NOT EXISTS(SELECT 1 FROM json_each(?) x JOIN sa_jobs j ON j.id=json_extract(x.value,'$.id'))"];
  const args=[sessionHash,actor,org,org,a.id,a.updatedAt,org,p.id,p.updatedAt,payload];
+ if(["biweekly","monthly"].includes(r.recurrence))guard.push("EXISTS(SELECT 1 FROM sa_schema_versions WHERE version='0019')");
  if(creating){
   guard.push("NOT EXISTS(SELECT 1 FROM sa_schedule_rules WHERE id=?)");args.push(r.id);
   guard.push("NOT EXISTS(SELECT 1 FROM sa_schedule_rules WHERE organization_id=? AND address_id=? AND person_id=? AND recurrence=? AND service_types=? AND stair_days=? AND yard_days=? AND single_date IS ? AND start_time IS ? AND (recurrence='once' OR start_date=?) AND active=1)");
