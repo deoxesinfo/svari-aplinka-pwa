@@ -2,12 +2,12 @@ import { useRef, useState, type TouchEvent } from "react";
 import { toast } from "sonner";
 import { JobDetailDialog } from "./JobDetailDialog";
 import { JobFormDialog } from "./forms";
-import { Confirm,Pill } from "./ui-bits";
+import { Confirm,Pill,ServiceTypePill } from "./ui-bits";
 import { Check, Camera, MessageSquare, User, AlertTriangle, ChevronRight, Star, MoreHorizontal, Pencil, Archive, ArchiveRestore, Trash2 } from "lucide-react";
 import {useCoreData,type CoreJob} from "@/lib/core-data";
 import { isOverdue } from "@/lib/scheduling";
 import { fmtShort, overdueLabel, todayISO } from "@/lib/dates";
-import { JOB_TYPE_LABEL, type Job } from "@/lib/types";
+import type { Job } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { MapsLink,MapPinLink } from "./MapsLink";
 import { hasConfirmedPin } from "@/lib/address-gps";
@@ -91,7 +91,7 @@ export function JobRow({ job, showDate }: { job: CoreJob; showDate?: boolean }) 
               <span className="text-sm text-muted-foreground">{address?.city}</span>
             </div>
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-              <Pill tone={job.type==="patikrinimas"?"neutral":"primary"}>{JOB_TYPE_LABEL[job.type]}</Pill>
+              <ServiceTypePill type={job.type}/>
               {overdue&&<Pill tone="warning"><AlertTriangle className="size-3"/>{overdueLabel(job.date,today)} · {fmtShort(job.date)}</Pill>}
               {showDate&&!overdue&&<Pill>{fmtShort(job.date)}</Pill>}
               {address?.isPriority&&<Pill tone="warning"><Star className="size-3"/>Prioritetinis objektas</Pill>}

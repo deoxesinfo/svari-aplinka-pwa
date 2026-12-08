@@ -2,13 +2,13 @@ import { useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowLeft, Camera, CheckCircle2, Clock3, MapPin, MessageSquare,
-  Pencil, RotateCcw, Save, ShieldCheck, AlertCircle, Trash2, Star, LoaderCircle
+  Pencil, RotateCcw, Save, ShieldCheck, AlertCircle, Trash2, Star, LoaderCircle, X
 } from "lucide-react";
 import {useRouteToast} from "@/lib/route-toast";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { JobFormDialog } from "@/components/app/forms";
-import { AccessCode, Confirm, Pill, textareaCls } from "@/components/app/ui-bits";
+import { AccessCode, Confirm, Pill, ServiceTypePill, textareaCls } from "@/components/app/ui-bits";
 
 import { MapsLink } from "./MapsLink";
 import {JobPhotoGallery} from "./JobPhotoGallery";
@@ -35,7 +35,7 @@ export function JobDetailDialog({ jobId, open, onOpenChange }: Props) {
 
 function JobDialogContent({ jobId, onClose }: { jobId: string; onClose: () => void }) {
  const toast=useRouteToast();
-  const {data:{jobs,addresses,people},busy:coreBusy,mutate}=useCoreData();const pending=usePendingPhotos();const busy=coreBusy||pending>0;
+  const {data:{jobs,addresses,people},busy:coreBusy,foregroundBusy,mutate}=useCoreData();const pending=usePendingPhotos();const busy=coreBusy||pending>0;
   const job = jobs.find(j => j.id === jobId);
   const address = addresses.find(a => a.id === job?.addressId);
   const [draft, setDraft] = useState("");
@@ -85,6 +85,7 @@ function JobDialogContent({ jobId, onClose }: { jobId: string; onClose: () => vo
 
     <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain bg-background p-4 pb-8 sm:p-6">
       <div className="flex flex-wrap gap-2">
+        <ServiceTypePill type={job.type}/>
         {address?.isPriority && <Pill tone="warning"><Star className="size-3"/> Prioritetinis objektas</Pill>}
         <Pill tone={done ? "success" : "warning"}>{done ? "Atlikta" : "Laukia atlikimo"}</Pill>
         {!done && job.date < todayISO() && <Pill tone="danger">{overdueLabel(job.date, todayISO())}</Pill>}
@@ -163,41 +164,33 @@ function JobDialogContent({ jobId, onClose }: { jobId: string; onClose: () => vo
       {!employee&&<section className="card-surface space-y-3 border border-input p-4 sm:p-5" aria-label="Darbo valdymas">
         <h3 className="text-base font-bold">Darbo valdymas</h3>
         <p className="text-sm text-muted-foreground">Šie veiksmai skirti tik šiam darbui: {JOB_TYPE_LABEL[job.type]} · {address?.street || "Nežinomas adresas"}, {address?.city || ""}. Adresas ir kiti jo darbai nebus pašalinti.</p>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <Button className="min-h-11 w-full" disabled={busy} onClick={() => setEditOpen(true)}>
-            <Pencil className="size-4"/> Redaguoti šį darbą
+        <Button type="button" className="min-h-11 w-full" disabled={busy||!draft.trim()||noteState==="saving"} onClick={save}>
+          {noteState==="saving"?<><LoaderCircle className="animate-spin"/> Išsaugoma…</>:<><Save/> Išsaugoti</>}
+        </Button>
+        <p role="status" className="text-xs text-muted-foreground">{pending>0?"Nuotraukos saugomos…":noteState==="error"?"Pastabos išsaugojimas nepatvirtintas. Patikrinkite istoriją.":draft.trim()?"Yra neišsaugota pastaba.":"Nėra neišsaugotų pastabų."}</p>
+        <div className="grid grid-cols-2 gap-2">
+          <Button type="button" variant="outline" className="min-h-11 w-full whitespace-normal border-primary text-primary" disabled={busy} onClick={() => setEditOpen(true)}>
+            <Pencil className="size-4"/> Redaguoti
           </Button>
-          <Button variant="destructive" className="min-h-11 w-full" disabled={busy} onClick={() => setDeleteOpen(true)}>
-            <Trash2 className="size-4"/> Pašalinti šį darbą
+          <Button type="button" variant="outline" className="min-h-11 w-full whitespace-normal border-destructive text-destructive hover:bg-destructive/10 hover:text-destructive" disabled={busy} onClick={() => setDeleteOpen(true)}>
+            <Trash2 className="size-4"/> Pašalinti
           </Button>
         </div>
-        <p className="text-xs text-muted-foreground">Pašalinimas nėra galutinis: darbas ir jo istorija išsaugomi, jį galėsite atkurti per „Darbai“.</p>
+        {done
+          ? <Button type="button" variant="outline" className="min-h-11 w-full" disabled={busy} onClick={()=>void changeStatus("laukia")}><RotateCcw/> Atidaryti iš naujo</Button>
+          : <Button type="button" className="min-h-11 w-full" disabled={busy||Boolean(address?.gpsProtectionEnabled===true)} onClick={()=>setFinishOpen(true)}><CheckCircle2/> Užbaigti darbą</Button>}
+        <Button type="button" variant="secondary" className="min-h-11 w-full" disabled={pending>0||noteState==="saving"} onClick={onClose}><X/> Atšaukti</Button>
+        <p className="rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground">Pašalinimas nėra galutinis: darbas ir jo istorija išsaugomi, jį galėsite atkurti per „Darbai“.</p>
       </section>}
     </div>
-
-    <footer className="z-10 flex shrink-0 flex-col gap-2 border-t bg-background p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:flex-row sm:items-center sm:justify-between sm:p-4">
-      <p className="hidden max-w-sm text-xs text-muted-foreground sm:block">
-        Vien lango uždarymas neužbaigia darbo.
-      </p>
-      <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
-        {!employee?<Button variant="outline" className="min-h-11 whitespace-normal" disabled={busy||!draft.trim()||noteState==="saving"} onClick={save}>{noteState==="saving"?<><LoaderCircle className="animate-spin"/> Išsaugoma…</>:pending>0?<><LoaderCircle className="animate-spin"/> Nuotraukos saugomos…</>:noteState==="error"?<><AlertCircle/> Nepatvirtinta</>:draft.trim()?<><Save/> Neišsaugota pastaba</>:<><CheckCircle2 className="text-primary"/> Visi pakeitimai išsaugoti</>}</Button>:<div className="text-xs text-muted-foreground">Nuotrauka → Užbaigti</div>}
-        {done
-          ? <Button variant="outline" className="min-h-11" disabled={busy} onClick={()=>void changeStatus("laukia")}>
-              <RotateCcw /> Atidaryti iš naujo
-            </Button>
-          : <Button className="min-h-11" disabled={busy||Boolean(address?.gpsProtectionEnabled===true)} onClick={() => setFinishOpen(true)}>
-              <CheckCircle2 /> Užbaigti
-            </Button>}
-      </div>
-    </footer>
 
     <JobFormDialog open={editOpen} onOpenChange={setEditOpen} job={job} />
     <Confirm open={finishOpen} onOpenChange={setFinishOpen}
       title="Užbaigti darbą?" text="Darbas bus perkeltas į skirtuką „Atlikti“. GPS apsaugoti darbai šiame etape neužbaigiami."
-      busy={busy} confirmLabel="Užbaigti darbą" onConfirm={()=>changeStatus("atlikta")} />
+      busy={busy} closeBusy={foregroundBusy||pending>0} confirmVariant="default" confirmLabel="Užbaigti darbą" onConfirm={()=>changeStatus("atlikta")} />
     <Confirm open={deleteOpen} onOpenChange={setDeleteOpen} title={job.archivedAt?"Ištrinti šį darbą visam laikui?":"Archyvuoti šį darbą?"}
       text={job.archivedAt?"Galutinis ištrynimas galimas tik kai nėra saugomų priklausomybių.":"Darbas ir jo istorija bus archyvuoti. Adresas ir kiti darbai išliks."}
       confirmLabel="Taip, pašalinti šį darbą"
-      busy={busy} onConfirm={async()=>{if(busy)return;try{await mutate("jobs",job.archivedAt?{action:"purge",id:job.id,expectedUpdatedAt:job.updatedAt,confirmed:true}:{action:"archive",id:job.id,expectedUpdatedAt:job.updatedAt});setDeleteOpen(false);toast.info(job.archivedAt?"Darbas ištrintas":"Darbas perkeltas į archyvą");onClose();}catch{toast.error("Darbo pašalinimas nepatvirtintas.");}}} />
+      busy={busy} closeBusy={foregroundBusy||pending>0} onConfirm={async()=>{if(busy)return;try{await mutate("jobs",job.archivedAt?{action:"purge",id:job.id,expectedUpdatedAt:job.updatedAt,confirmed:true}:{action:"archive",id:job.id,expectedUpdatedAt:job.updatedAt});setDeleteOpen(false);toast.info(job.archivedAt?"Darbas ištrintas":"Darbas perkeltas į archyvą");onClose();}catch{toast.error("Darbo pašalinimas nepatvirtintas.");}}} />
   </>;
 }

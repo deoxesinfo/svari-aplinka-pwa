@@ -4,6 +4,7 @@ import {AlertDialog,AlertDialogAction,AlertDialogCancel,AlertDialogContent,Alert
 import {buttonVariants} from "@/components/ui/button";
 import type {ReactNode} from "react";
 import {cn} from "@/lib/utils";
+import {JOB_TYPE_LABEL,type JobType} from "@/lib/types";
 export function PageHeader({ title, subtitle, actions }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode }) {
   return (
     <header className="mb-5" data-testid="sa-page-header">
@@ -43,6 +44,17 @@ export function Pill({ tone = "neutral", children, className }: { tone?: Tone; c
       {children}
     </span>
   );
+}
+
+const SERVICE_COLORS:Partial<Record<JobType,{backgroundColor:string;color:string}>>={
+ laiptine:{backgroundColor:"#D5F3DF",color:"#155E38"},
+ teritorija:{backgroundColor:"#D5EAF6",color:"#124A68"},
+ abu:{backgroundColor:"#EADDF5",color:"#602B80"},
+};
+export function ServiceTypePill({type,label}:{type:string;label?:string}){
+ const key=type as JobType,color=SERVICE_COLORS[key],text=label??JOB_TYPE_LABEL[key]??"Darbas";
+ if(!color)return <Pill>{text}</Pill>;
+ return <span className="inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold" style={color}>{text}</span>;
 }
 
 export function Stat({ label, value, tone }: { label: string; value: number | string; tone?: "warning" | "success" | "primary" }) {

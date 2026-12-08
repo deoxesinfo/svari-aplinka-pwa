@@ -2,7 +2,7 @@ import { useRef,useState,type TouchEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import { Archive,ArchiveRestore,MapPin,MoreHorizontal,Pencil,Plus,Star,Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Pill } from "./ui-bits";
+import { Pill,ServiceTypePill } from "./ui-bits";
 import { MapsLink,MapPinLink } from "./MapsLink";
 import { ADDRESS_TYPE_LABEL,OBJECT_STATUS_LABEL,type Address } from "@/lib/types";
 
@@ -49,7 +49,7 @@ export function AddressCard({address:a,jobCount,photoCount,onAssign,onEdit,onRem
        <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground"><MapPin className="size-4 shrink-0"/>{a.city}</p></div>
       </div>
       <div className="flex flex-wrap items-center gap-1.5 text-xs">
-       <Pill>{ADDRESS_TYPE_LABEL[a.type]}</Pill>
+       <ServiceTypePill type={a.type} label={ADDRESS_TYPE_LABEL[a.type]}/>
        {a.isPriority&&<Pill tone="warning"><Star className="size-3"/>Prioritetinis objektas</Pill>}
        {a.archivedAt?<Pill tone="warning">Archyvuotas</Pill>:<Pill tone={a.status==="nebeaptarnaujamas"?"danger":a.status==="naujas"?"success":"neutral"}>
         {OBJECT_STATUS_LABEL[a.status||"aktyvus"]}</Pill>}

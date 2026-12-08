@@ -1,3 +1,8 @@
+## V4.5.46 · 2026-12-08 · TEST kandidatas, STOP BEFORE LIVE
+
+- Trys patvirtinti UI pakeitimai: Laiptinių valymas žalias, teritorijos melsvas, mišrus tipas violetinis. Vienodas žymų stilius darbų, adresų, kalendoriaus ir personalo grafikų peržiūrose. Darbo valdymas vienoje kortelėje be priklijuotos apatinės juostos. Išsaugoti, Redaguoti, Pašalinti, Užbaigti ir Atšaukti; išlaikytos išsaugojimo, GPS ir archyvavimo apsaugos. Adreso kortelėje nerodomas darbų istorijos sąrašas ir sena vieno darbo forma. Esamas darbo kūrimas perkeltas į antraštę. Darbų istorija ir visi įrašai išsaugomi.
+- Jokio duomenų importo, kodų keitimo, migracijų, serverio ar infrastruktūros pakeitimų. Ankstesnė LIVE V4.5.45 rollback: e4819879-6489-429a-99e9-cf018c6e3f56 / d087fdfe4b8ea0e0275785a8d78166353fa05857.
+
 ## V4.5.45 · 2026-12-08 · TEST kandidatas, STOP BEFORE LIVE
 
 - Tik adresų sąrašo rikiavimo ir filtravimo UI, nenaudojamos naujos API ar duomenų bazės užklausos. Duomenų importas, kodų keitimas, priskyrimai, migracijos ir infrastruktūra neįtraukti.

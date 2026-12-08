@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from "react";
 import {updateHeld,pendingPhotos} from "@/lib/pwa-update-contract.mjs";
 import {ClipboardList} from "lucide-react";
-import {EmptyState,PageHeader,Stat,Pill} from "@/components/app/ui-bits";
+import {EmptyState,PageHeader,Stat,Pill,ServiceTypePill} from "@/components/app/ui-bits";
 import {cn} from "@/lib/utils";
 import {fmtLong} from "@/lib/dates";
 import {getOverview} from "@/lib/workspace";
@@ -24,6 +24,6 @@ export function Dashboard(){
  {error?<div className="card-surface mt-3 p-4" role="alert">Duomenų įkelti nepavyko. Bus bandoma automatiškai dar kartą.</div>:!data?<LoadingIndicator/>:<>
  <div className="card-surface mt-3 p-4"><div className="mb-2 flex justify-between text-sm"><span className="font-medium">Dienos progresas</span><span className="text-muted-foreground">{s!.done}/{s!.all} · {pct}%</span></div><progress className="h-2.5 w-full accent-primary" value={pct} max={100} aria-label="Dienos progresas"/></div>
  <div className="mt-6 mb-3 flex gap-1 overflow-x-auto rounded-lg bg-muted p-1" role="tablist">{TABS.map(t=><button key={t.k} role="tab" aria-selected={tab===t.k} onClick={()=>setTab(t.k)} className={cn("flex-1 whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium",tab===t.k?"bg-card shadow-sm":"text-muted-foreground")}>{t.l}</button>)}</div>
- <div className="space-y-2">{jobs.length?jobs.map(j=><article key={j.id} className="card-surface p-4"><div className="font-semibold">{j.street||"Adresas nepasiekiamas"} <span className="text-sm text-muted-foreground">{j.city}</span></div><div className="mt-2 flex flex-wrap gap-2"><Pill tone="primary">{j.type==="laiptine"?"Laiptinių valymas":j.type==="teritorija"?"Teritorijų valymas":"Patikrinimas"}</Pill><Pill tone={j.status==="atlikta"?"success":j.date<data.date?"warning":"neutral"}>{j.status==="atlikta"?"Atlikta":j.date<data.date?"Vėluoja":"Laukia"}</Pill></div><p className="mt-2 text-sm text-muted-foreground">{j.worker||"Nepriskirta"} · {j.date}</p></article>):<EmptyState icon={<ClipboardList className="size-8"/>} title="Šiandien darbų nėra" text="Pasirinkite kitą filtrą."/>}</div></>}
+ <div className="space-y-2">{jobs.length?jobs.map(j=><article key={j.id} className="card-surface p-4"><div className="font-semibold">{j.street||"Adresas nepasiekiamas"} <span className="text-sm text-muted-foreground">{j.city}</span></div><div className="mt-2 flex flex-wrap gap-2"><ServiceTypePill type={j.type}/><Pill tone={j.status==="atlikta"?"success":j.date<data.date?"warning":"neutral"}>{j.status==="atlikta"?"Atlikta":j.date<data.date?"Vėluoja":"Laukia"}</Pill></div><p className="mt-2 text-sm text-muted-foreground">{j.worker||"Nepriskirta"} · {j.date}</p></article>):<EmptyState icon={<ClipboardList className="size-8"/>} title="Šiandien darbų nėra" text="Pasirinkite kitą filtrą."/>}</div></>}
  </div>;
 }

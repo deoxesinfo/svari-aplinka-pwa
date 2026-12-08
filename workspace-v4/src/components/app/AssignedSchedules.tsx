@@ -2,6 +2,7 @@ import {Link} from "@tanstack/react-router";
 import {CalendarDays,BusFront} from "lucide-react";
 import {formatRecurrence,travelModes} from "@/lib/assignment-labels";
 import {useCoreData} from "@/lib/core-data";
+import {ServiceTypePill} from "./ui-bits";
 export function AssignedSchedules({addressId,refreshToken=0}:{
  addressId:string;refreshToken?:number
 }){
@@ -12,7 +13,7 @@ export function AssignedSchedules({addressId,refreshToken=0}:{
   {!schedules.length?<p className="text-sm text-muted-foreground">Dar niekam nepriskirta. Paspauskite „Sukurti darbą“.</p>:
     schedules.map(s=><article key={s.id} className="rounded-lg border p-3 text-sm">
      <p className="font-semibold">{people.find(p=>p.id===s.person_id)?.name||"Darbuotojas archyvuotas"}</p>
-     <p className="mt-1 text-muted-foreground">{s.service_types.map(t=>t==="laiptine"?"Laiptinės":"Teritorija").join(" + ")}</p>
+     <div className="mt-1"><ServiceTypePill type={s.service_types.length===2?"abu":s.service_types[0]??""}/></div>
      <p className="mt-1">{formatRecurrence(s)}</p>
      <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground"><BusFront className="size-3.5"/>{travelModes[s.travel_mode]}{s.company_pass?" · įmonės nuolatinis":""}{s.start_time?" · "+s.start_time:""}</p>
      {s.notes&&<p className="mt-1 text-xs text-muted-foreground">{s.notes}</p>}
