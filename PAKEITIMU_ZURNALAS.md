@@ -1,4 +1,8 @@
-## V4.5.42 · 2026-12-08 · kūrimo šaka, NE LIVE
+## V4.5.42 · 2026-12-08 · LIVE kodas ir schema; duomenų importas nebaigtas
+
+- LIVE c84935dd7bebf3b56c23e05fc5baf080120c10e3, deployment 3caa38cd-9bea-4579-b749-6063d4dfdfca, 677 PASS. 0019 TEST ir LIVE patikrinta, 17/17 operacijų, 56 lentelės, 146 objektai; backup SHA-256 patikrintas, atkūrimas netestuotas. Versijos etiketei ir pranešimui trūko V4.5.42 įrašo. Šis atskiras kodo pataisymas sinchronizuoja RELEASE_NOTICE ir Change Log, prideda tikslinį regresijos testą. Jokių DB, R2, konfigūracijos ar realių duomenų pakeitimų; masinis LIVE importas lieka išjungtas.
+
+### Ankstesni kūrimo checkpointai
 
 - Supaprastinta tik izoliuoto TEST importo aktyvacija: jau susietas SA_TEST_R2, esamos administratoriaus ir origin apsaugos bei tikslaus plano patvirtinimas. Papildomas env nustatymas nereikalingas; aiškus false vis dar išjungia. LIVE išlieka atskirai aktyvuojamas, be nuotraukų saugyklos fallback. Realūs duomenys TEST neimportuojami. Tikslus 0019 SQL blob da45f6ec3ef1e10f30df973589256818a0e2c00d ir 0005 blob patikrinti Node 22 SQLite, 17 operacijų sandoris su prieš/po schema guard, dviejų tenant duomenys ir FK išsaugoti; replay, papildoma priklausomybė, pasenusi schema ir dingusi eilutė atmetami. Jokių aplinkos nustatymų ar D1 pakeitimų.
 
