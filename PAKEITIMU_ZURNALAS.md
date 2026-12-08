@@ -1,3 +1,8 @@
+## V4.5.45 · 2026-12-08 · TEST kandidatas, STOP BEFORE LIVE
+
+- Tik adresų sąrašo rikiavimo ir filtravimo UI, nenaudojamos naujos API ar duomenų bazės užklausos. Duomenų importas, kodų keitimas, priskyrimai, migracijos ir infrastruktūra neįtraukti.
+- V4.5.44 rollback: 1aa37bc6-f7bf-4db9-8ddb-3996b9d58fd4 / 46e40b46ca2d0cc54900785d0c8a9b4dbcaf774f. Mobilų veikimą patikrinti TEST ir įrenginyje.
+
 ## V4.5.44 · 2026-12-08 · TEST kandidatas, STOP BEFORE LIVE
 
 - V4.5.43 Production rollback: 9ca47498-7df8-4020-8187-08ca0382b008 / 35cd56f485b0feec9ec942c92fa5055f1c481620 (688 PASS). PWA ir DC versijos skirtingos.
