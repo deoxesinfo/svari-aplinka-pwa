@@ -6,14 +6,15 @@ import { Pill } from "./ui-bits";
 import { MapsLink,MapPinLink } from "./MapsLink";
 import { ADDRESS_TYPE_LABEL,OBJECT_STATUS_LABEL,type Address } from "@/lib/types";
 
-export function AddressCard({address:a,jobCount,photoCount,onAssign,onEdit,onRemove,onArchive}:{
+export function AddressCard({address:a,jobCount,photoCount,onAssign,onEdit,onRemove,onArchive,selection}:{
  address:Address;jobCount:number;photoCount:number|null;
  onAssign:()=>void;onEdit:()=>void;onRemove:()=>void;onArchive:()=>void;
+ selection?:{checked:boolean;disabled?:boolean;onChange:()=>void};
 }){
  const [shown,setShown]=useState(false);
  const touch=useRef<{x:number;y:number}|null>(null);
  const justSwiped=useRef(false);
- const start=(e:TouchEvent<HTMLElement>)=>{const p=e.changedTouches[0];if(p)touch.current={x:p.clientX,y:p.clientY}};
+ const start=(e:TouchEvent<HTMLElement>)=>{if(selection)return;const p=e.changedTouches[0];if(p)touch.current={x:p.clientX,y:p.clientY}};
  const end=(e:TouchEvent<HTMLElement>)=>{
   const p=e.changedTouches[0],from=touch.current;touch.current=null;
   if(!p||!from)return;
@@ -24,27 +25,28 @@ export function AddressCard({address:a,jobCount,photoCount,onAssign,onEdit,onRem
   }
  };
  return <article className="relative min-w-0 overflow-hidden rounded-xl" onTouchStart={start} onTouchEnd={end}>
-  <div aria-hidden={!shown} className="absolute inset-y-0 right-0 flex w-[186px] items-stretch justify-end gap-px bg-muted/80 p-1">
-   <button type="button" tabIndex={shown?0:-1} onClick={()=>{onArchive();setShown(false)}}
+  <div aria-hidden={!shown||Boolean(selection)} className="absolute inset-y-0 right-0 flex w-[186px] items-stretch justify-end gap-px bg-muted/80 p-1">
+   <button type="button" tabIndex={shown&&!selection?0:-1} onClick={()=>{onArchive();setShown(false)}}
      className="flex w-[61px] flex-col items-center justify-center gap-1 rounded-lg bg-card px-1 text-[11px] font-semibold text-primary"
      aria-label={a.archivedAt?"Atkurti adresą":"Archyvuoti adresą"}>
      {a.archivedAt?<ArchiveRestore className="size-5"/>:<Archive className="size-5"/>}{a.archivedAt?"Atkurti":"Archyvas"}
    </button>
-   <button type="button" tabIndex={shown?0:-1} onClick={()=>{onEdit();setShown(false)}}
+   <button type="button" tabIndex={shown&&!selection?0:-1} onClick={()=>{onEdit();setShown(false)}}
     className="flex w-[61px] flex-col items-center justify-center gap-1 rounded-lg bg-card px-1 text-[11px] font-semibold text-primary"
     aria-label={"Redaguoti "+a.street}><Pencil className="size-5"/>Redaguoti</button>
-   <button type="button" tabIndex={shown?0:-1} onClick={()=>{onRemove();setShown(false)}}
+   <button type="button" tabIndex={shown&&!selection?0:-1} onClick={()=>{onRemove();setShown(false)}}
      className="flex w-[61px] flex-col items-center justify-center gap-1 rounded-lg bg-destructive/10 px-1 text-[11px] font-semibold text-destructive"
      aria-label={"Ištrinti "+a.street}><Trash2 className="size-5"/>Ištrinti</button>
   </div>
   <div className="relative min-w-0 bg-card transition-transform duration-200 ease-out"
-   style={{transform:shown?"translateX(-186px)":"translateX(0)"}}>
-   <div className="card-surface min-w-0 p-4 sm:p-5">
+   style={{transform:shown&&!selection?"translateX(-186px)":"translateX(0)"}}>
+   <div className={"card-surface min-w-0 p-4 sm:p-5"+(selection?.checked?" border-primary bg-primary/5 ring-1 ring-primary":"")}>
     <div className="min-w-0 space-y-3">
-      <div className="pr-9">
-       <Link to="/adresai/$addressId" params={{addressId:a.id}}
+      <div className="flex items-start gap-2 pr-9">
+       {selection&&<label className="flex size-11 shrink-0 cursor-pointer items-center justify-center"><input type="checkbox" className="size-6 accent-primary" aria-label={"Pažymėti objektą "+a.street} checked={selection.checked} disabled={selection.disabled} onChange={selection.onChange}/></label>}
+       <div className="min-w-0 flex-1"><Link to="/adresai/$addressId" params={{addressId:a.id}}
          className="block break-words text-base font-semibold text-foreground hover:text-primary hover:underline">{a.street}</Link>
-       <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground"><MapPin className="size-4 shrink-0"/>{a.city}</p>
+       <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground"><MapPin className="size-4 shrink-0"/>{a.city}</p></div>
       </div>
       <div className="flex flex-wrap items-center gap-1.5 text-xs">
        <Pill>{ADDRESS_TYPE_LABEL[a.type]}</Pill>
@@ -66,8 +68,8 @@ export function AddressCard({address:a,jobCount,photoCount,onAssign,onEdit,onRem
     </div>
    </div>
    <button type="button" className="absolute right-2 top-2 grid size-10 place-items-center rounded-lg text-muted-foreground hover:bg-muted"
-    aria-label={shown?"Uždaryti adreso veiksmus":"Rodyti adreso veiksmus"} aria-expanded={shown}
-    onClick={()=>setShown(v=>!v)}><MoreHorizontal className="size-5"/></button>
+    aria-label={shown?"Uždaryti adreso veiksmus":"Rodyti adreso veiksmus"} aria-expanded={shown&&!selection}
+    disabled={Boolean(selection)} onClick={()=>setShown(v=>!v)}><MoreHorizontal className="size-5"/></button>
   </div>
  </article>;
 }

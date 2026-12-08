@@ -8,6 +8,7 @@ export type ChangeEntry = {
 export type PlannedEntry = { title: string; summary: string; status: "Laukia" | "Vėlesnis etapas"; stage: string };
 
 export const LEGACY_CHANGELOG: ChangeEntry[] = [
+  {date:"2026-12-08",version:"V4.5.42",category:"planas",title:"V4.5.42 kandidato pirmieji UX pakeitimai (dar nepatvirtintas TEST)",details:["Universalus įrenginio failų dalijimasis ir el. pašto juodraštis su rankiniu failo pridėjimu.","Pasirinkimo režimas ir žymimasis langelis adreso kortelėje. Kiti MASTER paketo darbai bei masinis importas dar nebaigti."]},
   {date:"2026-10-29",version:"V2.3.26",category:"taisymas",
    title:"Nepasirinkta personalo grupė ir pareigos, be nereikalingų etikečių",
    details:[

@@ -26,7 +26,7 @@ function Addresses(){
  const [term,setTerm]=useState(restore?.term??"");
  const [priorityOnly,setPriorityOnly]=useState(restore?.priority??false);
  const [archived,setArchived]=useState(restore?.archived??false);
- const [shareIds,setShareIds]=useState<string[]>([]);useEffect(()=>setShareIds([]),[term,priorityOnly,archived]);
+ const [shareIds,setShareIds]=useState<string[]>([]),[selectMode,setSelectMode]=useState(false),[shareOpen,setShareOpen]=useState(false);const clearSelection=()=>{setShareIds([]);setSelectMode(false);setShareOpen(false)};useEffect(()=>{setShareIds([]);setSelectMode(false);setShareOpen(false)},[term,priorityOnly,archived]);
  const [page,setPage]=useState(restore?.page??1),size=usePageSize();
  const [open,setOpen]=useState(false);
  const [edit,setEdit]=useState<CoreAddress|undefined>();
@@ -57,7 +57,7 @@ function Addresses(){
    try{
      await mutate("addresses",a.archivedAt?{action:"purge",id:a.id,expectedUpdatedAt:a.updatedAt,confirmed:true}:{action:"archive",id:a.id,expectedUpdatedAt:a.updatedAt});
      toast.success(a.archivedAt?"Adresas ištrintas":"Adresas perkeltas į archyvą");
-     setRemove(null);
+     setRemove(null);clearSelection();
    }catch(e){toast.error(e instanceof Error?e.message:"Tik administratorius gali ištrinti adresą")}
 
  };
@@ -74,12 +74,24 @@ function Addresses(){
   <label className="mb-3 flex w-fit cursor-pointer items-center gap-2 text-sm font-medium">
    <input type="checkbox" checked={priorityOnly} onChange={e=>{setPriorityOnly(e.target.checked);setPage(1)}} className="size-4 accent-amber-600"/>Tik prioritetiniai objektai
   </label>
-  <RecordShare records={filtered.filter(a=>shareIds.includes(a.id)).map(a=>({id:a.id,title:a.street+", "+a.city,fields:{"Tipas":a.type==="abu"?"Laiptinė ir teritorija":a.type==="laiptine"?"Laiptinė":"Teritorija","Laiptinių skaičius":String(a.entrances??0),"Aptarnavimo pradžia":a.serviceStartedAt||"Nežinoma"}}))} fields={["Tipas","Laiptinių skaičius","Aptarnavimo pradžia"]} defaults={["Tipas","Laiptinių skaičius"]} disabled={busy} onClear={()=>setShareIds([])}/>
-  <div className="space-y-3">{filtered.length?filtered.slice(w.offset,w.to).map(a=><div key={a.id} className="space-y-1"><label className="flex w-fit items-center gap-2 text-xs"><input type="checkbox" className="size-5 accent-primary" aria-label={"Pažymėti objektą "+a.street} checked={shareIds.includes(a.id)} disabled={busy} onChange={()=>setShareIds(v=>v.includes(a.id)?v.filter(x=>x!==a.id):[...v,a.id])}/> Pažymėti kortelę</label><CountedAddressCard address={a}
+  <div className="mb-3 flex flex-wrap items-center gap-2">
+   <Button type="button" size="sm" variant={selectMode?"default":"outline"} aria-pressed={selectMode} disabled={busy} onClick={()=>selectMode?clearSelection():setSelectMode(true)}>{selectMode?"Atšaukti pasirinkimą":"Pasirinkti"}</Button>
+   {selectMode&&<Button type="button" size="sm" variant="outline" disabled={busy||!filtered.length} onClick={()=>setShareIds(shareIds.length===filtered.length?[]:filtered.map(a=>a.id))}>{shareIds.length===filtered.length?"Atžymėti visus":"Pasirinkti visus"}</Button>}
+   {selectMode&&<span className="text-sm text-muted-foreground">Pažymėkite korteles, kurias norite valdyti.</span>}
+  </div>
+  {selectMode&&shareOpen&&<RecordShare records={filtered.filter(a=>shareIds.includes(a.id)).map(a=>({id:a.id,title:a.street+", "+a.city,fields:{"Tipas":a.type==="abu"?"Laiptinė ir teritorija":a.type==="laiptine"?"Laiptinė":"Teritorija","Laiptinių skaičius":String(a.entrances??0),"Aptarnavimo pradžia":a.serviceStartedAt||"Nežinoma"}}))} fields={["Tipas","Laiptinių skaičius","Aptarnavimo pradžia"]} defaults={["Tipas","Laiptinių skaičius"]} disabled={busy} onClear={clearSelection}/>}
+  <div className="space-y-3">{filtered.length?filtered.slice(w.offset,w.to).map(a=><div key={a.id}><CountedAddressCard address={a} selection={selectMode?{checked:shareIds.includes(a.id),disabled:busy,onChange:()=>setShareIds(v=>v.includes(a.id)?v.filter(x=>x!==a.id):[...v,a.id])}:undefined}
    jobCount={jobs.filter(j=>j.addressId===a.id&&!j.deletedAt).length}
    onAssign={()=>setAssignTo(a)} onEdit={()=>{setEdit(a);setOpen(true)}} onRemove={()=>setRemove(a)} onArchive={()=>setArchiveConfirm(a)}/></div>):
    <EmptyState icon={<Building2 className="size-8"/>} title={archived?"Archyvas tuščias":"Adresų nerasta"}
     text="Pabandykite pakeisti paiešką arba pridėti adresą."/>}</div>
+  {selectMode&&<section className="my-3 flex flex-wrap items-center gap-2 rounded-xl border border-primary bg-card p-3" aria-label="Pasirinktų objektų veiksmai">
+   <strong className="mr-auto text-sm" role="status">Pasirinkta: {filtered.filter(a=>shareIds.includes(a.id)).length}</strong>
+   <Button type="button" size="sm" variant="outline" disabled={busy||!shareIds.length} onClick={()=>setShareOpen(v=>!v)}>{shareOpen?"Slėpti dalijimąsi":"Dalintis"}</Button>
+   <Button type="button" size="sm" variant="destructive" disabled={busy||filtered.filter(a=>shareIds.includes(a.id)).length!==1} onClick={()=>{const a=filtered.find(a=>shareIds.includes(a.id));if(a)setRemove(a)}}>Šalinti</Button>
+   <Button type="button" size="sm" variant="ghost" onClick={clearSelection}>Atšaukti</Button>
+   {shareIds.length>1&&<p className="w-full text-xs text-muted-foreground">Kelių kortelių šalinimui dar reikalinga saugi masinio veiksmo funkcija.</p>}
+  </section>}
   <Pagination total={filtered.length} page={w.page} size={size} onPage={p=>{setPage(p);window.scrollTo(0,0)}}/>
   {archived&&<LegacyArchivedRecords kind="addresses"/>}
   <AddressFormDialog open={open} onOpenChange={setOpen} address={edit}/>
