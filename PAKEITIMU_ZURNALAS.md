@@ -1,6 +1,7 @@
 ## V4.5.42 · 2026-12-08 · kūrimo šaka, NE LIVE
 
-- Pradėtas patvirtintas MASTER UPDATE. Pirminė realizacija: universalus įrenginio dalijimasis, el. pašto juodraštis su rankiniu atsisiųsto failo pridėjimu, adresų kortelės viduje integruotas žymėjimas ir pasirinkimo režimas. Kelių objektų masinis šalinimas dar neįgyvendintas.
+- Adresų pasirinkimo režime pridėtas kelių pažymėtų kortelių archyvavimas / šalinimas vienu UI patvirtinimu, naudojant esamus revizijos patikrinimus. Veiksmai nėra vienas atominis sandoris: pirmos nepatvirtintos operacijos metu sustojama, pateikiamas patvirtintų veiksmų skaičius.
+- Pradėtas patvirtintas MASTER UPDATE. Pirminė realizacija: universalus įrenginio dalijimasis, el. pašto juodraštis su rankiniu atsisiųsto failo pridėjimu, adresų kortelės viduje integruotas žymėjimas ir pasirinkimo režimas.
 - Adreso JSON papildytas individualiais aukštų, vandens, įrankių ir laiptinės pastabų laukais bei teritorijos plotu, atskiru įėjimo kodu, instrukcijomis ir įrankių vieta. Esami kodai ir senų klientų nepateikti laukai saugomi; staff projekcija neplatinama. DDL nereikia.
 - Darbuotojo kortelėje parengtas nuolatinių savaitinių priskyrimų rodymas, unikalių objektų ir darbų skaitikliai, savaitės dienų filtras, objekto nuorodos bei atskira vienkartinių ir neaktyvių grafikų skiltis. Faktiniai darbai neperrašomi.
 - Adresų skiltyje pridėta administratoriaus importo peržiūra: vietinis iki 2 MB JSON failas, skaitymo režimu papildomi atkuriami pašalinti adresai, rodomi skaitikliai ir konfliktai, failas nesiunčiamas serveriui. Tai nėra importo vykdymas.

@@ -3,7 +3,7 @@ import {addressRemovalError} from "@/lib/address-removal-message.mjs";
 import {LegacyArchivedRecords} from "@/components/app/RecordTrash";
 import {RecordShare} from "@/components/app/RecordShare";
 import {CoreDataGate,useCoreData,type CoreAddress} from "@/lib/core-data";
-import { useEffect,useMemo,useState,type ComponentProps } from "react";
+import { useEffect,useMemo,useRef,useState,type ComponentProps } from "react";
 import { Building2,Plus,Search } from "lucide-react";
 import {useRouteToast} from "@/lib/route-toast";
 import { Button } from "@/components/ui/button";
@@ -32,7 +32,7 @@ function Addresses(){
  const [page,setPage]=useState(restore?.page??1),size=usePageSize();
  const [open,setOpen]=useState(false);
  const [edit,setEdit]=useState<CoreAddress|undefined>();
- const [remove,setRemove]=useState<CoreAddress|null>(null);
+ const [remove,setRemove]=useState<CoreAddress|null>(null),[batchRemove,setBatchRemove]=useState<CoreAddress[]>([]),[batchBusy,setBatchBusy]=useState(false);const batchLock=useRef(false);
  const [archiveConfirm,setArchiveConfirm]=useState<CoreAddress|null>(null);
  const [assignTo,setAssignTo]=useState<CoreAddress|null>(null);
  const active=addresses.filter(a=>!a.archivedAt&&!a.deletedAt);
@@ -53,6 +53,12 @@ function Addresses(){
     setArchiveConfirm(null);
    }catch(e){toast.error(e instanceof Error?e.message:"Veiksmas negalimas")}
 
+ };
+ const submitBatchRemove=async()=>{
+   if(batchLock.current||busy||!batchRemove.length)return;batchLock.current=true;setBatchBusy(true);let n=0;
+   try{for(const a of batchRemove){await mutate("addresses",a.archivedAt?{action:"purge",id:a.id,expectedUpdatedAt:a.updatedAt,confirmed:true}:{action:"archive",id:a.id,expectedUpdatedAt:a.updatedAt});n++;}toast.success("Patvirtinti veiksmai: "+n);clearSelection();}
+   catch(e){setShareIds(old=>old.filter(id=>!batchRemove.slice(0,n).some(a=>a.id===id)));toast.error("Patvirtinta: "+n+" iš "+batchRemove.length+". "+addressRemovalError(e)+" Prieš kartodami atnaujinkite duomenis.");}
+   finally{setBatchRemove([]);setBatchBusy(false);batchLock.current=false;}
  };
  const submitDelete=async()=>{
    const a=remove;if(!a||busy)return;
@@ -90,9 +96,9 @@ function Addresses(){
   {selectMode&&<section className="my-3 flex flex-wrap items-center gap-2 rounded-xl border border-primary bg-card p-3" aria-label="Pasirinktų objektų veiksmai">
    <strong className="mr-auto text-sm" role="status">Pasirinkta: {filtered.filter(a=>shareIds.includes(a.id)).length}</strong>
    <Button type="button" size="sm" variant="outline" disabled={busy||!shareIds.length} onClick={()=>setShareOpen(v=>!v)}>{shareOpen?"Slėpti dalijimąsi":"Dalintis"}</Button>
-   <Button type="button" size="sm" variant="destructive" disabled={busy||filtered.filter(a=>shareIds.includes(a.id)).length!==1} onClick={()=>{const a=filtered.find(a=>shareIds.includes(a.id));if(a)setRemove(a)}}>Šalinti</Button>
+   <Button type="button" size="sm" variant="destructive" disabled={busy||batchBusy||!filtered.some(a=>shareIds.includes(a.id))} onClick={()=>{const selected=filtered.filter(a=>shareIds.includes(a.id));if(selected.length===1)setRemove(selected[0]);else setBatchRemove(selected)}}>Šalinti</Button>
    <Button type="button" size="sm" variant="ghost" onClick={clearSelection}>Atšaukti</Button>
-   {shareIds.length>1&&<p className="w-full text-xs text-muted-foreground">Kelių kortelių šalinimui dar reikalinga saugi masinio veiksmo funkcija.</p>}
+
   </section>}
   <Pagination total={filtered.length} page={w.page} size={size} onPage={p=>{setPage(p);window.scrollTo(0,0)}}/>
   {archived&&<LegacyArchivedRecords kind="addresses"/>}
@@ -104,6 +110,10 @@ function Addresses(){
     ?"Atkūrus adresą "+archiveConfirm.street+" bus galima tęsti grafikų generavimą."
     :"Archyvuoti "+(archiveConfirm?.street||"")+"? Naujų darbų generavimas bus sustabdytas, jau sukurti būsimi neatlikti darbai paslėpti. Istorija bei nuotraukos išliks."}
    busy={busy} confirmLabel={archiveConfirm?.archivedAt?"Atkurti":"Archyvuoti"} onConfirm={()=>void submitArchive()}/>
+  <Confirm open={batchRemove.length>0} onOpenChange={v=>!busy&&!batchBusy&&!v&&setBatchRemove([])}
+   title={archived?"Pašalinti "+batchRemove.length+" archyvuotus adresus?":"Archyvuoti "+batchRemove.length+" adresus?"}
+   text={archived?"Objektai ir jų darbai pašalinami iš sąrašų; grafikai sustabdomi, nuotraukos perkeliamos į šiukšliadėžę. Veiksmai vykdomi eilės tvarka, sustojama ties pirmu nepatvirtintu rezultatu. Jau patvirtinti veiksmai neatšaukiami.":"Pasirinkti objektai archyvuojami eilės tvarka. Istorija ir nuotraukos išlieka. Nepavykus vienam veiksmui, likę nevykdomi."}
+   busy={busy||batchBusy} confirmLabel={archived?"Pašalinti":"Archyvuoti"} onConfirm={()=>void submitBatchRemove()}/>
   <Confirm open={Boolean(remove)} onOpenChange={v=>!busy&&!v&&setRemove(null)}
    title={remove?.archivedAt?"Ištrinti adresą visam laikui?":"Archyvuoti adresą?"}
    text={remove?.archivedAt?"Adresas ir jo darbai bus pašalinti iš sąrašų, grafikai sustabdyti. Nuotraukos perkeliamos į nuotraukų šiukšliadėžę. Reikalingi techniniai ryšiai lieka duomenų bazėje; šis adreso pašalinimas neatšaukiamas.":"Adresas bus perkeltas į archyvą. Susijusi istorija išliks."}
