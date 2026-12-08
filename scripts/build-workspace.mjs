@@ -3,6 +3,7 @@ import {createHash} from "node:crypto";
 import {resolve} from "node:path";
 import {execFileSync} from "node:child_process";
 import {inspectWorkspaceLock,lockDigest} from "./workspace-lock.mjs";
+import {RELEASE_NOTICE} from "../workspace-v4/src/lib/release-notice.mjs";
 // Build only from a reviewed, committed lockfile; allow only the existing Preview and explicitly deployed Production branches.
 const branches=new Set(["feat/sa-v4-photo-ui","feat/sa-v4.5.12-five-updates","fix/sa-v4.5.18.1-reply-push","main"]);
 if(!branches.has(process.env.CF_PAGES_BRANCH)&&!(process.env.CF_PAGES_BRANCH===undefined&&process.env.SA_WORKSPACE_LOCAL_BUILD==="1"))throw Error("WORKSPACE_PREVIEW_BRANCH_REQUIRED");
@@ -25,5 +26,5 @@ await access(resolve(out,"index.html"));
 const files=await readdir(out);
 if(files.some(f=>!["index.html","assets"].includes(f))||!files.includes("assets"))throw Error("WORKSPACE_UNEXPECTED_BUILD_OUTPUT");
 await cp(out,resolve("dist/workspace"),{recursive:true});
-await writeFile(resolve("dist/workspace/version.json"),JSON.stringify({buildId}));
+await writeFile(resolve("dist/workspace/version.json"),JSON.stringify({buildId,version:RELEASE_NOTICE.version}));
 console.log("SA V4 WORKSPACE candidate compiled; original login assets preserved.");

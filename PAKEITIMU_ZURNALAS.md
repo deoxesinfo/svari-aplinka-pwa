@@ -1,3 +1,11 @@
+## V4.5.44 · 2026-12-08 · TEST kandidatas, STOP BEFORE LIVE
+
+- V4.5.43 Production rollback: 9ca47498-7df8-4020-8187-08ca0382b008 / 35cd56f485b0feec9ec942c92fa5055f1c481620 (688 PASS). PWA ir DC versijos skirtingos.
+- Adresų, darbų, darbuotojų ir grafikų formų uždarymas nepriklauso nuo nesusijusio automatinio papildymo. Išsaugojimo saugikliai ir pradinė redaguojamo įrašo revizija išlieka.
+- Automatinis grafikų papildymas paleidžiamas ramybės metu, sustoja tarp patvirtintų užklausų, pratęsia patvirtintą progresą ir be naujų darbų nekartoja visos duomenų peržiūros.
+- Programėlės versijos patikrinimas Nustatymuose ir pranešimas apie naują leidimą. Neišsaugoti duomenys, įrašymai, nuotraukos bei atidaryti dialogai saugomi.
+- Serverio grafikų taisyklės ir duomenys nekeičiami. Užbaigus aktyvią užklausą, saugus įrašymo blokas gali trumpai išlikti; X ir Atšaukti nepriklauso nuo foninio papildymo. Jokios migracijos, importo, naujų paslaugų ar Connections pakeitimų. Mobiliojo įrenginio praktinė patikra dar būtina.
+
 ## V4.5.43 · 2026-12-08 · TEST kandidatas, STOP BEFORE LIVE
 
 - Darbuotojo kortelė remiasi esamais grafikais, objektų priskyrimais ir realiomis grafikų kalendoriaus datomis. Būsimos datos tik iš esamo grafiko, nėra savarankiško duomenų importo ar naujų darbo taisyklių. Valdymo veiksmai vykdomi tik administratoriui patvirtinus formą.

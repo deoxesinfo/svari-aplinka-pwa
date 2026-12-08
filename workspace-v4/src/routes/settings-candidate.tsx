@@ -1,5 +1,6 @@
 import {CoreDataGate,useCoreData} from "@/lib/core-data";
 import {SA_RELEASE_VERSION} from "@/lib/release-version";
+import {PwaUpdateCard} from "@/components/app/PwaUpdate";
 import {useWorkspace} from "@/lib/workspace";
 import {PageHeader,Confirm} from "@/components/app/ui-bits";
 import {Button} from "@/components/ui/button";
@@ -29,6 +30,7 @@ function SettingsPage(){
  return <div className="space-y-4"><PageHeader title="Nustatymai" subtitle="Bendri įmonės duomenys"/>
  <div className="grid gap-4 lg:grid-cols-2">
  <section className="card-surface space-y-3 p-5"><h2 className="flex items-center gap-2 font-semibold"><Database className="size-5 text-primary"/> Įmonės duomenys</h2><p className="text-sm text-muted-foreground">Bendri duomenys atnaujinami automatiškai atidarius skyrių ir grįžus į programėlę.</p><div className="grid grid-cols-3 gap-2 text-center">{[[data.addresses.filter(x=>!x.deletedAt).length,"Adresai"],[data.jobs.filter(x=>!x.deletedAt).length,"Darbai"],[data.people.filter(x=>!x.deletedAt).length,"Darbuotojai"]].map(([n,label])=><div key={label} className="rounded-lg bg-muted p-3"><strong className="text-xl">{n}</strong><p className="text-xs text-muted-foreground">{label}</p></div>)}</div></section>
+ <PwaUpdateCard/>
  <PhotoStorageSummary/>
  <DcPersonnelGrantCard/>
  <DcControlScopeCard/>
