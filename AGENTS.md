@@ -59,3 +59,8 @@ Tikslas: po metų aiškiai atkurti, kas, kada ir kodėl buvo pakeista.
 12. V2.2.4: personalo redagavimo formos vienodi datos laukai, aiškus X darbo pabaigos datai išvalyti, 16 px mygtukų tarpas. Pabaigos data gali būti nežinoma, jos neišgalvoti. Standartinius iPhone datos valdiklius palikti.
 
 13. V2.2.5: aktyvaus personalo pabaigos datos neblokuoti; X išvalo datą, statusas automatiškai nesikeičia. Darbo modalas slenkamas tik vertikaliai, mobilūs laukai neplečia viewport. Standartinis iOS datos kalendorius lieka.
+
+## STREAM RECOVERY V1.0 – 2026-12-08
+- Nutrūkus ChatGPT atsakymo srautui, prieš tęsiant patikrinti faktinį GitHub šakos HEAD ir paskutinį pakeitimų žurnalą. Nekartoti jau sėkmingai įrašytų komitų, diegimų ar duomenų operacijų. Nepatvirtintą rašymo rezultatą pirmiausia suderinti su tiekėjo būsena.
+- Naudoti tik reikiamų failų ir eilučių skaitymą, trumpas įrankių išvestis ir logiškus išsaugomus kodo komitus. Tai techniniai atkūrimo taškai, ne MICRO BATCH, ne papildomi diegimai ar savininko patvirtinimai.
+- Ilgo darbo metu pateikti trumpą faktinę pažangą; neišgalvoti PASS, nevykdyti automatinio LIVE, išlaikyti STOP BEFORE LIVE. Ši taisyklė mažina nutrūkimo pasekmes, tačiau nekeičia ChatGPT platformos ryšio infrastruktūros.
