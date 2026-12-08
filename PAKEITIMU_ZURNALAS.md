@@ -1,8 +1,11 @@
-## V4.5.41 · 2026-12-08 · TEST kandidatas
+## V4.5.41 · 2026-12-08 · LIVE
 
 - Keturi praktiniai pakeitimai viename pakete. Savininkas patvirtino, kad alyvos Reset veikia esamoje LIVE versijoje; alyvos pakeitimai atšaukti, ankstesnis kodas išsaugotas. Jokios naujos SQL schemos, DC diegimų ar LIVE duomenų trynimo.
 - Skelbimo istorijos išvalymas, bendras darbas su R2 nuotraukos zonos metaduomenimis, archyvų galutinis trynimas. Senesni pašalinti įrašai pasiekiami atitinkamuose archyvuose. Esama pranešimų šiukšliadėžė atskira.
-- Praeities grafiko įrašai šalinami tik kartu su konkrečiu darbu; šiandienos ir būsimos grafiko užduotys, bendri objektų planai, aktyvūs įkėlimai ir senieji GPS įrodymai apsaugoti. Tik administratoriaus aiškus veiksmas, jokių automatinių istorinių LIVE trynimų. TEST dar nepatvirtintas.
+- Praeities grafiko įrašai šalinami tik kartu su konkrečiu darbu; šiandienos ir būsimos grafiko užduotys, bendri objektų planai, aktyvūs įkėlimai ir senieji GPS įrodymai apsaugoti. Tik administratoriaus aiškus veiksmas, jokių automatinių istorinių LIVE trynimų. TEST ir LIVE Cloudflare build/deploy SUCCESS; workspace testai 645 PASS, 0 FAIL, 0 SKIP.
+
+- LIVE commit `86b17da1c6823ef9d3f9d9c7e6524c5aa89bf8a8`, deployment `0de214d9-2add-422f-bdef-77b3009b4f28`, 35,46 s. TEST `cd42a273-da47-4ebe-a24c-61d2de5caebc`. Rollback `2cb689c5-508a-4fde-a055-cc14acd680cc`. D1 tapatybė ir scope patvirtinti; autentifikuotas praktinis telefono/naršyklės testas neatliktas. Jokio faktinio naudotojo įrašų trynimo diegimo metu.
+- Faktiniai savininko patvirtinimai: 3 MASTER TEST + 1 MASTER LIVE. Dviejų patvirtinimų tikslas viršytas dėl pradžioje neįtrauktų senųjų regresijos testų failų į retryPolicy. LIVE dviejų etapų valdiklis sėkmingai įvykdytas be atskirų APPROVE INFRA / EXECUTE INFRA. Atnaujintas žurnalas po provider VERIFY, papildomas app deploy nereikalingas.
 
 # Švari Aplinka PWA — pakeitimų žurnalas
 
