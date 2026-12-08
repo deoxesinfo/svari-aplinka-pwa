@@ -24,3 +24,6 @@ test("bad time rejected",()=>fails(()=>validateScheduleDraft({...draft,start_tim
 test("client cannot supply organization or active status",()=>fails(()=>validateScheduleDraft({...draft,organization_id:"other",active:true},state,today),"SCHEDULE_DRAFT_INVALID"));
 test("unknown worker cannot be scheduled",()=>fails(()=>validateScheduleDraft({...draft,person_id:"other"},state,today),"SCHEDULE_WORKER_UNAVAILABLE"));
 test("year boundary and Monday mapping stable",()=>expect(plusDay("2026-12-31",1)==="2027-01-01"&&weekday("2027-01-04")===1));
+
+test("biweekly generator uses anchor week and never schedules alternating weeks",()=>{const p=plan({...rule,recurrence:"biweekly",start_date:"2026-12-02",service_types:["laiptine"],stair_days:[3],yard_days:[]});expect(p.map(o=>o.work_date).join(",")==="2026-12-02,2026-12-16");});
+test("monthly generator uses calendar anchor day including short-month clamp",()=>{const p=plan({...rule,recurrence:"monthly",start_date:"2026-01-31",service_types:["laiptine"],stair_days:[],yard_days:[]},state,[],"2027-02-01",28);expect(p.length===1&&p[0].work_date==="2027-02-28");});

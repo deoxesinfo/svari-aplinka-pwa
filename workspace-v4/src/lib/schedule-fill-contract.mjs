@@ -5,7 +5,7 @@ export function fillPlan(schedules,addresses,people,today){
   if(r.active!==true)return false;
   const a=addr.get(r.address_id),p=workers.get(r.person_id);
   if(!a||a.archivedAt||a.deletedAt||["sustabdytas","nebeaptarnaujamas"].includes(a.status)||a.serviceEndedAt&&a.serviceEndedAt<today||p?.role!=="darbuotojas"||p.status!=="aktyvus")return false;
-  return r.recurrence==="weekly"||r.recurrence==="once"&&r.single_date>=today;
+  return ["weekly","biweekly","monthly"].includes(r.recurrence)||r.recurrence==="once"&&r.single_date>=today;
  }).map(r=>({action:"fill",id:r.id,expectedUpdatedAt:r.updated_at}));
 }
 export async function runFill(commands,send,signal,max=20){
