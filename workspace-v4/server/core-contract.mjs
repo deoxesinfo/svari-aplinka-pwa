@@ -5,8 +5,8 @@ export const CORE_MODULES=Object.freeze(["people","addresses","jobs","recruitmen
 const modules=CORE_MODULES;
 export const CORE_QUERIES=Object.freeze({
   "people": "SELECT id,data_json,status,updated_at,deleted_at FROM sa_people WHERE organization_id=? AND deleted_at IS NULL ORDER BY id LIMIT ?",
-  "addresses": "SELECT id,data_json,status,updated_at,archived_at,deleted_at FROM sa_addresses WHERE organization_id=? AND deleted_at IS NULL ORDER BY id LIMIT ?",
-  "jobs": "SELECT j.id,j.address_id,j.data_json,j.status,j.scheduled_date,j.updated_at,j.archived_at,j.deleted_at,a.person_id AS assigned_person_id FROM sa_jobs j LEFT JOIN sa_job_account_assignments a ON a.organization_id=j.organization_id AND a.job_id=j.id WHERE j.organization_id=? AND json_extract(j.data_json,'$._addressRemoved') IS NULL ORDER BY j.id LIMIT ?",
+  "addresses": "SELECT id,data_json,status,updated_at,archived_at,deleted_at,(SELECT json_group_array(aa.person_id) FROM sa_address_assignments aa WHERE aa.organization_id=sa_addresses.organization_id AND aa.address_id=sa_addresses.id) AS assigned_person_ids FROM sa_addresses WHERE organization_id=? AND deleted_at IS NULL ORDER BY id LIMIT ?",
+  "jobs": "SELECT j.id,j.address_id,j.data_json,j.status,j.scheduled_date,j.updated_at,j.archived_at,j.deleted_at,a.person_id AS assigned_person_id,o.schedule_id AS schedule_id,o.service AS schedule_service,o.work_date AS occurrence_date FROM sa_jobs j LEFT JOIN sa_job_account_assignments a ON a.organization_id=j.organization_id AND a.job_id=j.id LEFT JOIN sa_schedule_occurrences o ON o.organization_id=j.organization_id AND o.job_id=j.id WHERE j.organization_id=? AND json_extract(j.data_json,'$._addressRemoved') IS NULL ORDER BY j.id LIMIT ?",
   "recruitmentLinks": "SELECT id,data_json,created_at FROM sa_recruitment_links WHERE organization_id=? AND json_type(data_json,'$._trashedAt') IS NULL ORDER BY id LIMIT ?",
   "schedules": "SELECT id,address_id,person_id,recurrence,service_types,stair_days,yard_days,single_date,start_date,start_time,travel_mode,company_pass,pass_valid_until,notes,active,created_at,updated_at FROM sa_schedule_rules WHERE organization_id=? ORDER BY id LIMIT ?"
 });
@@ -118,6 +118,7 @@ export function rowOf(kind,row){
   if(out.latitude!==undefined&&(!Number.isFinite(out.latitude)||Math.abs(out.latitude)>90)||out.longitude!==undefined&&(!Number.isFinite(out.longitude)||Math.abs(out.longitude)>180))throw Error("CORE_COORDINATES_INVALID");
   if(out.gpsLocationConfirmed===true&&(!Number.isFinite(out.latitude)||!Number.isFinite(out.longitude)||!nonempty(out.gpsReference)))throw Error("CORE_COORDINATES_INVALID");
   out.archivedAt=row.archived_at||undefined;out.deletedAt=row.deleted_at||undefined;
+  if(row.assigned_person_ids!==undefined){const ids=parseJSON(row.assigned_person_ids);if(!Array.isArray(ids)||ids.some(id=>!nonempty(id))||new Set(ids).size!==ids.length)throw Error("CORE_ASSIGNMENTS_INVALID");out.assignedPersonIds=ids;}
   if(out.entranceDetails!==undefined){out.entranceDetails=normalizeEntranceDetails(out.entranceDetails);out.entrances=out.entranceDetails.length;}
   if(out.planPhotoIds!==undefined)out.planPhotoIds=normalizePlanPhotoIds(out.planPhotoIds);
   Object.assign(out,normalizeTerritoryInfo(out));
@@ -127,6 +128,7 @@ export function rowOf(kind,row){
   if(out.completedAt!==undefined&&!stamp(out.completedAt))throw Error("CORE_COMPLETION_INVALID");
   if(out.history!==undefined&&(!Array.isArray(out.history)||out.history.some(h=>!record(h)||!stamp(h.at)||typeof h.text!=="string")))throw Error("CORE_HISTORY_INVALID");
   if(out.comments!==undefined&&(!Array.isArray(out.comments)||out.comments.some(h=>!record(h)||!nonempty(h.id)||!stamp(h.at)||typeof h.text!=="string"||(h.authorName!==undefined&&(typeof h.authorName!=="string"||!h.authorName.trim()||h.authorName.length>150))||(h.authorId!==undefined&&(typeof h.authorId!=="string"||!h.authorId))||(h.authorRole!==undefined&&!["admin","manager","worker"].includes(h.authorRole)))))throw Error("CORE_COMMENT_INVALID");
+  if(nonempty(row.schedule_id)){if(!allow(row.schedule_service,["laiptine","teritorija"])||!dateOnly(row.occurrence_date))throw Error("CORE_OCCURRENCE_INVALID");out.scheduleId=row.schedule_id;out.scheduleService=row.schedule_service;out.occurrenceDate=row.occurrence_date;}
   out.addressId=row.address_id;out.date=row.scheduled_date;out.assignedPersonId=row.assigned_person_id||undefined;out.archivedAt=row.archived_at||undefined;out.deletedAt=row.deleted_at||undefined;out.worker??="";out.notes??="";out.instructions??="";out.history??=[];out.comments??=[];out.inspection??=null;
  }
  return out;

@@ -15,6 +15,7 @@ import { PersonAvatar, PersonAvatarEditor,savePersonAvatar,type AvatarDraft } fr
 import { PersonnelDateField } from "@/components/app/PersonnelDateField";
 import {parsePeopleImport} from "@/lib/people-import.mjs";
 
+import {employeeScheduleView,weekStart} from "@/lib/employee-schedule-view.mjs";
 import { EmployeeAssignments } from "@/components/app/EmployeeAssignments";
 import { PERSON_POSITION_LABEL, PERSON_ROLE_LABEL, personPositionLabel, personGroupLabel, type Person, type PersonRole, type PersonStatus, type PersonPosition } from "@/lib/types";
 
@@ -203,7 +204,8 @@ function PeoplePage(){
         const workerJobs=jobs.filter(j=>!j.archivedAt&&!j.deletedAt&&p.role==="darbuotojas"&&j.assignedPersonId===p.id);
         const managerJobs=jobs.filter(j=>!j.archivedAt&&!j.deletedAt&&p.role==="vadybininkas"&&j.managerId===p.id);
         const assigned=p.role==="darbuotojas"?workerJobs:managerJobs;
-        const buildingCount=new Set([...assigned.map(j=>j.addressId),...workAssignments.filter(r=>r.person_id===p.id&&r.active).map(r=>r.address_id)].filter(id=>addresses.some(a=>a.id===id&&!a.archivedAt&&!a.deletedAt))).size;
+        const today=todayISO(),summary=employeeScheduleView(workAssignments,addresses,jobs,p.id,weekStart(today),today);
+        const buildingCount=p.role==="darbuotojas"?summary.objectCount:new Set(assigned.map(j=>j.addressId).filter(id=>addresses.some(a=>a.id===id&&!a.archivedAt&&!a.deletedAt))).size;
         const periods=p.employmentPeriods||[];
         const permanent=workAssignments.filter(x=>x.person_id===p.id);
         return <article className="card-surface p-4" key={p.id}>
@@ -218,7 +220,7 @@ function PeoplePage(){
                 {personGroupLabel(p)&&<Pill>{personGroupLabel(p)}</Pill>}
                 <Pill tone={p.status==="aktyvus"?"success":p.status==="nebedirba"?"danger":"neutral"}>{STATUSES[p.status]}</Pill>
               </div>
-              <p className="text-xs leading-relaxed text-muted-foreground">{assigned.length} darbai · {buildingCount} objektai · {permanent.length} priskyrimai</p>
+              <p className="text-xs leading-relaxed text-muted-foreground">{assigned.length} darbai (visi) · {buildingCount} objektai · {p.role==="darbuotojas"?summary.ruleCount:permanent.filter(r=>r.active).length} aktyvūs grafikai</p>
               {p.phone&&<a href={"tel:"+p.phone.replace(/[^+\d]/g,"")} className="inline-flex items-center gap-1 text-sm font-semibold text-primary underline"><Phone className="size-4"/> {p.phone}</a>}
               {p.role!=="kandidatas"&&<div className="flex items-center gap-1 min-w-0 text-sm text-muted-foreground"><Mail className="size-4 shrink-0"/><span className="break-all">{registeredEmail(p)}</span></div>}
               {(p.homeAddress||p.homeCity)&&<p className="flex items-start gap-1 text-sm text-muted-foreground"><House className="mt-0.5 size-4 shrink-0"/><span className="break-words min-w-0">{[p.homeAddress,p.homeCity==="Kitas"?p.homeCityOther:p.homeCity].filter(Boolean).join(", ")}</span></p>}
@@ -231,7 +233,7 @@ function PeoplePage(){
               <Button variant="outline" size="sm" className="min-h-10 w-full gap-1.5 sm:w-auto" onClick={()=>openForm(p)}><Pencil className="size-4"/> Redaguoti</Button>
             </div>
           </div>
-          {p.role!=="kandidatas"&&<EmployeeAssignments rules={permanent} addresses={addresses}/>}
+          {p.role==="darbuotojas"&&<EmployeeAssignments person={p} rules={workAssignments} addresses={addresses} jobs={jobs} canEdit={p.status==="aktyvus"&&tab!=="archyvas"}/>}
           {p.notes&&<p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">{p.notes}</p>}
           <details className="mt-3 rounded-lg border p-3">
             <summary className="cursor-pointer text-sm font-semibold"><History className="mr-2 inline size-4"/>Darbo laikotarpių istorija ({periods.length})</summary>

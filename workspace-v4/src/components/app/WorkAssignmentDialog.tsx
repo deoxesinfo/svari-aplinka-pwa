@@ -10,8 +10,8 @@ type CleaningService="laiptine"|"teritorija";type TransportMode="self"|"public"|
 import { todayISO } from "@/lib/dates";
 import type { Address } from "@/lib/types";
 
-export function WorkAssignmentDialog({address,open,onOpenChange,onSaved}:{
- address:Address|null;open:boolean;onOpenChange:(open:boolean)=>void;onSaved?:()=>void
+export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialPersonId,initialDay,editRule}:{
+ address:Address|null;open:boolean;onOpenChange:(open:boolean)=>void;onSaved?:()=>void;initialPersonId?:string;initialDay?:number;editRule?:CoreSchedule|null
 }){
  const toast=useRouteToast();
  const {data:{people},busy,mutate}=useCoreData();
@@ -19,15 +19,16 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved}:{
  const [draft,setDraft]=useState<AssignmentDraft|null>(null);
  useEffect(()=>{
    if(!open||!address)return;
+   if(editRule){const {id,active,created_at,updated_at,...data}=editRule;setDraft({...data});return;}
    const types:CleaningService[]=address.type==="abu"?["laiptine","teritorija"]:[address.type];
    setDraft({
-    address_id:address.id,person_id:"",
+    address_id:address.id,person_id:initialPersonId||"",
     service_types:types,recurrence:"weekly",
-    stair_days:[],yard_days:[],single_date:null,
+    stair_days:initialDay&&types.includes("laiptine")?[initialDay]:[],yard_days:initialDay&&types.includes("teritorija")?[initialDay]:[],single_date:null,
     start_date:todayISO(),start_time:null,
     travel_mode:"self",company_pass:false,pass_valid_until:null,notes:""
    });
- },[open,address?.id]);
+ },[open,address?.id,initialPersonId,initialDay,editRule?.id]);
  const update=(patch:Partial<AssignmentDraft>)=>setDraft(d=>d?{...d,...patch}:d);
  const toggleService=(type:CleaningService)=>update({service_types:
    draft?.service_types.includes(type)?draft.service_types.filter(t=>t!==type):[...(draft?.service_types||[]),type]});
@@ -40,9 +41,10 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved}:{
    if(!draft||!address)return;
    if(busy)return;
    try{
-     const result=await mutate("schedules",{action:"create",data:{...draft,company_pass:draft.travel_mode==="public"&&draft.company_pass,pass_valid_until:draft.travel_mode==="public"&&draft.company_pass?draft.pass_valid_until:null,notes:draft.notes.trim().slice(0,2000)}});
+     const data={...draft,company_pass:draft.travel_mode==="public"&&draft.company_pass,pass_valid_until:draft.travel_mode==="public"&&draft.company_pass?draft.pass_valid_until:null,notes:draft.notes.trim().slice(0,2000)};
+     const result=await mutate("schedules",editRule?{action:"change",operation:"edit",scope:"rule",id:editRule.id,expectedUpdatedAt:editRule.updated_at,confirmed:true,data}:{action:"create",data});
      const count=result.generated;
-     toast.success("Priskyrimas sukurtas. Į kalendorių įtraukta: "+count+" darbų.");
+     toast.success((editRule?"Grafikas atnaujintas.":"Priskyrimas sukurtas.")+" Nauji darbai: "+count+".");
      onOpenChange(false);onSaved?.();
    }catch(error){toast.error(error instanceof Error&&error.message==="SCHEDULE_CADENCE_SCHEMA_REQUIRED"?"Nauji periodai dar neaktyvuoti duomenų bazėje.":error instanceof Error?error.message:"Nepavyko išsaugoti priskyrimo");}
 
@@ -50,7 +52,7 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved}:{
  return <Dialog open={open} onOpenChange={busy?()=>{}:onOpenChange}>
    <DialogContent className="max-h-[90dvh] w-[calc(100vw-1rem)] max-w-xl overflow-y-auto px-4 pb-6 pt-6 sm:p-6">
      <DialogHeader>
-       <DialogTitle>Priskirti darbą</DialogTitle>
+       <DialogTitle>{editRule?"Redaguoti grafiką":"Priskirti darbą"}</DialogTitle>
        <DialogDescription>{address?.street}, {address?.city} · darbuotojas pasirenkamas iš Personalo sąrašo</DialogDescription>
      </DialogHeader>
      {draft&&<form onSubmit={e=>void save(e)} className="space-y-4">
@@ -63,7 +65,7 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved}:{
            </label>)}
        </div>
        <Field label="Darbuotojas">
-         <select className={inputCls} required value={draft.person_id} onChange={e=>update({person_id:e.target.value})}>
+         <select className={inputCls} required disabled={Boolean(initialPersonId||editRule)} value={draft.person_id} onChange={e=>update({person_id:e.target.value})}>
            <option value="">Pasirinkti darbuotoją</option>
            {workers.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
          </select>
@@ -101,7 +103,7 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved}:{
              </div>
            })}
            <Field label={draft.recurrence==="monthly"?"Pirmojo mėnesinio darbo data":"Grafiko pradžia"}>
-             <input type="date" min={todayISO()} className={inputCls} value={draft.start_date}
+             <input type="date" min={editRule?undefined:todayISO()} className={inputCls} value={draft.start_date}
                onChange={e=>update({start_date:e.target.value})}/>
            </Field>
            {draft.recurrence==="monthly"&&<p className="text-xs text-muted-foreground">Kartojama tą pačią mėnesio dieną. Trumpesnį mėnesį – paskutinę jo dieną.</p>}
@@ -150,10 +152,11 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved}:{
          Darbai sugeneruojami artimiausioms 4 savaitėms. Atidarant programėlę grafikas bus papildomas.
          Atliekami darbai išsaugomi atskirai, jų istorija lieka.
        </p>}
+       {editRule&&<p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900">Visas grafikas keičiamas nuo rytojaus. Ankstesni ir šiandienos darbai išsaugomi; būsimi nebaigti darbai su istorija, nuotraukomis ar pavadavimais blokuos pakeitimą. Paspaudę „Išsaugoti grafiką“ patvirtinsite pakeitimą.</p>}
        <DialogFooter className="mt-3 flex flex-col-reverse gap-4 border-t pt-5 pb-[max(1rem,env(safe-area-inset-bottom))] sm:flex-row sm:gap-4 sm:space-x-0 [&>button]:min-h-11">
          <Button type="button" variant="outline" disabled={busy} onClick={()=>onOpenChange(false)}>Atšaukti</Button>
          <Button type="submit" disabled={busy||!workers.length}><Save className="size-4"/>
-           {busy?"Saugoma…":"Išsaugoti priskyrimą"}
+           {busy?"Saugoma…":editRule?"Išsaugoti grafiką":"Išsaugoti priskyrimą"}
          </Button>
        </DialogFooter>
      </form>}
