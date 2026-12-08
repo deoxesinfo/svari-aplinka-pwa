@@ -1,5 +1,7 @@
 ## V4.5.42 · 2026-12-08 · kūrimo šaka, NE LIVE
 
+- Prijungtas administratoriaus serverio importo planavimo (tik skaitymo) API, tikrinantis visą ribotą organizacijos personalo, adresų (įskaitant pašalintus) ir grafikų snapshot. Nepatvirtinti personalo šaltiniai bei susiję grafikai praleidžiami. API nepriima backup patvirtinimų ir nesuteikia vykdymo leidimo; testai dar nepaleisti.
+
 - Importo sandorio apsauga papildyta išankstiniu aktyvių darbuotojų ir revizijų tikrinimu, manifesto digest pakartojimo blokavimu ir seno audito ID atmetimu. Priskyrimų konfliktai nebeignoruojami. Regresijos testas papildytas; vykdymo rezultatas dar nepatvirtintas. Autorizuotas importo endpoint ir 0019 migracija dar neaktyvuoti.
 
 - STREAM RECOVERY V1.0: po nutrūkimo tikrinamas faktinis HEAD; ankstesni 16 komitų išliko. Pridėtas SQLite masinio importo sandorio regresijos testas (atšaukimas, revizijos, tenant izoliacija, pakartojimo blokavimas). Testas dar nepaleistas; joks naujas diegimas nepradėtas.

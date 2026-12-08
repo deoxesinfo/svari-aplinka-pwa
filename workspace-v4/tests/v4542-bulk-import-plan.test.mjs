@@ -46,3 +46,18 @@ test("bulk import SQL applies one transaction, preserves other tenants and rejec
  assert.equal(db.prepare("SELECT count(*) n FROM sa_activity_log").get().n,1);
  }finally{db.close();}
 });
+
+import {importSnapshotQueries,unpackImportSnapshot} from "../server/bulk-import-snapshot.mjs";
+test("import snapshot includes deleted rows and fails closed on incomplete or duplicate results",()=>{
+ const q=importSnapshotQueries("o");
+ assert.equal(q.length,3);assert.ok(q.every(x=>!x.sql.includes("deleted_at IS NULL")&&x.args[0]==="o"));
+ const raw={id:"p",data_json:JSON.stringify({name:"Test",role:"darbuotojas",createdAt:now}),status:"aktyvus",updated_at:now,deleted_at:now};
+ const result=rows=>({success:true,results:rows});
+ assert.equal(unpackImportSnapshot([result([raw]),result([]),result([])]).people[0].deletedAt,now);
+ assert.throws(()=>unpackImportSnapshot([result([raw,raw]),result([]),result([])]));
+ assert.throws(()=>unpackImportSnapshot([result([]),{success:false},result([])]));
+});
+test("person source review prevents both personnel edits and related recurring assignments",()=>{
+ const v=make({...manifest,personPatches:[{...manifest.personPatches[0],review:"unconfirmed"}]});
+ assert.equal(v.people.length,0);assert.equal(v.schedules.length,0);assert.ok(v.skipped.some(x=>x.kind==="person"));
+});

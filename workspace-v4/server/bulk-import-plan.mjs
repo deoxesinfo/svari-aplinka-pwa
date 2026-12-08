@@ -18,8 +18,9 @@ function safeInfo(a){
 export function buildImportPlan(manifest,state,options,clock,idFor){
  if(!options||Object.keys(options).sort().join(",")!=="includeAdditional,startDate"||typeof options.includeAdditional!=="boolean"||!date(options.startDate)||!date(clock.today)||options.startDate<clock.today||typeof idFor!=="function")throw Error("IMPORT_OPTIONS_INVALID");
  const review=reviewSourceManifest(manifest,state);if(review.errors.length)throw Error("IMPORT_REVIEW_ERRORS");
- const people=[],addresses=[],schedules=[],skipped=[],byKey=new Map(),peopleById=new Map(state.people.map(p=>[p.id,p]));
+ const people=[],addresses=[],schedules=[],skipped=[],byKey=new Map(),peopleById=new Map(state.people.map(p=>[p.id,p])),reviewPeople=new Set();
  for(const p of manifest.personPatches){
+  if(p.review){reviewPeople.add(p.personId);skipped.push({kind:"person",reason:"SOURCE_REVIEW",personId:p.personId});continue;}
   const current=peopleById.get(p.personId);
   if(current.employeeCode&&current.employeeCode!==p.employeeCode||p.phone&&current.phone&&current.phone!==p.phone)throw Error("IMPORT_PERSON_NONEMPTY_CONFLICT");
   const patch={id:p.personId,expectedUpdatedAt:p.expectedUpdatedAt};
@@ -43,8 +44,8 @@ export function buildImportPlan(manifest,state,options,clock,idFor){
  }
  for(const source of manifest.assignmentDrafts){
   const key=importAddressKey(source.street,source.proposedCity),target=byKey.get(key);
-  if(!target||target.status!=="aktyvus"||source.review||!source.weeklySourceDays?.length){
-   skipped.push({kind:"assignment",reason:source.review?"SOURCE_REVIEW":"OBJECT_OR_DAYS_UNAVAILABLE",key,personId:source.personId,service:source.service});continue;
+  if(!target||target.status!=="aktyvus"||source.review||reviewPeople.has(source.personId)||!source.weeklySourceDays?.length){
+   skipped.push({kind:"assignment",reason:source.review||reviewPeople.has(source.personId)?"SOURCE_REVIEW":"OBJECT_OR_DAYS_UNAVAILABLE",key,personId:source.personId,service:source.service});continue;
   }
   const draft={address_id:target.id,person_id:source.personId,recurrence:"weekly",service_types:[source.service],stair_days:source.service==="laiptine"?source.weeklySourceDays:[],yard_days:source.service==="teritorija"?source.weeklySourceDays:[],single_date:null,start_date:options.startDate,start_time:null,travel_mode:"self",company_pass:false,pass_valid_until:null,notes:"Pagal pateiktus valymo grafikus."};
   const r=validateScheduleDraft(draft,{addresses:[target],people:state.people},clock.today);
