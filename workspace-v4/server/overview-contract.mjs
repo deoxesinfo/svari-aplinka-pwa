@@ -18,7 +18,7 @@ export function overviewDate(now=new Date()){
 export function buildOverview(date,rows){
  if(typeof date!=="string"||!dateFormat.test(date)||!Array.isArray(rows)||rows.length>1000)throw Error("OVERVIEW_LIMIT_OR_INVALID");
  const jobs=rows.map(r=>{
-  if(!r||typeof r.id!=="string"||typeof r.date!=="string"||!dateFormat.test(r.date)||!["laukia","atlikta"].includes(r.status)||!["laiptine","teritorija","patikrinimas"].includes(r.type)||!Object.hasOwn(priorities,r.priority)||!(r.date===date||r.status==="laukia"&&r.date<date))throw Error("OVERVIEW_ROW_INVALID");
+  if(!r||typeof r.id!=="string"||typeof r.date!=="string"||!dateFormat.test(r.date)||!["laukia","atlikta"].includes(r.status)||!["laiptine","teritorija","patikrinimas","abu"].includes(r.type)||!Object.hasOwn(priorities,r.priority)||!(r.date===date||r.status==="laukia"&&r.date<date))throw Error("OVERVIEW_ROW_INVALID");
   for(const key of ["worker","street","city","completedAt"])if(r[key]!=null&&typeof r[key]!=="string")throw Error("OVERVIEW_FIELD_INVALID");
   return {id:r.id,date:r.date,status:r.status,type:r.type,priority:r.priority,worker:r.worker||"",street:r.street||"",city:r.city||"",completedAt:r.completedAt||""};
  });
