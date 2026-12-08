@@ -47,3 +47,14 @@ export function reviewSourceManifest(manifest,snapshot){
  }
  return {readOnly:true,executable:false,counts,errors,warnings};
 }
+
+// A transport or proxy failure is not proof that an import was never committed.
+// Only known server-side pre-write/atomic conflict responses are definitive.
+export function importRejectedBeforeWrite(status,body){
+ if(body?.ok!==false)return false;
+ const codes={400:["IMPORT_BODY_INVALID"],401:["LOGIN_REQUIRED"],403:["ORIGIN_DENIED","CORE_ACCESS_DENIED"],405:["METHOD_NOT_ALLOWED"],409:["IMPORT_REVIEW_ERRORS","IMPORT_PLAN_INVALID_OR_CHANGED","IMPORT_EMPTY","IMPORT_CONFLICT"],503:["ACCESS_UNAVAILABLE","IMPORT_EXECUTION_DISABLED","IMPORT_SNAPSHOT_UNCONFIRMED","IMPORT_BACKUP_UNVERIFIED"]};
+ return codes[status]?.includes(body.code)===true;
+}
+export function importCountsConfirmed(expected,actual){
+ return !!expected&&!!actual&&["people","addresses","schedules"].every(k=>Number.isSafeInteger(expected[k])&&expected[k]>=0&&actual[k]===expected[k])&&Number.isSafeInteger(actual.assignments)&&actual.assignments>=0&&actual.assignments<=actual.schedules;
+}

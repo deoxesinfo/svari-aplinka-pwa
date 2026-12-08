@@ -3,6 +3,7 @@ import {Button} from "@/components/ui/button";
 import {Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle} from "@/components/ui/dialog";
 import {useCoreData} from "@/lib/core-data";
 import {useWorkspace} from "@/lib/workspace";
+import {importRejectedBeforeWrite,importCountsConfirmed} from "@/lib/bulk-import-preview.mjs";
 const MAX_BYTES=2*1024*1024;
 type Notice={section:string;index:number;code:string};
 type Review={counts:Record<string,number>;errors:Notice[];warnings:Notice[]};
@@ -33,13 +34,13 @@ export function ImportPreviewDialog(){
    const response=await fetch("/api/workspace/import-review",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload),credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",signal:c.signal});
    const body=await response.json();
    if(!response.ok||body?.ok!==true){
-    if(execute&&body?.code==="IMPORT_WRITE_UNCONFIRMED"){setUncertain(true);setError("Importo rezultatas nepatvirtintas. Patikrinkite veiksmų istoriją. Nekartokite importo. ID: "+approved?.nonce);return;}
+    if(execute&&!importRejectedBeforeWrite(response.status,body)){setUncertain(true);setError("Importo rezultatas nepatvirtintas. Patikrinkite veiksmų istoriją. Nekartokite importo. ID: "+approved?.nonce);return;}
     setError(body?.code==="IMPORT_BACKUP_UNVERIFIED"?"Nepavyko patvirtinti atsarginės kopijos. Importas neatliktas.":body?.code==="IMPORT_EXECUTION_DISABLED"?"Importo vykdymas šioje aplinkoje neaktyvuotas.":body?.code==="IMPORT_CONFLICT"||body?.code==="IMPORT_PLAN_INVALID_OR_CHANGED"?"Duomenys arba patvirtinimas pasikeitė. Būtina nauja peržiūra.":"Nepavyko patvirtinti importo plano. Jokie duomenys neįrašyti.");
     if(body?.code==="IMPORT_REVIEW_ERRORS"&&!execute&&body.review){setError("Rasti konfliktai: "+body.review.errors.length+". Importas negalimas.");}
     setResult(null);setConfirmed(false);return;
    }
    if(body.organizationId!==session.organization.id)throw Error("ORG_MISMATCH");
-   if(execute){if(body.readOnly!==false||body.auditId!==approved?.nonce)throw Error("WRITE_UNCONFIRMED");setResult(null);setConfirmed(false);manifest.current=null;setFile(null);setSuccess("Importas patvirtintas. Darbuotojai: "+body.counts.people+" · Adresai: "+body.counts.addresses+" · Grafikai: "+body.counts.schedules);refresh();}
+   if(execute){if(body.readOnly!==false||body.auditId!==approved?.nonce||!importCountsConfirmed(approved?.counts,body.counts))throw Error("WRITE_UNCONFIRMED");setResult(null);setConfirmed(false);manifest.current=null;setFile(null);setSuccess("Importas patvirtintas. Darbuotojai: "+body.counts.people+" · Adresai: "+body.counts.addresses+" · Grafikai: "+body.counts.schedules);refresh();}
    else if(!c.signal.aborted&&controller.current===c&&snapshot.current===baseline&&body.readOnly===true&&typeof body.digest==="string"&&Array.isArray(body.review?.errors)&&Array.isArray(body.review?.warnings))setResult(body);
   }catch{if(execute){setUncertain(true);setError("Vykdymo atsakymas nepatvirtintas. Nekartokite importo; patikrinkite veiksmų istoriją. ID: "+approved?.nonce);}else setError("Nepavyko patikrinti failo arba serverio atsakymo. Jokie duomenys neįrašyti.");}
   finally{clearTimeout(timer);if(controller.current===c)controller.current=null;inFlight.current=false;setLoading(false);}

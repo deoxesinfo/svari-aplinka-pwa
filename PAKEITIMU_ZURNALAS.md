@@ -1,5 +1,7 @@
 ## V4.5.42 · 2026-12-08 · kūrimo šaka, NE LIVE
 
+- FAST STREAM tęsinys: importo planas vieną kartą indeksuoja esamus adresus; netikėtas vykdymo HTTP atsakymas laikomas nepatvirtintu, sėkmė reikalauja tikslių plano skaitiklių. Atnaujintas pasenęs vietinės peržiūros regresijos testas pagal serverio planavimo ir aiškios vykdymo autorizacijos kontraktą. Schema, aplinkos nustatymai ir realūs duomenys nepakeisti. 0019 kandidatas išlieka izoliuotas; esama 0005 CHECK schema nepalaiko naujų periodų be suderinamos migracijos. TEST/LIVE dar neįvykdyti.
+
 - Importo dialogas prijungtas prie serverio plano: aiškiai pasirenkama grafikų pradžios data, papildomi sustabdyti objektai, rodomi faktinio plano skaitikliai. Vykdymo mygtukas prieinamas tik serveriui patvirtinus aktyvaciją, su atskiru tikslaus plano patvirtinimu; neaiškaus vykdymo rezultato atveju dialogas blokuoja pakartojimą. TEST ir aktyvavimas dar neatlikti.
 
 - Importo vykdymo serverio kandidatas: 15 min. tikslaus manifesto, organizacijos, administratoriaus ir snapshot digest, deterministiniai ID, tik serverio sukurta R2 atsarginė kopija su SHA-256 readback, originalių personalo JSON preimage kontrolė. Vykdymas išjungtas be aiškios aplinkos žymos ir izoliuotos backup saugyklos; Production nuotraukų saugykla nenaudojama. UI vykdymas, backup binding ir TEST dar neaktyvuoti.

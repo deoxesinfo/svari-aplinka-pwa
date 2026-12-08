@@ -19,6 +19,7 @@ export function buildImportPlan(manifest,state,options,clock,idFor){
  if(!options||Object.keys(options).sort().join(",")!=="includeAdditional,startDate"||typeof options.includeAdditional!=="boolean"||!date(options.startDate)||!date(clock.today)||options.startDate<clock.today||typeof idFor!=="function")throw Error("IMPORT_OPTIONS_INVALID");
  const review=reviewSourceManifest(manifest,state);if(review.errors.length)throw Error("IMPORT_REVIEW_ERRORS");
  const people=[],addresses=[],schedules=[],skipped=[],byKey=new Map(),peopleById=new Map(state.people.map(p=>[p.id,p])),reviewPeople=new Set();
+ const existingAddressKeys=new Set(state.addresses.map(a=>importAddressKey(a.street,a.city)));
  for(const p of manifest.personPatches){
   if(p.review){reviewPeople.add(p.personId);skipped.push({kind:"person",reason:"SOURCE_REVIEW",personId:p.personId});continue;}
   const current=peopleById.get(p.personId);
@@ -31,7 +32,7 @@ export function buildImportPlan(manifest,state,options,clock,idFor){
  for(const source of manifest.objects){
   const key=importAddressKey(source.street,source.proposedCity);
   if(source.tier==="additional_review"&&!options.includeAdditional){skipped.push({kind:"object",reason:"ADDITIONAL_REVIEW",key});continue;}
-  if(state.addresses.some(a=>importAddressKey(a.street,a.city)===key)){skipped.push({kind:"object",reason:"EXISTING_ADDRESS_PRESERVED",key});continue;}
+  if(existingAddressKeys.has(key)){skipped.push({kind:"object",reason:"EXISTING_ADDRESS_PRESERVED",key});continue;}
   const rows=source.entranceDetails.map(e=>{
    const r=pick(e,["number","code","floorCount","notes","waterLocation","toolLocation"]);
    if(Array.isArray(e.waterOrToolsSource)&&e.waterOrToolsSource.length){
