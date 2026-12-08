@@ -1,3 +1,4 @@
+import {useAppConfirm} from "./AppConfirmProvider";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import {CalendarDays,Plus,Trash2,LoaderCircle,CheckCircle2,AlertCircle} from "lucide-react";
@@ -132,7 +133,7 @@ export function JobFormDialog({
 }: {
   open: boolean; onOpenChange: (o: boolean) => void; job?: CoreJob; defaultAddressId?: string; defaultDate?: string; defaultType?: JobInput["type"]; onSaved?: (j: CoreJob) => void;
 }) {
- const toast=useRouteToast();
+ const toast=useRouteToast(),ask=useAppConfirm();
   const {data:{addresses,people},busy,mutate}=useCoreData();
   const availableAddresses = addresses.filter(isAvailableJobAddress);
   const workerChoices=people.filter(p=>p.role==="darbuotojas" && (p.status==="aktyvus"||p.status==="atostogos"||p.id===job?.assignedPersonId));
@@ -168,17 +169,17 @@ export function JobFormDialog({
     const savedJob={...v,instructions:v.instructions.trim()||location?.instructions||""};
     lock.current=true;setSaveState("saving");
     try{const data=jobPayload(savedJob),result=await mutate("jobs",job?{action:"update",id:job.id,expectedUpdatedAt:revision.current,data}:{action:"create",data});
-      if(job){revision.current=result.item.updatedAt;baseline.current=fingerprint(v);initialStatus.current=v.status;setSaveState("saved");}
+      if(job){if(typeof result.item?.updatedAt!=="string"||!result.item.updatedAt)throw Error("JOB_REVISION_UNCONFIRMED");revision.current=result.item.updatedAt;baseline.current=fingerprint(v);initialStatus.current=v.status;setSaveState("saved");}
       else{setSaveState("saved");toast.success("Darbas sukurtas");onSaved?.(result.item);onOpenChange(false);}
     }catch{setSaveState("error");toast.error("Darbo išsaugojimas nepatvirtintas. Patikrinkite duomenis prieš kartodami.");}
     finally{lock.current=false;}
   };
   useEffect(()=>{if(!open||!job||!dirty||busy||saveState==="saving"||saveState==="error"||v.status!==initialStatus.current)return;const timer=setTimeout(()=>void save(false),700);return()=>clearTimeout(timer);},[open,job?.id,v,busy,saveState]);
   const submit=(e:FormEvent)=>{e.preventDefault();void save(true);};
-  const close=()=>{if(!busy&&!lock.current){if(job&&dirty&&!window.confirm("Yra nepatvirtintų pakeitimų. Uždaryti jų neišsaugojus?"))return;onOpenChange(false);}};
+  const close=async()=>{if(busy||lock.current)return;if(job&&dirty&&!(await ask({title:"Uždaryti neišsaugojus?",text:"Yra nepatvirtintų pakeitimų.",confirmLabel:"Uždaryti",confirmVariant:"destructive"})))return;if(!lock.current)onOpenChange(false);};
 
   return (
-    <Dialog open={open} onOpenChange={o=>{if(o)onOpenChange(true);else close();}}>
+    <Dialog open={open} onOpenChange={o=>{if(o)onOpenChange(true);else void close();}}>
       <DialogContent className="sa-job-dialog max-h-[90dvh] min-w-0 overflow-x-hidden overflow-y-auto overscroll-x-none px-4 py-6 sm:px-6">
         <DialogHeader className="min-w-0">
           <DialogTitle>{job ? "Redaguoti darbą" : "Naujas darbas"}</DialogTitle>

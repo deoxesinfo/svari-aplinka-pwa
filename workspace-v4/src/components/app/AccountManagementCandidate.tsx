@@ -1,3 +1,4 @@
+import {StaffSharePermission} from "./StaffSharePermission";
 import {useAppConfirm} from "@/components/app/AppConfirmProvider";
 import { useCallback, useEffect, useState, useRef, type FormEvent } from "react";
 import { Check, ChevronDown, ChevronUp, MailPlus, RefreshCcw, ShieldCheck, UserRound, Lock, Unlock, Trash2, Copy, ExternalLink } from "lucide-react";
@@ -213,6 +214,7 @@ export function AccountManagementCandidate(){
                   </select>
                 </div>)}
               </div>
+              <StaffSharePermission key={a.userId} userId={a.userId} disabled={busy}/>
               <div className="flex flex-wrap items-center gap-2">
                 {manualEnabled&&["pending","active"].includes(a.state)&&<Button variant="outline" disabled={busy} onClick={()=>void generate(a)}><Copy className="size-4"/>{a.state==="pending"?(a.invitationExpiresAt?"Sukurti naują kvietimą":"Sukurti kvietimo nuorodą"):"Atkurti slaptažodį"}</Button>}
                 <Button onClick={()=>void save(a)} disabled={busy}><Check className="size-4"/> Išsaugoti teises</Button>
