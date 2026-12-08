@@ -40,7 +40,7 @@ export async function writeCore(ctx,entity){
  const org=principal.organization.id,actor=principal.user.id,db=env.SA_DB;
  try{
   const sessionHash=await sha256(token);
-  if(command?.action==="purge"){if(!admin)return json(403,{ok:false,code:"CORE_ACCESS_DENIED"});const result=await purgeCoreRecord({db,entity,command,org,actor,sessionHash,accessSQL:CURRENT_ACCESS_SQL,media:resolveMediaContext(request,env),auditId:crypto.randomUUID()});return json(result.status,result.body);}
+  if(command?.action==="purge"){if(!admin)return json(403,{ok:false,code:"CORE_ACCESS_DENIED"});const result=await purgeCoreRecord({db,entity,command,org,actor,sessionHash,accessSQL:CURRENT_ACCESS_SQL,media:resolveMediaContext(request,env),auditId:crypto.randomUUID(),today:overviewDate(new Date()),allowArchive:true});return json(result.status,result.body);}
   if(manager){const q=managerReviewGuard(principal,command.action,command.id,sessionHash,CURRENT_ACCESS_SQL);if(!await db.prepare(q.sql).bind(...q.args).first())return json(404,{ok:false,code:"NOT_FOUND"});}
   const state=await loadMutationState(db,org,entity,command),now=new Date().toISOString();
   let plan;

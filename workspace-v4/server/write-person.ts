@@ -94,18 +94,18 @@ export async function writePerson(ctx){
    const out=await db.batch([a,w]);if(!Array.isArray(out)||out.length!==2||out.some(r=>r.success!==true))throw Error("PERSON_WRITE_UNCONFIRMED");if(out[0].meta?.changes===0&&out[1].meta?.changes===0)return json(409,{ok:false,code:"PERSON_CONFLICT"});if(out[0].meta?.changes!==1||out[1].results?.[0]?.id!==command.id)throw Error("PERSON_WRITE_UNCONFIRMED");return json(200,{ok:true,id:command.id});
   }
   // The transaction duplicate guard checks the entire tenant, not a capped client snapshot.
-  const previous=command?.action==="purge"&&typeof command.id==="string"?(await (async()=>{const r=await db.prepare("SELECT id,data_json,status,updated_at,deleted_at FROM sa_people WHERE organization_id=? AND id=? AND deleted_at IS NOT NULL AND json_type(data_json,'$._trashAt')='text'").bind(org,command.id).first();return r?rowOf("people",r):null})()):command?.action!=="create"?await targetRow(db,"people",org,command?.id):null;
+  const previous=command?.action==="purge"&&typeof command.id==="string"?(await (async()=>{const r=await db.prepare("SELECT id,data_json,status,updated_at,deleted_at FROM sa_people WHERE organization_id=? AND id=? AND status='nebedirba' AND (deleted_at IS NULL OR json_type(data_json,'$._trashAt')='text')").bind(org,command.id).first();return r?rowOf("people",r):null})()):command?.action!=="create"?await targetRow(db,"people",org,command?.id):null;
   const people=previous?[previous]:[];
   let p;
   try{p=preparePerson(command,people,crypto.randomUUID(),new Date().toISOString());}
   catch(e){const code=e instanceof Error?e.message:"PERSON_COMMAND_INVALID";return json(["PERSON_CONFLICT","PERSON_DUPLICATE_NAME","PERSON_DUPLICATE_CODE"].includes(code)?409:400,{ok:false,code:code.startsWith("PERSON_")?code:"PERSON_COMMAND_INVALID"});}
   if(p.action==="purge"){
-   const auth=[await sha256(token),actor,org],target="p.organization_id=? AND p.id=? AND p.updated_at=? AND p.deleted_at IS NOT NULL AND json_type(p.data_json,'$._trashAt')='text' AND p.status='nebedirba' AND "+personPurgeGuard+" AND "+authGuard,args=[org,p.id,p.expectedUpdatedAt,...auth];
+   const auth=[await sha256(token),actor,org],target="p.organization_id=? AND p.id=? AND p.updated_at=? AND (p.deleted_at IS NULL OR json_type(p.data_json,'$._trashAt')='text') AND p.status='nebedirba' AND "+personPurgeGuard+" AND "+authGuard,args=[org,p.id,p.expectedUpdatedAt,...auth];
    // Before touching R2, prevent restoration and require that no linked work or inventory references remain.
    const media=avatarContext(env,corePreviewAllowed(request,env),coreProductionAllowed(request,env));if(!media)return json(503,{ok:false,code:"PERSON_PURGE_MEDIA_DISABLED"});
-   const claim=await db.prepare("UPDATE sa_people AS p SET data_json=json_set(data_json,'$._purgePending',1) WHERE "+target+" RETURNING id").bind(...args).first();
+   const claim=await db.prepare("UPDATE sa_people AS p SET deleted_at=coalesce(deleted_at,strftime('%Y-%m-%dT%H:%M:%fZ','now')),data_json=json_set(data_json,'$._purgePending',1,'$._trashAt',coalesce(json_extract(data_json,'$._trashAt'),strftime('%Y-%m-%dT%H:%M:%fZ','now'))) WHERE "+target+" RETURNING id").bind(...args).first();
    if(claim?.id!==p.id)return json(409,{ok:false,code:"PERSON_CONFLICT_OR_LINKED"});
-   const locked=target+" AND json_extract(p.data_json,'$._purgePending')=1",authorized=async()=>!!await db.prepare("SELECT p.id FROM sa_people p WHERE "+locked).bind(...args).first();
+   const locked=target+" AND p.deleted_at IS NOT NULL AND json_extract(p.data_json,'$._purgePending')=1",authorized=async()=>!!await db.prepare("SELECT p.id FROM sa_people p WHERE "+locked).bind(...args).first();
    const hash=async b=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",b))).map(n=>n.toString(16).padStart(2,"0")).join("");
    await writeAvatarObject({bucket:media.bucket,key:avatarKey(media.mode,org,p.id),input:{action:"purgePerson",bytes:new Uint8Array(0)},hash,authorized});
    const auditId=crypto.randomUUID(),audit=[auditId,org,p.id];

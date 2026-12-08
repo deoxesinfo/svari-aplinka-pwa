@@ -26,7 +26,7 @@ export async function writeRecruitment(ctx){
  try{command=validateLinkCommand(await body(r));if(command.action==="create"){const u=new URL(command.data.url);if(u.protocol!=="https:"||u.username||u.password||!u.hostname)throw Error("LINK_URL_INVALID");command.data.url=u.href;}}catch{return json(400,{ok:false,code:"LINK_COMMAND_INVALID"});}
  const org=p.organization.id,actor=p.user.id,db=e.SA_DB,create=command.action==="create",id=create?crypto.randomUUID():command.id,log=crypto.randomUUID(),now=new Date().toISOString();
  try{
-  const state=command.action==="delete"?"json_type(data_json,'$._trashedAt') IS NULL":"json_type(data_json,'$._trashedAt')='text'";
+  const state=["delete","deletePermanent"].includes(command.action)?"json_type(data_json,'$._trashedAt') IS NULL":"json_type(data_json,'$._trashedAt')='text'";
   const guard=create?"NOT EXISTS(SELECT 1 FROM sa_recruitment_links WHERE id=?)":"EXISTS(SELECT 1 FROM sa_recruitment_links WHERE organization_id=? AND id=? AND "+state+")";
   const a=db.prepare("INSERT INTO sa_activity_log(id,organization_id,actor_id,action,subject_type,subject_id,details_json) SELECT ?,?,?,?,'recruitment_link',?,'{}' WHERE "+auth+" AND "+guard).bind(log,org,actor,"recruitment."+command.action,id,await sha256(token),actor,org,...(create?[id]:[org,id]));
   const auditArgs=[log,org,id];

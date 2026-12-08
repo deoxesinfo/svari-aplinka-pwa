@@ -4,7 +4,7 @@ import {inventoryId,inventoryPhotoKey} from "./inventory-contract.mjs";
 // Pending uploads are intentionally not purged while an upload might still write objects.
 export async function purgeArchivedInventory({db,org,auth,guard,id,revision,media,authorize}){
  const fail=(status,code)=>({ok:false,status,code});
- const target="organization_id=? AND id=? AND revision=? AND archived_at IS NOT NULL AND (json_type(details_json,\'$._trashAt\')=\'text\' OR json_extract(details_json,\'$._archivePurgePending\')=1) AND "+guard;
+ const target="organization_id=? AND id=? AND revision=? AND archived_at IS NOT NULL AND "+guard;
  const args=[org,id,revision,...auth];
  const scoped=(sql,bind)=>db.prepare(sql).bind(...bind);
  const row=await scoped("SELECT id FROM sa_inventory_items WHERE "+target,args).first();
