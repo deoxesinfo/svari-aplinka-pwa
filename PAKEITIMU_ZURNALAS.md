@@ -1,3 +1,9 @@
+## V4.5.47 · 2026-12-09 · TEST kandidatas, STOP BEFORE LIVE
+
+- Patvirtintas kalendoriaus UI: Kompaktiškas dienos, savaitės ir mėnesio pasirinkimas, navigacija ir faktinės suvestinės. Žalios, melsvos, violetinės ir neutralios darbų tipų žymos. Savaitės planas pagal dienas, mėnesio spalviniai indikatoriai ir pasirinktos dienos darbai po kalendoriumi. Darbai grupuojami pagal tipus; rodomas tik faktiškai priskirtas pradžios laikas. Išlaikytas darbuotojų filtras, spausdinimas, darbo kortelės ir ankstesnių neatliktų darbų rodymas šiandien. Darbai, grafikai, adresai ir kodai nekeičiami.
+- Laisvų valandų ir perkrovos rodikliai neskaičiuojami be realios darbo trukmės; vietoj jų faktiniai atliktų ir vėluojančių darbų rodikliai.
+- Ankstesnė LIVE V4.5.46 rollback: 1a99b78d-ebea-4eb0-8f77-8beb42ccb88d / 7d7a53efa536d0a39bf205e73d23ff1ea91c643a. Be migracijų, duomenų ar infrastruktūros konfigūracijos pakeitimų.
+
 ## V4.5.46 · 2026-12-08 · TEST kandidatas, STOP BEFORE LIVE
 
 - Trys patvirtinti UI pakeitimai: Laiptinių valymas žalias, teritorijos melsvas, mišrus tipas violetinis. Vienodas žymų stilius darbų, adresų, kalendoriaus ir personalo grafikų peržiūrose. Darbo valdymas vienoje kortelėje be priklijuotos apatinės juostos. Išsaugoti, Redaguoti, Pašalinti, Užbaigti ir Atšaukti; išlaikytos išsaugojimo, GPS ir archyvavimo apsaugos. Adreso kortelėje nerodomas darbų istorijos sąrašas ir sena vieno darbo forma. Esamas darbo kūrimas perkeltas į antraštę. Darbų istorija ir visi įrašai išsaugomi.

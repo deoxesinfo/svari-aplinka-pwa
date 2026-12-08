@@ -46,7 +46,7 @@ export function Pill({ tone = "neutral", children, className }: { tone?: Tone; c
   );
 }
 
-const SERVICE_COLORS:Partial<Record<JobType,{backgroundColor:string;color:string}>>={
+export const SERVICE_COLORS:Partial<Record<JobType,{backgroundColor:string;color:string}>>={
  laiptine:{backgroundColor:"#D5F3DF",color:"#155E38"},
  teritorija:{backgroundColor:"#D5EAF6",color:"#124A68"},
  abu:{backgroundColor:"#EADDF5",color:"#602B80"},
