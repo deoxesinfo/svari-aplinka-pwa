@@ -1,3 +1,4 @@
+import {addressRemovalError} from "@/lib/address-removal-message.mjs";
 import {LegacyArchivedRecords} from "@/components/app/RecordTrash";
 import {RecordShare} from "@/components/app/RecordShare";
 import {CoreDataGate,useCoreData,type CoreAddress} from "@/lib/core-data";
@@ -55,10 +56,10 @@ function Addresses(){
  const submitDelete=async()=>{
    const a=remove;if(!a||busy)return;
    try{
-     await mutate("addresses",a.archivedAt?{action:"purge",id:a.id,expectedUpdatedAt:a.updatedAt,confirmed:true}:{action:"archive",id:a.id,expectedUpdatedAt:a.updatedAt});
-     toast.success(a.archivedAt?"Adresas ištrintas":"Adresas perkeltas į archyvą");
+     const result=await mutate("addresses",a.archivedAt?{action:"purge",id:a.id,expectedUpdatedAt:a.updatedAt,confirmed:true}:{action:"archive",id:a.id,expectedUpdatedAt:a.updatedAt});
+     toast.success(a.archivedAt?(result.retainedForPhotos?"Adresas pašalintas, susietos nuotraukos – šiukšliadėžėje":"Adresas ištrintas"):"Adresas perkeltas į archyvą");
      setRemove(null);clearSelection();
-   }catch(e){toast.error(e instanceof Error?e.message:"Tik administratorius gali ištrinti adresą")}
+   }catch(e){toast.error(addressRemovalError(e))}
 
  };
  return <div>
@@ -104,7 +105,7 @@ function Addresses(){
    busy={busy} confirmLabel={archiveConfirm?.archivedAt?"Atkurti":"Archyvuoti"} onConfirm={()=>void submitArchive()}/>
   <Confirm open={Boolean(remove)} onOpenChange={v=>!busy&&!v&&setRemove(null)}
    title={remove?.archivedAt?"Ištrinti adresą visam laikui?":"Archyvuoti adresą?"}
-   text={remove?.archivedAt?"Adresas bus galutinai ištrintas, jeigu nėra susietų darbų, grafikų ar nuotraukų.":"Adresas bus perkeltas į archyvą. Susijusi istorija išliks."}
+   text={remove?.archivedAt?"Adresas ir jo darbai bus pašalinti iš sąrašų, grafikai sustabdyti. Nuotraukos perkeliamos į nuotraukų šiukšliadėžę. Reikalingi techniniai ryšiai lieka duomenų bazėje; šis adreso pašalinimas neatšaukiamas.":"Adresas bus perkeltas į archyvą. Susijusi istorija išliks."}
    busy={busy} confirmLabel="Ištrinti" onConfirm={()=>void submitDelete()}/>
  </div>;
 }

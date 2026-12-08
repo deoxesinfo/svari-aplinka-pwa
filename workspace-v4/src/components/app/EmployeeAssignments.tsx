@@ -7,7 +7,7 @@ import type {CoreAddress,CoreSchedule} from "@/lib/core-data";
 export function EmployeeAssignments({rules,addresses}:{rules:CoreSchedule[];addresses:CoreAddress[]}){
  const [day,setDay]=useState<number|null>(null);
  const total=employeeWeekPlan(rules,addresses,null),view=employeeWeekPlan(rules,addresses,day);
- const other=rules.filter(r=>!r.active||r.recurrence!=="weekly"||!addresses.some(a=>a.id===r.address_id&&!a.archivedAt&&!a.deletedAt&&a.status!=="sustabdytas"&&a.status!=="nebeaptarnaujamas"));
+ const other=rules.filter(r=>addresses.some(a=>a.id===r.address_id&&!a.deletedAt)&&(!r.active||r.recurrence!=="weekly"||!addresses.some(a=>a.id===r.address_id&&!a.archivedAt&&a.status!=="sustabdytas"&&a.status!=="nebeaptarnaujamas")));
  return <details className="mt-3 rounded-lg border p-3">
   <summary className="cursor-pointer text-sm font-semibold">Priskirti objektai ir grafikas ({total.objectCount})</summary>
   <div className="mt-3 grid grid-cols-3 gap-2 text-sm"><div className="rounded-md bg-muted/40 p-2"><strong className="block text-lg">{total.objectCount}</strong><span>Objektai</span></div><div className="rounded-md bg-muted/40 p-2"><strong className="block text-lg">{total.weeklyVisits}</strong><span>Darbai/sav.</span></div><div className="rounded-md bg-muted/40 p-2"><strong className="block text-lg">{total.workDays}</strong><span>Dienos/sav.</span></div></div>
