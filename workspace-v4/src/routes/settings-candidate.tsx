@@ -1,6 +1,6 @@
 import {CoreDataGate,useCoreData} from "@/lib/core-data";
 import {SA_RELEASE_VERSION} from "@/lib/release-version";
-import {PwaUpdateCard} from "@/components/app/PwaUpdate";
+import {useVersionState,checkPwaNow,reloadPwaNow,deferPwaUpdate,PWA_BUILD_ID,type PwaVersionState} from "@/components/app/PwaUpdate";
 import {useWorkspace} from "@/lib/workspace";
 import {PageHeader,Confirm} from "@/components/app/ui-bits";
 import {Button} from "@/components/ui/button";
@@ -8,9 +8,13 @@ import {PhotoStorageSummary} from "@/components/app/JobPhotoGallery";
 import {DcControlScopeCard} from "@/components/app/DcControlScopeCard";
 import {DcPersonnelGrantCard} from "@/components/app/DcPersonnelGrantCard";
 import {Link} from "@tanstack/react-router";
-import {Database,ShieldCheck,Download,Info} from "lucide-react";
+import {Database,ShieldCheck,Download,Info,RefreshCw} from "lucide-react";
 import {useEffect,useRef,useState} from "react";
 import {useRouteToast} from "@/lib/route-toast";
+function statusText(s:PwaVersionState){return s.phase==="checking"?"Tikrinama…":s.phase==="current"?"Naudojate naujausią versiją":s.phase==="error"?"Nepavyko patikrinti. Patikrinkite interneto ryšį.":s.phase==="wait"?"Pirma užbaikite išsaugojimą ir uždarykite redagavimo langus.":s.phase==="confirm"?"Neišsaugoti pakeitimai gali būti prarasti. Atnaujinkite tik baigę darbą.":s.phase==="available"?"Yra naujas programėlės leidimas.":"Versija dar nepatikrinta.";}
+function ReloadActions({s}:{s:PwaVersionState}){return <div data-sa-update-control="true" className="flex flex-wrap gap-2">{s.phase==="confirm"?<><Button type="button" onClick={()=>reloadPwaNow(true)}>Atnaujinti programėlę</Button><Button type="button" variant="outline" onClick={()=>deferPwaUpdate()}>Vėliau</Button></>:<Button type="button" variant="outline" disabled={s.phase==="checking"} onClick={()=>reloadPwaNow()}>Atnaujinti dabar</Button>}</div>;}
+function PwaUpdateCard(){const s=useVersionState();return <section className="card-surface space-y-3 p-5" data-sa-update-control="true"><h2 className="flex items-center gap-2 font-semibold"><RefreshCw className="size-5 text-primary"/> Programėlės atnaujinimai</h2><dl className="grid gap-2 text-sm"><div className="flex justify-between gap-2"><dt>Įdiegta versija</dt><dd className="font-semibold">{SA_RELEASE_VERSION}</dd></div><div className="flex justify-between gap-2"><dt>Naujausia patikrinta versija</dt><dd className="font-semibold">{s.remoteVersion??"Nepatikrinta"}</dd></div><div className="flex justify-between gap-2"><dt>Automatiniai atnaujinimai</dt><dd>Įjungti</dd></div></dl><Button type="button" variant="outline" disabled={s.phase==="checking"} onClick={()=>checkPwaNow()}><RefreshCw className={s.phase==="checking"?"size-4 animate-spin":"size-4"}/> Tikrinti atnaujinimus</Button><p role="status" className="text-sm text-muted-foreground">{statusText(s)}</p>{s.checkedAt&&<p className="text-xs text-muted-foreground">Tikrinta {new Date(s.checkedAt).toLocaleTimeString("lt-LT")}</p>}{s.remote&&s.remote!==PWA_BUILD_ID&&<ReloadActions s={s}/>}</section>;}
+
 export function SettingsCandidate(){return <CoreDataGate><SettingsPage/></CoreDataGate>;}
 function SettingsPage(){
  const {session}=useWorkspace(),{data,busy}=useCoreData(),toast=useRouteToast(),[confirm,setConfirm]=useState(false),[exporting,setExporting]=useState(false);
