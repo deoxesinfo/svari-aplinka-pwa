@@ -19,7 +19,7 @@ test("bulk import SQL applies one transaction, preserves other tenants and rejec
  db.prepare("INSERT INTO sa_people VALUES('p','o',?,'aktyvus',?,NULL)").run(JSON.stringify({name:"Test",employeeCode:"",phone:"",privateNote:"preserve"}),now);
  db.prepare("INSERT INTO sa_people VALUES('other','foreign',?,'aktyvus',?,NULL)").run(JSON.stringify({employeeCode:"999",privateNote:"unchanged"}),now);
  const plan=make(),ctx={org:"o",actor:"u",sessionHash:"s",auditId:"i",approvedDigest:"a".repeat(64),backupVerified:true,now},access="SELECT organizationId,userId,role FROM actors WHERE session=?";
- const run=()=>{db.exec("BEGIN");try{const out=importBatch(plan,state,ctx,access).map(q=>{const r=db.prepare(q.sql).run(...q.args);return{success:true,meta:{changes:Number(r.changes)}}});const result=confirmImportBatch(plan,out);db.exec("COMMIT");return result;}catch(e){db.exec("ROLLBACK");throw e;}};
+ const run=(override={})=>{db.exec("BEGIN");try{const out=importBatch(plan,state,{...ctx,...override},access).map(q=>{const r=db.prepare(q.sql).run(...q.args);return{success:true,meta:{changes:Number(r.changes)}}});const result=confirmImportBatch(plan,out);db.exec("COMMIT");return result;}catch(e){db.exec("ROLLBACK");throw e;}};
  db.exec("CREATE TRIGGER reject_schedule BEFORE INSERT ON sa_schedule_rules BEGIN SELECT RAISE(ABORT,'fixture failure'); END;");
  assert.throws(run);
  assert.equal(db.prepare("SELECT count(*) n FROM sa_addresses").get().n,0);
@@ -29,6 +29,11 @@ test("bulk import SQL applies one transaction, preserves other tenants and rejec
  db.prepare("UPDATE sa_people SET updated_at='stale' WHERE id='p'").run();
  assert.equal(run().conflict,true);
  db.prepare("UPDATE sa_people SET updated_at=? WHERE id='p'").run(now);
+ db.exec("UPDATE sa_people SET status='atostogos' WHERE id='p'");
+ assert.equal(run().conflict,true);
+ assert.equal(db.prepare("SELECT count(*) n FROM sa_addresses").get().n,0);
+ assert.equal(db.prepare("SELECT count(*) n FROM sa_activity_log").get().n,0);
+ db.exec("UPDATE sa_people SET status='aktyvus' WHERE id='p'");
  assert.equal(run().conflict,false);
  const updated=JSON.parse(db.prepare("SELECT data_json FROM sa_people WHERE id='p'").get().data_json);
  assert.equal(updated.employeeCode,"005");assert.equal(updated.privateNote,"preserve");
@@ -36,6 +41,8 @@ test("bulk import SQL applies one transaction, preserves other tenants and rejec
  assert.equal(db.prepare("SELECT count(*) n FROM sa_addresses WHERE organization_id='o'").get().n,1);
  assert.equal(db.prepare("SELECT count(*) n FROM sa_schedule_rules WHERE organization_id='o'").get().n,1);
  assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(),[]);
- assert.equal(run().conflict,true);
+ assert.throws(()=>run()); // an old audit ID cannot authorize a second batch
+ assert.equal(run({auditId:"i2"}).conflict,true);
+ assert.equal(db.prepare("SELECT count(*) n FROM sa_activity_log").get().n,1);
  }finally{db.close();}
 });

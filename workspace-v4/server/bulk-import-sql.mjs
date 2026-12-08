@@ -11,13 +11,22 @@ export function importBatch(plan,snapshot,{org,actor,sessionHash,auditId,approve
   guard.push("(SELECT count(*) FROM "+table+" WHERE organization_id=?)=json_array_length(?)","NOT EXISTS(SELECT 1 FROM json_each(?) j WHERE NOT EXISTS(SELECT 1 FROM "+table+" p WHERE p.organization_id=? AND p.id=json_extract(j.value,'$.id') AND p."+revision+"=json_extract(j.value,'$.revision')))");
   args.push(org,baseline,baseline,org);
  }
+ // All eligible people must still be active before the audit authorizes any writes.
+ guard.push("NOT EXISTS(SELECT 1 FROM json_each(?,'$.people') j WHERE NOT EXISTS(SELECT 1 FROM sa_people p WHERE p.organization_id=? AND p.id=json_extract(j.value,'$.id') AND p.updated_at=json_extract(j.value,'$.expectedUpdatedAt') AND p.deleted_at IS NULL AND p.status='aktyvus'))");
+ args.push(packed,org);
+ guard.push("NOT EXISTS(SELECT 1 FROM json_each(?,'$.schedules') j WHERE NOT EXISTS(SELECT 1 FROM sa_people p WHERE p.organization_id=? AND p.id=json_extract(j.value,'$.person_id') AND p.deleted_at IS NULL AND p.status='aktyvus'))");
+ args.push(packed,org);
+ // Digest replay with a fresh audit ID is a no-op. Reusing an audit ID must abort,
+ // even if the snapshot guard fails: an old audit row must never authorize this batch.
+ guard.push("NOT EXISTS(SELECT 1 FROM sa_activity_log l WHERE l.organization_id=? AND l.action='import.master' AND l.subject_type='import' AND l.subject_id=?)");
+ args.push(org,approvedDigest);
  const auth="EXISTS(SELECT 1 FROM ("+accessSQL+") a WHERE a.organizationId=? AND a.userId=? AND a.role='admin')";
  const audited="EXISTS(SELECT 1 FROM sa_activity_log l WHERE l.id=? AND l.organization_id=? AND l.actor_id=? AND l.action='import.master' AND l.subject_type='import' AND l.subject_id=?)",aa=[auditId,org,actor,approvedDigest];
- const audit={kind:"audit",sql:"INSERT INTO sa_activity_log(id,organization_id,actor_id,action,subject_type,subject_id,details_json) SELECT ?,?,?,'import.master','import',?,? WHERE "+auth+" AND "+guard.join(" AND "),args:[...aa,JSON.stringify(plan.counts),sessionHash,org,actor,...args]};
+ const audit={kind:"audit",sql:"INSERT INTO sa_activity_log(id,organization_id,actor_id,action,subject_type,subject_id,details_json) SELECT ?,?,?,'import.master','import',?,? WHERE ("+auth+" AND "+guard.join(" AND ")+") OR EXISTS(SELECT 1 FROM sa_activity_log WHERE id=?)",args:[...aa,JSON.stringify(plan.counts),sessionHash,org,actor,...args,auditId]};
  const people={kind:"people",sql:"UPDATE sa_people SET data_json=json_patch(data_json,json_remove(j.value,'$.id','$.expectedUpdatedAt')),updated_at=CASE WHEN updated_at>=? THEN strftime('%Y-%m-%dT%H:%M:%fZ',updated_at,'+0.001 seconds') ELSE ? END FROM json_each(?,'$.people') j WHERE sa_people.organization_id=? AND sa_people.id=json_extract(j.value,'$.id') AND sa_people.updated_at=json_extract(j.value,'$.expectedUpdatedAt') AND sa_people.deleted_at IS NULL AND sa_people.status='aktyvus' AND "+audited,args:[now,now,packed,org,...aa]};
  const addresses={kind:"addresses",sql:"INSERT INTO sa_addresses(id,organization_id,data_json,status,updated_at,archived_at,deleted_at) SELECT json_extract(j.value,'$.id'),?,json_remove(j.value,'$.id','$.status','$.updatedAt'),json_extract(j.value,'$.status'),?,NULL,NULL FROM json_each(?,'$.addresses') j WHERE "+audited,args:[org,now,packed,...aa]};
  const schedules={kind:"schedules",sql:"INSERT INTO sa_schedule_rules(id,organization_id,address_id,person_id,recurrence,service_types,stair_days,yard_days,single_date,start_date,start_time,travel_mode,company_pass,pass_valid_until,notes,active,created_at,updated_at) SELECT json_extract(j.value,'$.id'),?,json_extract(j.value,'$.address_id'),json_extract(j.value,'$.person_id'),'weekly',json_extract(j.value,'$.service_types'),json_extract(j.value,'$.stair_days'),json_extract(j.value,'$.yard_days'),NULL,json_extract(j.value,'$.start_date'),NULL,'self',0,NULL,json_extract(j.value,'$.notes'),1,?,? FROM json_each(?,'$.schedules') j WHERE "+audited,args:[org,now,now,packed,...aa]};
- const assignments={kind:"assignments",sql:"INSERT INTO sa_address_assignments(id,organization_id,address_id,person_id) SELECT DISTINCT json_extract(j.value,'$.assignmentId'),?,json_extract(j.value,'$.address_id'),json_extract(j.value,'$.person_id') FROM json_each(?,'$.schedules') j WHERE "+audited+" ON CONFLICT(organization_id,address_id,person_id) DO NOTHING",args:[org,packed,...aa]};
+ const assignments={kind:"assignments",sql:"INSERT INTO sa_address_assignments(id,organization_id,address_id,person_id) SELECT DISTINCT json_extract(j.value,'$.assignmentId'),?,json_extract(j.value,'$.address_id'),json_extract(j.value,'$.person_id') FROM json_each(?,'$.schedules') j WHERE "+audited,args:[org,packed,...aa]};
  const batch=[audit,people,addresses,schedules,assignments];
  if(batch.some(s=>s.args.some(v=>v===undefined)||(s.sql.match(/\?/g)||[]).length!==s.args.length||s.args.length>100))throw Error("IMPORT_BATCH_INVALID");
  return batch;

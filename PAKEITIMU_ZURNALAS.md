@@ -1,5 +1,7 @@
 ## V4.5.42 · 2026-12-08 · kūrimo šaka, NE LIVE
 
+- Importo sandorio apsauga papildyta išankstiniu aktyvių darbuotojų ir revizijų tikrinimu, manifesto digest pakartojimo blokavimu ir seno audito ID atmetimu. Priskyrimų konfliktai nebeignoruojami. Regresijos testas papildytas; vykdymo rezultatas dar nepatvirtintas. Autorizuotas importo endpoint ir 0019 migracija dar neaktyvuoti.
+
 - STREAM RECOVERY V1.0: po nutrūkimo tikrinamas faktinis HEAD; ankstesni 16 komitų išliko. Pridėtas SQLite masinio importo sandorio regresijos testas (atšaukimas, revizijos, tenant izoliacija, pakartojimo blokavimas). Testas dar nepaleistas; joks naujas diegimas nepradėtas.
 
 - Adresų pasirinkimo režime pridėtas kelių pažymėtų kortelių archyvavimas / šalinimas vienu UI patvirtinimu, naudojant esamus revizijos patikrinimus. Veiksmai nėra vienas atominis sandoris: pirmos nepatvirtintos operacijos metu sustojama, pateikiamas patvirtintų veiksmų skaičius.
