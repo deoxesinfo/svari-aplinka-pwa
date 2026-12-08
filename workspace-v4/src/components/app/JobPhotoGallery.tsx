@@ -29,13 +29,13 @@ async function api(path:string,signal:AbortSignal,body?:FormData|Record<string,u
  }finally{clearTimeout(timer);signal.removeEventListener("abort",abort);}
 }
 export function JobPhotoGallery({jobId,addressId,allowCapture=true,initialTrash=false,showTitle=false}:{jobId:string;addressId:string;allowCapture?:boolean;initialTrash?:boolean;showTitle?:boolean}){
- const ask=useAppConfirm();
  const {session}=useWorkspace();
  if(session.role!=="admin"&&(!["view","edit"].includes(session.permissions.jobs)||!["view","edit"].includes(session.permissions.photos)))return null;
  return <GalleryBody key={session.user.id+":"+session.organization.id+":"+jobId+":"+addressId} jobId={jobId} addressId={addressId} allowCapture={allowCapture} initialTrash={initialTrash} showTitle={showTitle}/>;
 }
 function GalleryBody({jobId,addressId,allowCapture,initialTrash,showTitle}:{jobId:string;addressId:string;allowCapture:boolean;initialTrash:boolean;showTitle:boolean}){
  const {session}=useWorkspace();
+ const ask=useAppConfirm();
  const shareAllowed=useStaffSharing(session.role==="admin");
  const [data,setData]=useState<Gallery|null>(null),[error,setError]=useState(""),[notice,setNotice]=useState(""),[reload,setReload]=useState(0),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[trash,setTrash]=useState(initialTrash),[areaFilter,setAreaFilter]=useState<""|"laiptine"|"teritorija">(""),[selected,setSelected]=useState<Photo|null>(null),[action,setAction]=useState<{photos:Photo[];kind:"trash"|"restore"|"purge"|"empty"}|null>(null);
  const lifecycle=useRef<AbortController|null>(null),lock=useRef(false),lastRefresh=useRef(0);

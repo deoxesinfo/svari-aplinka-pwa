@@ -1,3 +1,9 @@
+## V4.5.41 · 2026-12-08 · TEST kandidatas
+
+- Penki praktiniai pakeitimai viename pakete. Jokios naujos SQL schemos, DC diegimų ar LIVE duomenų trynimo.
+- Alyvos datos/ridos Reset, skelbimo istorijos išvalymas, bendras darbas su R2 nuotraukos zonos metaduomenimis, archyvų galutinis trynimas. Senesni pašalinti įrašai pasiekiami atitinkamuose archyvuose. Esama pranešimų šiukšliadėžė atskira.
+- Praeities grafiko įrašai šalinami tik kartu su konkrečiu darbu; šiandienos ir būsimos grafiko užduotys, bendri objektų planai, aktyvūs įkėlimai ir senieji GPS įrodymai apsaugoti. Tik administratoriaus aiškus veiksmas, jokių automatinių istorinių LIVE trynimų. TEST dar nepatvirtintas.
+
 # Švari Aplinka PWA — pakeitimų žurnalas
 
 > Pradžia: 2026-10-14 (idėja), programavimo pradžia: 2026-10-18.  

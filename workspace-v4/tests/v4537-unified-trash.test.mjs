@@ -56,6 +56,20 @@ test("shared checkbox, original restore and complete central trash entry points"
  const read=p=>readFileSync(new URL(p,import.meta.url),"utf8"),css=read("../src/styles.css"),ui=read("../src/routes/photos-candidate.tsx"),record=read("../src/components/app/RecordTrash.tsx"),gallery=read("../src/components/app/PagedPhotoGallery.tsx"),plan=read("../src/components/app/ObjectPlanGallery.tsx");
  assert.ok(css.includes(".sa-object-photo-grid .sa-gallery-photo-check{left:6px;right:auto"));assert.ok(css.includes("input[type=checkbox]:checked"));assert.ok(css.includes("color-mix(in oklch,var(--border)"));
  for(const name of ["ObjectPlanTrash","InventoryMediaTrash","RecordTrash"])assert.ok(ui.includes("<"+name));
- for(const name of ["RemovedJobs","RemovedCoreRecords","AvatarTrash","ArchivedInventory","RecruitmentTrash","MessagesCandidate trashOnly"])assert.ok(record.includes("<"+name));
+ assert.ok(record.includes("return <AvatarTrash"));assert.ok(record.includes("export function LegacyArchivedRecords"));assert.ok(record.includes("export function RemovedJobs"));assert.ok(!record.includes("<MessagesCandidate trashOnly"));
  assert.ok(gallery.includes("chosen.includes(p.id))&&!p.purgePending"));assert.ok(plan.includes('action:"trash",addressId,id,confirmed:true'));
+});
+
+test("archived and removed jobs can purge past occurrence only; current and future occurrences remain protected",async()=>{
+ const {sql,input}=fixture();try{
+ sql.exec("ALTER TABLE sa_jobs ADD COLUMN archived_at TEXT;ALTER TABLE sa_schedule_occurrences ADD COLUMN work_date TEXT");
+ sql.prepare("UPDATE sa_jobs SET deleted_at=NULL,archived_at=? WHERE organization_id=?").run(now,org);
+ sql.prepare("INSERT INTO sa_schedule_occurrences VALUES(?,?,?)").run(org,job,"2026-12-07");
+ const next={...input,today:"2026-12-07",allowArchive:true};
+ assert.equal((await purgeCoreRecord(next)).status,409);
+ sql.prepare("UPDATE sa_schedule_occurrences SET work_date='2026-12-06' WHERE organization_id=?").run(org);
+ assert.equal((await purgeCoreRecord(next)).status,200);
+ assert.equal(sql.prepare("SELECT count(*) n FROM sa_schedule_occurrences WHERE organization_id=?").get(org).n,0);
+ assert.equal(sql.prepare("SELECT count(*) n FROM sa_jobs WHERE organization_id=?").get(foreign).n,1);
+ }finally{sql.close();}
 });
