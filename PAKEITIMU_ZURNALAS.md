@@ -4,6 +4,11 @@
 > **Atnaujinama po kiekvienos patvirtintos funkcijos ar pataisos.**  
 > Pilna chronologija pateikta programėlėje **Meniu → Pakeitimai** ir versijuojama faile [src/lib/changelog.ts](./src/lib/changelog.ts). GitHub komitai yra techninės istorijos šaltinis.
 
+## SMART FAST RELEASE V1.1 · 2026-12-08 · darbo taisyklės
+
+- MAX TWO OWNER APPROVALS: įprasto paketo vienas MASTER TEST ir vienas MASTER LIVE, be tarpinių atskirų patvirtinimų, naudojant esamą release-stage autorizavimą. LIVE prepare be baseline ir confirmation; baseline grąžina valdiklis. Atsisakyta nereikalingo fallback į atskirus APPROVE / EXECUTE dėl šios užklausos klaidos.
+- Nepalaikomų CRITICAL migracijų atveju sustoti dar prieš pirmą patvirtinimą, nekurti patvirtinimų grandinės. Absoliutus dviejų patvirtinimų limitas nepalaikomoms operacijoms techniškai dar neįdiegtas. Tik dokumentacijos taisyklė, be naujo diegimo ar DB pakeitimo.
+
 ## V4.5.40 · 2026-12-08 · LIVE
 
 - Darbo kortelės automatinis išsaugojimas, faktinės išsaugojimo būsenos, klaidos ir apsauga nuo praradimo; nauji darbai ir būsenų keitimas tvirtinami aiškiai.
