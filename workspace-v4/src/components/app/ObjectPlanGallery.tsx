@@ -45,10 +45,10 @@ function PlanGallery({org,addressId,archived}:{org:string;addressId:string;archi
   catch(e){if(alive.current)setError("Įkelta "+n+" iš "+inputs.length+". "+(e instanceof Error?e.message:"Veiksmas nepatvirtintas."))}
   finally{release();lock.current=false;if(alive.current){setBusy(false);setProgress("");setRev(v=>v+1);window.dispatchEvent(new Event("sa-photos-changed"));}}
  }
- async function remove(id:string|string[]){
-  const ids=Array.isArray(id)?id:[id];if(!ids.length||lock.current||archived||!await ask({title:"Perkelti plano nuotraukas į šiukšliadėžę ("+ids.length+")?",text:"Nuotraukas galėsite atkurti į šio objekto planą.",confirmLabel:"Perkelti"}))return;
+ async function remove(selection:string|string[]){
+  const ids=Array.isArray(selection)?selection:[selection];if(!ids.length||lock.current||archived||!await ask({title:"Perkelti plano nuotraukas į šiukšliadėžę ("+ids.length+")?",text:"Nuotraukas galėsite atkurti į šio objekto planą.",confirmLabel:"Perkelti"}))return;
   if(lock.current||!alive.current)return;lock.current=true;setBusy(true);setError("");const release=holdUpdate();
-  try{for(const photoId of ids){const v=await request(org,endpoint,{action:"trash",addressId,id:photoId,confirmed:true});if(v.id!==photoId)throw Error("Pašalinimas nepatvirtintas");}setShareIds([]);setSelected(undefined);window.dispatchEvent(new Event("sa-photos-changed"));}
+  try{for(const id of ids){const v=await request(org,endpoint,{action:"trash",addressId,id,confirmed:true});if(v.id!==id)throw Error("Pašalinimas nepatvirtintas");}setShareIds([]);setSelected(undefined);window.dispatchEvent(new Event("sa-photos-changed"));}
   catch(e){if(alive.current)setError(e instanceof Error?e.message:"Pašalinimas nepatvirtintas.")}
   finally{release();lock.current=false;if(alive.current){setBusy(false);setRev(v=>v+1)}}
  }
