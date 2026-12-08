@@ -1,6 +1,6 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
-import {CalendarDays,Plus,Trash2} from "lucide-react";
+import {CalendarDays,Plus,Trash2,LoaderCircle,CheckCircle2,AlertCircle} from "lucide-react";
 import {MAX_ENTRANCE_ROWS,nextEntranceNumber,normalizeEntranceDetails} from "@/lib/address-extensions.mjs";
 import {useRouteToast} from "@/lib/route-toast";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -149,38 +149,42 @@ export function JobFormDialog({
     status: "laukia",
     notes: ""
   });
-  const [v, setV] = useState<JobInput>(blank);
-  useEffect(() => {
-    if (open) setV(job ? { ...job } : blank());
+  const [v,setV]=useState<JobInput>(blank);
+  const [saveState,setSaveState]=useState<"saved"|"dirty"|"saving"|"error">("saved");
+  const baseline=useRef(""),revision=useRef(""),initialStatus=useRef<JobInput["status"]>("laukia"),lock=useRef(false);
+  const fingerprint=(x:JobInput)=>JSON.stringify(jobPayload(x));
+  useEffect(()=>{
+    if(open){const next=job?{...job}:blank();setV(next);baseline.current=fingerprint(next);revision.current=job?.updatedAt??"";initialStatus.current=next.status;setSaveState("saved");}
+    // Reset only when opening a different card, not on server refresh during autosave.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, job]);
-  const up = <K extends keyof JobInput>(k: K, val: JobInput[K]) => setV((s) => ({ ...s, [k]: val }));
-
-  const submit = async(e: FormEvent) => {
-    e.preventDefault();
-    if (!v.addressId) return toast.error("Pirmiausia pridėkite aktyvų adresą");
+  },[open,job?.id]);
+  const dirty=fingerprint(v)!==baseline.current;
+  const up=<K extends keyof JobInput>(k:K,val:JobInput[K])=>{setV(prev=>({...prev,[k]:val}));setSaveState("dirty");};
+  const save=async(manual:boolean)=>{
+    if(!open||lock.current||busy||(!manual&&(!job||!dirty||v.status!==initialStatus.current||saveState==="error")))return;
+    if(job&&!dirty){setSaveState("saved");return;}
     const location=addresses.find(a=>a.id===v.addressId);
-    if (!isAvailableJobAddress(location)) return toast.error("Pasirinktas adresas pašalintas arba archyvuotas. Pridėkite aktyvų adresą.");
-    if (!v.date) return toast.error("Pasirinkite datą");
-    if(location?.gpsProtectionEnabled&&!hasConfirmedPin(location)){
-      return toast.error("GPS darbui reikia patvirtintos tikslios objekto vietos");
-    }
-    const instructions = v.instructions.trim() || addresses.find((a) => a.id === v.addressId)?.instructions || "";
-    const savedJob={...v,instructions};
-    if(busy)return;
-    try{const data=jobPayload(savedJob);const result=await mutate("jobs",job?{action:"update",id:job.id,expectedUpdatedAt:job.updatedAt,data}:{action:"create",data});
-      toast.success(job?"Darbas išsaugotas":"Darbas sukurtas");onSaved?.(result.item);onOpenChange(false);
-    }catch(e){toast.error(e instanceof Error&&e.message==="JOB_GPS_PROOF_REQUIRED"?"GPS patvirtinimas dar negautas.":"Darbo išsaugojimas nepatvirtintas. Patikrinkite duomenis.");}
+    if(!v.addressId||!isAvailableJobAddress(location)||!v.date||location?.gpsProtectionEnabled&&!hasConfirmedPin(location)){if(manual)toast.error("Patikrinkite aktyvų adresą, datą ir GPS vietą.");return;}
+    const savedJob={...v,instructions:v.instructions.trim()||location?.instructions||""};
+    lock.current=true;setSaveState("saving");
+    try{const data=jobPayload(savedJob),result=await mutate("jobs",job?{action:"update",id:job.id,expectedUpdatedAt:revision.current,data}:{action:"create",data});
+      if(job){revision.current=result.item.updatedAt;baseline.current=fingerprint(v);initialStatus.current=v.status;setSaveState("saved");}
+      else{setSaveState("saved");toast.success("Darbas sukurtas");onSaved?.(result.item);onOpenChange(false);}
+    }catch{setSaveState("error");toast.error("Darbo išsaugojimas nepatvirtintas. Patikrinkite duomenis prieš kartodami.");}
+    finally{lock.current=false;}
   };
+  useEffect(()=>{if(!open||!job||!dirty||busy||saveState==="saving"||saveState==="error"||v.status!==initialStatus.current)return;const timer=setTimeout(()=>void save(false),700);return()=>clearTimeout(timer);},[open,job?.id,v,busy,saveState]);
+  const submit=(e:FormEvent)=>{e.preventDefault();void save(true);};
+  const close=()=>{if(!busy&&!lock.current){if(job&&dirty&&saveState!=="error"){toast.info("Pirmiausia išsaugokite pakeitimus.");return;}onOpenChange(false);}};
 
   return (
-    <Dialog open={open} onOpenChange={o=>{if(!busy)onOpenChange(o);}}>
+    <Dialog open={open} onOpenChange={o=>{if(o)onOpenChange(true);else close();}}>
       <DialogContent className="sa-job-dialog max-h-[90dvh] min-w-0 overflow-x-hidden overflow-y-auto overscroll-x-none px-4 py-6 sm:px-6">
         <DialogHeader className="min-w-0">
           <DialogTitle>{job ? "Redaguoti darbą" : "Naujas darbas"}</DialogTitle>
           <DialogDescription>Neužbaigti darbai automatiškai perkeliami į šiandieną.</DialogDescription>
         </DialogHeader>
-        <form onSubmit={submit} className="grid min-w-0 w-full max-w-full grid-cols-1 gap-4">
+        <form onSubmit={submit} className="grid min-w-0 w-full max-w-full grid-cols-1 gap-4"><fieldset disabled={saveState==="saving"} className="contents">
           <Field label="Adresas">
             <select className={inputCls} value={v.addressId} required onChange={(e) => up("addressId", e.target.value)}>
               {availableAddresses.length === 0 && <option value="">Nėra aktyvių adresų</option>}
@@ -200,7 +204,7 @@ export function JobFormDialog({
               </select>
             </Field>
             <Field label="Valymo darbuotojas">
-              <select className={inputCls} value={v.assignedPersonId??""} onChange={e=>{const p=workerChoices.find(x=>x.id===e.target.value);setV(prev=>({...prev,assignedPersonId:p?.id,worker:p?.name??""}));}}>
+              <select className={inputCls} value={v.assignedPersonId??""} onChange={e=>{const p=workerChoices.find(x=>x.id===e.target.value);setV(prev=>({...prev,assignedPersonId:p?.id,worker:p?.name??""}));setSaveState("dirty");}}>
                 <option value="">Nepriskirtas</option>
                 {workerChoices.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
               </select>
@@ -228,9 +232,9 @@ export function JobFormDialog({
             <textarea className={textareaCls} value={v.instructions} onChange={(e) => up("instructions", e.target.value)} />
           </Field>
           <Field label="Pastabos"><textarea className={textareaCls} value={v.notes} onChange={(e) => up("notes", e.target.value)} /></Field>
-          <DialogFooter className="mt-3 border-t pt-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:gap-3">
-            <Button type="button" variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>Atšaukti</Button>
-            <Button type="submit" disabled={busy||availableAddresses.length===0}>Išsaugoti</Button>
+          </fieldset><DialogFooter className="mt-3 border-t pt-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:gap-3">
+            <Button type="button" variant="outline" disabled={busy||saveState==="saving"} onClick={close}>{job?"Uždaryti":"Atšaukti"}</Button>
+            <Button type="submit" aria-live="polite" variant={saveState==="error"?"destructive":"default"} className={job&&!dirty&&saveState==="saved"?"bg-primary/10 text-primary hover:bg-primary/10":undefined} disabled={busy||saveState==="saving"||availableAddresses.length===0||!!job&&!dirty}>{saveState==="saving"?<><LoaderCircle className="animate-spin"/> Išsaugoma…</>:saveState==="error"?<><AlertCircle/> Nepatvirtinta – patikrinti prieš kartojant</>:job&&!dirty?<><CheckCircle2/> Visi pakeitimai išsaugoti</>:job?<>{v.status!==initialStatus.current?"Išsaugoti būseną":"Neišsaugoti pakeitimai"}</>:"Išsaugoti"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

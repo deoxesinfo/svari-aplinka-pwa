@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowLeft, Camera, CheckCircle2, Clock3, MapPin, MessageSquare,
-  Pencil, RotateCcw, Save, ShieldCheck, AlertCircle, Trash2, Star
+  Pencil, RotateCcw, Save, ShieldCheck, AlertCircle, Trash2, Star, LoaderCircle
 } from "lucide-react";
 import {useRouteToast} from "@/lib/route-toast";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -39,6 +39,7 @@ function JobDialogContent({ jobId, onClose }: { jobId: string; onClose: () => vo
   const job = jobs.find(j => j.id === jobId);
   const address = addresses.find(a => a.id === job?.addressId);
   const [draft, setDraft] = useState("");
+  const [noteState,setNoteState]=useState<"saved"|"dirty"|"saving"|"error">("saved"),noteLock=useRef(false);
   const [editOpen, setEditOpen] = useState(false);
   const [finishOpen, setFinishOpen] = useState(false);
 
@@ -57,8 +58,8 @@ function JobDialogContent({ jobId, onClose }: { jobId: string; onClose: () => vo
   const done = job.status === "atlikta";
 
   const save=async()=>{
-    if(busy||!draft.trim())return;
-    try{await mutate("jobs",{action:"comment",id:job.id,expectedUpdatedAt:job.updatedAt,text:draft.trim()});setDraft("");toast.success("Pastaba išsaugota");}catch{toast.error("Pastabos išsaugojimas nepatvirtintas.");}
+    if(busy||noteLock.current||!draft.trim())return;noteLock.current=true;setNoteState("saving");
+    try{await mutate("jobs",{action:"comment",id:job.id,expectedUpdatedAt:job.updatedAt,text:draft.trim()});setDraft("");setNoteState("saved");toast.success("Pastaba išsaugota");}catch{setNoteState("error");toast.error("Pastabos išsaugojimas nepatvirtintas. Prieš kartodami patikrinkite istoriją.");}finally{noteLock.current=false;}
   };
   const inspect=async(inspection:"patikrinta"|"taisyti")=>{if(busy||!done||job.inspection===inspection)return;try{await mutate("jobs",{action:"inspection",id:job.id,expectedUpdatedAt:job.updatedAt,inspection});toast.success(inspection==="patikrinta"?"Darbas patikrintas":"Pažymėta: reikia taisyti");}catch{toast.error("Patikrinimo rezultatas nepatvirtintas.");}};
   const changeStatus=async(status:"laukia"|"atlikta")=>{
@@ -129,8 +130,8 @@ function JobDialogContent({ jobId, onClose }: { jobId: string; onClose: () => vo
           <h3 className="flex items-center gap-2 text-base font-bold"><MessageSquare className="size-5 text-primary" /> Pastabos apie darbą</h3>
           <label className="text-sm font-medium" htmlFor={"note-" + job.id}>Darbo komentaras</label>
           <textarea id={"note-" + job.id} className={textareaCls} rows={4} value={draft}
-            onChange={e => setDraft(e.target.value)} placeholder="Įrašykite, ką reikia atlikti ar patikrinti…" />
-          {!employee&&<Button variant="outline" disabled={busy||!draft.trim()} onClick={save}><Save /> Išsaugoti pastabą</Button>}
+            disabled={noteState==="saving"} onChange={e => {setDraft(e.target.value);setNoteState("dirty");}} placeholder="Įrašykite, ką reikia atlikti ar patikrinti…" />
+          {!employee&&<Button variant="outline" disabled={busy||!draft.trim()||noteState==="saving"} onClick={save}>{noteState==="saving"?<><LoaderCircle className="animate-spin"/> Išsaugoma…</>:noteState==="error"?<><AlertCircle/> Nepatvirtinta</>:<><Save/> Išsaugoti pastabą</>}</Button>}
           {employee&&<p className="text-xs text-muted-foreground">Darbuotojo komentaras išsaugomas kartu užbaigiant darbą.</p>}
           <div className="space-y-2">{[...job.comments].reverse().map(c =>
             <div className="rounded-lg bg-muted p-3 text-sm" key={c.id}>
@@ -179,7 +180,7 @@ function JobDialogContent({ jobId, onClose }: { jobId: string; onClose: () => vo
         Vien lango uždarymas neužbaigia darbo.
       </p>
       <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
-        {!employee?<Button variant="outline" className="min-h-11" disabled={busy} onClick={save}><Save /> Išsaugoti</Button>:<div className="text-xs text-muted-foreground">Nuotrauka → Užbaigti</div>}
+        {!employee?<Button variant="outline" className="min-h-11 whitespace-normal" disabled={busy||!draft.trim()||noteState==="saving"} onClick={save}>{noteState==="saving"?<><LoaderCircle className="animate-spin"/> Išsaugoma…</>:noteState==="error"?<><AlertCircle/> Nepatvirtinta</>:draft.trim()?<><Save/> Neišsaugota pastaba</>:<><CheckCircle2 className="text-primary"/> Visi pakeitimai išsaugoti</>}</Button>:<div className="text-xs text-muted-foreground">Nuotrauka → Užbaigti</div>}
         {done
           ? <Button variant="outline" className="min-h-11" disabled={busy} onClick={()=>void changeStatus("laukia")}>
               <RotateCcw /> Atidaryti iš naujo
