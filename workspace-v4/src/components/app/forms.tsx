@@ -23,12 +23,13 @@ export function AddressFormDialog({
 }: { open: boolean; onOpenChange: (o: boolean) => void; address?: CoreAddress; onSaved?: (a: CoreAddress) => void }) {
  const toast=useRouteToast();
   const {busy,mutate}=useCoreData();
+  const savingLock=useRef(false),[saving,setSaving]=useState(false);const original=useRef<CoreAddress|undefined>(address);
   const [v, setV] = useState<AddressInput>(emptyAddress);
   const [rows,setRows]=useState<NonNullable<Address["entranceDetails"]>>([]),[rowsEdited,setRowsEdited]=useState(false),[showCodes,setShowCodes]=useState(false);
   const [parts,setParts]=useState(()=>splitStreet("")),[city,setCity]=useState(()=>cityFields("Kaunas"));
   useEffect(() => {
-    if (open){const initial=address?{...address}:{...emptyAddress};setV(initial);setRows(initial.entranceDetails??[]);setRowsEdited(false);setShowCodes(false);setParts(splitStreet(initial.street));setCity(cityFields(initial.city));}
-  }, [open, address]);
+    if (open){original.current=address;const initial=address?{...address}:{...emptyAddress};setV(initial);setRows(initial.entranceDetails??[]);setRowsEdited(false);setShowCodes(false);setParts(splitStreet(initial.street));setCity(cityFields(initial.city));}
+  }, [open, address?.id]);
   const up = <K extends keyof AddressInput>(k: K, val: AddressInput[K]) => setV((s) => ({
     ...s,[k]:val,
     ...((k==="street"||k==="city")&&s[k]!==val?{latitude:undefined,longitude:undefined,gpsLocationConfirmed:false,gpsReference:undefined}:{}),
@@ -45,14 +46,14 @@ export function AddressFormDialog({
       territoryVisitsPerWeek: v.type === "laiptine" ? undefined : v.territoryVisitsPerWeek
     };
     if (saved.status === "nebeaptarnaujamas" && !saved.serviceEndedAt) return toast.error("Nurodykite aptarnavimo pabaigos datą");
-    if(busy)return;
-    try{const data=addressPayload(saved);const result=await mutate("addresses",address?{action:"update",id:address.id,expectedUpdatedAt:address.updatedAt,data}:{action:"create",data});
+    if(busy||savingLock.current)return;savingLock.current=true;setSaving(true);
+    try{const data=addressPayload(saved);const result=await mutate("addresses",original.current?{action:"update",id:original.current.id,expectedUpdatedAt:original.current.updatedAt,data}:{action:"create",data});
       toast.success(address?"Adresas išsaugotas":"Adresas sukurtas");onSaved?.(result.item);onOpenChange(false);
-    }catch{toast.error("Adreso išsaugojimas nepatvirtintas. Patikrinkite duomenis.");}
+    }catch{toast.error("Adreso išsaugojimas nepatvirtintas. Patikrinkite duomenis.");}finally{savingLock.current=false;setSaving(false);}
   };
 
   return (
-    <Dialog open={open} onOpenChange={o=>{if(!busy)onOpenChange(o);}}>
+    <Dialog open={open} onOpenChange={o=>{if(!savingLock.current)onOpenChange(o);}}>
       <DialogContent className="sa-address-dialog max-h-[90dvh] w-[calc(100vw-1.25rem)] max-w-lg min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6 sm:p-6">
         <DialogHeader>
           <DialogTitle>{address ? "Redaguoti adresą" : "Naujas adresas"}</DialogTitle>
@@ -131,8 +132,8 @@ export function AddressFormDialog({
           <Field label="Valymo instrukcijos"><textarea className={textareaCls} value={v.instructions} onChange={(e) => up("instructions", e.target.value)} /></Field>
           <Field label="Pastabos"><textarea className={textareaCls} value={v.notes} onChange={(e) => up("notes", e.target.value)} /></Field>
           <DialogFooter className="mt-3 flex flex-col-reverse gap-4 border-t pt-5 pb-[max(1rem,env(safe-area-inset-bottom))] sm:flex-row sm:gap-4 sm:space-x-0 [&>button]:min-h-11">
-            <Button type="button" variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>Atšaukti</Button>
-            <Button type="submit" disabled={busy}>Išsaugoti</Button>
+            <Button type="button" variant="outline" disabled={saving} onClick={() => {if(!savingLock.current)onOpenChange(false)}}>Atšaukti</Button>
+            <Button type="submit" disabled={busy||saving}>{saving?"Saugoma…":busy?"Baigiamas duomenų atnaujinimas…":"Išsaugoti"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -188,7 +189,7 @@ export function JobFormDialog({
   };
   useEffect(()=>{if(!open||!job||!dirty||busy||saveState==="saving"||saveState==="error"||v.status!==initialStatus.current)return;const timer=setTimeout(()=>void save(false),700);return()=>clearTimeout(timer);},[open,job?.id,v,busy,saveState]);
   const submit=(e:FormEvent)=>{e.preventDefault();void save(true);};
-  const close=async()=>{if(busy||lock.current)return;if(job&&dirty&&!(await ask({title:"Uždaryti neišsaugojus?",text:"Yra nepatvirtintų pakeitimų.",confirmLabel:"Uždaryti",confirmVariant:"destructive"})))return;if(!lock.current)onOpenChange(false);};
+  const close=async()=>{if(lock.current)return;if(job&&dirty&&!(await ask({title:"Uždaryti neišsaugojus?",text:"Yra nepatvirtintų pakeitimų.",confirmLabel:"Uždaryti",confirmVariant:"destructive"})))return;if(!lock.current)onOpenChange(false);};
 
   return (
     <Dialog open={open} onOpenChange={o=>{if(o)onOpenChange(true);else void close();}}>
@@ -246,7 +247,7 @@ export function JobFormDialog({
           </Field>
           <Field label="Pastabos"><textarea className={textareaCls} value={v.notes} onChange={(e) => up("notes", e.target.value)} /></Field>
           </fieldset><DialogFooter className="mt-3 border-t pt-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:gap-3">
-            <Button type="button" variant="outline" disabled={busy||saveState==="saving"} onClick={close}>{job?"Uždaryti":"Atšaukti"}</Button>
+            <Button type="button" variant="outline" disabled={saveState==="saving"} onClick={close}>{job?"Uždaryti":"Atšaukti"}</Button>
             <Button type="submit" aria-live="polite" variant={saveState==="error"?"destructive":"default"} className={job&&!dirty&&saveState==="saved"?"bg-primary/10 text-primary hover:bg-primary/10":undefined} disabled={busy||saveState==="saving"||availableAddresses.length===0||!!job&&!dirty}>{saveState==="saving"?<><LoaderCircle className="animate-spin"/> Išsaugoma…</>:saveState==="error"?<><AlertCircle/> Nepatvirtinta – patikrinti prieš kartojant</>:job&&!dirty?<><CheckCircle2/> Visi pakeitimai išsaugoti</>:job?<>{v.status!==initialStatus.current?"Išsaugoti būseną":"Neišsaugoti pakeitimai"}</>:"Išsaugoti"}</Button>
           </DialogFooter>
         </form>

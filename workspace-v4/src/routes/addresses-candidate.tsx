@@ -24,7 +24,7 @@ function Addresses(){
  const {session}=useWorkspace(),scope=session.organization.id+":"+session.user.id;
  const restore=remembered?.scope===scope?remembered:null;
  const toast=useRouteToast();
- const {data:{addresses,jobs},busy,mutate}=useCoreData();
+ const {data:{addresses,jobs},busy,foregroundBusy,mutate}=useCoreData();
  const [term,setTerm]=useState(restore?.term??"");
  const [priorityOnly,setPriorityOnly]=useState(restore?.priority??false);
  const [archived,setArchived]=useState(restore?.archived??false);
@@ -103,18 +103,18 @@ function Addresses(){
   <Pagination total={filtered.length} page={w.page} size={size} onPage={p=>{setPage(p);window.scrollTo(0,0)}}/>
   {archived&&<LegacyArchivedRecords kind="addresses"/>}
   <AddressFormDialog open={open} onOpenChange={setOpen} address={edit}/>
-  <WorkAssignmentDialog address={assignTo} open={Boolean(assignTo)} onOpenChange={v=>!busy&&!v&&setAssignTo(null)}/>
-  <Confirm open={Boolean(archiveConfirm)} onOpenChange={v=>!busy&&!v&&setArchiveConfirm(null)}
+  <WorkAssignmentDialog address={assignTo} open={Boolean(assignTo)} onOpenChange={v=>!foregroundBusy&&!v&&setAssignTo(null)}/>
+  <Confirm open={Boolean(archiveConfirm)} onOpenChange={v=>!foregroundBusy&&!v&&setArchiveConfirm(null)}
    title={archiveConfirm?.archivedAt?"Atkurti adresą?":"Archyvuoti adresą?"}
    text={archiveConfirm?.archivedAt
     ?"Atkūrus adresą "+archiveConfirm.street+" bus galima tęsti grafikų generavimą."
     :"Archyvuoti "+(archiveConfirm?.street||"")+"? Naujų darbų generavimas bus sustabdytas, jau sukurti būsimi neatlikti darbai paslėpti. Istorija bei nuotraukos išliks."}
    busy={busy} confirmLabel={archiveConfirm?.archivedAt?"Atkurti":"Archyvuoti"} onConfirm={()=>void submitArchive()}/>
-  <Confirm open={batchRemove.length>0} onOpenChange={v=>!busy&&!batchBusy&&!v&&setBatchRemove([])}
+  <Confirm open={batchRemove.length>0} onOpenChange={v=>!foregroundBusy&&!batchBusy&&!v&&setBatchRemove([])}
    title={archived?"Pašalinti "+batchRemove.length+" archyvuotus adresus?":"Archyvuoti "+batchRemove.length+" adresus?"}
    text={archived?"Objektai ir jų darbai pašalinami iš sąrašų; grafikai sustabdomi, nuotraukos perkeliamos į šiukšliadėžę. Veiksmai vykdomi eilės tvarka, sustojama ties pirmu nepatvirtintu rezultatu. Jau patvirtinti veiksmai neatšaukiami.":"Pasirinkti objektai archyvuojami eilės tvarka. Istorija ir nuotraukos išlieka. Nepavykus vienam veiksmui, likę nevykdomi."}
    busy={busy||batchBusy} confirmLabel={archived?"Pašalinti":"Archyvuoti"} onConfirm={()=>void submitBatchRemove()}/>
-  <Confirm open={Boolean(remove)} onOpenChange={v=>!busy&&!v&&setRemove(null)}
+  <Confirm open={Boolean(remove)} onOpenChange={v=>!foregroundBusy&&!v&&setRemove(null)}
    title={remove?.archivedAt?"Ištrinti adresą visam laikui?":"Archyvuoti adresą?"}
    text={remove?.archivedAt?"Adresas ir jo darbai bus pašalinti iš sąrašų, grafikai sustabdyti. Nuotraukos perkeliamos į nuotraukų šiukšliadėžę. Reikalingi techniniai ryšiai lieka duomenų bazėje; šis adreso pašalinimas neatšaukiamas.":"Adresas bus perkeltas į archyvą. Susijusi istorija išliks."}
    busy={busy} confirmLabel="Ištrinti" onConfirm={()=>void submitDelete()}/>

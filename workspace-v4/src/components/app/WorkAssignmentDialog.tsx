@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {useRouteToast} from "@/lib/route-toast";
 import { BusFront, Save, X } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -15,6 +15,7 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
 }){
  const toast=useRouteToast();
  const {data:{people},busy,mutate}=useCoreData();
+ const savingLock=useRef(false),[saving,setSaving]=useState(false);
  const workers=people.filter(p=>p.role==="darbuotojas"&&p.status==="aktyvus");
  const [draft,setDraft]=useState<AssignmentDraft|null>(null);
  useEffect(()=>{
@@ -39,17 +40,17 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
  const save=async(event:FormEvent)=>{
    event.preventDefault();
    if(!draft||!address)return;
-   if(busy)return;
+   if(busy||savingLock.current)return;savingLock.current=true;setSaving(true);
    try{
      const data={...draft,company_pass:draft.travel_mode==="public"&&draft.company_pass,pass_valid_until:draft.travel_mode==="public"&&draft.company_pass?draft.pass_valid_until:null,notes:draft.notes.trim().slice(0,2000)};
      const result=await mutate("schedules",editRule?{action:"change",operation:"edit",scope:"rule",id:editRule.id,expectedUpdatedAt:editRule.updated_at,confirmed:true,data}:{action:"create",data});
      const count=result.generated;
      toast.success((editRule?"Grafikas atnaujintas.":"Priskyrimas sukurtas.")+" Nauji darbai: "+count+".");
      onOpenChange(false);onSaved?.();
-   }catch(error){toast.error(error instanceof Error&&error.message==="SCHEDULE_OVERLAP"?"Pasirinktas objektas jau turi persidengiantį tos rūšies grafiką.":error instanceof Error&&error.message==="SCHEDULE_HISTORY_PROTECTED"?"Būsimi darbai turi istoriją, nuotraukų arba pavadavimų. Grafikas nepakeistas.":error instanceof Error&&error.message==="SCHEDULE_MONTHLY_ANCHOR_REVIEW"?"Pasirinkite naują mėnesinio grafiko pradžios datą.":error instanceof Error&&error.message==="SCHEDULE_CADENCE_SCHEMA_REQUIRED"?"Nauji periodai dar neaktyvuoti duomenų bazėje.":error instanceof Error?error.message:"Nepavyko išsaugoti priskyrimo");}
+   }catch(error){toast.error(error instanceof Error&&error.message==="SCHEDULE_OVERLAP"?"Pasirinktas objektas jau turi persidengiantį tos rūšies grafiką.":error instanceof Error&&error.message==="SCHEDULE_HISTORY_PROTECTED"?"Būsimi darbai turi istoriją, nuotraukų arba pavadavimų. Grafikas nepakeistas.":error instanceof Error&&error.message==="SCHEDULE_MONTHLY_ANCHOR_REVIEW"?"Pasirinkite naują mėnesinio grafiko pradžios datą.":error instanceof Error&&error.message==="SCHEDULE_CADENCE_SCHEMA_REQUIRED"?"Nauji periodai dar neaktyvuoti duomenų bazėje.":error instanceof Error?error.message:"Nepavyko išsaugoti priskyrimo");}finally{savingLock.current=false;setSaving(false);}
 
  };
- return <Dialog open={open} onOpenChange={busy?()=>{}:onOpenChange}>
+ return <Dialog open={open} onOpenChange={o=>{if(!savingLock.current)onOpenChange(o)}}>
    <DialogContent className="max-h-[90dvh] w-[calc(100vw-1rem)] max-w-xl overflow-y-auto px-4 pb-6 pt-6 sm:p-6">
      <DialogHeader>
        <DialogTitle>{editRule?"Redaguoti grafiką":"Priskirti darbą"}</DialogTitle>
@@ -154,9 +155,9 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
        </p>}
        {editRule&&<p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900">Visas grafikas keičiamas nuo rytojaus. Ankstesni ir šiandienos darbai išsaugomi; būsimi nepakeisti darbai archyvuojami ir generuojami iš naujo. Darbai su nuotraukomis, pakeitimais ar pavadavimais blokuos pakeitimą. Paspaudę „Išsaugoti grafiką“ patvirtinsite pakeitimą.</p>}
        <DialogFooter className="mt-3 flex flex-col-reverse gap-4 border-t pt-5 pb-[max(1rem,env(safe-area-inset-bottom))] sm:flex-row sm:gap-4 sm:space-x-0 [&>button]:min-h-11">
-         <Button type="button" variant="outline" disabled={busy} onClick={()=>onOpenChange(false)}>Atšaukti</Button>
-         <Button type="submit" disabled={busy||!workers.length}><Save className="size-4"/>
-           {busy?"Saugoma…":editRule?"Išsaugoti grafiką":"Išsaugoti priskyrimą"}
+         <Button type="button" variant="outline" disabled={saving} onClick={()=>{if(!savingLock.current)onOpenChange(false)}}>Atšaukti</Button>
+         <Button type="submit" disabled={busy||saving||!workers.length}><Save className="size-4"/>
+           {saving?"Saugoma…":busy?"Baigiamas duomenų atnaujinimas…":editRule?"Išsaugoti grafiką":"Išsaugoti priskyrimą"}
          </Button>
        </DialogFooter>
      </form>}

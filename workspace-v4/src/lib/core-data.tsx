@@ -16,7 +16,7 @@ export type CoreJob=Revisioned<Job>&{assignedPersonId?:string;startTime?:string;
 export type CoreSchedule={id:string;address_id:string;person_id:string;recurrence:"once"|"weekly"|"biweekly"|"monthly";service_types:("laiptine"|"teritorija")[];stair_days:number[];yard_days:number[];single_date:string|null;start_date:string;start_time:string|null;travel_mode:"self"|"public"|"company";company_pass:boolean;pass_valid_until:string|null;notes:string;active:boolean;updated_at:string;created_at:string};
 type Data={people:CorePerson[];addresses:CoreAddress[];jobs:CoreJob[];recruitmentLinks:RecruitmentLink[];schedules:CoreSchedule[]};
 type Command={action:string;id?:string;expectedUpdatedAt?:string;data?:unknown;[key:string]:unknown};
-type State={data:Data;busy:boolean;refresh:()=>void;mutate:(kind:string,command:Command)=>Promise<any>;fillSchedules:(today:string,offset?:number)=>Promise<{processed:number;generated:number;remaining:number;nextOffset:number|null}>};
+type State={data:Data;busy:boolean;foregroundBusy:boolean;refresh:()=>void;mutate:(kind:string,command:Command)=>Promise<any>;fillSchedules:(today:string,offset?:number)=>Promise<{processed:number;generated:number;remaining:number;nextOffset:number|null}>};
 type ProviderState=Omit<State,"data">&{data:Data|null;error:string;retry:()=>void;refreshIfStale:()=>void};
 const Ctx=createContext<ProviderState|null>(null);
 export function useCoreData():State{const ctx=useContext(Ctx);if(!ctx?.data)throw Error("CORE_DATA_REQUIRED");return {...ctx,data:ctx.data};}
@@ -58,9 +58,13 @@ export function CoreDataProvider({children}:{children:ReactNode}){
 }
 function AdminCoreDataProvider({children}:{children:ReactNode}){
  const {session}=useWorkspace();
- const [data,setData]=useState<Data|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(""),[retry,setRetry]=useState(0);
+ const [data,setData]=useState<Data|null>(null),[busy,setBusy]=useState(false),[foregroundBusy,setForegroundBusy]=useState(false),[error,setError]=useState(""),[retry,setRetry]=useState(0);
  const epoch=useRef(0),lock=useRef(false),controller=useRef<AbortController|null>(null),loadedAt=useRef(0);
  const autoKey=useRef(""),autoRunning=useRef(false),lastWake=useRef(0),[tick,setTick]=useState(0);
+ const lastInteraction=useRef(Date.now()),autoDone=useRef(new Set<string>()),autoDay=useRef("");
+ const editing=()=>Boolean(document.querySelector('[role="dialog"],[role="alertdialog"],[aria-modal="true"],[data-sa-editing="true"]'))||Boolean(document.activeElement?.matches("input,textarea,select,[contenteditable=true]"));
+ const pauseAuto=()=>document.visibilityState!=="visible"||editing()||Date.now()-lastInteraction.current<15000||pendingPhotos()>0;
+ useEffect(()=>{const mark=()=>{lastInteraction.current=Date.now();};document.addEventListener("pointerdown",mark,true);document.addEventListener("keydown",mark,true);document.addEventListener("input",mark,true);return()=>{document.removeEventListener("pointerdown",mark,true);document.removeEventListener("keydown",mark,true);document.removeEventListener("input",mark,true);};},[]);
  useEffect(()=>{
   const current=++epoch.current,c=new AbortController();controller.current=c;lock.current=true;setBusy(true);setError("");
   void readAll(c.signal).then(d=>{if(current===epoch.current&&!c.signal.aborted){loadedAt.current=Date.now();setData(d);}}).catch(()=>{if(current===epoch.current&&!c.signal.aborted){setData(null);setError("Nepavyko įkelti duomenų. Atnaujinkite.");}}).finally(()=>{if(current===epoch.current){lock.current=false;setBusy(false);}});
@@ -68,7 +72,7 @@ function AdminCoreDataProvider({children}:{children:ReactNode}){
  },[session.organization.id,session.user.id,retry]);
  async function mutate(kind:string,command:Command){
   if(lock.current||pendingPhotos()||!data||!Object.hasOwn(writePath,kind))throw Error("CORE_BUSY");
-  const current=epoch.current,c=new AbortController();controller.current=c;lock.current=true;setBusy(true);
+  const current=epoch.current,c=new AbortController();controller.current=c;lock.current=true;setBusy(true);setForegroundBusy(true);
   const release=holdUpdate();let acknowledged=false;
   try{
    const result=confirmMutation(kind,command,await api("/api/workspace/"+writePath[kind],c.signal,command));acknowledged=true;
@@ -78,24 +82,27 @@ function AdminCoreDataProvider({children}:{children:ReactNode}){
   }catch(e){
    if(current===epoch.current&&!c.signal.aborted&&!(e instanceof ApiError&&[400,409].includes(e.status)&&e.code!=="CORE_RESPONSE_INVALID")){setData(null);setError(acknowledged?"Pakeitimas išsaugotas. Atnaujinkite duomenis.":"Įrašymo rezultatas nepatvirtintas. Patikrinkite D1 duomenis prieš kartodami veiksmą.");}
    throw e;
-  }finally{release();if(current===epoch.current){lock.current=false;setBusy(false);}}
+  }finally{release();if(current===epoch.current){lock.current=false;setBusy(false);setForegroundBusy(false);}}
  }
- async function fillSchedules(today:string,offset=0){
+ async function fillSchedules(today:string,offset=0,automatic=false){
   if(lock.current||!data||!Number.isInteger(offset)||offset<0)throw Error("CORE_BUSY");
-  const commands=fillPlan(data.schedules,data.addresses,data.people,today);const release=holdUpdate();
-  const current=epoch.current,c=new AbortController();controller.current=c;lock.current=true;setBusy(true);
+  const allCommands=fillPlan(data.schedules,data.addresses,data.people,today);if(autoDay.current!==today){autoDone.current.clear();autoDay.current=today;}
+  const keyOf=(c:{id:string;expectedUpdatedAt:string})=>JSON.stringify([c.id,c.expectedUpdatedAt]);
+  const commands=automatic?allCommands.filter(c=>!autoDone.current.has(keyOf(c))):allCommands;const release=holdUpdate();
+  const current=epoch.current,c=new AbortController();controller.current=c;lock.current=true;setBusy(true);if(!automatic)setForegroundBusy(true);
   try{
-   const result=await runAllFill(commands.slice(offset),command=>api("/api/workspace/schedules",c.signal,command),c.signal,runFill);
-   const updated=await readAll(c.signal);
-   if(current===epoch.current&&!c.signal.aborted){loadedAt.current=Date.now();autoKey.current=scheduleFillKey(today,fillPlan(updated.schedules,updated.addresses,updated.people,today));setData(updated);}
+   const result=await runAllFill(commands.slice(offset),command=>api("/api/workspace/schedules",c.signal,command),c.signal,runFill,automatic?pauseAuto:undefined);
+   if(automatic)for(const command of commands.slice(offset,offset+result.processed))autoDone.current.add(keyOf(command));
+   const updated=result.generated>0||!automatic?await readAll(c.signal):data;
+   if(current===epoch.current&&!c.signal.aborted){if(result.generated>0||!automatic){loadedAt.current=Date.now();setData(updated);}if(!result.remaining)autoKey.current=scheduleFillKey(today,fillPlan(updated.schedules,updated.addresses,updated.people,today));}
    return {...result,nextOffset:result.remaining?offset+result.processed:null};
   }catch(e){if(current===epoch.current&&!c.signal.aborted){setData(null);autoKey.current="";setError("Grafikų papildymas nevisiškai patvirtintas. Dalis darbų galėjo būti sukurta. Atnaujinkite duomenis; pakartojus esami darbai nedubliuojami.");}throw e;}
-  finally{release();if(current===epoch.current){lock.current=false;setBusy(false);}}
+  finally{release();if(current===epoch.current){lock.current=false;setBusy(false);setForegroundBusy(false);}}
  }
  const retryLoad=()=>{if(!lock.current&&!pendingPhotos()&&!updateHeld()){lock.current=true;setRetry(n=>n+1);}};
  // A foreground admin session maintains rolling schedules; no new background services.
  useEffect(()=>{const wake=()=>{if(document.visibilityState!=="visible")return;if(Date.now()-lastWake.current>=60000&&!lock.current&&!updateHeld()&&!pendingPhotos()&&!document.querySelector('[role="dialog"],[aria-modal="true"],[data-sa-editing="true"]')&&!document.activeElement?.matches("input,textarea,select,[contenteditable=true]")){lastWake.current=Date.now();if(!loadedAt.current||Date.now()-loadedAt.current>=15000)retryLoad();}setTick(n=>n+1);};const timer=setInterval(()=>{if(document.visibilityState==="visible"){if(!loadedAt.current)wake();else setTick(n=>n+1);}},30000);window.addEventListener("focus",wake);document.addEventListener("visibilitychange",wake);return()=>{clearInterval(timer);window.removeEventListener("focus",wake);document.removeEventListener("visibilitychange",wake);};},[]);
- useEffect(()=>{if(!data||busy||lock.current||autoRunning.current||updateHeld()||document.visibilityState!=="visible"||document.querySelector('[role="dialog"],[aria-modal="true"]'))return;const today=todayISO(),commands=fillPlan(data.schedules,data.addresses,data.people,today),key=scheduleFillKey(today,commands);if(autoKey.current===key)return;autoKey.current=key;if(!commands.length)return;autoRunning.current=true;void fillSchedules(today).catch(()=>{/* CoreDataGate reports an unconfirmed result, not a false success. */}).finally(()=>{autoRunning.current=false;});},[data,busy,tick]);
+ useEffect(()=>{if(!data||busy||lock.current||autoRunning.current||updateHeld()||pauseAuto())return;const today=todayISO(),commands=fillPlan(data.schedules,data.addresses,data.people,today),key=scheduleFillKey(today,commands);if(autoKey.current===key)return;if(!commands.length){autoKey.current=key;return;}autoRunning.current=true;void fillSchedules(today,0,true).catch(()=>{/* CoreDataGate reports an unconfirmed result, not a false success. */}).finally(()=>{autoRunning.current=false;});},[data,busy,tick]);
  const refreshIfStale=()=>{if(!updateHeld()&&shouldRefreshCore(loadedAt.current,Date.now(),lock.current,!!data))retryLoad();};
- return <Ctx.Provider value={{data,busy,refresh:retryLoad,mutate,fillSchedules,error,retry:retryLoad,refreshIfStale}}>{children}</Ctx.Provider>;
+ return <Ctx.Provider value={{data,busy,foregroundBusy,refresh:retryLoad,mutate,fillSchedules,error,retry:retryLoad,refreshIfStale}}>{children}</Ctx.Provider>;
 }

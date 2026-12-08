@@ -8,11 +8,12 @@ export function fillPlan(schedules,addresses,people,today){
   return ["weekly","biweekly","monthly"].includes(r.recurrence)||r.recurrence==="once"&&r.single_date>=today;
  }).map(r=>({action:"fill",id:r.id,expectedUpdatedAt:r.updated_at}));
 }
-export async function runFill(commands,send,signal,max=20){
+export async function runFill(commands,send,signal,max=20,shouldPause=()=>false){
  if(!Array.isArray(commands)||!Number.isInteger(max)||max<1||max>20)throw Error("FILL_STATE_INVALID");
  let processed=0,generated=0;
  for(const command of commands.slice(0,max)){
   if(signal.aborted)throw Error("FILL_INTERRUPTED");
+  if(shouldPause())break;
   const result=await send(command);
   if(result?.ok!==true||result.schedule?.id!==command.id||!Number.isSafeInteger(result.generated)||result.generated<0||result.generated>56)throw Error("FILL_UNCONFIRMED");
   generated+=result.generated;processed++;
