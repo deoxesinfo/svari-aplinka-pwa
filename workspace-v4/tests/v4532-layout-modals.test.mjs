@@ -19,7 +19,7 @@ test("shared confirmation keeps destructive safeguards and replaces native confi
  const a=read("components/ui/alert-dialog.tsx"),u=read("components/app/ui-bits.tsx");
  assert.ok(a.includes("rounded-[24px]"));assert.ok(a.includes("sa-confirm-panel"));assert.ok(u.includes("variant:confirmVariant"));assert.ok(u.includes("e.preventDefault();void onConfirm()"));
  for(const p of ["routes/inventory-candidate.tsx","components/app/InventoryGallery.tsx","components/app/AccountManagementCandidate.tsx","components/app/JobPhotoGallery.tsx","components/app/WorkerCompletion.tsx"]){const s=read(p);assert.ok(s.includes("await ask("));assert.ok(!s.includes("window.confirm("));}
- const route=read("routes/inventory-candidate.tsx"),trash=read("components/app/RecordTrash.tsx");assert.ok(route.includes('action:"item_trash"'));assert.ok(!route.includes('action:"item_delete"'));assert.ok(trash.includes('change("item_delete",marked)'));assert.ok(trash.includes('action==="item_delete"?{confirmed:true}:{}'));assert.ok(trash.includes('confirmVariant:action==="item_delete"?"destructive":"default"'));
+ const route=read("routes/inventory-candidate.tsx"),trash=read("components/app/RecordTrash.tsx");const purge=route.match(/async function permanentDelete[^\n]+/)[0];assert.ok(purge.includes('await ask({'));assert.ok(purge.includes('confirmVariant:"destructive"'));assert.ok(purge.includes('action:"item_delete",id:i.id,revision:i.revision,confirmed:true'));assert.ok(!purge.includes('action:"item_trash"'));assert.ok(trash.includes("return <AvatarTrash"));
 });
 test("modal scroll lock holds through nested dialogs and restores last original position",()=>{
  const classes=new Set(),props=new Map(),events=new Map(),listeners=new Map();let changed;let list=[];let restored=[];let frame;
