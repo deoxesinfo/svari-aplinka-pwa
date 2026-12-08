@@ -311,11 +311,11 @@ function PeoplePage(){
         const date=archiving.startedAt&&archiveDate<archiving.startedAt?archiving.startedAt:archiveDate;
         try{await mutate("people",{action:"archive",id:archiving.id,expectedUpdatedAt:archiving.updatedAt,endedAt:date});toast.success("Perkelta į archyvą");setArchiving(null);}catch(error){toast.error(relationMessage(error,"Archyvavimas nepatvirtintas. Patikrinkite duomenis."));}
       }}/>
-    <Confirm open={!!purging} onOpenChange={o=>!busy&&!o&&setPurging(null)} title="Perkelti darbuotoją į šiukšliadėžę?"
-      text="Darbuotojo archyvo įrašas bus paslėptas. Galėsite jį atkurti į archyvą."
-      confirmLabel="Perkelti" busy={busy} onConfirm={async()=>{if(!purging||busy)return;try{await mutate("people",{action:"trash",id:purging.id,expectedUpdatedAt:purging.updatedAt});setPurging(null);toast.success("Darbuotojas perkeltas į šiukšliadėžę.");}catch{toast.error("Pašalinimas nepatvirtintas. Patikrinkite duomenis.");}}}/>
+    <Confirm open={!!purging} onOpenChange={o=>!busy&&!o&&setPurging(null)} title="Ištrinti darbuotoją visam laikui?"
+      text="Profilis ir nuotrauka bus galutinai pašalinti, jeigu nėra saugomų susijusių darbo įrašų. Veiksmo atšaukti negalima."
+      confirmLabel="Ištrinti visam laikui" busy={busy} onConfirm={async()=>{if(!purging||busy)return;try{await mutate("people",{action:"purge",id:purging.id,expectedUpdatedAt:purging.updatedAt,confirmation:"PAŠALINTI"});setPurging(null);toast.success("Darbuotojas ištrintas.");}catch{toast.error("Pašalinimas nepatvirtintas. Patikrinkite duomenis.");}}}/>
     <Confirm open={!!removeLinkId} onOpenChange={o=>!busy&&!o&&setRemoveLinkId(null)} title="Pašalinti skelbimo nuorodą?"
-      text="Nuoroda bus perkelta į šiukšliadėžę, o priminimai sustabdyti. Skelbimo svetainėje niekas nebus ištrinta."
-      busy={busy} onConfirm={async()=>{if(!removeLinkId||busy)return;try{await mutate("recruitmentLinks",{action:"delete",id:removeLinkId});setRemoveLinkId(null);toast.success("Nuoroda pašalinta");}catch{toast.error("Pašalinimas nepatvirtintas.");}}}/>
+      text="Nuoroda ir jos priminimai bus ištrinti iš programėlės. Skelbimo svetainėje niekas nebus ištrinta."
+      busy={busy} onConfirm={async()=>{if(!removeLinkId||busy)return;try{await mutate("recruitmentLinks",{action:"deletePermanent",id:removeLinkId,confirmed:true});setRemoveLinkId(null);toast.success("Nuoroda pašalinta");}catch{toast.error("Pašalinimas nepatvirtintas.");}}}/>
   </div>;
 }

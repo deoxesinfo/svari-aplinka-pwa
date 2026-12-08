@@ -54,8 +54,8 @@ function Addresses(){
  const submitDelete=async()=>{
    const a=remove;if(!a||busy)return;
    try{
-     await mutate("addresses",{action:"delete",id:a.id,expectedUpdatedAt:a.updatedAt});
-     toast.success("Adresas perkeltas į šiukšliadėžę. Susiję duomenys išsaugoti.");
+     await mutate("addresses",a.archivedAt?{action:"purge",id:a.id,expectedUpdatedAt:a.updatedAt,confirmed:true}:{action:"archive",id:a.id,expectedUpdatedAt:a.updatedAt});
+     toast.success(a.archivedAt?"Adresas ištrintas":"Adresas perkeltas į archyvą");
      setRemove(null);
    }catch(e){toast.error(e instanceof Error?e.message:"Tik administratorius gali ištrinti adresą")}
 
@@ -89,8 +89,8 @@ function Addresses(){
     :"Archyvuoti "+(archiveConfirm?.street||"")+"? Naujų darbų generavimas bus sustabdytas, jau sukurti būsimi neatlikti darbai paslėpti. Istorija bei nuotraukos išliks."}
    busy={busy} confirmLabel={archiveConfirm?.archivedAt?"Atkurti":"Archyvuoti"} onConfirm={()=>void submitArchive()}/>
   <Confirm open={Boolean(remove)} onOpenChange={v=>!busy&&!v&&setRemove(null)}
-   title="Ištrinti adresą?"
-   text={"Tik administratoriui. "+(remove?.street||"")+" bus paslėptas be atkūrimo mygtuko; darbų, grafikų ir nuotraukų įrašai išliks. Būsimi darbai sustabdomi. Patvirtinate?"}
+   title={remove?.archivedAt?"Ištrinti adresą visam laikui?":"Archyvuoti adresą?"}
+   text={remove?.archivedAt?"Adresas bus galutinai ištrintas, jeigu nėra susietų darbų, grafikų ar nuotraukų.":"Adresas bus perkeltas į archyvą. Susijusi istorija išliks."}
    busy={busy} confirmLabel="Ištrinti" onConfirm={()=>void submitDelete()}/>
  </div>;
 }

@@ -7,7 +7,7 @@ import {PHOTO_TAG_LABEL} from "@/lib/types";
 import {fmtDateTime} from "@/lib/dates";
 import {clampZoom,panBounds,boundPan,swipeDirection,photoInfo} from "@/lib/photo-viewer-contract.mjs";
 
-export type ViewerPhoto={id:string;jobId:string;addressId:string;tag:keyof typeof PHOTO_TAG_LABEL;createdAt:string;trashedAt:string|null;byteSize:number;thumbByteSize:number;width:number;height:number;mimeType:string;thumbMimeType:string;purgePending?:boolean;displayLabel?:string};
+export type ViewerPhoto={id:string;jobId:string;addressId:string;tag:keyof typeof PHOTO_TAG_LABEL;createdAt:string;trashedAt:string|null;byteSize:number;thumbByteSize:number;width:number;height:number;mimeType:string;thumbMimeType:string;purgePending?:boolean;displayLabel?:string;area?:"laiptine"|"teritorija"};
 type Point={x:number;y:number};
 type Transform={zoom:number;x:number;y:number};
 const initial={zoom:1,x:0,y:0};
