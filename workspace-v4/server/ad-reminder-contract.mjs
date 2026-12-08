@@ -10,6 +10,7 @@ export function validateReminderCommand(c){
  if(c?.action==="unsubscribe"){if(!keys(c,"action,endpoint")||!pushEndpoint(c.endpoint))throw Error("PUSH_INVALID");return c;}
  if(!id(c?.id))throw Error("REMINDER_INVALID");
  if(c.action==="configure"&&keys(c,"action,enabled,id,interval,reserve")&&typeof c.enabled==="boolean"&&int(c.interval,15,10080)&&int(c.reserve,0,60))return c;
+ if(c.action==="clear_history"&&keys(c,"action,confirmed,id")&&c.confirmed===true)return c;
  if(c.action==="confirmed"&&keys(c,"action,id"))return c;
  if(c.action==="snooze"&&keys(c,"action,id,minutes")&&int(c.minutes,1,10080))return c;
  if(c.action==="schedule"&&keys(c,"action,at,id")&&typeof c.at==="string"&&Number.isFinite(Date.parse(c.at))&&new Date(c.at).toISOString()===c.at)return c;
