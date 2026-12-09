@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { JobDetailDialog } from "./JobDetailDialog";
 import { JobFormDialog } from "./forms";
 import { Confirm,Pill,ServiceTypePill } from "./ui-bits";
+import {JobIdentity,JobWorker} from "./SharedRecordPresentation";
 import { Check, Camera, MessageSquare, User, AlertTriangle, ChevronRight, Star, MoreHorizontal, Pencil, Archive, ArchiveRestore, Trash2, ClipboardCheck,ArrowLeftRight,RotateCw,X,Clock3,RefreshCcw } from "lucide-react";
 import {useCoreData,type CoreJob} from "@/lib/core-data";
 import {workDay,isCancelledJob,canActOnDay,undoTarget} from "@/lib/job-day-outcomes.mjs";
@@ -106,10 +107,7 @@ export function JobRow({ job, showDate, inspectionDate,calendarOutcome,calendarT
           </span>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-              <span className={cn("break-words font-semibold text-foreground group-hover:text-primary",done&&"line-through decoration-muted-foreground/50")}>
-                {address?.street??"Adresas ištrintas"}
-              </span>
-              <span className="text-sm text-muted-foreground">{address?.city}</span>
+              <JobIdentity street={address?.street??"Adresas ištrintas"} city={address?.city} done={done}/>
             </div>
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
               <ServiceTypePill type={job.type}/>
@@ -123,7 +121,7 @@ export function JobRow({ job, showDate, inspectionDate,calendarOutcome,calendarT
               {job.archivedAt&&<Pill>{isCancelledJob(job)?"Atšaukta":"Archyvuota"}</Pill>}{calendarOutcome==="missed"&&<Pill tone="danger">Neatlikta</Pill>}
             </div>
             <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-              <span className="inline-flex items-center gap-1"><User className="size-3.5"/>{job.worker||"Nepriskirta"}</span>
+              <JobWorker worker={job.worker}/>
               {job.managerId&&<span className="inline-flex items-center gap-1 text-primary"><User className="size-3.5"/>Vadyba: {people.find(p=>p.id===job.managerId)?.name||"Nežinoma"}</span>}
               <span className="inline-flex items-center gap-1"><Camera className="size-3.5"/>Nuotr. {photoCount===null?"–":photoCount}</span>
               <span className="inline-flex items-center gap-1"><MessageSquare className="size-3.5"/>{job.comments.length}</span>
