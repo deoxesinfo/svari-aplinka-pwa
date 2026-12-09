@@ -17,6 +17,7 @@ import {ReleaseBell,useReleaseNotice} from "@/components/app/ReleaseBell";
 import {useUnreadMessages,UnreadBadge} from "@/components/app/UnreadMessages";
 import {NAV_GROUPS,isAdminNav} from "@/lib/navigation-groups.mjs";
 import {effectiveRouteAccess} from "@/lib/route-permissions.mjs";
+import {routeAudience} from "@/lib/staff-release-contract.mjs";
 
 export const NAV = [
   { to: "/", label: "Apžvalga", icon: LayoutDashboard },
@@ -136,7 +137,7 @@ function AccountShell({ children }: { children: ReactNode }) {
   const path = useRouterState({ select: (r) => r.location.pathname });
   useSAAccess();
   const module=moduleForPath(path);
-  const blocked=isAdminNav(path)&&session.role!=="admin"||Boolean(module && !canView(module))||path.startsWith("/inventorius/")&&session.role!=="admin"&&!(session.privateVehicles===true&&["/inventorius/automobiliai","/inventorius/kuras"].includes(path));
+  const blocked=routeAudience(session,path)==="denied"||Boolean(module && !canView(module));
   const bottomItems=NAV.filter(n => ["/","/kalendorius","/darbai","/adresai","/nuotraukos"].includes(n.to) && canView(moduleForPath(n.to) || "overview") && (session.role==="admin"||staffReadPlan(session,n.to)));
   const mobileItems=bottomItems.length?bottomItems:NAV.filter(n=>n.to==="/paskyra");
   const firstAllowed=SA_MODULES.find(m=>canView(m.key)&&(session.role==="admin"||m.key==="account"||m.key==="messages"||staffReadPlan(session,m.path)));
