@@ -44,6 +44,8 @@ const fields={
     "territoryAccessCode",
     "territoryInstructions",
     "territoryToolsLocation",
+    "waterLocation",
+    "toolLocation",
     "instructions",
     "accessCode",
     "notes",

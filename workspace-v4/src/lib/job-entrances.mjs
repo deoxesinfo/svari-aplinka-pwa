@@ -26,6 +26,6 @@ export function selectedEntranceInfo(address,numbers){
  const available=new Set(entranceNumbersFor(address)),details=new Map((address?.entranceDetails??[]).map(r=>[r.number,r]));
  return [...numbers].sort((a,b)=>a-b).map(number=>{
   const row=available.has(number)?details.get(number):undefined;
-  return {number,available:available.has(number),code:typeof row?.code==="string"?row.code:"",floorCount:Number.isSafeInteger(row?.floorCount)?row.floorCount:null,notes:typeof row?.notes==="string"?row.notes:""};
+  return {number,available:available.has(number),code:typeof row?.code==="string"?row.code:"",floorCount:Number.isSafeInteger(row?.floorCount)?row.floorCount:null,notes:typeof row?.notes==="string"?row.notes:"",...(row?.waterLocation||address?.waterLocation?{waterLocation:row?.waterLocation||address.waterLocation}:{}),...(row?.toolLocation||address?.toolLocation?{toolLocation:row?.toolLocation||address.toolLocation}:{})};
  });
 }

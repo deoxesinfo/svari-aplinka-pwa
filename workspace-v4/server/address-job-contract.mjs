@@ -3,7 +3,7 @@ import {isStairJob,normalizeJobEntrances,sameEntranceSelection} from "../src/lib
 import {normalizeEntranceDetails,normalizePlanPhotoIds,normalizeTerritoryInfo,preserveEntranceInfo} from "../src/lib/address-extensions.mjs";
 import {workDay,dayOutcome,canActOnDay,undoTarget} from "../src/lib/job-day-outcomes.mjs";
 // V4.1 address/job commands. Candidate, never accepts tenant or authentication data from the caller.
-const addressesFields=["street","city","type","entrances","entranceDetails","planPhotoIds","status","isPriority","stairwellVisitsPerWeek","territoryVisitsPerWeek","territoryAreaM2","territoryAccessCode","territoryInstructions","territoryToolsLocation","instructions","accessCode","notes","serviceStartedAt","serviceEndedAt","latitude","longitude","gpsLocationConfirmed","gpsReference","gpsProtectionEnabled"],jobFields=["addressId","type","worker","assignedPersonId","managerId","date","priority","instructions","status","notes","gpsRequired","gpsRadiusMeters","entranceNumbers"];
+const addressesFields=["street","city","type","entrances","entranceDetails","planPhotoIds","status","isPriority","stairwellVisitsPerWeek","territoryVisitsPerWeek","territoryAreaM2","territoryAccessCode","territoryInstructions","territoryToolsLocation","waterLocation","toolLocation","instructions","accessCode","notes","serviceStartedAt","serviceEndedAt","latitude","longitude","gpsLocationConfirmed","gpsReference","gpsProtectionEnabled"],jobFields=["addressId","type","worker","assignedPersonId","managerId","date","priority","instructions","status","notes","gpsRequired","gpsRadiusMeters","entranceNumbers"];
 function obj(v){return v!==null&&typeof v==="object"&&!Array.isArray(v);}
 function day(v){if(typeof v!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;const d=new Date(v+"T00:00:00Z");return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===v;}
 function dateOpt(v){if(v==null||v==="")return undefined;if(!day(v))throw Error("CORE_DATE_INVALID");return v;}
@@ -94,7 +94,7 @@ export function prepareAddress(cmd,addresses,id,now,today){
   a={...addressDraft(cmd.data),id:create?id:previous.id,createdAt:previous?.createdAt??now};
   if(previous?.entranceDetails!==undefined&&cmd.data.entranceDetails===undefined){a.entranceDetails=previous.entranceDetails;a.entrances=previous.entranceDetails.length;}
   if(previous?.entranceDetails!==undefined&&cmd.data.entranceDetails!==undefined)a.entranceDetails=preserveEntranceInfo(previous.entranceDetails,a.entranceDetails);
-  for(const k of ["territoryAreaM2","territoryAccessCode","territoryInstructions","territoryToolsLocation"])if(previous?.[k]!==undefined&&cmd.data[k]===undefined)a[k]=previous[k];
+  for(const k of ["territoryAreaM2","territoryAccessCode","territoryInstructions","territoryToolsLocation","waterLocation","toolLocation"])if(previous?.[k]!==undefined&&cmd.data[k]===undefined)a[k]=previous[k];
   if(previous?.planPhotoIds!==undefined&&cmd.data.planPhotoIds===undefined)a.planPhotoIds=previous.planPhotoIds;
   if(previous?.archivedAt)a={...a,status:"sustabdytas",archivedAt:previous.archivedAt,preArchiveStatus:previous.preArchiveStatus};
  }else if(cmd.action==="archive"){

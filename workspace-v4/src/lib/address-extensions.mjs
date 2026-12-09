@@ -20,7 +20,7 @@ export function nextEntranceNumber(rows){const used=new Set(rows.map(r=>r.number
 function optionalInfo(v,max){if(typeof v!=="string"||v.length>max||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(v))throw Error("ADDRESS_INFO_INVALID");return v.trim();}
 export function normalizeTerritoryInfo(input){const out={};
  if(Object.hasOwn(input,"territoryAreaM2")&&input.territoryAreaM2!==undefined){const v=input.territoryAreaM2;if(v!==null&&(typeof v!=="number"||!Number.isFinite(v)||v<0||v>100000000||Math.abs(v*100-Math.round(v*100))>0.00001))throw Error("ADDRESS_AREA_INVALID");out.territoryAreaM2=v;}
- for(const [k,max] of [["territoryAccessCode",250],["territoryInstructions",8000],["territoryToolsLocation",2000]])if(Object.hasOwn(input,k)&&input[k]!==undefined)out[k]=optionalInfo(input[k],max);
+ for(const [k,max] of [["territoryAccessCode",250],["territoryInstructions",8000],["territoryToolsLocation",2000],["waterLocation",2000],["toolLocation",2000]])if(Object.hasOwn(input,k)&&input[k]!==undefined)out[k]=optionalInfo(input[k],max);
  return out;
 }
 export function preserveEntranceInfo(previous,rows){const byNumber=new Map((previous||[]).map(r=>[r.number,r]));return normalizeEntranceDetails(rows.map(r=>({...byNumber.get(r.number),...r})));}

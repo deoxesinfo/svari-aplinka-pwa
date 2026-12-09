@@ -93,6 +93,8 @@ export interface Address {
   territoryAccessCode?: string;
   territoryInstructions?: string;
   territoryToolsLocation?: string;
+  waterLocation?: string;
+  toolLocation?: string;
   instructions: string;
   accessCode: string;
   notes: string;
