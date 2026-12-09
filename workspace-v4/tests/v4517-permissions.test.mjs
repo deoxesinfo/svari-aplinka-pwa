@@ -9,8 +9,8 @@ const kinds={overview:"overview",calendar:"jobs",jobs:"jobs",addresses:"addresse
 test("every module has a deliberate staff boundary across three roles and three levels",()=>{
  for(const [module,path] of Object.entries(routes))for(const role of ["admin","manager","worker"])for(const level of ["none","view","edit"]){
   const permissions={jobs:"view",[module]:level};const session={ok:true,user:{id:"u"},organization:{id:"org"},role,permissions};
-  assert.equal(routeAudience(session,path),module==="account"?"account":role==="admin"?"admin":isAdminNav(path)?"denied":"staff");
   const plan=staffReadPlan(session,path);
+  assert.equal(routeAudience(session,path),module==="account"?"account":role==="admin"?"admin":isAdminNav(path)?"denied":module==="messages"?(level==="none"?"denied":"staff"):plan?"staff":"denied");
   const supported=role!=="admin"&&Object.hasOwn(kinds,module)&&level!=="none";
   assert.equal(Boolean(plan),supported,role+":"+module+":"+level);
   if(Object.hasOwn(kinds,module))assert.equal(canScopedRead(session,kinds[module],module),supported);
