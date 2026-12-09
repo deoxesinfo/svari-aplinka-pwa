@@ -19,6 +19,7 @@ import {writeCore} from '../workspace-v4/server/write-core.ts';
 import {writeSchedule} from '../workspace-v4/server/write-schedule.ts';
 import {readCorePage} from '../workspace-v4/server/read-core-page.ts';
 import {writeRecruitment} from '../workspace-v4/server/write-recruitment.ts';
+import {adReminders} from '../workspace-v4/server/ad-reminders.ts';
 import {accountAdmin} from '../workspace-v4/server/account-admin.ts';
 import {writeScopedCore} from "../workspace-v4/server/write-scoped-core.ts";
 import {readScopedCore} from '../workspace-v4/server/read-scoped-core.ts';
@@ -365,6 +366,41 @@ check('recruitment links are tenant-scoped, admin-only, HTTPS and audited',async
  assert.ok(f.db.prepare('SELECT id FROM sa_recruitment_links WHERE id=?').get('foreign'));
  assert.equal(f.db.prepare("select count(*) n from sa_activity_log where subject_type='recruitment_link'").get().n,5);
  f.db.exec("UPDATE sa_memberships SET role='worker'");assert.equal((await req(command)).status,403);
+});
+
+check('recruitment deactivation preserves personal reminder owners, settings and history; activation restores only previously enabled accounts',async f=>{
+ const login=await attempt(f);assert.equal(login.status,200);const cookie=login.headers.get('set-cookie').split(';')[0];
+ const req=(data,c=cookie)=>writeRecruitment({request:new Request(origin+'/api/workspace/recruitment',{method:'POST',headers:{origin,'content-type':'application/json',...(c?{cookie:c}:{})},body:JSON.stringify(data)}),env:{...f.env,...envCfg}});
+ const reminder=data=>adReminders({request:new Request(origin+'/api/workspace/ad-reminders',{method:'POST',headers:{origin,'content-type':'application/json',cookie},body:JSON.stringify(data)}),env:{...f.env,...envCfg}});
+ const org=f.db.prepare('SELECT id FROM sa_organizations').get().id,owner=f.db.prepare('SELECT id FROM sa_users').get().id;
+ const makeUser=id=>{f.db.prepare('INSERT INTO sa_users(id,email,display_name) VALUES(?,?,?)').run(id,id+'@example.invalid','Synthetic');f.db.prepare('INSERT INTO sa_memberships(organization_id,user_id,role,active) VALUES(?,?,?,1)').run(org,id,'worker');};
+ makeUser('second');makeUser('paused');makeUser('no-reminder');
+ const add=async title=>{const r=await req({action:'create',data:{title,url:'https://example.invalid/job'}});assert.equal(r.status,201);return (await r.json()).item.id};
+ const id=await add('Lifecycle'),other=await add('Other ad');
+ const old='2020-01-01T10:00:00.000Z',future='2099-01-01T10:00:00.000Z';
+ const insert=(user,link,enabled,due)=>f.db.prepare('INSERT INTO sa_ad_reminders(organization_id,user_id,link_id,interval_minutes,reserve_minutes,enabled,last_updated_at,next_due_at,revision,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)').run(org,user,link,60,5,enabled,old,due,3,old);
+ insert(owner,id,1,old);insert('second',id,1,future);insert('paused',id,0,null);insert(owner,other,1,future);
+ f.db.prepare('INSERT INTO sa_ad_reminder_events(id,organization_id,user_id,link_id,action,created_at) VALUES(?,?,?,?,?,?)').run('history',org,owner,id,'confirmed',old);
+ const state=user=>f.db.prepare('SELECT * FROM sa_ad_reminders WHERE organization_id=? AND user_id=? AND link_id=?').get(org,user,id);
+ const link=()=>JSON.parse(f.db.prepare('SELECT data_json FROM sa_recruitment_links WHERE id=?').get(id).data_json);
+ assert.equal((await req({action:'deactivate',id},'')).status,401);
+ assert.equal((await req({action:'deactivate',id})).status,200);assert.ok(link()._inactiveAt);
+ assert.deepEqual(new Set(link()._inactiveEnabledUsers),new Set([owner,'second']));
+ assert.equal(state(owner).enabled,0);assert.equal(state('second').enabled,0);assert.equal(state('paused').enabled,0);
+ assert.equal(f.db.prepare('SELECT enabled FROM sa_ad_reminders WHERE link_id=?').get(other).enabled,1);
+ assert.equal((await req({action:'deactivate',id})).status,409);
+ assert.equal((await reminder({action:'configure',id,enabled:true,interval:60,reserve:5})).status,409);
+ assert.equal((await reminder({action:'confirmed',id})).status,409);
+ assert.equal(count(f,'sa_ad_reminder_events'),1);assert.equal(state(owner).last_updated_at,old);
+ assert.equal((await req({action:'activate',id})).status,200);assert.equal(link()._inactiveAt,undefined);
+ assert.equal(state(owner).enabled,1);assert.equal(state('second').enabled,1);assert.equal(state('paused').enabled,0);assert.equal(state('no-reminder'),undefined);
+ assert.equal(state(owner).revision,4);assert.ok(Date.parse(state(owner).next_due_at)>Date.now());assert.equal(state('second').next_due_at,future);
+ assert.equal(state(owner).last_updated_at,old);assert.equal(state(owner).interval_minutes,60);assert.equal(count(f,'sa_ad_reminder_events'),1);
+ assert.equal((await req({action:'activate',id})).status,409);
+ f.db.prepare('INSERT INTO sa_organizations(id,name) VALUES(?,?)').run('foreign-org','Other');
+ f.db.prepare('INSERT INTO sa_recruitment_links(id,organization_id,data_json) VALUES(?,?,?)').run('foreign-ad','foreign-org',JSON.stringify({title:'Foreign',url:'https://example.invalid'}));
+ assert.equal((await req({action:'deactivate',id:'foreign-ad'})).status,409);
+ f.db.exec("UPDATE sa_memberships SET role='worker'");assert.equal((await req({action:'deactivate',id})).status,403);
 });
 
 test('core preview gate cannot be used on production or alternate origins',async()=>{
