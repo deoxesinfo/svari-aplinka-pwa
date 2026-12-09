@@ -1,5 +1,5 @@
 import type {ReactNode} from "react";
-import {MapPin,UserRound} from "lucide-react";
+import {MapPin,UserRound,User,Clock3} from "lucide-react";
 import {Pill,ServiceTypePill} from "./ui-bits";
 import {ADDRESS_TYPE_LABEL,PERSON_ROLE_LABEL,PERSON_POSITION_LABEL,type AddressType,type PersonRole,type PersonPosition} from "@/lib/types";
 export type CalendarDisplayMode="diena"|"savaite"|"menuo";
@@ -17,3 +17,10 @@ export function AddressIdentity({street,city,title}:{street:string;city?:string;
  return <div className="min-w-0 flex-1">{title??<p className="break-words text-base font-semibold text-foreground">{street}</p>}{city&&<p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground"><MapPin className="size-4 shrink-0"/><span className="min-w-0 break-words">{city}</span></p>}</div>;
 }
 export function AddressService({type}:{type:string}){return <ServiceTypePill type={type} label={ADDRESS_TYPE_LABEL[type as AddressType]}/>;}
+
+export function JobIdentity({street,city,done=false}:{street?:string;city?:string;done?:boolean}){
+ return <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5"><span className={"break-words font-semibold text-foreground group-hover:text-primary"+(done?" line-through decoration-muted-foreground/50":"")}>{street||"Adresas nepasiekiamas"}</span>{city&&<span className="text-sm text-muted-foreground">{city}</span>}</div>;
+}
+export function JobWorker({worker}:{worker?:string}){return <span className="inline-flex items-center gap-1"><User className="size-3.5"/>{worker||"Nepriskirta"}</span>;}
+export function JobStatusPill({status,overdue=false}:{status:string;overdue?:boolean}){return <Pill tone={status==="atlikta"?"success":overdue?"warning":"neutral"}>{status==="atlikta"?"Atlikta":overdue?"Vėluoja":status==="laukia"?"Laukia":status}</Pill>;}
+export function JobDateLine({date,startTime}:{date?:string;startTime?:string}){return date?<span className="inline-flex items-center gap-1"><Clock3 className="size-3.5"/>{date}{startTime?" · "+startTime:""}</span>:null;}
