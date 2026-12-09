@@ -67,8 +67,9 @@ export function JobRow({ job, showDate, inspectionDate,calendarOutcome,calendarT
     try{await mutate("jobs",{action:job.archivedAt?"restore":"archive",id:job.id,expectedUpdatedAt:job.updatedAt});toast.info(job.archivedAt?"Darbas grąžintas iš archyvo":"Darbas perkeltas į archyvą");setActionsOpen(false);}catch{toast.error("Darbo archyvavimo rezultatas nepatvirtintas.");}
   };
   const confirmDelete=async()=>{
-    if(busy)return;
-    try{await mutate("jobs",job.archivedAt?{action:"purge",id:job.id,expectedUpdatedAt:job.updatedAt,confirmed:true}:{action:"archive",id:job.id,expectedUpdatedAt:job.updatedAt});toast.info(job.archivedAt?"Darbas ištrintas":"Darbas perkeltas į archyvą");setDeleteOpen(false);setActionsOpen(false);}catch{toast.error("Darbo pašalinimas nepatvirtintas.");}
+    if(busy||jobPending(job.id))return;
+    setDeleteOpen(false);setActionsOpen(false);toast.info("Trinama…");
+    try{if(job.archivedAt)await mutate("jobs",{action:"purge",id:job.id,expectedUpdatedAt:job.updatedAt,confirmed:true});else await mutateJobOutcome(job,{action:"archive",id:job.id,expectedUpdatedAt:job.updatedAt});toast.success(job.archivedAt?"Darbas ištrintas":"Darbas perkeltas į archyvą");}catch{toast.error("Darbo pašalinimas nepatvirtintas. Patikrinkite sąrašą.");}
   };
 
   return <>

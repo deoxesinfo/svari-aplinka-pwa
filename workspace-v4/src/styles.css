@@ -305,7 +305,9 @@ main .sa-page-loading{position:absolute;inset:0 0 max(4.5rem,env(safe-area-inset
 /* Shared modal scroll lock; CSS owns the freeze, existing dialog inline styles stay intact. */
 @media screen {
  html.sa-modal-locked{overflow:hidden;overscroll-behavior:none;}
- html.sa-modal-locked body{position:fixed;top:var(--sa-scroll-top,0px);left:var(--sa-scroll-left,0px);width:calc(100% - var(--sa-scroll-gap,0px));max-width:100%;overflow:hidden;overscroll-behavior:none;}
+ html.sa-modal-locked body{overflow:hidden;overscroll-behavior:none;}
+ /* Desktop keeps the existing workspace geometry. Only touch devices need the fixed-body Safari lock. */
+ @media (hover:none) and (pointer:coarse){html.sa-modal-locked body{position:fixed;top:var(--sa-scroll-top,0px);left:var(--sa-scroll-left,0px);width:100%;max-width:100%;overflow:hidden;overscroll-behavior:none;}}
  [role="dialog"],[role="alertdialog"],[data-sa-modal-panel]{overscroll-behavior:contain;}
  .sa-confirm-panel{width:calc(100% - 2rem);max-width:32rem;}
 }

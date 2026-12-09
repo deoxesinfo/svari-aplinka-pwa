@@ -35,7 +35,7 @@ export function JobDetailDialog({ jobId, open, onOpenChange }: Props) {
 
 function JobDialogContent({ jobId, onClose }: { jobId: string; onClose: () => void }) {
  const toast=useRouteToast();
-  const {data:{jobs,addresses,people},busy:coreBusy,foregroundBusy,mutate}=useCoreData();const pending=usePendingPhotos();const busy=coreBusy||pending>0;
+  const {data:{jobs,addresses,people},busy:coreBusy,foregroundBusy,mutate,mutateJobOutcome,jobPending}=useCoreData();const pending=usePendingPhotos();const busy=coreBusy||pending>0;
   const job = jobs.find(j => j.id === jobId);
   const address = addresses.find(a => a.id === job?.addressId);
   const [draft, setDraft] = useState("");
@@ -191,6 +191,6 @@ function JobDialogContent({ jobId, onClose }: { jobId: string; onClose: () => vo
     <Confirm open={deleteOpen} onOpenChange={setDeleteOpen} title={job.archivedAt?"Ištrinti šį darbą visam laikui?":"Archyvuoti šį darbą?"}
       text={job.archivedAt?"Galutinis ištrynimas galimas tik kai nėra saugomų priklausomybių.":"Darbas ir jo istorija bus archyvuoti. Adresas ir kiti darbai išliks."}
       confirmLabel="Taip, pašalinti šį darbą"
-      busy={busy} closeBusy={foregroundBusy||pending>0} onConfirm={async()=>{if(busy)return;try{await mutate("jobs",job.archivedAt?{action:"purge",id:job.id,expectedUpdatedAt:job.updatedAt,confirmed:true}:{action:"archive",id:job.id,expectedUpdatedAt:job.updatedAt});setDeleteOpen(false);toast.info(job.archivedAt?"Darbas ištrintas":"Darbas perkeltas į archyvą");onClose();}catch{toast.error("Darbo pašalinimas nepatvirtintas.");}}} />
+      busy={busy} closeBusy={foregroundBusy||pending>0} onConfirm={async()=>{if(busy||jobPending(job.id))return;setDeleteOpen(false);toast.info("Trinama…");try{if(job.archivedAt)await mutate("jobs",{action:"purge",id:job.id,expectedUpdatedAt:job.updatedAt,confirmed:true});else await mutateJobOutcome(job,{action:"archive",id:job.id,expectedUpdatedAt:job.updatedAt});toast.success(job.archivedAt?"Darbas ištrintas":"Darbas perkeltas į archyvą");onClose();}catch{toast.error("Darbo pašalinimas nepatvirtintas. Patikrinkite sąrašą.");}}} />
   </>;
 }
