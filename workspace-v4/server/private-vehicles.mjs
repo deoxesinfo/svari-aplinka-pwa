@@ -20,7 +20,7 @@ export async function inventoryTarget(actor,id,write=false){
    const own=row.owner_id===user;
    if(write?!(own&&canPrivate):!(own&&canPrivate||role==="admin"&&row.is_private===0))return null;
    // Permission and visibility checked atomically with every read/write. Revocation does not publish private cars.
-   const condition=own?" AND "+grantExists("d.organization_id","d.owner_id"):" AND d.is_private=0";
+   const condition=own&&canPrivate?" AND "+grantExists("d.organization_id","d.owner_id"):" AND d.is_private=0";
    const guard=actorGuard+" AND EXISTS(SELECT 1 FROM "+directory+" d WHERE d.organization_id=? AND d.owner_id=? AND d.vehicle_id=?"+condition+")";
    return {db:ownedDB(db),org:row.owner_id,user,auth:[...auth,org,row.owner_id,id],guard,owned:true,canManage:own&&canPrivate,canToggle:own&&canPrivate,isPrivate:row.is_private===1};
   }

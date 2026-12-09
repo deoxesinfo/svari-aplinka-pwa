@@ -3,6 +3,7 @@ import {sameOriginPost} from "../../server/security/request-origin.ts";
 import {resolveMediaContext} from "./media-environment.mjs";
 import {inventoryActor,inventoryReady} from "./inventory-handler.ts";
 import {inventoryId,inventoryPhotoKey} from "./inventory-contract.mjs";
+import {inventoryTarget,legacyTarget,ownedMediaTrash} from "./private-vehicles.mjs";
 import {limits,verifyImagePair,inspectImage} from "../src/lib/photo-format.mjs";
 const fail=(s:number,code:string)=>json(s,{ok:false,code});
 const digest=async(b:Uint8Array)=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",b))).map(n=>n.toString(16).padStart(2,"0")).join("");
@@ -14,27 +15,38 @@ export async function inventoryMedia(ctx:any){
  if(!["GET","POST"].includes(r.method))return fail(405,"METHOD_NOT_ALLOWED");
  if(r.method==="POST"&&!sameOriginPost(r))return fail(403,"ORIGIN_DENIED");
  try{
- const a=await inventoryActor(ctx);if(!a)return fail(403,"INVENTORY_ACCESS_DENIED");const {db,org,auth,guard}=a,{bucket,mode}=media;
- if(!await inventoryReady(db))return fail(503,"INVENTORY_SCHEMA_NOT_READY");
- const ok=(v:any)=>json(200,{ok:true,organizationId:org,...v});
- const authorized=async()=>{const p=await inventoryActor(ctx);return p?.org===org&&p?.user===a.user;};
- const load=async(itemId:string,id:string)=>db.prepare("SELECT * FROM sa_inventory_media WHERE organization_id=? AND item_id=? AND id=? AND "+guard).bind(org,itemId,id,...auth).first();
- const key=(itemId:string,id:string,v:string)=>inventoryPhotoKey(mode,org,itemId,id,v);
+ const a=await inventoryActor(ctx);if(!a)return fail(403,"INVENTORY_ACCESS_DENIED");
+ if(!await inventoryReady(a.db))return fail(503,"INVENTORY_SCHEMA_NOT_READY");const {bucket,mode}=media,realOrg=a.org;
+ const ok=(v:any)=>json(200,{ok:true,organizationId:realOrg,...v});
+ if(r.method==="GET"&&[...u.searchParams.keys()].join(",")==="trash"&&u.searchParams.get("trash")==="1"){
+  const owned=await ownedMediaTrash(a),legacy=legacyTarget(a);if(!legacy)return ok({items:owned});
+  const q=await legacy.db.prepare("SELECT m.id,m.item_id,m.purpose,m.fuel_id,m.description,m.bytes,m.thumb_bytes,m.width,m.height,m.state,m.is_cover,m.created_at,m.trashed_at,(SELECT i.name FROM sa_inventory_items i WHERE i.organization_id=m.organization_id AND i.id=m.item_id) AS item_name FROM sa_inventory_media m WHERE m.organization_id=? AND m.state IN ('trash','purge_pending') AND "+legacy.guard+" ORDER BY m.trashed_at DESC,m.id LIMIT 1001").bind(legacy.org,...legacy.auth).all();
+  if(q.success!==true||!Array.isArray(q.results)||q.results.length>1000)return fail(503,"MEDIA_UNCONFIRMED");return ok({items:[...q.results,...owned]});
+ }
+ let targetId:string|null=null,p:any=null,c:any=null;
+ if(r.method==="GET")targetId=u.searchParams.get("itemId");
+ else {
+  if(u.search)return fail(400,"MEDIA_QUERY_INVALID");
+  if((r.headers.get("content-type")||"").startsWith("multipart/form-data")){try{p=await readPair(r);targetId=p.m.itemId;}catch{return fail(400,"MEDIA_INVALID");}}
+  else {if(r.headers.get("content-type")?.split(";")[0]!=="application/json")return fail(400,"MEDIA_INVALID");
+   try{c=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await bounded(r,4096)));if(!c||Object.keys(c).sort().join(",")!=="action,confirmed,id,itemId"||!inventoryId(c.itemId)||!inventoryId(c.id)||c.confirmed!==true||!["cover","trash","restore","purge"].includes(c.action))throw Error("INVALID");targetId=c.itemId;}catch{return fail(400,"MEDIA_INVALID");}}
+ }
+ if(!targetId||!inventoryId(targetId))return fail(400,"MEDIA_QUERY_INVALID");const scope=await inventoryTarget(a,targetId,r.method==="POST");if(!scope)return fail(404,"NOT_FOUND");
+ const {db,org,auth,guard}=scope;
+ const authorized=async()=>{const fresh=await inventoryActor(ctx);if(!fresh||fresh.org!==realOrg||fresh.user!==a.user)return false;const current=await inventoryTarget(fresh,targetId,r.method==="POST");return current?.org===org&&current?.owned===scope.owned;};
+ const visibility=scope.canManage?"":" AND state='active'";
+ const load=async(itemId:string,id:string)=>db.prepare("SELECT * FROM sa_inventory_media WHERE organization_id=? AND item_id=? AND id=? AND "+guard+visibility).bind(org,itemId,id,...auth).first();
+ const key=(itemId:string,id:string,v:string)=>inventoryPhotoKey(mode,realOrg,itemId,id,v);
  const readVerified=async(row:any,variant:"full"|"thumb")=>{const obj=await bucket.get(key(row.item_id,row.id,variant));const size=variant==="full"?row.bytes:row.thumb_bytes,sha=variant==="full"?row.full_sha256:row.thumb_sha256;if(!obj||obj.size!==size||obj.httpMetadata?.contentType!=="image/webp"||size>limits[variant])throw Error("MEDIA_UNCONFIRMED");const b=new Uint8Array(await obj.arrayBuffer());if(b.length!==size||await digest(b)!==sha)throw Error("MEDIA_UNCONFIRMED");inspectImage(b,"image/webp",variant);return b;};
  if(r.method==="GET"){
-  if([...u.searchParams.keys()].join(",")==="trash"&&u.searchParams.get("trash")==="1"){
-   const q=await db.prepare("SELECT m.id,m.item_id,m.purpose,m.fuel_id,m.description,m.bytes,m.thumb_bytes,m.width,m.height,m.state,m.is_cover,m.created_at,m.trashed_at,(SELECT i.name FROM sa_inventory_items i WHERE i.organization_id=m.organization_id AND i.id=m.item_id) AS item_name FROM sa_inventory_media m WHERE m.organization_id=? AND m.state IN ('trash','purge_pending') AND "+guard+" ORDER BY m.trashed_at DESC,m.id LIMIT 1001").bind(org,...auth).all();
-   if(q.success!==true||!Array.isArray(q.results)||q.results.length>1000)return fail(503,"MEDIA_UNCONFIRMED");return ok({items:q.results});
-  }
   const item=u.searchParams.get("itemId"),id=u.searchParams.get("id"),variant=u.searchParams.get("variant");if(!inventoryId(item)||new Set(u.searchParams.keys()).size!==[...u.searchParams.keys()].length)return fail(400,"MEDIA_QUERY_INVALID");
-  if(id===null&&variant===null&&[...u.searchParams.keys()].length===1){const q=await db.prepare("SELECT id,item_id,purpose,fuel_id,description,bytes,thumb_bytes,width,height,state,is_cover,created_at,trashed_at FROM sa_inventory_media WHERE organization_id=? AND item_id=? AND "+guard+" ORDER BY is_cover DESC,created_at DESC,id LIMIT 501").bind(org,item,...auth).all();if(q.success!==true||q.results.length>500)return fail(503,"MEDIA_UNCONFIRMED");return ok({items:q.results});}
+  if(id===null&&variant===null&&[...u.searchParams.keys()].length===1){const q=await db.prepare("SELECT id,item_id,purpose,fuel_id,description,bytes,thumb_bytes,width,height,state,is_cover,created_at,trashed_at FROM sa_inventory_media WHERE organization_id=? AND item_id=? AND "+guard+visibility+" ORDER BY is_cover DESC,created_at DESC,id LIMIT 501").bind(org,item,...auth).all();if(q.success!==true||q.results.length>500)return fail(503,"MEDIA_UNCONFIRMED");return ok({items:q.results});}
   if(!inventoryId(id)||!["full","thumb"].includes(variant??"")||[...u.searchParams.keys()].length!==3)return fail(400,"MEDIA_QUERY_INVALID");
   const row=await load(item!,id!);if(!row||!["photo","document","fuel_receipt"].includes(row.purpose)||!["active","trash"].includes(row.state))return fail(404,"NOT_FOUND");const bytes=await readVerified(row,variant as "full"|"thumb");const fresh=await load(item!,id!);if(!fresh||!["active","trash"].includes(fresh.state)||fresh.full_sha256!==row.full_sha256||!await authorized())return fail(404,"NOT_FOUND");
   return new Response(bytes,{headers:{"content-type":"image/webp","cache-control":"private, no-store","x-content-type-options":"nosniff","cross-origin-resource-policy":"same-origin","referrer-policy":"no-referrer","content-security-policy":"default-src 'none'; frame-ancestors 'none'"}});
  }
- if(u.search)return fail(400,"MEDIA_QUERY_INVALID");
- if((r.headers.get("content-type")||"").startsWith("multipart/form-data")){
-  let p;try{p=await readPair(r);}catch{return fail(400,"MEDIA_INVALID");}const {m,full,thumb}=p,now=new Date().toISOString(),sh=await digest(full),th=await digest(thumb);
+ if(p){
+  const {m,full,thumb}=p,now=new Date().toISOString(),sh=await digest(full),th=await digest(thumb);
   // One immutable reservation per upload. An uncertain upload stays pending; never reuse an ID or overwrite an object.
   const reserve=await db.prepare("INSERT INTO sa_inventory_media(organization_id,id,item_id,purpose,fuel_id,description,mime_type,bytes,thumb_bytes,width,height,full_sha256,thumb_sha256,state,created_at) SELECT i.organization_id,?,i.id,?,?,?,'image/webp',?,?,?,?,?,?,'pending',? FROM sa_inventory_items i WHERE i.organization_id=? AND i.id=? AND i.archived_at IS NULL AND (? IS NULL OR EXISTS(SELECT 1 FROM sa_inventory_fuel f WHERE f.organization_id=i.organization_id AND f.vehicle_id=i.id AND f.id=? AND f.deleted_at IS NULL)) AND (SELECT count(*) FROM sa_inventory_media x WHERE x.organization_id=i.organization_id AND x.item_id=i.id)<500 AND "+guard+" RETURNING id").bind(m.id,m.purpose,m.fuelId,m.description,full.length,thumb.length,m.width,m.height,sh,th,now,org,m.itemId,m.fuelId,m.fuelId,...auth).all();
   if(reserve.success!==true||reserve.results?.[0]?.id!==m.id)return fail(409,"MEDIA_CONFLICT");
@@ -43,8 +55,6 @@ export async function inventoryMedia(ctx:any){
   const saved=await db.prepare("UPDATE sa_inventory_media SET state='active' WHERE organization_id=? AND item_id=? AND id=? AND state='pending' AND "+guard+" RETURNING id").bind(org,m.itemId,m.id,...auth).all();
   if(saved.success!==true||saved.results?.[0]?.id!==m.id)throw Error("MEDIA_UNCONFIRMED");return ok({id:m.id});
  }
- if(r.headers.get("content-type")?.split(";")[0]!=="application/json")return fail(400,"MEDIA_INVALID");
- let c;try{c=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await bounded(r,4096)));if(!c||Object.keys(c).sort().join(",")!=="action,confirmed,id,itemId"||!inventoryId(c.itemId)||!inventoryId(c.id)||c.confirmed!==true||!["cover","trash","restore","purge"].includes(c.action))throw Error("INVALID");}catch{return fail(400,"MEDIA_INVALID");}
  const row=await load(c.itemId,c.id);if(!row||!["photo","document","fuel_receipt"].includes(row.purpose))return fail(404,"NOT_FOUND");
  if(c.action==="cover"){
   if(row.state!=="active"||row.purpose!=="photo")return fail(409,"MEDIA_CONFLICT");

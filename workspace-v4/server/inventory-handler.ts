@@ -6,6 +6,8 @@ import {inventoryCommand,inventoryId} from "./inventory-contract.mjs";
 import {resolveMediaContext} from "./media-environment.mjs";
 import {purgeArchivedInventory} from "./inventory-archive-purge.mjs";
 import {vehicleDetailsWithMileageDate} from "./inventory-vehicle-details.mjs";
+import {staffPreviewEnabled,STAFF_ELIGIBILITY_SQL} from "./staff-preview-guard.ts";
+import {vehicleSchemaReady,vehicleGrant,inventoryActorGuard,legacyTarget,inventoryTarget,itemMetadata,ownedInventoryList,ownedReminderTarget,createOwnedVehicle,changeVehiclePrivacy} from "./private-vehicles.mjs";
 const fail=(s:number,code:string)=>json(s,{ok:false,code});
 const guard="EXISTS(SELECT 1 FROM ("+CURRENT_ACCESS_SQL+") a WHERE a.role='admin' AND a.organizationId=? AND a.userId=?)";
 async function body(r:Request){if(r.headers.get("content-type")?.split(";")[0].trim()!=="application/json"||!r.body)throw Error("INVALID");const rd=r.body.getReader(),b=new Uint8Array(16384);let n=0;try{for(;;){const {done,value}=await rd.read();if(done)break;if(n+value.length>b.length){await rd.cancel();throw Error("INVALID");}b.set(value,n);n+=value.length;}return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(b.subarray(0,n)));}finally{rd.releaseLock();}}
@@ -13,8 +15,13 @@ export async function inventoryActor(ctx:any){
  const token=cookieValue(ctx.request);if(!token)return null;
  const hash=await sha256(token),db=ctx.env.SA_DB;
  const a=await db.prepare(CURRENT_ACCESS_SQL).bind(hash).first();
- if(a?.role!=="admin"||!inventoryId(a.organizationId)||!inventoryId(a.userId))return null;
- return {db,org:a.organizationId,user:a.userId,auth:[hash,a.organizationId,a.userId],guard};
+ if(!a||!["admin","worker","manager"].includes(a.role)||!inventoryId(a.organizationId)||!inventoryId(a.userId))return null;
+ const ready=await vehicleSchemaReady(db),canPrivate=ready&&await vehicleGrant(db,a.organizationId,a.userId);
+ if(a.role!=="admin"){
+  if(!canPrivate||!staffPreviewEnabled(ctx))return null;
+  const eligible=await db.prepare(STAFF_ELIGIBILITY_SQL).bind(hash,a.userId,a.organizationId,a.role).first();if(!eligible?.person_id)return null;
+ }
+ return {db,org:a.organizationId,user:a.userId,role:a.role,auth:[hash,a.organizationId,a.userId],guard,legacyGuard:guard,actorGuard:inventoryActorGuard(CURRENT_ACCESS_SQL,ready),ready,canPrivate};
 }
 export async function inventoryReady(db:any){
  try{const r=await db.prepare("SELECT version FROM sa_inventory_schema WHERE version=1").first();return r?.version===1;}catch{return false;}
@@ -25,29 +32,43 @@ export async function inventory(ctx:any){
  if(r.method==="POST"&&!sameOriginPost(r))return fail(403,"ORIGIN_DENIED");
  try{
  const a=await inventoryActor(ctx);if(!a)return fail(403,"INVENTORY_ACCESS_DENIED");
- const {db,org,user,auth}=a;if(!await inventoryReady(db))return fail(503,"INVENTORY_SCHEMA_NOT_READY");
- const ok=(v:any)=>json(200,{ok:true,organizationId:org,...v});
- const select=async(sql:string,args:any[]=[],cap=1000)=>{const q=await db.prepare(sql).bind(...args,...auth).all();if(q.success!==true||!Array.isArray(q.results)||q.results.length>cap)throw Error("INVENTORY_READ_UNCONFIRMED");return q.results;};
+ const realOrg=a.org,user=a.user;if(!await inventoryReady(a.db))return fail(503,"INVENTORY_SCHEMA_NOT_READY");
+ const ok=(v:any)=>json(200,{ok:true,organizationId:realOrg,...v});
+ const selectFor=(scope:any)=>async(sql:string,args:any[]=[],cap=1000)=>{const q=await scope.db.prepare(sql).bind(...args,...scope.auth).all();if(q.success!==true||!Array.isArray(q.results)||q.results.length>cap)throw Error("INVENTORY_READ_UNCONFIRMED");return q.results;};
  if(r.method==="GET"){
   const item=u.searchParams.get("itemId");if([...u.searchParams.keys()].some(k=>k!=="itemId")||u.searchParams.getAll("itemId").length>1||item!==null&&!inventoryId(item))return fail(400,"INVENTORY_QUERY_INVALID");
   if(item){
+   const scope=await inventoryTarget(a,item,false);if(!scope)return fail(404,"NOT_FOUND");const {org,guard}=scope,select=selectFor(scope);
    const rows=await select("SELECT * FROM sa_inventory_items WHERE organization_id=? AND id=? AND "+guard,[org,item],1);if(!rows.length)return fail(404,"NOT_FOUND");
    const movements=await select("SELECT id,delta_milli,note,created_at FROM sa_inventory_movements WHERE organization_id=? AND item_id=? AND "+guard+" ORDER BY created_at DESC,id DESC LIMIT 100",[org,item]);
    const fuel=await select("SELECT * FROM sa_inventory_fuel WHERE organization_id=? AND vehicle_id=? AND deleted_at IS NULL AND "+guard+" ORDER BY filled_on DESC,id DESC LIMIT 100",[org,item]);
    const assignments=await select("SELECT a.id,a.item_id,a.person_id,a.quantity_milli,a.assigned_at,a.returned_at,a.note,coalesce(json_extract(p.data_json,'$.name'),a.person_name) AS person_name FROM sa_inventory_assignments a LEFT JOIN sa_people p ON p.organization_id=a.organization_id AND p.id=a.person_id WHERE a.organization_id=? AND a.item_id=? AND "+guard+" ORDER BY a.assigned_at DESC LIMIT 100",[org,item]);
    const reminders=await select("SELECT r.*,(SELECT count(*) FROM sa_inventory_deliveries d WHERE d.organization_id=r.organization_id AND d.reminder_id=r.id AND d.revision=r.revision AND d.state='accepted') AS accepted FROM sa_inventory_reminders r WHERE r.organization_id=? AND r.owner_id=? AND r.item_id=? AND "+guard+" ORDER BY r.created_at DESC LIMIT 100",[org,user,item]);
-   return ok({item:rows[0],movements,fuel,assignments,reminders});
+   return ok({item:itemMetadata(rows[0],scope,realOrg),movements,fuel,assignments,reminders});
   }
+  const owned=await ownedInventoryList(a),legacy=legacyTarget(a);
+  if(!legacy)return ok({categories:[],people:[],...owned,privateVehicleAllowed:a.canPrivate});
+  const {org,guard}=legacy,select=selectFor(legacy);
   const categories=await select("SELECT id,kind,name,icon FROM sa_inventory_categories WHERE organization_id=? AND archived_at IS NULL AND "+guard+" ORDER BY name,id LIMIT 1001",[org]);
   const items=await select("SELECT i.*,(SELECT p.id FROM sa_inventory_media p WHERE p.organization_id=i.organization_id AND p.item_id=i.id AND p.purpose=\x27photo\x27 AND p.state=\x27active\x27 ORDER BY p.is_cover DESC,p.created_at DESC,p.id LIMIT 1) AS cover_id FROM sa_inventory_items i WHERE i.organization_id=? AND i.archived_at IS NULL AND "+guard+" ORDER BY name,id LIMIT 1001",[org]);
   const fuel=await select("SELECT f.*,i.name AS vehicle_name FROM sa_inventory_fuel f JOIN sa_inventory_items i ON i.organization_id=f.organization_id AND i.id=f.vehicle_id WHERE f.organization_id=? AND f.deleted_at IS NULL AND "+guard+" ORDER BY f.filled_on DESC,f.id DESC LIMIT 1001",[org]);
   const people=await select("SELECT id,coalesce(json_extract(data_json,'$.name'),id) AS name FROM sa_people WHERE organization_id=? AND deleted_at IS NULL AND status IN('aktyvus','atostogos') AND "+guard+" ORDER BY name LIMIT 1001",[org]);
   const archivedItems=await select("SELECT i.*,(SELECT p.id FROM sa_inventory_media p WHERE p.organization_id=i.organization_id AND p.item_id=i.id AND p.purpose='photo' AND p.state='active' ORDER BY p.is_cover DESC,p.created_at DESC,p.id LIMIT 1) AS cover_id FROM sa_inventory_items i WHERE i.organization_id=? AND i.archived_at IS NOT NULL AND "+guard+" ORDER BY archived_at DESC,id LIMIT 1001",[org]);
-  return ok({categories,items,archivedItems,fuel,people});
+  return ok({categories,items:[...items.map((i:any)=>itemMetadata(i,legacy,realOrg)),...owned.items],archivedItems:[...archivedItems.map((i:any)=>itemMetadata(i,legacy,realOrg)),...owned.archivedItems],fuel:[...fuel,...owned.fuel],people,privateVehicleAllowed:a.canPrivate});
  }
  if(u.search)return fail(400,"INVENTORY_QUERY_INVALID");
  let c;try{c=inventoryCommand(await body(r));}catch{return fail(400,"INVENTORY_INVALID");}
- const now=new Date().toISOString();let sql:string,args:any[];
+ const now=new Date().toISOString();
+ if(c.action==="vehicle_privacy"){const v=await changeVehiclePrivacy(a,c,now);return v.ok?ok({id:c.id}):fail(v.status,v.code);}
+ if(c.action==="item_save"&&c.kind==="vehicle"&&c.revision===0&&a.canPrivate){
+  const v=await createOwnedVehicle(a,c,vehicleDetailsWithMileageDate(c.details,null,now),now);return v.ok?ok({id:c.id}):fail(v.status,v.code);
+ }
+ if(Object.hasOwn(c,"privateVehicle"))return fail(403,"PRIVATE_VEHICLE_PERMISSION_DENIED");
+ const targetId=c.action==="fuel_create"?c.vehicleId:["movement","assignment_create","reminder_create","reminder_update"].includes(c.action)?c.itemId:c.action==="reminder_disable"?await ownedReminderTarget(a,c.id):["item_save","item_archive","item_trash","item_untrash","item_restore","item_delete"].includes(c.action)?c.id:null;
+ const scope=targetId?await inventoryTarget(a,targetId,true):legacyTarget(a);
+ if(!scope)return fail(403,"INVENTORY_ACCESS_DENIED");const {db,org,auth,guard}=scope;
+ if(scope.owned&&(["category_create","movement","assignment_create","assignment_return"].includes(c.action)||c.action==="item_save"&&c.kind!=="vehicle"))return fail(403,"INVENTORY_ACCESS_DENIED");
+ let sql:string,args:any[];
  if(c.action==="category_create"){
   sql="INSERT INTO sa_inventory_categories(organization_id,id,kind,name,icon) SELECT ?,?,?,?,? WHERE "+guard+" RETURNING id";args=[org,c.id,c.kind,c.name,c.icon,...auth];
  }else if(c.action==="item_save"){
@@ -87,7 +108,7 @@ export async function inventory(ctx:any){
  }else if(c.action==="item_restore"){
   sql="UPDATE sa_inventory_items SET archived_at=NULL,updated_at=?,status=?,revision=revision+1 WHERE organization_id=? AND id=? AND revision=? AND archived_at IS NOT NULL AND json_extract(details_json,\x27$._archivePurgePending\x27) IS NULL AND json_type(details_json,'$._trashAt') IS NULL AND "+guard+" RETURNING id";args=[now,c.status,org,c.id,c.revision,...auth];
  }else if(c.action==="item_delete"){
-  const result=await purgeArchivedInventory({db,org,auth,guard,id:c.id,revision:c.revision,media:resolveMediaContext(r,ctx.env),authorize:async()=>{const fresh=await inventoryActor(ctx);return fresh?.org===org&&fresh?.user===user;}});
+  const result=await purgeArchivedInventory({db,org,mediaOrg:realOrg,auth,guard,id:c.id,revision:c.revision,media:resolveMediaContext(r,ctx.env),authorize:async()=>{const fresh=await inventoryActor(ctx);if(!fresh||fresh.org!==realOrg||fresh.user!==user)return false;const target=await inventoryTarget(fresh,c.id,true);return target?.org===org&&target?.owned===scope.owned;}});
   if(!result.ok)return fail(result.status,result.code);
   return ok({id:c.id});
  }else{return fail(400,"INVENTORY_INVALID");}

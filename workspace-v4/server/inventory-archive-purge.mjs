@@ -2,7 +2,7 @@ import {inventoryId,inventoryPhotoKey} from "./inventory-contract.mjs";
 // All dependent rows are scoped to the exact archived item and authenticated organization.
 // The JSON marker survives uncertain R2 operations; restore is blocked until purge finishes.
 // Pending uploads are intentionally not purged while an upload might still write objects.
-export async function purgeArchivedInventory({db,org,auth,guard,id,revision,media,authorize}){
+export async function purgeArchivedInventory({db,org,mediaOrg=org,auth,guard,id,revision,media,authorize}){
  const fail=(status,code)=>({ok:false,status,code});
  const target="organization_id=? AND id=? AND revision=? AND archived_at IS NOT NULL AND "+guard;
  const args=[org,id,revision,...auth];
@@ -27,7 +27,7 @@ export async function purgeArchivedInventory({db,org,auth,guard,id,revision,medi
  if(current.results.length&&(!media||typeof media.bucket?.delete!=="function"||typeof media.bucket?.list!=="function"))return fail(503,"INVENTORY_PURGE_MEDIA_DISABLED");
  if(current.results.length){
   if(!await authorize())return fail(403,"INVENTORY_ACCESS_DENIED");
-  const keys=current.results.flatMap(photo=>["full","thumb"].map(variant=>inventoryPhotoKey(media.mode,org,id,photo.id,variant)));
+  const keys=current.results.flatMap(photo=>["full","thumb"].map(variant=>inventoryPhotoKey(media.mode,mediaOrg,id,photo.id,variant)));
   const prefix=keys[0].split("/").slice(0,4).join("/")+"/";
   // R2 supports a strongly consistent bulk deletion of at most 1000 keys.
   // Never delete arbitrary listed keys: use only exact authorized D1 media IDs.
