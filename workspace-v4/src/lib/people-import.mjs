@@ -9,7 +9,7 @@ export function parsePeopleImport(text){
   const [name,positionTitle]=cells,key=name.toLocaleLowerCase("lt"),title=positionTitle.toLocaleLowerCase("lt");
   if(seen.has(key))throw Error("Sąraše pasikartoja: "+name);
   seen.add(key);
-  const position=title.startsWith("valytoj")?"valytojas":title.startsWith("kiemsarg")?"kiemsargis":title.startsWith("vadybinink")?"vadybininkas":"kita";
+  const position=title.includes("valytoj")&&title.includes("kiemsarg")?"valytojas_kiemsargis":title.startsWith("valytoj")?"valytojas":title.startsWith("kiemsarg")?"kiemsargis":title.startsWith("vadybinink")?"vadybininkas":"kita";
   rows.push({name,positionTitle,position,role:position==="vadybininkas"?"vadybininkas":"darbuotojas",showPersonnelGroup:position!=="kita",status:"aktyvus"});
  }
  if(rows.length>100)throw Error("Vienu importu galima įtraukti iki 100 darbuotojų.");

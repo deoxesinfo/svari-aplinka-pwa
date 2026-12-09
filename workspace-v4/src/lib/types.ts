@@ -12,10 +12,11 @@ export const PERSON_ROLE_LABEL: Record<PersonRole, string> = {
 };
 export type PersonStatus = "aktyvus" | "atostogos" | "nebedirba" | "kandidatas";
 /** Būsima prisijungimo rolė ir profesija saugomos atskirai. */
-export type PersonPosition = "valytojas" | "kiemsargis" | "vadybininkas" | "kita" | "";
+export type PersonPosition = "valytojas" | "kiemsargis" | "valytojas_kiemsargis" | "vadybininkas" | "kita" | "";
 export const PERSON_POSITION_LABEL: Record<Exclude<PersonPosition, "">, string> = {
   valytojas: "Valytojas (-a)",
   kiemsargis: "Kiemsargis (-ė)",
+  valytojas_kiemsargis: "Kiemsargis + valytojas (-a)",
   vadybininkas: "Vadybininkas (-ė)",
   kita: "Kitos pareigos",
 };

@@ -14,7 +14,7 @@ export function validatePersonDraft(input,previous){
  if((role==="kandidatas")!==(status==="kandidatas"))throw Error("PERSON_ROLE_STATUS_INVALID");
  if(input.showPersonnelGroup!==undefined&&typeof input.showPersonnelGroup!=="boolean")throw Error("PERSON_GROUP_INVALID");
  const position=input.position??"";
- if(!["valytojas","kiemsargis","vadybininkas","kita",""].includes(position))throw Error("PERSON_POSITION_INVALID");
+ if(!["valytojas","kiemsargis","valytojas_kiemsargis","vadybininkas","kita",""].includes(position))throw Error("PERSON_POSITION_INVALID");
  const employeeCode=textField(input.employeeCode,12),phone=textField(input.phone,22),positionTitle=textField(input.positionTitle,100);
  if(employeeCode&&!/^[0-9]{1,12}$/.test(employeeCode))throw Error("PERSON_CODE_INVALID");
  if(phone&&(!/^[+()0-9 .-]{6,22}$/.test(phone)||phone.replace(/\D/g,"").length<6))throw Error("PERSON_PHONE_INVALID");

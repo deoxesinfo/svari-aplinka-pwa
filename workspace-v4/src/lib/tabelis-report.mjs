@@ -1,3 +1,4 @@
+import {positionSupports,quantityDiagnostics} from "./tabelis-presentation.mjs";
 import {workDay,activeMisses,nextWorkDay} from "./job-day-outcomes.mjs";
 import {cleaningType,quantityOf} from "./tabelis-snapshot.mjs";
 import {cadenceDates} from "./recurrence-cadence.mjs";
@@ -17,13 +18,13 @@ const unit=(fact,service)=>service==="laiptine"?fact?.stairs:fact?.territory;
 const serviceOf=(t,s)=>t===s||t==="abu";
 const byName=(a,b)=>a.localeCompare(b,"lt");
 export function makeTabelis(source,month,today,service,filters={}){
- const legacy=filters.reportVersion===1,modern=filters.reportVersion===undefined||filters.reportVersion>=3;
+ const legacy=filters.reportVersion===1,modern=filters.reportVersion===undefined||filters.reportVersion>=3,positionFilter=filters.positionFilter===true;
  const days=monthDays(month),from=days[0],to=days.at(-1),inMonth=d=>typeof d==="string"&&d>=from&&d<=to;
  if(!["laiptine","teritorija"].includes(service)||!Array.isArray(source?.jobs)||!Array.isArray(source?.people)||!Array.isArray(source?.addresses)||!Array.isArray(source?.schedules))throw Error("TABELIS_SOURCE_INVALID");
  const people=new Map(source.people.map(p=>[p.id,p])),addresses=new Map(source.addresses.map(a=>[a.id,a])),allPeople=new Map(),allAddresses=new Map(),rowMap=new Map(),planKeys=new Set(),occupied=new Set();
  const personKey=(id,name)=>id||("unresolved:"+(name||"Nepriskirta"));
  const personInfo=(id,name)=>({id:personKey(id,name),name:people.get(id)?.name||name||"Nepriskirta",archived:id?(!people.has(id)||people.get(id).status==="nebedirba"||!!people.get(id).deletedAt):false,unresolved:!id,temporary:!!people.get(id)?.temporaryWorker});
- for(const p of people.values())if(p.role==="darbuotojas"&&!p.deletedAt&&["aktyvus","atostogos"].includes(p.status))allPeople.set(p.id,personInfo(p.id,p.name));
+ for(const p of people.values())if(p.role==="darbuotojas"&&!p.deletedAt&&["aktyvus","atostogos"].includes(p.status)&&(!positionFilter||positionSupports(p,service)))allPeople.set(p.id,personInfo(p.id,p.name));
  function rowFor(id,name,addressId,addressName){
   const p=personInfo(id,name),a=addresses.get(addressId),label=addressName||a?.name||"Nežinomas adresas";
   allPeople.set(p.id,p);allAddresses.set(addressId,label);
@@ -111,7 +112,7 @@ export function makeTabelis(source,month,today,service,filters={}){
   }
  }
  // Include assigned addresses without work in the chosen month for active staff, but not fabricated work.
- if(to>=today)for(const a of addresses.values())if(!a.archivedAt&&!a.deletedAt&&serviceOf(a.type,service))for(const id of a.assignedPersonIds??[]){const p=people.get(id);if(p?.status==="aktyvus")rowFor(id,p.name,a.id,a.name);}
+ if(to>=today)for(const a of addresses.values())if(!a.archivedAt&&!a.deletedAt&&serviceOf(a.type,service))for(const id of a.assignedPersonIds??[]){const p=people.get(id);if(p?.status==="aktyvus"&&(!positionFilter||positionSupports(p,service)))rowFor(id,p.name,a.id,a.name);}
  const rows=[...rowMap.values()].sort((a,b)=>byName(a.person.name,b.person.name)||byName(a.address,b.address));
  const stats={planned:0,done:0,missed:0,pending:0,fulfilled:0,unknown:0,days:0};
  const worked=new Set(),dayTotals=Object.fromEntries(days.map(d=>[d,0]));
@@ -124,7 +125,7 @@ export function makeTabelis(source,month,today,service,filters={}){
  const unlinked=[...new Map(entries.filter(e=>e.personId.startsWith("unresolved:")&&!e.id.startsWith("forecast:")&&(!e.carryover||e.linkTarget)).map(e=>[e.id+":"+ (e.linkTarget||"plan"),{...e,linkTarget:e.linkTarget||"plan"}])).values()];stats.unlinked=new Set(unlinked.map(e=>e.id)).size;
  stats.days=worked.size;stats.percent=stats.planned&&stats.unknown===0?Math.round(stats.fulfilled*100/stats.planned):null;
  const options=[...allPeople.values()].sort((a,b)=>Number(a.archived)-Number(b.archived)||byName(a.name,b.name));
- return {month,service,days,weeks:monthWeeks(days),rows,entries,stats,dayTotals,unlinked,history:historyRows.filter(h=>(!filters.person||h.personId===filters.person||h.fromPersonId===filters.person)&&(!filters.address||h.addressId===filters.address)).sort((a,b)=>b.at.localeCompare(a.at)),people:options,addresses:[...allAddresses].map(([id,name])=>({id,name})).sort((a,b)=>byName(a.name,b.name)),warnings:[...warnings]};
+ return {month,service,days,weeks:monthWeeks(days),rows,entries,stats,diagnostics:quantityDiagnostics(entries),dayTotals,unlinked,history:historyRows.filter(h=>(!filters.person||h.personId===filters.person||h.fromPersonId===filters.person)&&(!filters.address||h.addressId===filters.address)).sort((a,b)=>b.at.localeCompare(a.at)),people:options,addresses:[...allAddresses].map(([id,name])=>({id,name})).sort((a,b)=>byName(a.name,b.name)),warnings:[...warnings]};
 }
 export function cellSummary(events=[]){const done=events.filter(e=>e.status==="done"),missed=events.filter(e=>e.status==="missed"),pending=events.filter(e=>e.status==="pending"),covered=events.filter(e=>e.status==="covered"),transferred=events.filter(e=>e.status==="transferred");const sum=a=>a.some(e=>e.qty===null)?"?":String(a.reduce((n,e)=>n+e.qty,0));const note=(a,k,prefix)=>[...new Set(a.map(e=>e[k]).filter(Boolean))].map(n=>prefix+n.split(" ")[0]).join(", ");return {parts:[...[[done,"done"],[missed,"missed"],[pending,"pending"]].filter(([a])=>a.length).map(([a,status])=>{const label=note(a,"substituteFor","Už: ")||note(a,"substitute","Pav. ");return {status,text:sum(a),...(label?{note:label}:{})}}),...(covered.length?[{status:covered.some(e=>e.substitute)?"pending":"done",text:covered.some(e=>e.early)?"Anks.":"Pav.",...(note(covered,"substitute","")?{note:note(covered,"substitute","")}:{})}]:[]),...(transferred.length?[{status:"pending",text:"Perl.",note:note(transferred,"substitute","")}]:[])],count:events.length};}
 export function summaryRows(rows,days,weeks){

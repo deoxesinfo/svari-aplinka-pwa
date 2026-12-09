@@ -1,3 +1,10 @@
+## V4.5.65 – SMART TABELIS & HISTORY OPTIMIZATION – TEST kandidatas (2026-12-09)
+
+- Pareigų filtrai aktyviems darbuotojams bei tuštiems priskyrimams; jau apskaityti ar realiai suplanuoti darbai nepaslepiami. Kombinuota pareiga valytojas_kiemsargis.
+- Trūkstamų planinių ir faktinių kiekių diagnostika iš esamų tabelio įrašų; esamas patvirtinimo endpoint; prognozės informacija atskirai.
+- Matoma einamoji istorija nuo 2026-12-09 18:03:38 UTC, tik reikšmingi įvykiai; individualus visų mėnesių matomos istorijos išvalymas per esamą audito lentelę. Patvirtintos ataskaitos ir apskaitos įrodymai nepakeisti. Fizinis istorijos trynimas nevykdomas.
+- Subtilus pilkas dienos stulpelio hover, mėlyna šiandienos žyma išlaikyta. 0 migracijų, naujų paslaugų ir LIVE pakeitimų. Rollback V4.5.64 / 721a16d9ede2da4bed4ef774bccd7691ff79986b / e4ec619d-d2ff-413d-b8a2-301571576a04. Praktinė validacija dar reikalinga.
+
 ## V4.5.64 – SMART WORK MANAGEMENT & PROFESSIONAL UX – TEST kandidatas (2026-12-09)
 
 - TEST šakoje: individualūs darbo laiptinių numeriai, validacija pagal adresą, pasirinktas tabelio plano kiekis, saugus priskirto darbo laiptinių informacijos nuskaitymas. Durų kodai imami iš aktualaus adreso; jų nekopijuojame į tabelio faktus ar naujus audito laukus.
