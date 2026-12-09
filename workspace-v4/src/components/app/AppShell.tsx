@@ -16,6 +16,7 @@ import {pendingPhotos} from "@/lib/pwa-update-contract.mjs";
 import {ReleaseBell,useReleaseNotice} from "@/components/app/ReleaseBell";
 import {useUnreadMessages,UnreadBadge} from "@/components/app/UnreadMessages";
 import {NAV_GROUPS,isAdminNav} from "@/lib/navigation-groups.mjs";
+import {effectiveRouteAccess} from "@/lib/route-permissions.mjs";
 
 export const NAV = [
   { to: "/", label: "Apžvalga", icon: LayoutDashboard },
@@ -45,9 +46,9 @@ export const NAV = [
 ] as const;
 
 // Shared by the real sidebar and the non-impersonating permission preview.
-export function visibleNavForSession(session:{role:SARole;permissions:SAPermissionMap;privateVehicles?:boolean},isAllowed?:(module:typeof SA_MODULES[number])=>boolean){
+export function visibleNavForSession(session:{role:SARole;permissions:SAPermissionMap;privateVehicles?:boolean;routePermissions?:{tabelis?: "none"|"view"|"edit"}},isAllowed?:(module:typeof SA_MODULES[number])=>boolean){
  const allowed=new Set(SA_MODULES.filter(m=>(isAllowed?isAllowed(m):session.role==="admin"||m.key==="account"||["view","edit"].includes(session.permissions[m.key]??"none"))&&(session.role==="admin"||m.key==="account"||m.key==="messages"||staffReadPlan(session,m.path))).map(m=>m.path));
- return NAV.filter(n=>isAdminNav(n.to)?session.role==="admin":allowed.has(n.to)||n.to.startsWith("/inventorius/")&&(session.role==="admin"||session.privateVehicles===true&&["/inventorius/automobiliai","/inventorius/kuras"].includes(n.to)));
+ return NAV.filter(n=>n.to==="/tabelis"?effectiveRouteAccess(session,"tabelis")!=="none":isAdminNav(n.to)?session.role==="admin":allowed.has(n.to)||n.to.startsWith("/inventorius/")&&(session.role==="admin"||session.privateVehicles===true&&["/inventorius/automobiliai","/inventorius/kuras"].includes(n.to)));
 }
 
 function useActive() {
