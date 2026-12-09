@@ -1,7 +1,8 @@
 import {StaffSharePermission} from "./StaffSharePermission";
+import {NamedPermissionTemplates,type NamedPermissionTemplate} from "./NamedPermissionTemplates";
 import {PrivateVehiclePermission} from "./PrivateVehiclePermission";
 import {useAppConfirm} from "@/components/app/AppConfirmProvider";
-import { useCallback, useEffect, useState, useRef, type FormEvent } from "react";
+import { useCallback, useEffect, useState, useRef, type FormEvent, type ComponentProps } from "react";
 import { Check, ChevronDown, ChevronUp, MailPlus, RefreshCcw, ShieldCheck, UserRound, Lock, Unlock, Trash2, Copy, ExternalLink, Eye, EyeOff, Pencil } from "lucide-react";
 import {useRouteToast} from "@/lib/route-toast";
 import {LoadingIndicator} from "@/components/app/LoadingIndicator";
@@ -26,7 +27,7 @@ type ManagedAccount = {
 type StaffRole="worker"|"manager";
 type PresetRole=StaffRole|"director";
 type Templates=Partial<Record<StaffRole,SAPermissionMap>>;
-type ApiResponse = {probe?:{algorithm:string;pass:boolean;elapsedMs:number;code:string};ok:boolean;code?:string;accounts?:ManagedAccount[];account?:ManagedAccount;deliveryEnabled?:boolean;manualLinksEnabled?:boolean;livePermissionsEnabled?:boolean;manualLink?:string;expiresAt?:string;templates?:Templates;template?:{role:StaffRole;permissions:SAPermissionMap}};
+type ApiResponse = {namedReady?:boolean;namedTemplates?:NamedPermissionTemplate[];namedTemplate?:NamedPermissionTemplate;deletedId?:string;probe?:{algorithm:string;pass:boolean;elapsedMs:number;code:string};ok:boolean;code?:string;accounts?:ManagedAccount[];account?:ManagedAccount;deliveryEnabled?:boolean;manualLinksEnabled?:boolean;livePermissionsEnabled?:boolean;manualLink?:string;expiresAt?:string;templates?:Templates;template?:{role:StaffRole;permissions:SAPermissionMap}};
 const LEVELS:{value:SAAccess;label:string}[]=[
   {value:"none",label:"Nesuteikta"},
   {value:"view",label:"Skaityti"},
@@ -53,6 +54,7 @@ export function AccountManagementCandidate(){
   const [mode,setMode]=useState<"existing"|"new">("existing"),[newName,setNewName]=useState(""),[newRole,setNewRole]=useState<PresetRole>("worker"),[startDate,setStartDate]=useState(todayISO()),[templates,setTemplates]=useState<Templates>({});
   const [initialRights,setInitialRights]=useState<SAPermissionMap>({}),[menuPreview,setMenuPreview]=useState(false),[manualEnabled,setManualEnabled]=useState(false),[livePermissions,setLivePermissions]=useState(false),[link,setLink]=useState<{url:string;expiresAt:string;account:ManagedAccount;reset:boolean}|null>(null);
   const [drafts,setDrafts]=useState<Record<string,SAPermissionMap>>({});
+  const [namedReady,setNamedReady]=useState(false),[namedTemplates,setNamedTemplates]=useState<NamedPermissionTemplate[]>([]);
   const [deleteTarget,setDeleteTarget]=useState<ManagedAccount|null>(null),[deleteConfirmation,setDeleteConfirmation]=useState("");
   const lock=useRef(false);
   const [probe,setProbe]=useState("");
@@ -64,14 +66,14 @@ export function AccountManagementCandidate(){
      if(response.status===401){location.replace("/");throw Error("LOGIN_REQUIRED");}
      const result=await response.json();
      if(!response.ok||result?.ok!==true||result.deliveryEnabled!==false)throw Error(typeof result?.code==="string"?result.code:"ACCOUNT_UNCONFIRMED");
-     if(command?.action==="runtime_kdf_probe"?(!result.probe||typeof result.probe.pass!=="boolean"):command?.action==="save_template"?(result.template?.role!==command.role||!result.template?.permissions):command?(!result.account||typeof result.account.revision!=="string"||(command.userId&&result.account.userId!==command.userId)):!Array.isArray(result.accounts))throw Error("ACCOUNT_UNCONFIRMED");
+     if(command?.action==="runtime_kdf_probe"?(!result.probe||typeof result.probe.pass!=="boolean"):command?.action==="save_template"?(result.template?.role!==command.role||!result.template?.permissions):command?.action==="save_named_template"?(!result.namedTemplate||result.namedTemplate.role!==command.role||command.id&&result.namedTemplate.id!==command.id||typeof result.namedTemplate.revision!=="string"):command?.action==="delete_named_template"?(result.deletedId!==command.id):command?(!result.account||typeof result.account.revision!=="string"||(command.userId&&result.account.userId!==command.userId)):!Array.isArray(result.accounts))throw Error("ACCOUNT_UNCONFIRMED");
      return result;
     }finally{clearTimeout(timer);}
   },[]);
   const reload=useCallback(async()=>{
     setLoading(true);setError("");setAccounts([]);setDrafts({});
     try{const data=await invoke();const list=data.accounts!;setManualEnabled(data.manualLinksEnabled===true);setLivePermissions(data.livePermissionsEnabled===true);
-      setAccounts(list);setTemplates(data.templates??{});setDrafts(Object.fromEntries(list.map(a=>[a.userId,{...a.permissions}])));
+      setAccounts(list);setTemplates(data.templates??{});setNamedReady(data.namedReady===true&&Array.isArray(data.namedTemplates));setNamedTemplates(Array.isArray(data.namedTemplates)?data.namedTemplates:[]);setDrafts(Object.fromEntries(list.map(a=>[a.userId,{...a.permissions}])));
     }catch{setError("Paskyrų duomenys nepatvirtinti. Atnaujinkite.");}
     finally{setLoading(false);}
   },[invoke]);
@@ -82,6 +84,14 @@ export function AccountManagementCandidate(){
     try{await invoke(command);toast.success(success);after?.();}
     catch(error){toast.error(command.action==="restore"&&error instanceof Error&&error.message==="ACCOUNT_CONFLICT"?"Pirmiausia atkurkite darbuotojo aktyvų personalo įrašą arba atnaujinkite paskyrų sąrašą.":"Veiksmo rezultatas nepatvirtintas. Patikrinkite paskyrų sąrašą prieš kartodami.");}
     finally{await reload();lock.current=false;setBusy(false);}
+  };
+  const saveNamed=async(command:Parameters<ComponentProps<typeof NamedPermissionTemplates>["onSave"]>[0])=>{
+    if(lock.current||!namedReady)return undefined;lock.current=true;setBusy(true);
+    try{const result=await invoke(command);const t=result.namedTemplate!;setNamedTemplates(old=>[...old.filter(x=>x.id!==t.id),t].sort((a,b)=>a.name.localeCompare(b.name,"lt")));toast.success("Šablonas išsaugotas");return t;}catch{toast.error("Šablono išsaugojimas nepatvirtintas. Patikrinkite pavadinimą ir atnaujinkite paskyrų sąrašą.");return undefined;}finally{lock.current=false;setBusy(false);}
+  };
+  const deleteNamed=async(command:Parameters<ComponentProps<typeof NamedPermissionTemplates>["onDelete"]>[0])=>{
+    if(lock.current||!namedReady)return false;lock.current=true;setBusy(true);
+    try{await invoke(command);setNamedTemplates(old=>old.filter(x=>x.id!==command.id));toast.success("Šablonas pašalintas");return true;}catch{toast.error("Šablono pašalinimas nepatvirtintas. Atnaujinkite paskyrų sąrašą.");return false;}finally{lock.current=false;setBusy(false);}
   };
   const prepare=async(e:FormEvent)=>{
     e.preventDefault();if(!email.trim()||selectedAccount||mode==="existing"&&!personId||mode==="new"&&(!newName.trim()||!startDate))return;
@@ -184,6 +194,7 @@ export function AccountManagementCandidate(){
           <p className="text-sm font-semibold">Prieigos šablonas · {ROLE_LABEL[presetRole]}</p><Button type="button" variant="outline" size="sm" disabled={busy||!hasTarget} onClick={()=>applyTemplate(presetRole)}>Atkurti numatytus</Button>
           <p className="text-xs text-muted-foreground">Numatytieji leidimai pritaikomi naujai paskyrai. Juos galima keisti individualiai. Direktorė naudoja esamą vadybininko prieigos mechanizmą. Esamų paskyrų teisės automatiškai nekeičiamos.</p>
           {presetRole!=="director"&&<Button type="button" variant="outline" size="sm" disabled={busy||loading||!hasTarget||Boolean(error)} onClick={()=>void saveTemplate()}>Išsaugoti kaip šabloną</Button>}
+          <NamedPermissionTemplates key={personRole+":"+personId} role={personRole} rights={initialRights} templates={namedTemplates} ready={namedReady} disabled={busy||!hasTarget||loading||Boolean(error)} supported={supported} onApply={setInitialRights} onSave={saveNamed} onDelete={deleteNamed}/>
           {personRole==="worker"&&initialRights.jobs==="edit"&&initialRights.photos!=="edit"&&<p role="status" className="text-xs text-amber-700">Be nuotraukų redagavimo teisės darbo užbaigimo funkcija neprieinama.</p>}
           <div className="flex flex-wrap gap-2"><Button type="button" variant={menuPreview?"outline":"default"} onClick={()=>setMenuPreview(false)}>Prieigos teisės</Button><Button type="button" variant={menuPreview?"default":"outline"} onClick={()=>setMenuPreview(true)}>Meniu peržiūra</Button></div>
           {menuPreview?<div className="rounded-lg border p-3">{SA_MODULES.filter(menuAllowed).map(m=><p key={m.key} className="py-1">{m.name}</p>)}</div>:<PermissionMenu rights={initialRights} busy={busy} supported={supported} limitNote={limitNote} onChange={(key,level)=>setInitialRights(d=>({...d,[key]:level}))}/>}
@@ -223,6 +234,8 @@ export function AccountManagementCandidate(){
               <div className="space-y-2 rounded-lg border p-3">
                 <label className="block text-sm font-medium">Pritaikyti prieigos šabloną<select aria-label="Paskyros prieigos šablonas" className="mt-1 w-full min-w-0 rounded-lg border bg-background p-2" value="" disabled={busy} onChange={e=>{const preset=e.target.value as PresetRole;if(!["worker","manager","director"].includes(preset)||technicalStaffRole(preset)!==a.role)return;const next=defaultStaffPermissions(preset,templates);setDrafts(d=>({...d,[a.userId]:{...(d[a.userId]||a.permissions),...next}}));}}><option value="">Pasirinkti šabloną</option>{a.role==="manager"?<><option value="manager">Vadybininkas</option><option value="director">Direktorė</option></>:<option value="worker">Darbuotojas</option>}</select></label>
                 <p className="text-xs text-muted-foreground">Šablonas pakeičia tik redaguojamą juodraštį. Individualiai koreguokite ir paspauskite „Išsaugoti teises“.</p>
+                <NamedPermissionTemplates key={a.userId} role={a.role} rights={drafts[a.userId]||a.permissions} templates={namedTemplates} ready={namedReady} disabled={busy} supported={supported} onApply={rights=>setDrafts(d=>({...d,[a.userId]:rights}))} onSave={saveNamed} onDelete={deleteNamed}/>
+                <label className="block text-sm">Kopijuoti esamos paskyros modulio teises<select className="mt-1 w-full min-w-0 rounded-lg border bg-background p-2 text-sm" aria-label="Kopijuoti paskyros teises" value="" disabled={busy} onChange={e=>{const source=visibleAccounts.find(x=>x.userId===e.target.value&&x.userId!==a.userId&&x.role===a.role&&x.state!=="deleted");if(source)setDrafts(d=>({...d,[a.userId]:{...source.permissions}}));}}><option value="">Pasirinkti paskyrą</option>{visibleAccounts.filter(x=>x.userId!==a.userId&&x.role===a.role&&x.state!=="deleted").map(x=><option key={x.userId} value={x.userId}>{x.displayName||x.email}</option>)}</select></label>
                 <PermissionMenu rights={drafts[a.userId]||a.permissions} busy={busy} supported={supported} limitNote={limitNote} onChange={(key,level)=>setDrafts(d=>({...d,[a.userId]:{...(d[a.userId]||a.permissions),[key]:level}}))}/>
               </div>
               <StaffSharePermission key={a.userId} userId={a.userId} disabled={busy}/>
