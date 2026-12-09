@@ -7,7 +7,7 @@ import {verifyPassword,PASSWORD_ALGORITHM,LEGACY_PASSWORD_ALGORITHM} from "../..
 import {reserveLoginBudget} from "../../server/security/login-throttle.ts";
 import {issueManualAccountToken} from "../../server/sa-v3-account-tokens.ts";
 import {targetRow} from "./core-target.mjs";
-import {prepareAccount,readAccount,accessTemplate} from "./account-contract.mjs";
+import {prepareAccount,readAccount,accessTemplate,permissions} from "./account-contract.mjs";
 import {namedTemplatesReady,listNamedTemplates,namedTemplateCommand,writeNamedTemplate} from "./named-access-templates.mjs";
 import {ACCOUNT_SELECT,buildAccountBatch,confirmAccountBatch} from "./account-write-sql.mjs";
 async function body(r){
@@ -29,6 +29,18 @@ export async function accountAdmin(ctx){
  const templateAuth="EXISTS(SELECT 1 FROM ("+CURRENT_ACCESS_SQL+") a WHERE a.organizationId=? AND a.userId=? AND a.role='admin')";
  try{
   if(r.method==="GET"){
+   const query=new URL(r.url).searchParams;
+   if(query.has("permissionHistory")){
+    const id=query.get("permissionHistory");
+    if([...query.keys()].length!==1||typeof id!=="string"||!(/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i).test(id))return json(400,{ok:false,code:"ACCOUNT_QUERY_INVALID"});
+    const hash=await sha256(token);
+    const target=await db.prepare("SELECT user_id FROM sa_memberships WHERE organization_id=? AND user_id=? AND role IN ('worker','manager') AND "+templateAuth).bind(org,id,hash,org,actor).first();
+    if(!target)return json(404,{ok:false,code:"ACCOUNT_TARGET_UNAVAILABLE"});
+    const out=await db.prepare("SELECT e.id,e.details_json,l.created_at AS createdAt,u.display_name AS actorName FROM sa_account_lifecycle_events e JOIN sa_activity_log l ON l.organization_id=e.organization_id AND l.id=e.id AND l.subject_type='account' AND l.subject_id=e.subject_user_id AND l.action='account.permissions' LEFT JOIN sa_users u ON u.id=e.actor_user_id WHERE e.organization_id=? AND e.subject_user_id=? AND e.event_type='account_permissions' AND "+templateAuth+" ORDER BY e.rowid DESC LIMIT 50").bind(org,id,hash,org,actor).all();
+    if(out.success!==true||!Array.isArray(out.results))throw Error("ACCOUNT_HISTORY_UNCONFIRMED");
+    const history=out.results.map(row=>{const d=JSON.parse(row.details_json);const known=d&&Object.hasOwn(d,"previousPermissions")&&Object.hasOwn(d,"permissions");return {id:row.id,createdAt:row.createdAt,actorName:row.actorName||"Administratorius",previousPermissions:known?permissions(d.previousPermissions):null,permissions:known?permissions(d.permissions):null};});
+    return json(200,{ok:true,userId:id,history,deliveryEnabled:false});
+   }
    if(new URL(r.url).search)return json(400,{ok:false,code:"ACCOUNT_QUERY_INVALID"});
    const out=await db.prepare(ACCOUNT_SELECT+" ORDER BY u.id LIMIT 501").bind(org).all();
    if(out.success!==true||!Array.isArray(out.results)||out.results.length>500)throw Error("ACCOUNT_LIST_UNCONFIRMED");
