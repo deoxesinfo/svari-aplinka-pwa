@@ -56,6 +56,10 @@ export function InventoryCandidate({kind}:{kind:InventoryKind|"fuel"}){
  async function saveMany(commands:Record<string,unknown>[]){if(lock.current)return;lock.current=true;setWorking(true);setError("");const release=holdUpdate();let n=0;try{for(const c of commands){await writeInventory(org,c);n++;}if(mounted.current)setEditor(null);}catch(e){if(mounted.current)setError("Išsaugota "+n+" iš "+commands.length+". "+(e instanceof Error?e.message:"Veiksmas nepatvirtintas"));}finally{release();lock.current=false;if(mounted.current){setWorking(false);setRevision(x=>x+1);}}}
  const all=data?.items.filter(i=>i.kind===kind)??[],selected=all.find(i=>i.id===open),vehicles=data?.items.filter(i=>i.kind==="vehicle")??[];
  const archived=data?.archivedItems.filter(i=>i.kind===kind)??[];
+ useEffect(()=>{
+  const select=()=>{const id=new URLSearchParams(location.hash.split("?")[1]??"").get("itemId");if(id&&data?.items.some(i=>i.id===id&&i.kind===kind)){setOpen(id);setSwiped("");setEditor(null);setQuery("");setFilter("");setCategory("");}};
+  select();window.addEventListener("hashchange",select);window.addEventListener("sa-notification-open",select);return()=>{window.removeEventListener("hashchange",select);window.removeEventListener("sa-notification-open",select)};
+ },[data,kind]);
  const rows=all.filter(i=>(!category||i.category_id===category)&&(!filter||i.status===filter)&&[i.name,details(i).plate,i.location].join(" ").toLowerCase().includes(query.toLowerCase()));
  const fuelRows=(data?.fuel??[]).filter(f=>(!filter||f.vehicle_id===filter)&&(!month||f.filled_on.startsWith(month)));
  const cats=data?.categories.filter(c=>c.kind===kind)??[];

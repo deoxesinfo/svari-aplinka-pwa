@@ -142,20 +142,20 @@ export function AddressFormDialog({
 }
 
 export function JobFormDialog({
-  open, onOpenChange, job, defaultAddressId, defaultDate, defaultType, onSaved,
+  open, onOpenChange, job, defaultAddressId, defaultDate, defaultType, onSaved, inspectionSource,
 }: {
-  open: boolean; onOpenChange: (o: boolean) => void; job?: CoreJob; defaultAddressId?: string; defaultDate?: string; defaultType?: JobInput["type"]; onSaved?: (j: CoreJob) => void;
+  open: boolean; onOpenChange: (o: boolean) => void; job?: CoreJob; defaultAddressId?: string; defaultDate?: string; defaultType?: JobInput["type"]; onSaved?: (j: CoreJob) => void; inspectionSource?: CoreJob;
 }) {
  const toast=useRouteToast(),ask=useAppConfirm();
   const {data:{addresses,people},busy,mutate}=useCoreData();
   const availableAddresses = addresses.filter(isAvailableJobAddress);
-  const workerChoices=people.filter(p=>p.role==="darbuotojas" && (p.status==="aktyvus"||p.status==="atostogos"||p.id===job?.assignedPersonId));
+  const workerChoices=people.filter(p=>p.role==="darbuotojas" && (p.status==="aktyvus"||!inspectionSource&&(p.status==="atostogos"||p.id===job?.assignedPersonId))&&(!inspectionSource||(inspectionSource.assignedPersonId?p.id!==inspectionSource.assignedPersonId:p.name!==inspectionSource.worker)));
   const managers=people.filter(p=>p.role==="vadybininkas" && p.status!=="nebedirba");
   const blank = (): JobInput => ({
     addressId: selectDefaultJobAddressId(addresses, defaultAddressId),
     type: defaultType ?? "laiptine",
-    worker: workerChoices[0]?.name ?? "",
-    assignedPersonId:workerChoices[0]?.id,
+    worker: inspectionSource?"":workerChoices[0]?.name ?? "",
+    assignedPersonId:inspectionSource?undefined:workerChoices[0]?.id,
     managerId: "",
     date: defaultDate ?? todayISO(),
     priority: "vidutine",
@@ -178,6 +178,7 @@ export function JobFormDialog({
     if(!open||lock.current||busy||(!manual&&(!job||!dirty||v.status!==initialStatus.current||saveState==="error")))return;
     if(job&&!dirty){setSaveState("saved");return;}
     const location=addresses.find(a=>a.id===v.addressId);
+    if(inspectionSource&&(!v.assignedPersonId||!workerChoices.some(p=>p.id===v.assignedPersonId)||v.addressId!==inspectionSource.addressId||v.type!=="patikrinimas")){if(manual)toast.error("Pasirinkite kitą aktyvų darbuotoją patikrai.");return;}
     if(!v.addressId||!isAvailableJobAddress(location)||!v.date||location?.gpsProtectionEnabled&&!hasConfirmedPin(location)){if(manual)toast.error("Patikrinkite aktyvų adresą, datą ir GPS vietą.");return;}
     const savedJob={...v,instructions:v.instructions.trim()||location?.instructions||""};
     lock.current=true;setSaveState("saving");
@@ -195,12 +196,12 @@ export function JobFormDialog({
     <Dialog open={open} onOpenChange={o=>{if(o)onOpenChange(true);else void close();}}>
       <DialogContent className="sa-job-dialog max-h-[90dvh] min-w-0 overflow-x-hidden overflow-y-auto overscroll-x-none px-4 py-6 sm:px-6">
         <DialogHeader className="min-w-0">
-          <DialogTitle>{job ? "Redaguoti darbą" : "Naujas darbas"}</DialogTitle>
-          <DialogDescription>Neužbaigti darbai automatiškai perkeliami į šiandieną.</DialogDescription>
+          <DialogTitle>{inspectionSource?"Planuoti patikrą":job ? "Redaguoti darbą" : "Naujas darbas"}</DialogTitle>
+          <DialogDescription>{inspectionSource?"Pasirinkite kitą darbuotoją ir patikros datą. Pirminis darbas nekeičiamas.":"Neužbaigti darbai automatiškai perkeliami į šiandieną."}</DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} onBlur={e=>{if(job&&e.target instanceof HTMLElement&&e.target.matches("input,textarea,select")&&e.relatedTarget instanceof HTMLElement&&!e.relatedTarget.matches("button,[role=button]")&&!lock.current)void save(false);}} className="grid min-w-0 w-full max-w-full grid-cols-1 gap-4"><fieldset disabled={!job&&saveState==="saving"} className="contents">
           <Field label="Adresas">
-            <select className={inputCls} value={v.addressId} required onChange={(e) => up("addressId", e.target.value)}>
+            <select className={inputCls} value={v.addressId} required disabled={Boolean(inspectionSource)} onChange={(e) => up("addressId", e.target.value)}>
               {availableAddresses.length === 0 && <option value="">Nėra aktyvių adresų</option>}
               {job && v.addressId && !isAvailableJobAddress(addresses.find(a=>a.id===v.addressId)) &&
                 <option value={v.addressId} disabled>Šio darbo adresas archyvuotas arba pašalintas</option>}
@@ -213,12 +214,12 @@ export function JobFormDialog({
           </div>}
           <div className="grid min-w-0 w-full grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Tipas">
-              <select className={inputCls} value={v.type} onChange={(e) => up("type", e.target.value as JobInput["type"])}>
+              <select className={inputCls} value={v.type} disabled={Boolean(inspectionSource)} onChange={(e) => up("type", e.target.value as JobInput["type"])}>
                 {Object.entries(JOB_TYPE_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
               </select>
             </Field>
-            <Field label="Valymo darbuotojas">
-              <select className={inputCls} value={v.assignedPersonId??""} onChange={e=>{const p=workerChoices.find(x=>x.id===e.target.value);setV(prev=>({...prev,assignedPersonId:p?.id,worker:p?.name??""}));setSaveState(prev=>prev==="saving"||prev==="error"?prev:"dirty");}}>
+            <Field label={inspectionSource?"Patikrą atliks":"Valymo darbuotojas"}>
+              <select className={inputCls} value={v.assignedPersonId??""} required={Boolean(inspectionSource)} onChange={e=>{const p=workerChoices.find(x=>x.id===e.target.value);setV(prev=>({...prev,assignedPersonId:p?.id,worker:p?.name??""}));setSaveState(prev=>prev==="saving"||prev==="error"?prev:"dirty");}}>
                 <option value="">Nepriskirtas</option>
                 {workerChoices.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
               </select>
@@ -236,7 +237,7 @@ export function JobFormDialog({
               </select>
             </Field>
             <Field label="Būsena">
-              <select className={inputCls} value={v.status} onChange={(e) => up("status", e.target.value as JobInput["status"])}>
+              <select className={inputCls} value={v.status} disabled={Boolean(inspectionSource)} onChange={(e) => up("status", e.target.value as JobInput["status"])}>
                 {Object.entries(STATUS_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
               </select>
             </Field>

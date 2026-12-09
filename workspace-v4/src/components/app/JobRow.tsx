@@ -3,21 +3,23 @@ import { toast } from "sonner";
 import { JobDetailDialog } from "./JobDetailDialog";
 import { JobFormDialog } from "./forms";
 import { Confirm,Pill,ServiceTypePill } from "./ui-bits";
-import { Check, Camera, MessageSquare, User, AlertTriangle, ChevronRight, Star, MoreHorizontal, Pencil, Archive, ArchiveRestore, Trash2 } from "lucide-react";
+import { Check, Camera, MessageSquare, User, AlertTriangle, ChevronRight, Star, MoreHorizontal, Pencil, Archive, ArchiveRestore, Trash2, ClipboardCheck } from "lucide-react";
 import {useCoreData,type CoreJob} from "@/lib/core-data";
 import { isOverdue } from "@/lib/scheduling";
 import { fmtShort, overdueLabel, todayISO } from "@/lib/dates";
 import type { Job } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { MapsLink,MapPinLink } from "./MapsLink";
+import { Button } from "@/components/ui/button";
 import { hasConfirmedPin } from "@/lib/address-gps";
 import {usePhotoCount} from "@/lib/photo-counts";
 
-export function JobRow({ job, showDate }: { job: CoreJob; showDate?: boolean }) {
+export function JobRow({ job, showDate, inspectionDate }: { job: CoreJob; showDate?: boolean; inspectionDate?: string }) {
   const {data:{addresses,people},busy,mutate}=useCoreData();
   const employee=false;const photoCount=usePhotoCount("jobs",job.id);
   const [detailsOpen,setDetailsOpen]=useState(false);
   const [editing,setEditing]=useState(false);
+  const [inspectionOpen,setInspectionOpen]=useState(false);
   const [actionsOpen,setActionsOpen]=useState(false);
   const [deleteOpen,setDeleteOpen]=useState(false);
   const touch=useRef<{x:number;y:number}|null>(null);
@@ -113,6 +115,7 @@ export function JobRow({ job, showDate }: { job: CoreJob; showDate?: boolean }) 
         </button>
         {address&&<div className="relative flex items-center justify-end gap-2 border-t border-border/70 px-3 py-2.5 sm:px-4" data-testid="job-card-footer">
           <MapPinLink street={address.street} city={address.city} latitude={address.latitude} longitude={address.longitude} confirmed={hasConfirmedPin(address)}/>
+          {inspectionDate&&job.type!=="patikrinimas"&&!job.archivedAt&&<Button type="button" variant="outline" className="min-h-10 shrink-0 gap-1.5 whitespace-nowrap border-[#9aafbf] px-2 text-xs font-semibold text-[#345570] hover:bg-[#edf3f7] hover:text-[#345570] sm:px-3" disabled={busy||address.status==="sustabdytas"||address.status==="nebeaptarnaujamas"||Boolean(address.archivedAt||address.deletedAt)} onClick={()=>setInspectionOpen(true)}><ClipboardCheck className="size-4 shrink-0"/>Planuoti patikrą</Button>}
           <MapsLink street={address.street} city={address.city}
             {...(address.latitude===undefined?{}:{latitude:address.latitude})}
             {...(address.longitude===undefined?{}:{longitude:address.longitude})}
@@ -125,6 +128,7 @@ export function JobRow({ job, showDate }: { job: CoreJob; showDate?: boolean }) 
     </div>
     {detailsOpen&&<JobDetailDialog jobId={job.id} open={detailsOpen} onOpenChange={setDetailsOpen}/>}
     {!employee&&editing&&<JobFormDialog job={job} open={editing} onOpenChange={setEditing}/>}
+    {inspectionOpen&&inspectionDate&&address&&<JobFormDialog open={inspectionOpen} onOpenChange={setInspectionOpen} defaultAddressId={job.addressId} defaultDate={inspectionDate<today?today:inspectionDate} defaultType="patikrinimas" inspectionSource={job}/> }
     {!employee&&<Confirm open={deleteOpen} onOpenChange={o=>{if(!busy)setDeleteOpen(o);}} title={job.archivedAt?"Ištrinti darbą visam laikui?":"Archyvuoti darbą?"}
       text={job.archivedAt?"Darbas bus galutinai pašalintas, jeigu nėra saugomų priklausomybių.":"Darbas ir istorija bus perkelti į archyvą."}
       busy={busy} onConfirm={()=>void confirmDelete()}/>}

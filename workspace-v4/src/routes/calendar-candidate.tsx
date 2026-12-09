@@ -160,7 +160,7 @@ function CalendarView(){
        <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold [&::-webkit-details-marker]:hidden" style={SERVICE_COLORS[t]??{backgroundColor:"#e9edf0",color:"#475569"}}>
          <span className="min-w-0 flex-1">{JOB_TYPE_LABEL[t]}</span><span className="shrink-0 rounded-md bg-white/70 px-2 py-0.5 text-xs">{list.length} darb.</span><ChevronDown className="size-4 shrink-0"/>
        </summary>
-       <div className="space-y-2">{list.map(j=><div key={j.id}>{assignedStartTime(j)&&<p className="mb-1 flex items-center gap-1 pl-2 text-xs font-medium text-muted-foreground"><Clock3 className="size-3.5"/> {assignedStartTime(j)}</p>}<JobRow job={j} showDate/></div>)}</div>
+       <div className="space-y-2">{list.map(j=><div key={j.id}>{assignedStartTime(j)&&<p className="mb-1 flex items-center gap-1 pl-2 text-xs font-medium text-muted-foreground"><Clock3 className="size-3.5"/> {assignedStartTime(j)}</p>}<JobRow job={j} showDate inspectionDate={day}/></div>)}</div>
      </details>;
    }):<div className="card-surface p-7 text-center text-sm text-muted-foreground">Šiai dienai darbų nėra.</div>}</div>
    <JobFormDialog open={create} onOpenChange={setCreate} defaultDate={day}/>
