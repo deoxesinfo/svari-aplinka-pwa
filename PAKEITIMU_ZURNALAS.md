@@ -1,3 +1,9 @@
+## V4.5.55 – 2026-12-09 – TEST kandidatas – Smart Accordion UX V2.0
+
+- Darbo skelbimų nuorodų forma ir pranešimų telefone blokas suskleisti pagal nutylėjimą; atskiri išskleidimai, vienodas V4.5.54 stilius, tikra prenumeratos būsena antraštėje (ne pristatymo garantija).
+- Formos, PUSH prenumeratos, bandymo, atkūrimo ir diagnostikos veiksmai išsaugoti; turinys lieka įkeltas suskleidus. Kiti PUSH komponento naudojimo atvejai nekeisti. ZERO MIGRATIONS.
+- STOP BEFORE LIVE. Rollback V4.5.54: 835b1ffe-5720-42d8-a515-b21fe3e33f99 / a9f8990e28486a3b5a6953b91c0702600870c954.
+
 ## V4.5.54 – 2026-12-09 – TEST kandidatas – Smart Accordion UX
 
 - Tik skelbimų sąsaja: suskleistos kortelės, vienas atidarytas skelbimas, artimiausio aktyvaus priminimo rikiavimas, būsenos spalvos, esami vidiniai nustatymų ir istorijos blokai.

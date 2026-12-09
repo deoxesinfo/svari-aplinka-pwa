@@ -3,8 +3,9 @@ import {LegacyArchivedRecords} from "@/components/app/RecordTrash";
 import {RecordShare} from "@/components/app/RecordShare";
 import { CoreDataGate, useCoreData, type CorePerson } from "@/lib/core-data";
 import { useEffect,useMemo,useRef, useState, type FormEvent } from "react";
-import { Archive, BriefcaseBusiness, CalendarDays, ExternalLink, History, House, Mail, Pencil, Phone, Plus, RotateCcw, Search, Trash2, Users } from "lucide-react";
+import { Archive, BriefcaseBusiness, CalendarDays, ExternalLink, History, House, Link2, Mail, Pencil, Phone, Plus, RotateCcw, Search, Trash2, Users } from "lucide-react";
 import {AdReminderCards} from "@/components/app/AdReminderCards";
+import {CompactSettingsCard} from "@/components/app/CompactSettingsCard";
 import {useRouteToast} from "@/lib/route-toast";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -176,8 +177,7 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
         </button>)}
     </div>}</>}
     {tab==="skelbimai"?<>
-      <div className="card-surface mb-4 p-4">
-        <h2 className="mb-2 font-semibold">Darbo skelbimų nuorodos</h2>
+      <CompactSettingsCard className="mb-3" title="Darbo skelbimų nuorodos" subtitle="Pridėti naują skelbimą" icon={Link2}>
         <p className="mb-4 text-sm text-muted-foreground">Įrašykite jau turimą skelbimo nuorodą. Mygtukas „Atidaryti“ vienu paspaudimu nukreips į skelbimo redagavimo ar paskelbimo puslapį. Skelbimai automatiškai nebus talpinami.</p>
         <form onSubmit={addAd} className="grid gap-3">
           <Field label="Skelbimo pavadinimas"><input className={inputCls} value={adTitle} onChange={e=>setAdTitle(e.target.value)} placeholder="Pvz., Ieškome valytojo (-os)"/></Field>
@@ -185,7 +185,7 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
           <Field label="Pastabos / prisijungimo svetainė"><textarea className={textareaCls} rows={2} value={adNotes} onChange={e=>setAdNotes(e.target.value)} placeholder="Pastabos apie platformą ar paskelbimo datą (be slaptažodžių)"/></Field>
           <div><Button type="submit" disabled={busy}><Plus/> Pridėti nuorodą</Button></div>
         </form>
-      </div>
+      </CompactSettingsCard>
       {recruitmentLinks.length?<AdReminderCards links={recruitmentLinks} onRemove={setRemoveLinkId}/>:<EmptyState icon={<BriefcaseBusiness className="size-8"/>} title="Skelbimų nuorodų dar nėra" text="Pridėkite naudojamos skelbimų platformos nuorodą."/>}
       <p className="mt-4 text-xs text-muted-foreground">Nuorodos saugomos įmonės D1 duomenų bazėje. Nepateikite slaptažodžių.</p>
     </>:<>
