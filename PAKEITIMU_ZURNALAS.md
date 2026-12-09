@@ -7,6 +7,8 @@
 - Individualaus dalinio atlikimo apskaita, įskaitant mišrų laiptinių ir teritorijos valymą, ir grafiko konkrečių laiptinių kodas parengti. 0021 papildomo neprivalomo D1 lauko kandidatas neįvykdytas; schema patikrinta abiejose aplinkose. Senų grafikų elgsena išlaikoma; apskaitos darbų istorijos fizinis šalinimas apsaugotas. Likę: pilnas build, TEST diegimas, atskiras migracijos patvirtinimas ir praktinė regresijų validacija. TEST/LIVE nediegta. LIVE rollback bazė V4.5.63 / 0e6b21b0fc1767398ac9e64e0bacfda3894adcfa / 1b0c2cfc-71ec-4d61-a775-7c903b999568.
 - TEST 90e58cdd: BUILD sustojo ties istorinio neatlikto darbo regresija (0 vietoje 4). Pataisyta: vėliau pašalinto darbo ankstesnis neatlikimas lieka apskaitoje; tos pačios dienos neįvykusio darbo pašalinimas išima aktyvų planą, bet palieka auditą. Esamas regresinis testas nekeistas; pridėta papildoma patikra. Pilnas BUILD dar nepatvirtintas.
 
+- 0021 saugus kelias: DC additive preflight patvirtino, kad lauko trūksta abiejose atskirtose aplinkose. Deklaratyvus vieno nullable TEXT stulpelio manifestas `db/migrations/0021_schedule_staircases.json`; senas SQL tik tyrimo istorija, nevykdyti. Aplikacija tikrina realią stulpelio struktūrą ir 0019 bazę (ne fiktyvų 0021 markerį), laiptinių numeriai validuojami serveryje. Jokios schemos operacijos neatliktos. Po sėkmingo to paties SHA Preview būtinas tikslus DC TEST migracijos PLAN, backup ir savininko patvirtinimas. LIVE nepaliesta.
+
 
 ## V4.5.63 – SMART TABELIS PROFESSIONAL UX & SUBSTITUTION MANAGER – TEST kandidatas (2026-12-09)
 

@@ -1,3 +1,4 @@
+import {staircaseSchemaReady} from "./schedule-entrances-schema.mjs";
 import {dispatch} from "../../server/sa-v4-auth.ts";
 import {json,cookieValue,sha256} from "../../server/sa-v3-access.ts";
 import {CURRENT_ACCESS_SQL} from "../../server/sa-v3-current-access.ts";
@@ -16,7 +17,7 @@ export async function tabelisHandler(ctx:any){
  const org=p.organization.id,actor=p.user.id,sessionHash=await sha256(token),db=ctx.env.SA_DB,today=workDay();
  let phase="READ";
  try{
-  const stairSchema=(await db.prepare("SELECT version FROM sa_schema_versions WHERE version='0021' LIMIT 1").first())?.version==="0021";
+  const stairSchema=await staircaseSchemaReady(db);
   const {guard,parts}=tabelisReadQueries(month,org,actor,sessionHash,CURRENT_ACCESS_SQL,today,stairSchema);
   const read=async(q:any,stage:string)=>{phase=stage;const result=await db.prepare(q.sql).bind(...q.args).all();if(result?.success!==true||!Array.isArray(result.results))throw Error("TABELIS_UNCONFIRMED");return result;};
   const allowed=async()=>{const r=await read(guard,"ACCESS");return r.results.length===1&&r.results[0]?.allowed===1;};

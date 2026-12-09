@@ -1,3 +1,6 @@
+-- SUPERSEDED RESEARCH ONLY: DO NOT EXECUTE. The approved path is the declarative
+-- db/migrations/0021_schedule_staircases.json via DC additive controller with backup.
+-- The raw candidate below is retained solely for development history.
 -- CANDIDATE ONLY. No automatic migration or LIVE write. Review exact schema and backup before approval.
 -- Additive nullable column. Existing rules remain unchanged and continue to mean all current address entrances.
 INSERT INTO sa_schema_versions(version) SELECT NULL WHERE EXISTS(SELECT 1 FROM sa_schema_versions WHERE version='0021') OR NOT EXISTS(SELECT 1 FROM sa_schema_versions WHERE version='0019') OR EXISTS(SELECT 1 FROM pragma_table_info('sa_schedule_rules') WHERE name='stair_entrance_numbers');

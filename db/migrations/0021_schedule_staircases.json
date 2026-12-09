@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "migrationId": "0021_schedule_staircases",
+  "compatibility": "expand-only",
+  "operations": [
+    {
+      "kind": "addColumn",
+      "table": "sa_schedule_rules",
+      "column": {
+        "name": "stair_entrance_numbers",
+        "type": "TEXT",
+        "required": false
+      }
+    }
+  ]
+}
