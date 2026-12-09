@@ -1,3 +1,5 @@
+import {captureTabelis} from "../src/lib/tabelis-snapshot.mjs";
+import {workDay} from "../src/lib/job-day-outcomes.mjs";
 import {scheduleBatch,confirmScheduleBatch} from "./schedule-write-sql.mjs";
 // All identifiers are fixed SQL; all caller data is bound. Never delete jobs, photos, schedules or occurrence tombstones.
 export const evidenceSQL=j=>"EXISTS(SELECT 1 FROM sa_photo_metadata m WHERE m.organization_id="+j+".organization_id AND m.job_id="+j+".id) OR EXISTS(SELECT 1 FROM sa_photo_upload_intents m WHERE m.organization_id="+j+".organization_id AND m.job_id="+j+".id) OR EXISTS(SELECT 1 FROM sa_v4_media_uploads m WHERE m.organization_id="+j+".organization_id AND m.job_id="+j+".id)";
@@ -35,7 +37,9 @@ export function scheduleChangeBatch(plan,ctx,accessSQL){
  const detail=JSON.stringify({scope:c.scope,operation:c.operation,date:c.date||null,service:c.service||null,previousPerson:rule.person_id,newPerson:target?.id||null,previousRevision:rule.updated_at,replacementId:replacement?.id||null,affectedJobs:rows.map(j=>j.id)});
  const batch=[q("changeAudit","INSERT INTO sa_activity_log(id,organization_id,actor_id,subject_type,subject_id,action,details_json) SELECT ?,?,?,'schedule',?,?,? WHERE "+guard.join(" AND "),[...aa,"schedule."+c.operation,detail,...args])];
  if(c.scope==="date"&&c.operation==="transfer"){
-  batch.push(q("transferJob","UPDATE sa_jobs SET data_json=json_insert(json_set(data_json,'$.worker',?),'$.history[#]',json_object('at',?,'text',?)),updated_at=? WHERE organization_id=? AND id=? AND "+audit,[target.name,now,history,now,org,c.jobId,...aa]));
+  const before=JSON.parse(rows[0].data_json),fact=before.tabelisPlan??captureTabelis({type:c.service,addressId:address.id,assignedPersonId:rows[0].person_id,worker:before.worker||source.name},address,now);
+  const event={at:now,text:history,workAction:"transfer",workDay:workDay(now),fromPersonId:rows[0].person_id,fromPersonName:before.worker||source.name,personId:target.id,personName:target.name,actorId:actor,originalDate:c.date};
+  batch.push(q("transferJob","UPDATE sa_jobs SET data_json=json_insert(json_set(data_json,'$.worker',?,'$.tabelisPlan',json(?)),'$.history[#]',json(?)),updated_at=? WHERE organization_id=? AND id=? AND "+audit,[target.name,JSON.stringify(fact),JSON.stringify(event),now,org,c.jobId,...aa]));
   batch.push(q("transferAccount","UPDATE sa_job_account_assignments SET person_id=?,user_id="+accountSQL+" WHERE organization_id=? AND job_id=? AND "+audit,[target.id,org,target.id,org,c.jobId,...aa]));
   batch.push(q("transferAssignment","INSERT INTO sa_address_assignments(id,organization_id,address_id,person_id) SELECT ?,?,?,? WHERE "+audit+" ON CONFLICT(organization_id,address_id,person_id) DO NOTHING",[assignmentId,org,address.id,target.id,...aa]));
  }else{

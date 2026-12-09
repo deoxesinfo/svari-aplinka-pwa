@@ -52,8 +52,8 @@ export function makeTabelis(source,month,today,service,filters={}){
   const completed=j.status==="atlikta"&&j.completedAt?workDay(j.completedAt):null;
   const completionEvent=history.filter(h=>h.workAction==="completed").at(-1);
   const transfer=history.find(h=>h.workAction==="transfer"),firstMiss=misses.find(h=>h.workDay===j.date);
-  const original={id:plan?.personId??transfer?.fromPersonId??firstMiss?.personId??j.assignedPersonId??j.retainedPersonId??null,name:plan?.personName||transfer?.fromPersonName||firstMiss?.personName||j.worker||""};
-  const actual={id:completion?.personId??completionEvent?.personId??j.assignedPersonId??j.retainedPersonId??null,name:completion?.personName||completionEvent?.personName||j.worker||""};
+  const original={id:plan?plan.personId:transfer?.fromPersonId??firstMiss?.personId??j.assignedPersonId??j.retainedPersonId??null,name:plan?.personName||transfer?.fromPersonName||firstMiss?.personName||j.worker||""};
+  const actual={id:completion?completion.personId:completionEvent?.personId??j.assignedPersonId??j.retainedPersonId??null,name:completion?.personName||completionEvent?.personName||j.worker||""};
   const cancelled=history.some(h=>h.workAction==="cancelled"),retained=!!j.removed;
   const archived=!!(j.archivedAt||j.deletedAt);
   const archivedBefore=archived&&!completed&&!misses.length&&!cancelled&&(!j.archivedAt||workDay(j.archivedAt)<=j.date);
@@ -68,8 +68,8 @@ export function makeTabelis(source,month,today,service,filters={}){
   if(completedOnPlan&&samePerson){
    add(j,j.date,"done",completion||plan,actual,actualQty,{planned:true,planQty:known(planQty)?planQty:known(actualQty)?actualQty:null,legacy:!completion,verifyPlan:service==="laiptine"&&!known(planQty)&&!known(actualQty),verifyCompletion:service==="laiptine"&&!known(actualQty)});
   }else{
-   const status=completedOnPlan?"covered":j.date<today||misses.some(h=>h.workDay===j.date)||cancelled?"missed":"pending";
-   add(j,j.date,status,plan,original,planQty,{planned:true,planQty:known(planQty)?planQty:null,legacy:!plan&&!projectedPlan,projected:projectedPlan,verifyPlan:service==="laiptine"&&!known(planQty)&&j.date<=today});
+   const status=completed&&completed<=j.date?"covered":j.date<today||misses.some(h=>h.workDay===j.date)||cancelled?"missed":"pending";
+   add(j,j.date,status,plan,original,planQty,{planned:true,planQty:known(planQty)?planQty:null,legacy:!plan&&!projectedPlan,projected:projectedPlan,verifyPlan:service==="laiptine"&&!known(planQty)&&j.date<=today,early:!!completed&&completed<j.date});
    if(completed)add(j,completed,"done",completion||plan,actual,actualQty,{planned:false,legacy:!completion,substitution:!samePerson,verifyCompletion:service==="laiptine"&&!known(actualQty)});
   }
   // An occurrence contributes one original planned quantity; later missed days are evidence, not extra planned work.
@@ -107,4 +107,4 @@ export function makeTabelis(source,month,today,service,filters={}){
  const options=[...allPeople.values()].sort((a,b)=>Number(a.archived)-Number(b.archived)||byName(a.name,b.name));
  return {month,service,days,weeks:monthWeeks(days),rows,entries,stats,dayTotals,people:options,addresses:[...allAddresses].map(([id,name])=>({id,name})).sort((a,b)=>byName(a.name,b.name)),warnings:[...warnings]};
 }
-export function cellSummary(events=[]){const done=events.filter(e=>e.status==="done"),missed=events.filter(e=>e.status==="missed"),pending=events.filter(e=>e.status==="pending"),covered=events.filter(e=>e.status==="covered");const sum=a=>a.some(e=>e.qty===null)?"?":String(a.reduce((n,e)=>n+e.qty,0));return {parts:[...[[done,"done"],[missed,"missed"],[pending,"pending"]].filter(([a])=>a.length).map(([a,status])=>({status,text:sum(a)})),...(covered.length?[{status:"done",text:"Pav."}]:[])],count:events.length};}
+export function cellSummary(events=[]){const done=events.filter(e=>e.status==="done"),missed=events.filter(e=>e.status==="missed"),pending=events.filter(e=>e.status==="pending"),covered=events.filter(e=>e.status==="covered");const sum=a=>a.some(e=>e.qty===null)?"?":String(a.reduce((n,e)=>n+e.qty,0));return {parts:[...[[done,"done"],[missed,"missed"],[pending,"pending"]].filter(([a])=>a.length).map(([a,status])=>({status,text:sum(a)})),...(covered.length?[{status:"done",text:covered.some(e=>e.early)?"Anks.":"Pav."}]:[])],count:events.length};}

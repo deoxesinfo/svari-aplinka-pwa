@@ -31,7 +31,7 @@ export async function tabelisHandler(ctx:any){
    return json(200,{ok:true,id:c.id,updatedAt:plan.stamp});
   }
   if(!eligible||c.digest!==digest||c.previousId!==(prior?.id??null)||old?.digest===digest)return fail(409,"TABELIS_CONFIRM_CONFLICT");
-  const id=crypto.randomUUID(),now=new Date().toISOString(),write=closeTabelisStatement(q,{id,org,actor,month,source:raw,digest,now,previousId:prior?.id??null});
+  const id=crypto.randomUUID(),now=new Date(Math.max(Date.now(),prior?Date.parse(prior.created_at)+1:0)).toISOString(),write=closeTabelisStatement(q,{id,org,actor,month,source:raw,digest,now,previousId:prior?.id??null});
   const result=await db.prepare(write.sql).bind(...write.args).all();if(result.success!==true||result.results?.[0]?.id!==id)return fail(409,"TABELIS_CONFIRM_CONFLICT");
   return json(200,{ok:true,id,confirmedAt:now});
  }catch{return fail(503,"TABELIS_UNCONFIRMED");}
