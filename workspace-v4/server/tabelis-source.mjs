@@ -16,7 +16,7 @@ export function parseTabelisSource(raw){if(typeof raw!=="string"||new TextEncode
 export function closeAllowed(source,month,today){if(month>=today.slice(0,7))return false;return ["laiptine","teritorija"].every(service=>{const r=makeTabelis(source,month,today,service);return r.stats.unknown===0&&!r.warnings.some(w=>w.includes("darbuotojo ID")||w.includes("atlikimo datos")||w.includes("neišlikęs"))&&!r.entries.some(e=>e.status==="pending");});}
 // Store a single immutable business receipt in the existing activity table. Exact source equality is checked inside the write transaction.
 export function closeTabelisStatement(q,{id,org,actor,month,source,digest,now,previousId=null}){
- const detail=JSON.stringify({version:1,month,digest,source:JSON.parse(source),confirmedAt:now,previousId});
+ const detail=JSON.stringify({version:1,month,digest,source:JSON.parse(source),confirmedAt:now,asOf:workDay(now),previousId});
  if(new TextEncoder().encode(detail).length>900000)throw Error("TABELIS_LIMIT");
  const current="(SELECT id FROM sa_activity_log WHERE organization_id=? AND subject_type='tabelis' AND subject_id=? AND action='tabelis.confirm' ORDER BY created_at DESC,id DESC LIMIT 1)";
  return {sql:"INSERT INTO sa_activity_log(id,organization_id,actor_id,action,subject_type,subject_id,details_json,created_at) SELECT ?,?,?,'tabelis.confirm','tabelis',?,?,? WHERE EXISTS(SELECT 1 FROM ("+q.sql+") fresh WHERE fresh.source=?) AND "+current+" IS ? RETURNING id",args:[id,org,actor,month,detail,now,...q.args,source,org,month,previousId]};
@@ -27,7 +27,7 @@ export function closedVersionsQuery(org,month,actor,sessionHash,accessSQL){retur
 // Explicit administrator verification of a missing historical quantity. Never replaces a known number.
 export function quantityVerification(source,c,month,today,now,actor){
  const j=source.jobs.find(x=>x.id===c.id);
- if(!j||j.updatedAt!==c.expectedUpdatedAt||!["laiptine","abu"].includes(j.type)||!["plan","completion"].includes(c.target)||!Number.isSafeInteger(c.quantity)||c.quantity<1||c.quantity>10000||c.confirmed!==true)throw Error("TABELIS_VERIFY_CONFLICT");
+ if(!j||j.updatedAt!==c.expectedUpdatedAt||!["laiptine","abu"].includes(j.type)||!["plan","completion"].includes(c.target)||!Number.isSafeInteger(c.quantity)||c.quantity<1||c.quantity>10000||c.confirmed!==true||typeof c.reason!=="string"||c.reason.trim().length<5||c.reason.length>500)throw Error("TABELIS_VERIFY_CONFLICT");
  const day=c.target==="plan"?j.date:j.status==="atlikta"&&j.completedAt?workDay(j.completedAt):null;
  if(!day||!day.startsWith(month+"-")||day>today)throw Error("TABELIS_VERIFY_CONFLICT");
  const key=c.target==="plan"?"tabelisPlan":"tabelisCompletion",old=j[key];
@@ -37,13 +37,13 @@ export function quantityVerification(source,c,month,today,now,actor){
  const name=old?.personName||(c.target==="plan"?transfer?.fromPersonName||firstMiss?.personName:completed?.personName)||j.worker||"";
  const stamp=new Date(Math.max(Date.parse(now),Date.parse(j.updatedAt)+1)).toISOString();
  const fact={version:1,addressId:j.addressId,addressName:old?.addressName||source.addresses.find(a=>a.id===j.addressId)?.name||"",type:j.type,personId:id,personName:name,stairs:c.quantity,territory:j.type==="abu"?1:null,capturedAt:old?.capturedAt??stamp,verifiedAt:stamp,verifiedBy:actor};
- return {key,fact,stamp,job:j};
+ return {key,fact,stamp,job:j,reason:c.reason.trim()};
 }
 export function quantityVerificationBatch(plan,{org,actor,sessionHash,event,accessSQL}){
- const {key,fact,stamp,job}=plan;
+ const {key,fact,stamp,job,reason}=plan;
  if(!["tabelisPlan","tabelisCompletion"].includes(key))throw Error("TABELIS_VERIFY_INVALID");
  const path="$."+key,guard="organization_id=? AND id=? AND updated_at=? AND json_extract(data_json,'$._jobPurgePending') IS NULL AND (json_extract(data_json,'"+path+".stairs') IS NULL OR json_extract(data_json,'"+path+".stairs')<=0) AND json_array_length(data_json,'$.history')<2000",auth="EXISTS(SELECT 1 FROM ("+accessSQL+") a WHERE a.organizationId=? AND a.userId=? AND a.role='admin')",args=[org,job.id,job.updatedAt],gate="EXISTS(SELECT 1 FROM sa_activity_log l WHERE l.id=? AND l.organization_id=? AND l.subject_type='job' AND l.subject_id=? AND l.action='tabelis.verifyQuantity')",ga=[event,org,job.id];
  const history={at:stamp,text:"Tabelio istorinis kiekis patvirtintas",workAction:"tabelisVerified",actorId:actor,tabelis:fact};
- return [{sql:"INSERT INTO sa_activity_log(id,organization_id,actor_id,action,subject_type,subject_id,details_json) SELECT ?,?,?,'tabelis.verifyQuantity','job',?,? WHERE "+auth+" AND EXISTS(SELECT 1 FROM sa_jobs WHERE "+guard+")",args:[event,org,actor,job.id,JSON.stringify({target:key,quantity:fact.stairs}),sessionHash,org,actor,...args]},
+ return [{sql:"INSERT INTO sa_activity_log(id,organization_id,actor_id,action,subject_type,subject_id,details_json) SELECT ?,?,?,'tabelis.verifyQuantity','job',?,? WHERE "+auth+" AND EXISTS(SELECT 1 FROM sa_jobs WHERE "+guard+")",args:[event,org,actor,job.id,JSON.stringify({target:key,quantity:fact.stairs,reason}),sessionHash,org,actor,...args]},
  {sql:"UPDATE sa_jobs SET data_json=json_set(data_json,'"+path+"',json(?),'$.history',json_insert(coalesce(json_extract(data_json,'$.history'),json('[]')),'$[#]',json(?))),updated_at=? WHERE "+guard+" AND "+gate+" RETURNING id",args:[JSON.stringify(fact),JSON.stringify(history),stamp,...args,...ga]}];
 }

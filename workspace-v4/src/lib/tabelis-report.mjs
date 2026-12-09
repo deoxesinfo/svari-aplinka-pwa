@@ -56,7 +56,8 @@ export function makeTabelis(source,month,today,service,filters={}){
   const actual={id:completion?completion.personId:completionEvent?.personId??j.assignedPersonId??j.retainedPersonId??null,name:completion?.personName||completionEvent?.personName||j.worker||""};
   const cancelled=history.some(h=>h.workAction==="cancelled"),retained=!!j.removed;
   const archived=!!(j.archivedAt||j.deletedAt);
-  const archivedBefore=archived&&!completed&&!misses.length&&!cancelled&&(!j.archivedAt||workDay(j.archivedAt)<=j.date);
+  const removedAt=j.archivedAt||j.deletedAt;
+  const archivedBefore=archived&&!completed&&!misses.length&&!cancelled&&removedAt&&workDay(removedAt)<=j.date;
   if(archivedBefore)continue;
   let planQty=service==="teritorija"?1:unit(plan,service);
   // Only an open future plan can use the current address quantity, explicitly as a projection.
@@ -66,7 +67,7 @@ export function makeTabelis(source,month,today,service,filters={}){
   const samePerson=personKey(original.id,original.name)===personKey(actual.id,actual.name);
   const completedOnPlan=completed===j.date;
   if(completedOnPlan&&samePerson){
-   add(j,j.date,"done",completion||plan,actual,actualQty,{planned:true,planQty:known(planQty)?planQty:known(actualQty)?actualQty:null,legacy:!completion,verifyPlan:service==="laiptine"&&!known(planQty)&&!known(actualQty),verifyCompletion:service==="laiptine"&&!known(actualQty)});
+   add(j,j.date,"done",completion||plan,actual,actualQty,{planned:true,planQty:known(planQty)?planQty:null,legacy:!completion,verifyPlan:service==="laiptine"&&!known(planQty)&&j.date<=today,verifyCompletion:service==="laiptine"&&!known(actualQty)});
   }else{
    const status=completed&&completed<=j.date?"covered":j.date<today||misses.some(h=>h.workDay===j.date)||cancelled?"missed":"pending";
    add(j,j.date,status,plan,original,planQty,{planned:true,planQty:known(planQty)?planQty:null,legacy:!plan&&!projectedPlan,projected:projectedPlan,verifyPlan:service==="laiptine"&&!known(planQty)&&j.date<=today,early:!!completed&&completed<j.date});

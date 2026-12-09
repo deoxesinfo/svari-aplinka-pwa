@@ -35,7 +35,7 @@ export function canActOnDay(job,day,today){
 }
 export function undoTarget(job,day,today){
  if(job.archivedAt||job.deletedAt)return null;
- const outcome=dayOutcome(job,day,today),last=(job.history??[]).filter(h=>h.workAction).at(-1);
+ const outcome=dayOutcome(job,day,today),last=(job.history??[]).filter(h=>h.workAction&&h.workAction!=="tabelisVerified").at(-1);
  if(outcome==="done"&&job.status==="atlikta"&&job.inspection!=="patikrinta"&&job.inspection!=="taisyti")return {kind:"done"};
  if(outcome==="missed"&&job.status==="laukia"&&last?.workAction==="missed"&&last.workDay===day&&activeMisses(job).some(h=>h.at===last.at))return {kind:"missed",at:last.at};
  return null;
