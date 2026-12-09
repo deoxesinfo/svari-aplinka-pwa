@@ -1,5 +1,6 @@
 import {StaffSharePermission} from "./StaffSharePermission";
 import {NamedPermissionTemplates,type NamedPermissionTemplate} from "./NamedPermissionTemplates";
+import {AccountMenuPreview} from "./AccountMenuPreview";
 import {PrivateVehiclePermission} from "./PrivateVehiclePermission";
 import {useAppConfirm} from "@/components/app/AppConfirmProvider";
 import { useCallback, useEffect, useState, useRef, type FormEvent, type ComponentProps } from "react";
@@ -236,6 +237,7 @@ export function AccountManagementCandidate(){
                 <p className="text-xs text-muted-foreground">Šablonas pakeičia tik redaguojamą juodraštį. Individualiai koreguokite ir paspauskite „Išsaugoti teises“.</p>
                 <NamedPermissionTemplates key={a.userId} role={a.role} rights={drafts[a.userId]||a.permissions} templates={namedTemplates} ready={namedReady} disabled={busy} supported={supported} onApply={rights=>setDrafts(d=>({...d,[a.userId]:rights}))} onSave={saveNamed} onDelete={deleteNamed}/>
                 <label className="block text-sm">Kopijuoti esamos paskyros modulio teises<select className="mt-1 w-full min-w-0 rounded-lg border bg-background p-2 text-sm" aria-label="Kopijuoti paskyros teises" value="" disabled={busy} onChange={e=>{const source=visibleAccounts.find(x=>x.userId===e.target.value&&x.userId!==a.userId&&x.role===a.role&&x.state!=="deleted");if(source)setDrafts(d=>({...d,[a.userId]:{...source.permissions}}));}}><option value="">Pasirinkti paskyrą</option>{visibleAccounts.filter(x=>x.userId!==a.userId&&x.role===a.role&&x.state!=="deleted").map(x=><option key={x.userId} value={x.userId}>{x.displayName||x.email}</option>)}</select></label>
+                <AccountMenuPreview userId={a.userId} name={a.displayName||a.email} role={a.role} saved={a.permissions} draft={drafts[a.userId]||a.permissions} disabled={busy}/>
                 <PermissionMenu rights={drafts[a.userId]||a.permissions} busy={busy} supported={supported} limitNote={limitNote} onChange={(key,level)=>setDrafts(d=>({...d,[a.userId]:{...(d[a.userId]||a.permissions),[key]:level}}))}/>
               </div>
               <StaffSharePermission key={a.userId} userId={a.userId} disabled={busy}/>
