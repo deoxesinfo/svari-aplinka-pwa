@@ -1,3 +1,9 @@
+## V4.5.61 – SMART TABELIS nuskaitymo pataisa – TEST kandidatas
+
+- V4.5.60 LIVE naudotojas pranešė apie nesėkmingą tabelio GET ir užstrigusią krovimo būseną. LIVE schema bei darbų suvestinė patikrintos read-only: 423 laukiančių valymų gruodį; tikslus seno GET atsakymo kodas nežinomas.
+- Vienas autorizuotas D1 šaltinis grąžina atskiras deterministiškai rikiuotas eilutes, ne vieną didelį JSON lauką. CAS uždarant mėnesį išlaikytas; pašalinta dubliuojama patvirtintos versijos užklausa. Skaitymo, šaltinio, ataskaitos ir įrašymo klaidos atskirtos be jautrių duomenų.
+- Momentinė, aiškiai nepilna peržiūra tik iš jau autorizuotų CoreData, eksportas/patvirtinimas/kiekių korekcija blokuojami iki patvirtinimo; prieigos klaidos paslepia peržiūrą. Atnaujinimo animacija, 20 s užklausos riba, klaidos ir pakartotinis bandymas vietoje amžino krovimo. Be migracijų ir LIVE pakeitimų. Rollback V4.5.60 c937f51d-57e4-404d-a814-cac1baed7024.
+
 ## V4.5.60 – 2026-12-09 – SMART TABELIS V1.0 / TEST kandidatas
 
 - Adresai → Tabelis; pilno pločio mėnesio tinklelis, fiksuotos datos ir adresai, laiptinės/teritorijos, darbuotojų ir adresų filtrai, dienos/savaitės/mėnesio faktai. Kalendoriaus žalia/rožinė būsenų paletė. Pavadavimai, faktinės datos ir vėlavimai pagal pirminę dieną; neatlikimas nepadidina faktų. Būsimi nepagaminti grafiko įrašai aiškiai pažymėti kaip prognozė.

@@ -18,6 +18,7 @@ import {writePerson} from '../workspace-v4/server/write-person.ts';
 import {writeCore} from '../workspace-v4/server/write-core.ts';
 import {writeSchedule} from '../workspace-v4/server/write-schedule.ts';
 import {readCorePage} from '../workspace-v4/server/read-core-page.ts';
+import {tabelisHandler} from "../workspace-v4/server/tabelis-handler.ts";
 import {writeRecruitment} from '../workspace-v4/server/write-recruitment.ts';
 import {adReminders} from '../workspace-v4/server/ad-reminders.ts';
 import {accountAdmin} from '../workspace-v4/server/account-admin.ts';
@@ -28,7 +29,7 @@ import {CORE_PREVIEW_ORIGIN,corePreviewAllowed,previewOnly} from '../workspace-v
 import {overviewDate} from '../workspace-v4/server/overview-contract.mjs';
 const origin='https://test.pages.dev',email='admin@example.invalid',hash=s=>createHash('sha256').update(s).digest('hex'),password='Synthetic admin password ž';
 function fixture(){const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');for(const file of readdirSync('db/migrations').filter(x=>x.endsWith('.sql')).sort())db.exec(readFileSync('db/migrations/'+file,'utf8'));const binding={prepare(sql){const stmt={sql,args:[],first:async()=>db.prepare(sql).get()??null,bind(...args){return {sql,args,first:async()=>db.prepare(sql).get(...args)??null,all:async()=>({success:true,results:db.prepare(sql).all(...args)}),run:async()=>({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}})}}};return stmt},async batch(stmts){db.exec('BEGIN');try{const out=stmts.map(({sql,args})=>{
- if(/^\s*SELECT\b/i.test(sql)||sql.startsWith('WITH actor AS (')&&sql.includes(', selected AS ('))return {success:true,results:db.prepare(sql).all(...args)};
+ if(/^\s*SELECT\b/i.test(sql)||sql.startsWith('WITH permitted AS MATERIALIZED (')||sql.startsWith('WITH actor AS (')&&sql.includes(', selected AS ('))return {success:true,results:db.prepare(sql).all(...args)};
  if(/\bRETURNING\s+id\s*$/i.test(sql)){const results=db.prepare(sql).all(...args);return {success:true,results,meta:{changes:Number(db.prepare('SELECT changes() AS n').get().n)}};}
  return {success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}};
  });db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}}};const env={SA_DB:binding,SA_V4_ORIGIN:origin,SA_V4_OWNER_EMAIL:email,SA_V4_AUTH_ENABLED:'true',SA_V4_BOOTSTRAP_ENABLED:'true',SA_LOGIN_RATE_SECRET:'ab'.repeat(32),SA_RESEND_API_KEY:'re_synthetic',SA_RESEND_FROM:'sender@example.invalid',SA_RESEND_VERIFIED_SENDER:'sender@example.invalid'};const call=(action,body,headers={},override={},method='POST',query='')=>dispatch({request:new Request(origin+'/api/auth/'+action+query,{method,headers:{'cf-connecting-ip':'192.0.2.1',...(method==='POST'?{origin}:{}),...(body===undefined?{}:{'content-type':'application/json'}),...headers},...(body===undefined?{}:{body:JSON.stringify(body)})}),env:{...env,...override}},action);return{db,env,call};}
@@ -942,3 +943,5 @@ check("DC Control Center scope expansion requires owner, parent, exact revision 
  assert.equal(f.db.prepare("SELECT count(*) n FROM sa_activity_log WHERE subject_type='dc_control_scope'").get().n,2);
  assert.equal(count(f,"sa_users"),1);assert.equal(count(f,"sa_person_accounts"),0);
 });
+
+check("Tabelis HTTP uses existing authenticated admin and returns complete monthly source, not a generic failure",async f=>{const logged=await attempt(f);assert.equal(logged.status,200);const cookie=logged.headers.get("set-cookie").split(";")[0],env={...f.env,...envCfg},url=origin+"/api/workspace/tabelis?month=2026-12",get=(headers={cookie})=>tabelisHandler({request:new Request(url,{headers}),env});const response=await get();assert.equal(response.status,200);const v=await response.json();assert.equal(v.ok,true);assert.equal(v.month,"2026-12");assert.deepEqual(v.source.jobs,[]);assert.equal((await get({})).status,401);f.db.exec("UPDATE sa_memberships SET role='worker'");assert.equal((await get()).status,403);});
