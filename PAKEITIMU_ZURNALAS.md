@@ -1,3 +1,8 @@
+## V4.5.67 – SMART ADDRESS IMPORT COMPLETION & QUICK VIEW ALIGNMENT – TEST kandidatas (2026-12-09)
+
+- Laiptinių peržiūros antraštė atskirta nuo trijų lygiaverčių informacijos laukų: vanduo, įrankiai, durų kodas. Vienodas antraščių ir reikšmių išlygiavimas, siaurame ekrane vienas stulpelis, pastabos atskiroje eilutėje. Kodai ir toliau paslėpti iki atidengimo, peržiūra tik skaitymui.
+- Faktinis duomenų importas dar nepatvirtintas; esamos reikšmės neturi būti perrašomos. LIVE bazė V4.5.66, commit 964d9ea4ec921e23f1170b318789c43b230fbce4, deployment 335d6fbd-fbd7-4720-8e06-53dcf033f34b, 963 PASS, 0 FAIL pagal BUILD žurnalą. 0 migracijų.
+
 ## V4.5.66 – PROFESSIONAL UX & SMART ADDRESS DATA IMPORT – TEST kandidatas (2026-12-09)
 
 - Tabelio veiksmų mygtukai ir šešios centruotos statistikos kortelės, be apskaitos skaičiavimo pakeitimų.
