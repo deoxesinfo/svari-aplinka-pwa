@@ -6,7 +6,7 @@ import {collectPages} from "@/lib/core-client-contract.mjs";
 import {Button} from "@/components/ui/button";
 import {WorkerCompletion} from "@/components/app/WorkerCompletion";
 import {JobPhotoGallery} from "@/components/app/JobPhotoGallery";
-import {PagedPhotoGallery} from "@/components/app/PagedPhotoGallery";
+import {PhotoJobSelection} from "@/components/app/PhotoJobSelection";
 import {usePendingPhotos} from "@/lib/photo-pending";
 import {pendingPhotos,updateHeld,holdUpdate} from "@/lib/pwa-update-contract.mjs";
 import {PageHeader,EmptyState,ServiceTypePill,AccessCode,Pill} from "@/components/app/ui-bits";
@@ -40,7 +40,6 @@ export function StaffRoute(){
  const path=useRouterState({select:r=>r.location.pathname});
  const plan=staffReadPlan(session,path);
  if(!plan)return <><PageHeader title="Prieiga"/><EmptyState title="Ši funkcija dar neprieinama" text="Rodomos tik patvirtintos, jums leidžiamos funkcijos."/><Link to="/paskyra" className="text-primary underline">Mano paskyra</Link></>;
- if(plan.module==="photos")return <><PageHeader title="Nuotraukos"/><PagedPhotoGallery/></>;
  return <StaffReader key={session.user.id+":"+session.organization.id+":"+path} plan={plan}/>;
 }
 function StaffReader({plan}:{plan:any}){
@@ -92,6 +91,7 @@ function StaffReader({plan}:{plan:any}){
  const periodTitle=mode==="menuo"?fmtMonth(day):mode==="savaite"?fmtShort(range.from)+" – "+fmtShort(range.to)+", "+range.to.slice(0,4):fmtLong(day)+", "+day.slice(0,4);
  const shift=(n:number)=>setDay(d=>mode==="menuo"?shiftCalendarMonth(d,n):addDays(d,n*(mode==="savaite"?7:1)));
  const items=(calendar?forDay(day):allItems).filter(j=>(status==="all"||j.status===status)&&(!search||[j.name,j.street,j.city,j.instructions,j.type,j.date].some(v=>String(v??"").toLocaleLowerCase("lt").includes(search.toLocaleLowerCase("lt")))));
+ if(plan.module==="photos")return <div className="space-y-4"><PageHeader title="Nuotraukos"/>{error&&<p role="alert" className="text-sm text-destructive">{error} <Button size="sm" variant="outline" onClick={()=>setRetry(x=>x+1)}>Bandyti dar kartą</Button></p>}<PhotoJobSelection jobs={allItems} loading={!state} allowCapture={session.permissions.photos==="edit"&&session.permissions.jobs==="edit"}/></div>;
  return <><PageHeader title={title}/><p className="mb-4 text-sm text-muted-foreground">Rodomi įmonės įrašai pagal suteiktas modulio teises.</p>{error&&<div role="alert" className="mb-3 rounded-lg border p-3 text-sm text-destructive">{error} <Button variant="outline" size="sm" disabled={pending>0} onClick={()=>setRetry(x=>x+1)}>Bandyti dar kartą</Button></div>}
  {state&&calendar&&<section className="card-surface mb-4 min-w-0 space-y-3 p-3 sm:p-4" aria-label="Kalendoriaus valdymas">
  <CalendarModeSwitch mode={mode} onChange={setMode}/>
