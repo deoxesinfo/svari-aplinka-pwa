@@ -1,4 +1,5 @@
-export const auth=sql=>"EXISTS(SELECT 1 FROM ("+sql+") a WHERE a.organizationId=? AND a.userId=? AND a.role='admin' AND json_extract(a.permissions_json,'$.addresses')='edit' AND json_extract(a.permissions_json,'$.people')='edit' AND json_extract(a.permissions_json,'$.jobs')='edit' AND json_extract(a.permissions_json,'$.calendar')='edit')";
+// CURRENT_ACCESS_SQL + current admin role grants all edit scopes (same contract as SA access dispatcher).
+export const auth=sql=>"EXISTS(SELECT 1 FROM ("+sql+") a WHERE a.organizationId=? AND a.userId=? AND a.role='admin')";
 export function accessImportStatements(changes,{org,actor,sessionHash,accessSQL,id,now}){
  const input=JSON.stringify(changes.map(c=>({id:c.id,revision:c.revision,details:c.entranceDetails,updatedAt:new Date(Math.max(Date.parse(now),Date.parse(c.revision)+1)).toISOString()})));
  const gate=auth(accessSQL),proof="EXISTS(SELECT 1 FROM sa_activity_log l WHERE l.id=? AND l.organization_id=? AND l.action='address.access_import')";

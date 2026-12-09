@@ -60,7 +60,7 @@ DialogHeader.displayName = "DialogHeader";
 
 const DialogFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
   <div
-    className={cn("sa-dialog-footer flex flex-col gap-2 sm:flex-row sm:justify-end [&>button]:min-h-11 [&>button]:whitespace-normal", className)}
+    className={cn("sa-dialog-footer flex flex-col gap-2 sm:flex-row sm:justify-end [&>button]:min-h-11 [&>button]:whitespace-normal [&>a]:min-h-11 [&>a]:whitespace-normal", className)}
     {...props}
   />
 );
