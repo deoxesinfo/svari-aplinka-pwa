@@ -12,6 +12,7 @@ import {useRouteToast} from "@/lib/route-toast";
 import { Button } from "@/components/ui/button";
 import { AddressFormDialog } from "@/components/app/forms";
 import { WorkAssignmentDialog } from "@/components/app/WorkAssignmentDialog";
+import {AddressQuickView} from "@/components/app/AddressQuickView";
 import { AddressCard } from "@/components/app/AddressCard";
 import {Pagination,usePageSize} from "@/components/app/Pagination";
 import {pageWindow} from "@/lib/pagination-contract.mjs";
@@ -22,7 +23,7 @@ import { Confirm,EmptyState,PageHeader,inputCls } from "@/components/app/ui-bits
 import {ADDRESS_TYPE_LABEL,OBJECT_STATUS_LABEL} from "@/lib/types";
 type SortKey=keyof typeof ADDRESS_SORTS;
 type ListFilters={city:string;type:string;person:string;code:string;assigned:string;status:string};
-function CountedAddressCard(props:Omit<ComponentProps<typeof AddressCard>,"photoCount">){const photoCount=usePhotoCount("addresses",props.address.id);return <AddressCard {...props} photoCount={photoCount}/>;}
+function CountedAddressCard(props:Omit<ComponentProps<typeof AddressCard>,"photoCount"|"onPreview">){const photoCount=usePhotoCount("addresses",props.address.id);const [preview,setPreview]=useState(false);const {session}=useWorkspace();const allowed=session.role==="admin";return <><AddressCard {...props} photoCount={photoCount} onPreview={allowed&&!props.selection?()=>setPreview(true):undefined}/>{allowed&&preview&&<AddressQuickView addressId={props.address.id} photoCount={photoCount} open={preview} onOpenChange={setPreview}/>}</>;}
 export function AddressesCandidate(){return <CoreDataGate><Addresses/></CoreDataGate>;}
 let remembered:{scope:string;term:string;priority:boolean;archived:boolean;sort:SortKey;filters:ListFilters;page:number;scroll:number}|null=null;
 function Addresses(){

@@ -1,14 +1,14 @@
 import { useRef,useState,type TouchEvent } from "react";
 import { Link } from "@tanstack/react-router";
-import { Archive,ArchiveRestore,MapPin,MoreHorizontal,Pencil,Plus,Star,Trash2 } from "lucide-react";
+import { Archive,ArchiveRestore,MapPin,Eye,MoreHorizontal,Pencil,Plus,Star,Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Pill,ServiceTypePill } from "./ui-bits";
 import { MapsLink,MapPinLink } from "./MapsLink";
 import { ADDRESS_TYPE_LABEL,OBJECT_STATUS_LABEL,type Address } from "@/lib/types";
 
-export function AddressCard({address:a,jobCount,photoCount,onAssign,onEdit,onRemove,onArchive,selection}:{
+export function AddressCard({address:a,jobCount,photoCount,onAssign,onEdit,onRemove,onArchive,onPreview,selection}:{
  address:Address;jobCount:number;photoCount:number|null;
- onAssign:()=>void;onEdit:()=>void;onRemove:()=>void;onArchive:()=>void;
+ onAssign:()=>void;onEdit:()=>void;onRemove:()=>void;onArchive:()=>void;onPreview?:()=>void;
  selection?:{checked:boolean;disabled?:boolean;onChange:()=>void};
 }){
  const [shown,setShown]=useState(false);
@@ -60,12 +60,15 @@ export function AddressCard({address:a,jobCount,photoCount,onAssign,onEdit,onRem
        <span>{jobCount} darbai</span><span>{photoCount===null?"Nuotr. –":photoCount+" nuotr."}</span>
       </div>
     </div>
-    <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t pt-3">
-     {!a.archivedAt&&<Button size="sm" className="mr-auto min-h-10" onClick={onAssign}><Plus className="size-4"/>Sukurti darbą</Button>}
+    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+     <div className="flex min-w-0 items-center gap-2">
+     {!a.archivedAt&&<Button type="button" size="sm" className="min-h-10" onClick={onAssign}><Plus className="size-4"/>Sukurti darbą</Button>}
+     {onPreview&&<Button type="button" size="icon" variant="outline" className="size-10 shrink-0 rounded-lg text-primary" title="Peržiūrėti adresą" aria-label={"Peržiūrėti "+a.street} aria-haspopup="dialog" onClick={onPreview}><Eye className="size-4"/></Button>}
+     </div><div className="ml-auto flex items-center gap-2">
      <MapPinLink street={a.street} city={a.city} latitude={a.latitude} longitude={a.longitude} confirmed={Boolean(a.gpsLocationConfirmed)}/>
      <MapsLink street={a.street} city={a.city} latitude={a.latitude} longitude={a.longitude} confirmed={Boolean(a.gpsLocationConfirmed)} compact/>
-     <Button size="icon" variant="outline" title="Redaguoti" aria-label={"Redaguoti "+a.street} onClick={onEdit}><Pencil className="size-4"/></Button>
-    </div>
+     <Button size="icon" variant="outline" className="size-10 shrink-0 rounded-lg" title="Redaguoti" aria-label={"Redaguoti "+a.street} onClick={onEdit}><Pencil className="size-4"/></Button>
+    </div></div>
    </div>
    <button type="button" className="absolute right-2 top-2 grid size-10 place-items-center rounded-lg text-muted-foreground hover:bg-muted"
     aria-label={shown?"Uždaryti adreso veiksmus":"Rodyti adreso veiksmus"} aria-expanded={shown&&!selection}
