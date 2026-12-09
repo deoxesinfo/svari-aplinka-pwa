@@ -92,14 +92,14 @@ test('gallery SQL exposes only committed scoped photos, quota and no keys',()=>w
  db.exec("UPDATE sa_user_permissions SET access='view' WHERE module='photos'");assert.equal(all(ctx).length,1);assert.equal(quota(ctx),undefined);
  db.exec("UPDATE sa_user_permissions SET access='none' WHERE module='photos'");assert.deepEqual(all(ctx),[]);assert.equal(quota(ctx),undefined);
 }));
-test('gallery SQL refuses revoked session, removed assignment and other worker uploads',()=>withDb(db=>{
+test('gallery SQL permits company photos but denies revoked sessions and preserves assignment capture gate',()=>withDb(db=>{
  reserve(db);assert.equal(commit(db).conflict,false);
  const all=c=>db.prepare(mediaListQuery(c,access).sql).all(...mediaListQuery(c,access).args);
  assert.equal(all(ctx).length,1);
- // The admin may upload to the same job; worker sees only own committed photo.
+ // The worker can view both committed photos of the company; capture remains assignment-gated.
  const p={...plan,id:uid(50),requestId:uid(51),sha256:'f'.repeat(64),thumbSha256:'e'.repeat(64)};
  reserve(db,p,adminCtx);assert.equal(commit(db,p,adminCtx).conflict,false);
- assert.equal(all(adminCtx).length,2);assert.equal(all(ctx).length,1);assert.equal(all(ctx)[0].id,photo);
- db.exec("DELETE FROM sa_job_account_assignments");assert.deepEqual(all(ctx),[]);assert.equal(get(db,mediaCaptureQuery(ctx,access)),undefined);
- db.exec("UPDATE sa_sessions SET revoked_at='now'");assert.deepEqual(all(adminCtx),[]);assert.equal(get(db,mediaCaptureQuery(adminCtx,access)),undefined);
+ assert.equal(all(adminCtx).length,2);assert.deepEqual(new Set(all(ctx).map(x=>x.id)),new Set([photo,p.id]));
+ db.exec("DELETE FROM sa_job_account_assignments");assert.equal(all(ctx).length,2);assert.equal(get(db,mediaCaptureQuery(ctx,access)),undefined);
+ db.exec("UPDATE sa_sessions SET revoked_at='now'");assert.deepEqual(all(ctx),[]);assert.deepEqual(all(adminCtx),[]);assert.equal(get(db,mediaCaptureQuery(adminCtx,access)),undefined);
 }));
