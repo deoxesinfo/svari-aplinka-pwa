@@ -4,7 +4,7 @@
 - Trūkstamų planinių ir faktinių kiekių diagnostika iš esamų tabelio įrašų; esamas patvirtinimo endpoint; prognozės informacija atskirai.
 - Matoma einamoji istorija nuo 2026-12-09 18:03:38 UTC, tik reikšmingi įvykiai; individualus visų mėnesių matomos istorijos išvalymas per esamą audito lentelę. Patvirtintos ataskaitos ir apskaitos įrodymai nepakeisti. Fizinis istorijos trynimas nevykdomas.
 - Į patvirtintų ataskaitų source/digest neįtraukiami nauji pateikimo metaduomenys. Naujuose rutininiuose kūrimo/redagavimo įvykiuose nebedubliuojami tabelio audito metaduomenys; minimalus darbo kortelės ir grafiko saugos įrodymas lieka. Pareigų neatitikimai su faktiniais darbais rodomi diagnostikoje.
-- Subtilus pilkas dienos stulpelio hover, mėlyna šiandienos žyma išlaikyta. 0 migracijų, naujų paslaugų ir LIVE pakeitimų. Rollback V4.5.64 / 721a16d9ede2da4bed4ef774bccd7691ff79986b / e4ec619d-d2ff-413d-b8a2-301571576a04. Praktinė validacija dar reikalinga.
+- Subtilus pilkas dienos stulpelio hover, mėlyna šiandienos žyma išlaikyta. 0 migracijų, naujų paslaugų ir LIVE pakeitimų. Rollback V4.5.64 / 721a16d9ede2da4bed4ef774bccd7691ff79986b / e4ec619d-d2ff-413d-b8a2-301571576a04. 16 tikslinių JS patikrų ir 9 SQLite teiginių PASS; prieš galutinį kandidatą pridėtas atskiras savaitės hover testas. Kanoninis tabelio source/CAS SQL, išskyrus atskirą pareigų metaduomenų stulpelį, identiškas V4.5.64. Pilnas BUILD ir praktinė validacija dar reikalingi.
 
 ## V4.5.64 – SMART WORK MANAGEMENT & PROFESSIONAL UX – TEST kandidatas (2026-12-09)
 

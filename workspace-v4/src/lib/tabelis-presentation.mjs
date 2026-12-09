@@ -16,3 +16,14 @@ export function quantityDiagnostics(entries){
  ...(e.status==="done"&&!(Number.isSafeInteger(e.qty)&&e.qty>0)?[{event:e,target:"completion",editable:!!e.verifyCompletion&&!e.projected}]:[])
  ]);
 }
+
+// Merged week cells: preserve the blue today segment and add the subtle grey hovered date segment.
+export function weekColumnTint(week,today,hover){
+ const bands=[];
+ for(const [day,color] of [[today,"rgba(37,99,235,0.12)"],[hover,"rgba(100,116,139,0.10)"]]){
+  const i=week.indexOf(day);if(i<0||day===hover&&day===today&&bands.length)continue;
+  const start=100*i/week.length,end=100*(i+1)/week.length;
+  bands.push("linear-gradient(to right, transparent "+start+"%, "+color+" "+start+"%, "+color+" "+end+"%, transparent "+end+"%)");
+ }
+ return bands.length?{backgroundImage:bands.join(",")}:undefined;
+}

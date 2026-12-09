@@ -21,7 +21,7 @@ export const PERSON_POSITION_LABEL: Record<Exclude<PersonPosition, "">, string> 
   kita: "Kitos pareigos",
 };
 export const personPositionLabel = (p: Pick<Person, "position" | "positionTitle" | "role">): string =>
-  p.positionTitle?.trim() || (p.position === "" ? "" : PERSON_POSITION_LABEL[p.position || (p.role === "vadybininkas" ? "vadybininkas" : "kita")]);
+  p.position === "valytojas_kiemsargis" ? PERSON_POSITION_LABEL.valytojas_kiemsargis : p.positionTitle?.trim() || (p.position === "" ? "" : PERSON_POSITION_LABEL[p.position || (p.role === "vadybininkas" ? "vadybininkas" : "kita")]);
 /** Empty personnel group hides only its display label. Operational role and account privileges are unchanged. */
 export const personGroupLabel = (p: Pick<Person, "role" | "showPersonnelGroup">): string =>
   p.showPersonnelGroup === false ? "" : PERSON_ROLE_LABEL[p.role];
