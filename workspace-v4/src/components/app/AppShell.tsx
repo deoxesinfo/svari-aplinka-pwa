@@ -45,8 +45,8 @@ export const NAV = [
 ] as const;
 
 // Shared by the real sidebar and the non-impersonating permission preview.
-export function visibleNavForSession(session:{role:SARole;permissions:SAPermissionMap;privateVehicles?:boolean}){
- const allowed=new Set(SA_MODULES.filter(m=>(session.role==="admin"||m.key==="account"||["view","edit"].includes(session.permissions[m.key]??"none"))&&(session.role==="admin"||m.key==="account"||m.key==="messages"||staffReadPlan(session,m.path))).map(m=>m.path));
+export function visibleNavForSession(session:{role:SARole;permissions:SAPermissionMap;privateVehicles?:boolean},isAllowed?:(module:typeof SA_MODULES[number])=>boolean){
+ const allowed=new Set(SA_MODULES.filter(m=>(isAllowed?isAllowed(m):session.role==="admin"||m.key==="account"||["view","edit"].includes(session.permissions[m.key]??"none"))&&(session.role==="admin"||m.key==="account"||m.key==="messages"||staffReadPlan(session,m.path))).map(m=>m.path));
  return NAV.filter(n=>isAdminNav(n.to)?session.role==="admin":allowed.has(n.to)||n.to.startsWith("/inventorius/")&&(session.role==="admin"||session.privateVehicles===true&&["/inventorius/automobiliai","/inventorius/kuras"].includes(n.to)));
 }
 
@@ -78,7 +78,7 @@ function NavList({ collapsed, onNavigate, unread }: { collapsed?: boolean; onNav
   const isActive = useActive();
   useSAAccess();
   const {session}=useWorkspace();
-  const visible=visibleNavForSession(session);
+  const visible=visibleNavForSession(session,m=>canView(m.key));
   const addressesActive=isActive("/adresai")||isActive("/tabelis");
   const [addressesOpen,setAddressesOpen]=useState(addressesActive);
   useEffect(()=>{if(addressesActive)setAddressesOpen(true)},[addressesActive]);
