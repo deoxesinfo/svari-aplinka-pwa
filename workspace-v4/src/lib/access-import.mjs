@@ -45,8 +45,18 @@ export function planAccessImport(rows,addresses){
   const candidates=lookup.get(addressKey(row.street))??[];
   if(candidates.length!==1){issue(row,candidates.length?"ambiguous-address":"unmatched-address");continue;}
   const a=candidates[0];matched.add(a.id);
-  if(a.archivedAt||a.deletedAt||!["laiptine","abu"].includes(a.type)||!["aktyvus","naujas"].includes(a.status)){issue(row,"inactive-address");continue;}
+  if(a.archivedAt||a.deletedAt||!["laiptine","abu","teritorija"].includes(a.type)||!["aktyvus","naujas"].includes(a.status)){issue(row,"inactive-address");continue;}
   if(!Number.isSafeInteger(row.number)||row.number<1||row.number>10000){issue(row,"unknown-entrance");continue;}
+  if(a.type==="teritorija"){
+   // Only an explicitly numbered first entrance can supply the territory access field.
+   if(row.number!==1){issue(row,"territory-first-only");continue;}
+   if(row.code&&/[\x00-\x1f\x7f]/.test(row.code)){issue(row,"invalid-code");delete row.code;}
+   if(fields.some(k=>k!=="code"&&nonempty(row[k])))issue(row,"territory-info-review");
+   if(!nonempty(row.code))continue;
+   const key=a.id+"|territory";if(!groups.has(key))groups.set(key,{a,row,values:new Map(),territory:true});
+   const group=groups.get(key),values=group.values.get("code")??new Map();
+   if(values.has(row.code))counts.duplicates++;else values.set(row.code,row);group.values.set("code",values);continue;
+  }
   const available=Array.isArray(a.entranceDetails)?a.entranceDetails.map(x=>x.number):Number.isSafeInteger(a.entrances)&&a.entrances>0&&a.entrances<=MAX_ENTRANCE_ROWS?Array.from({length:a.entrances},(_,i)=>i+1):[];
   if(!available.includes(row.number)){issue(row,"unknown-entrance");continue;}
   if(Array.isArray(a.entranceDetails)){try{normalizeEntranceDetails(a.entranceDetails);}catch{issue(row,"invalid-existing");continue;}if(a.entranceDetails.length!==a.entrances){issue(row,"invalid-existing");continue;}}
@@ -55,7 +65,16 @@ export function planAccessImport(rows,addresses){
   const group=groups.get(k);
   for(const field of fields){if(!nonempty(row[field]))continue;const values=group.values.get(field)??new Map();if(values.has(row[field]))counts.duplicates++;else values.set(row[field],row);group.values.set(field,values);}
  }
- for(const {a,row,values} of groups.values()){
+ for(const {a,row,values,territory} of groups.values()){
+  if(territory){
+   const options=values.get("code");if(options.size!==1){issue(row,"conflict","code");continue;}
+   const value=options.keys().next().value,explicit=a.territoryAccessCode,first=Array.isArray(a.entranceDetails)?a.entranceDetails.find(r=>r.number===1)?.code:undefined;
+   const existing=[explicit,first,a.accessCode].filter(nonempty).map(v=>v.trim());
+   if(existing.some(v=>v!==value)){issue(row,"conflict","code");continue;}
+   if(nonempty(explicit)||nonempty(first)){counts.matchedFields++;continue;}
+   if(nonempty(a.accessCode)){counts.matchedFields++;issue(row,"territory-info-review");continue;}
+   proposals.set(a.id,{id:a.id,street:a.street,city:a.city,revision:a.updatedAt,territoryAccessCode:value,fields:1});counts.addedFields++;continue;
+  }
   const original=Array.isArray(a.entranceDetails)?a.entranceDetails.find(x=>x.number===row.number):null;
   const patch={};
   for(const [field,options] of values){
@@ -71,7 +90,7 @@ export function planAccessImport(rows,addresses){
   const target=proposals.get(a.id);Object.assign(target.entranceDetails.find(x=>x.number===row.number),patch);target.fields+=Object.keys(patch).length;
  }
  const changes=[...proposals.values()].sort((a,b)=>a.id.localeCompare(b.id));
- for(const c of changes)normalizeEntranceDetails(c.entranceDetails);
+ for(const c of changes)if(c.entranceDetails!==undefined)normalizeEntranceDetails(c.entranceDetails);
  counts.matchedAddresses=matched.size;counts.changedAddresses=changes.length;
  return {counts,notices,changes};
 }

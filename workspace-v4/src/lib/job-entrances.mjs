@@ -29,3 +29,13 @@ export function selectedEntranceInfo(address,numbers){
   return {number,available:available.has(number),code:typeof row?.code==="string"?row.code:"",floorCount:Number.isSafeInteger(row?.floorCount)?row.floorCount:null,notes:typeof row?.notes==="string"?row.notes:"",...(available.has(number)&&(row?.waterLocation||address?.waterLocation)?{waterLocation:row?.waterLocation||address.waterLocation}:{}),...(available.has(number)&&(row?.toolLocation||address?.toolLocation)?{toolLocation:row?.toolLocation||address.toolLocation}:{})};
  });
 }
+
+export function territoryAccessInfo(address,type,numbers){
+ if(!address||!["teritorija","abu"].includes(type))return null;
+ const explicit=typeof address.territoryAccessCode==="string"?address.territoryAccessCode.trim():"";
+ const first=Array.isArray(address.entranceDetails)?address.entranceDetails.find(r=>r.number===1):undefined;
+ const code=explicit||(typeof first?.code==="string"?first.code.trim():"");
+ if(!code)return null;
+ if(type==="abu"&&validEntranceSelection(numbers)&&selectedEntranceInfo(address,numbers).some(r=>r.available&&r.code.trim()===code))return null;
+ return {code,source:explicit?"territory":"firstEntrance"};
+}

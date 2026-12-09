@@ -11,7 +11,7 @@ import { addressPayload,jobPayload,type AddressInput,type JobInput } from "@/lib
 import { todayISO } from "@/lib/dates";
 import { ADDRESS_TYPE_LABEL, JOB_TYPE_LABEL, PRIORITY_LABEL, STATUS_LABEL, OBJECT_STATUS_LABEL, type Address, type Job } from "@/lib/types";
 import { Field, inputCls, textareaCls, AccessCode } from "./ui-bits";
-import {isStairJob,entranceNumbersFor,selectedEntranceInfo} from "@/lib/job-entrances.mjs";
+import {isStairJob,entranceNumbersFor,selectedEntranceInfo,territoryAccessInfo} from "@/lib/job-entrances.mjs";
 import {hasWorkEvidence} from "@/lib/tabelis-snapshot.mjs";
 import { AddressLocationPicker } from "./AddressLocationPicker";
 import { hasConfirmedPin } from "@/lib/address-gps";
@@ -240,6 +240,7 @@ export function JobFormDialog({
               {stairSelectionLocked&&<p className="text-xs text-muted-foreground">Istorinė apimtis apsaugota nuo pakeitimų.</p>}
               {selectedEntrances.length>0&&<details className="rounded border p-2 text-sm"><summary className="cursor-pointer font-medium">Durų kodai · automatiškai iš adreso</summary>{selectedEntranceInfo(selectedAddress,selectedEntrances).map((r:any)=><div key={r.number} className="mt-2 border-t pt-2"><strong>{r.number} laiptinė</strong>{r.available?<>{r.code?<AccessCode code={r.code}/>:<p className="text-xs text-muted-foreground">Kodas neįvestas</p>}{r.floorCount&&<p className="text-xs">Aukštai: {r.floorCount}</p>}{r.waterLocation&&<p className="whitespace-pre-wrap break-words">Vanduo: {r.waterLocation}</p>}{r.toolLocation&&<p className="whitespace-pre-wrap break-words">Įrankiai: {r.toolLocation}</p>}{r.notes&&<p className="whitespace-pre-wrap text-xs">{r.notes}</p>}</>:<p className="text-xs text-muted-foreground">Anksčiau priskirta laiptinė; dabartinė adreso kortelė jos nebeturi.</p>}</div>)}</details>}
             </section>}
+            {typeChosen&&["teritorija","abu"].includes(v.type)&&v.addressId&&(()=>{const access=territoryAccessInfo(selectedAddress,v.type,selectedEntrances);return access?<section className="rounded-lg border p-3 text-sm sm:col-span-2"><strong>Teritorijos prieiga</strong><p className="text-xs text-muted-foreground">{access.source==="firstEntrance"?"1 laiptinė · automatiškai iš adreso":"Teritorijos kodas"}</p><AccessCode code={access.code}/></section>:null})()}
             <Field label="Atsakingas vadybininkas">
               <select className={inputCls} value={v.managerId ?? ""} onChange={e=>up("managerId",e.target.value || undefined)}>
                 <option value="">Nepriskirta</option>
