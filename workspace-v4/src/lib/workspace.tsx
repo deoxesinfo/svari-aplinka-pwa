@@ -63,7 +63,7 @@ export function WorkspaceGate({children}:{children:ReactNode}){
     if(!alive||current!==epoch.current)return;
     if(eligible?.ok!==true||eligible.role!==value.role||eligible.readOnly!==true)throw Error("STAFF_ACCESS_DENIED");
     value.director=value.role==="manager"&&eligible.director===true;
-    if(JSON.stringify(value.permissions)!==JSON.stringify(session.permissions)||Boolean(value.privateVehicles)!==Boolean(session.privateVehicles)||Boolean(value.director)!==Boolean(session.director)){setSAAccess(value.role,value.permissions as SAPermissionMap);setSession(value);}
+    if(JSON.stringify(value.permissions)!==JSON.stringify(session.permissions)||JSON.stringify(value.routePermissions)!==JSON.stringify(session.routePermissions)||Boolean(value.privateVehicles)!==Boolean(session.privateVehicles)||Boolean(value.director)!==Boolean(session.director)){setSAAccess(value.role,value.permissions as SAPermissionMap);setSession(value);}
    }catch{if(alive&&current===epoch.current){clearSAAccess();setSession(null);setStatus("Sesijos arba teisių patikra nepatvirtinta. Patikrinkite ryšį ir sesiją.");}}
    finally{busy=false;}
   };
@@ -82,5 +82,5 @@ export function WorkspaceGate({children}:{children:ReactNode}){
  }
  if(!session&&status==="loading")return <main className="grid min-h-dvh place-items-center"><LoadingIndicator compact/></main>;
  if(!session)return <main className="mx-auto max-w-xl p-6"><section className="card-surface space-y-4 p-6"><h1 className="text-xl font-semibold">Švari Aplinka</h1><p role="status">{status}</p><button className="text-primary underline" onClick={()=>setRetry(n=>n+1)}>Patikrinti sesiją</button><a className="ml-4 text-primary underline" href="/">Grįžti į prisijungimą</a></section></main>;
- return <Ctx.Provider key={session.user.id+":"+JSON.stringify(session.permissions)+":"+Boolean(session.privateVehicles)} value={{session,logout}}>{children}</Ctx.Provider>;
+ return <Ctx.Provider key={session.user.id+":"+JSON.stringify(session.permissions)+":"+JSON.stringify(session.routePermissions??{})+":"+Boolean(session.privateVehicles)} value={{session,logout}}>{children}</Ctx.Provider>;
 }
