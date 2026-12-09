@@ -29,7 +29,7 @@ test("company gallery and binary photo read require photos right, not job or upl
  const put=(t,...v)=>db.prepare("INSERT INTO "+t+" VALUES("+v.map(()=>"?").join(",")+")").run(...v);
  put("sessions",hash,user,org,"worker",JSON.stringify({photos:"view"}));put("sa_person_accounts",org,user,person);put("sa_people",person,org,JSON.stringify({role:"darbuotojas"}),"aktyvus",null);
  for(const [o,p] of [[org,photo],[foreign,id(9)]]){const k=mediaObjectKeys("test",o,p);put("sa_photo_metadata",p,o,addr,job,other,k.full,k.thumb,"image/webp",100,"2026-12-09",null,null);put("sa_v4_media_uploads",p,o,addr,job,other,"committed","image/webp",100,"image/webp",10,10,10,2,2,hash,hash,"po");}
- const scope={org,userId:user,role:"worker",sessionHash:hash,mediaMode:"test",jobId:job,addressId:addr},g=galleryPageQueries(scope,access,{trash:false,page:1,size:24}),r=mediaReadQuery(scope,photo,access);
+ const scope={org,userId:user,role:"worker",sessionHash:hash,mediaMode:"test",jobId:job,addressId:addr},g=galleryPageQueries(scope,access,{trash:false,page:1,size:50}),r=mediaReadQuery(scope,photo,access);
  assert.equal(db.prepare(g.count.sql).get(...g.count.args).total,1);assert.equal(db.prepare(g.page.sql).all(...g.page.args)[0].id,photo);assert.equal(db.prepare(r.sql).get(...r.args).uploaded_by,other);
  assert.throws(()=>galleryPageQueries(scope,access,{trash:true}));assert.throws(()=>mediaReadQuery({...scope,trashView:true},photo,access));
  db.exec("UPDATE sessions SET permissions_json='{}'");assert.equal(db.prepare(g.count.sql).get(...g.count.args).total,0);assert.equal(db.prepare(r.sql).get(...r.args),undefined);
