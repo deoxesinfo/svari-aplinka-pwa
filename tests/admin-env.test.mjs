@@ -456,7 +456,18 @@ check('staged account management creates linked pending identity, minimal access
  const purge=await pr({...purgeCommand,expectedUpdatedAt:trashRow().updated_at},CORE_PREVIEW_ORIGIN,{SA_V4_ORIGIN:CORE_PREVIEW_ORIGIN,SA_TEST_R2:bucket});assert.equal(purge.status,200);
  assert.equal((await purge.json()).removed,true);
  assert.equal(trashRow(),undefined);
- assert.equal(objects.size,1);assert.equal([...objects.values()][0].size,0);
+ // Both private media namespaces must be fenced before deleting the person.
+ const purgeKeys=[...objects.keys()].sort();
+ assert.equal(purgeKeys.length,2);
+ const avatarFenceKey=purgeKeys.find(k=>k.endsWith('/person-avatar/'+person.id));
+ const driverFenceKey=purgeKeys.find(k=>k.endsWith('/person-driver-document/'+person.id));
+ assert.ok(avatarFenceKey);assert.ok(driverFenceKey);
+ assert.match(avatarFenceKey,/^sa-v3-test\//);assert.match(driverFenceKey,/^sa-v3-test\//);
+ assert.equal(avatarFenceKey.split('/')[1],driverFenceKey.split('/')[1]);
+ assert.equal(objects.get(avatarFenceKey).size,0);assert.equal(objects.get(avatarFenceKey).customMetadata.removed,'true');
+ assert.equal(objects.get(driverFenceKey).size,0);assert.equal(objects.get(driverFenceKey).customMetadata.purged,'true');
+ assert.equal(objects.get(avatarFenceKey).httpMetadata.cacheControl,'private, no-store');
+ assert.equal(objects.get(driverFenceKey).httpMetadata.cacheControl,'private, no-store');
  assert.equal(f.db.prepare('SELECT email FROM sa_users WHERE id=?').get(oldUser).email,'removed-'+oldUser+'@sa.invalid');
  const freshPerson=await pr({action:'create',data:draft});assert.equal(freshPerson.status,201);const fresh=(await freshPerson.json()).person;
  const freshAccount=await req({...command,personId:fresh.id});assert.equal(freshAccount.status,201);const next=(await freshAccount.json()).account;
