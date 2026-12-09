@@ -35,7 +35,7 @@ export function prepareAccount(command,actor,target,person,ids,now){
  if(target.state==="deleted"&&(command.action!=="delete"||!target.email))throw Error("ACCOUNT_DELETED");
  if(command.action==="suspend"&&target.state==="suspended"||command.action==="restore"&&target.state!=="suspended")throw Error("ACCOUNT_STATE_INVALID");
  if(command.action==="delete"&&(typeof command.confirmation!=="string"||command.confirmation.trim().toLowerCase()!==target.email.toLowerCase()))throw Error("ACCOUNT_CONFIRMATION_INVALID");
- return {action:command.action,org:actor.org,actor:actor.id,user:target.userId,event:ids.event,now,expectedRevision:target.revision,expectedState:target.state,role:target.role,...(command.action==="permissions"?{permissions:permissions(command.permissions)}:{})};
+ return {action:command.action,org:actor.org,actor:actor.id,user:target.userId,event:ids.event,now,expectedRevision:target.revision,expectedState:target.state,role:target.role,...(command.action==="permissions"?{permissions:permissions(command.permissions),previousPermissions:permissions(Object.fromEntries(Object.entries(target.permissions??{}).filter(([key])=>key!=="account")))}:{})};
 }
 
 export const STAFF_TEMPLATE_MODULES=Object.freeze(["overview","calendar","jobs","addresses","people","messages","photos","inspections"]);
