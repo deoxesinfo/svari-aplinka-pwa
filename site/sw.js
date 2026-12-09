@@ -13,7 +13,7 @@ self.addEventListener("push",event=>{let p;try{p=notification(event.data?.json()
 // Prefer the existing installed PWA window, even when it is on another route.
 async function openNotificationPath(path){
  const windows=await self.clients.matchAll({type:"window",includeUncontrolled:true});
- const app=windows.filter(x=>{const u=new URL(x.url);return u.origin===self.location.origin&&u.pathname.replace(/\\/$/,"")==="/workspace";});
+ const app=windows.filter(x=>{const u=new URL(x.url);return u.origin===self.location.origin&&u.pathname.replace(/\/$/,"")==="/workspace";});
  const client=app.find(x=>x.focused)||app.find(x=>x.visibilityState==="visible")||app[0];
  if(client){
   // Focus promptly on iOS, then deliver to the existing SPA rather than rely on openWindow.
