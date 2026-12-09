@@ -10,6 +10,8 @@ import {targetRow} from "./core-target.mjs";
 import {prepareAccount,readAccount,accessTemplate,permissions} from "./account-contract.mjs";
 import {namedTemplatesReady,listNamedTemplates,namedTemplateCommand,writeNamedTemplate} from "./named-access-templates.mjs";
 import {ACCOUNT_SELECT,buildAccountBatch,confirmAccountBatch} from "./account-write-sql.mjs";
+import {routePermissionsReady,readRoutePermissions,listRoutePermissions} from "./route-permissions.mjs";
+import {normalizeRoutePermissions} from "../src/lib/route-permissions.mjs";
 async function body(r){
  if(r.headers.get("content-type")?.split(";")[0].trim().toLowerCase()!=="application/json"||!r.body)throw Error("ACCOUNT_COMMAND_INVALID");
  const reader=r.body.getReader(),buffer=new Uint8Array(16384);let n=0;
@@ -38,7 +40,7 @@ export async function accountAdmin(ctx){
     if(!target)return json(404,{ok:false,code:"ACCOUNT_TARGET_UNAVAILABLE"});
     const out=await db.prepare("SELECT e.id,e.details_json,l.created_at AS createdAt,u.display_name AS actorName FROM sa_account_lifecycle_events e JOIN sa_activity_log l ON l.organization_id=e.organization_id AND l.id=e.id AND l.subject_type='account' AND l.subject_id=e.subject_user_id AND l.action='account.permissions' LEFT JOIN sa_users u ON u.id=e.actor_user_id WHERE e.organization_id=? AND e.subject_user_id=? AND e.event_type='account_permissions' AND "+templateAuth+" ORDER BY e.rowid DESC LIMIT 50").bind(org,id,hash,org,actor).all();
     if(out.success!==true||!Array.isArray(out.results))throw Error("ACCOUNT_HISTORY_UNCONFIRMED");
-    const history=out.results.map(row=>{const d=JSON.parse(row.details_json);const known=d&&Object.hasOwn(d,"previousPermissions")&&Object.hasOwn(d,"permissions");return {id:row.id,createdAt:row.createdAt,actorName:row.actorName||"Administratorius",previousPermissions:known?permissions(d.previousPermissions):null,permissions:known?permissions(d.permissions):null};});
+    const history=out.results.map(row=>{const d=JSON.parse(row.details_json);const known=d&&Object.hasOwn(d,"previousPermissions")&&Object.hasOwn(d,"permissions");return {id:row.id,createdAt:row.createdAt,actorName:row.actorName||"Administratorius",previousPermissions:known?permissions(d.previousPermissions):null,permissions:known?permissions(d.permissions):null,previousRoutePermissions:d?.previousRoutePermissions?normalizeRoutePermissions(d.previousRoutePermissions):null,routePermissions:d?.routePermissions?normalizeRoutePermissions(d.routePermissions):null};});
     return json(200,{ok:true,userId:id,history,deliveryEnabled:false});
    }
    if(new URL(r.url).search)return json(400,{ok:false,code:"ACCOUNT_QUERY_INVALID"});
@@ -49,7 +51,8 @@ export async function accountAdmin(ctx){
    const map=Object.fromEntries(templates.results.map(t=>{const v=accessTemplate({action:"save_template",role:t.role,permissions:JSON.parse(t.permissions_json)});return [v.role,v.permissions];}));
    const namedReady=await namedTemplatesReady(db);
    const namedTemplates=namedReady?await listNamedTemplates(db,org,templateAuth,[await sha256(token),org,actor]):[];
-   return json(200,{ok:true,templates:map,namedReady,namedTemplates,accounts:out.results.map(readAccount),deliveryEnabled:false,manualLinksEnabled:e.SA_ACCOUNT_TOKEN_ISSUE_ENABLED==="true",livePermissionsEnabled:e.SA_ACCOUNT_LIVE_PERMISSIONS_ENABLED==="true"});
+   const routeReady=await routePermissionsReady(db),routeMap=routeReady?await listRoutePermissions(db,org,templateAuth,[await sha256(token),org,actor]):{};
+   return json(200,{ok:true,templates:map,namedReady,namedTemplates,routeReady,accounts:out.results.map(row=>{const a=readAccount(row);return {...a,routePermissions:a.role==="admin"?{tabelis:"edit"}:normalizeRoutePermissions(routeMap[a.userId]??{})};}),deliveryEnabled:false,manualLinksEnabled:e.SA_ACCOUNT_TOKEN_ISSUE_ENABLED==="true",livePermissionsEnabled:e.SA_ACCOUNT_LIVE_PERMISSIONS_ENABLED==="true"});
   }
   let cmd;
   try{cmd=await body(r);if(!cmd||typeof cmd!=="object"||Array.isArray(cmd))throw Error("ACCOUNT_COMMAND_INVALID");}catch{return json(400,{ok:false,code:"ACCOUNT_COMMAND_INVALID"});}
@@ -81,12 +84,14 @@ export async function accountAdmin(ctx){
    if(verify?.permissions_json!==rights)throw Error("ACCOUNT_TEMPLATE_UNCONFIRMED");
    return json(200,{ok:true,template,deliveryEnabled:false});
   }
+  const routeReady=await routePermissionsReady(db);
+  if(Object.hasOwn(cmd,"routePermissions")&&!routeReady)return json(409,{ok:false,code:"ROUTE_PERMISSIONS_SCHEMA_REQUIRED"});
   const person=cmd.action==="prepare"?await targetRow(db,"people",org,cmd.personId):null;
   let target=null;
   if(cmd.action!=="prepare"&&typeof cmd.userId==="string"&&cmd.userId.length<=128){
    const out=await db.prepare(ACCOUNT_SELECT+" AND m.user_id=? LIMIT 2").bind(org,cmd.userId).all();
    if(out.success!==true||!Array.isArray(out.results)||out.results.length>1)throw Error("ACCOUNT_TARGET_UNCONFIRMED");
-   if(out.results.length)target=readAccount(out.results[0]);
+   if(out.results.length){target=readAccount(out.results[0]);if(routeReady)target.routePermissions=await readRoutePermissions(db,org,target.userId); }
   }
   if(cmd.action==="invite"||cmd.action==="reset_password"){
    if(Object.keys(cmd).sort().join(",")!=="action,revision,userId"||!target||target.revision!==cmd.revision||target.role==="admin"||target.state!==(cmd.action==="invite"?"pending":"active"))return json(409,{ok:false,code:"ACCOUNT_CONFLICT"});
@@ -104,6 +109,7 @@ export async function accountAdmin(ctx){
   const confirmed=confirmAccountBatch(batch,out,plan.action);
   if(confirmed.conflict)return json(409,{ok:false,code:"ACCOUNT_CONFLICT"});
   const item=readAccount(confirmed.row);
+  if(routeReady){item.routePermissions=await readRoutePermissions(db,org,item.userId);if(plan.routePermissions&&JSON.stringify(item.routePermissions)!==JSON.stringify(plan.routePermissions))throw Error("ROUTE_PERMISSIONS_UNCONFIRMED");}
   if(item.userId!==plan.user||item.revision!==plan.event||plan.action==="prepare"&&item.state!=="pending")throw Error("ACCOUNT_WRITE_UNCONFIRMED");
   return json(plan.action==="prepare"?201:200,{ok:true,account:item,deliveryEnabled:false});
  }catch{return json(503,{ok:false,code:"ACCOUNT_WRITE_UNCONFIRMED"});}
