@@ -2,6 +2,7 @@
 
 - Tabelio veiksmų mygtukai ir šešios centruotos statistikos kortelės, be apskaitos skaičiavimo pakeitimų.
 - Bendri vandens bei įrankių laukai esamame objekto JSON, individualūs laukai išlaikyti. Senų klientų nepateikti laukai išsaugomi. Prieigos informacija neįtraukiama į bendrą darbuotojų sąrašą.
+- Saugus XLSX skaitymas naršyklėje (7 skirtukai, abu kodų blokai), maskuota serverio peržiūra ir vienas atominis D1 papildymas su šviežiu revizijų patikrinimu. Esami laukai ir laiptinių skaičius neperrašomi. Auditas saugo tik skaičius. LIVE importas dar neįvykdytas.
 - LIVE bazė V4.5.65 / d9845b163dd6ac892c930ff743112fa1078d28ad / 21d5cbc5-68e5-4713-ae94-79199c0485ef. 0 migracijų, LIVE duomenys nekeičiami. Importo analizė ir saugus planas atskirai, be kodų repozitorijoje.
 
 ## V4.5.65 – SMART TABELIS & HISTORY OPTIMIZATION – TEST kandidatas (2026-12-09)
