@@ -577,6 +577,7 @@ export const LEGACY_ROADMAP: PlannedEntry[] = [
 ];
 
 export const CHANGELOG:ChangeEntry[]=[
+ {version:"V4.5.54",date:"2026-12-09",title:"Kompaktiškos skelbimų kortelės",category:"taisymas",details:["Pagal nutylėjimą suskleistos kortelės; vienu metu atverta viena. Matomas pavadinimas, būsena ir artimiausias priminimas.","Rikiavimas pagal aktyvaus priminimo laiką; išsaugoti visi esami veiksmai, priminimų nustatymai, istorija ir PUSH nuorodų atvėrimas. Tik UX, be migracijų."]},
  {version:"V4.5.53",date:"2026-12-09",title:"Įmonės duomenų matomumas",category:"taisymas",details:["Darbuotojai, adresai, darbai, kalendorius ir išsaugotos darbų nuotraukos pagal suteiktus modulių leidimus visos įmonės mastu.","Privatūs dokumentai ir sistemos administravimas atskirai; pilnas delegavimas dar nebaigtas."]},
  {version:"V4.5.52",date:"2026-12-09",title:"Paskyrų aktyvavimo ir D1 parengties pataisymas",category:"taisymas",details:["Palaikoma pilna 0019 grafikų schema, išlaikytos ankstesnės saugumo patikros.","Kvietimų ir slaptažodžio atkūrimo techninių klaidų diagnostika; jokios migracijos."]},
  {version:"V4.5.51",date:"2026-12-09",title:"Personalo langai ir vairuotojų dokumentai",category:"funkcija",details:["Slenkami personalo langai ir patogūs veiksmai.","Privatūs administratoriaus vairuotojo dokumentai, galiojimo būsena.","Automobilio priskyrimas ir istorija. Be migracijų; PUSH ir delegavimas atskirai."]},

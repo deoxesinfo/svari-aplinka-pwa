@@ -1,3 +1,9 @@
+## V4.5.54 – 2026-12-09 – TEST kandidatas – Smart Accordion UX
+
+- Tik skelbimų sąsaja: suskleistos kortelės, vienas atidarytas skelbimas, artimiausio aktyvaus priminimo rikiavimas, būsenos spalvos, esami vidiniai nustatymų ir istorijos blokai.
+- Visi veiksmai ir formų būsena išlieka; PUSH nuoroda išskleidžia tikslinę kortelę. Backend, scheduler, saugyklos ir autorizacija nekeisti. ZERO MIGRATIONS.
+- STOP BEFORE LIVE. Rollback V4.5.53: 4869a394-2df5-4bf2-aedd-7f50ef043fb6 / c52d00593bf89c1994f59d34e23cc78a0c20943c.
+
 ## V4.5.53 – TEST kandidatas – įmonės matomumas
 
 - Darbo moduliai: įmonės mastas pagal dabartinius view/edit leidimus; sesija ir organizacija tikrinamos SQL.
