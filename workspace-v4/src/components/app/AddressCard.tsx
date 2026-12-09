@@ -1,10 +1,11 @@
 import { useRef,useState,type TouchEvent } from "react";
 import { Link } from "@tanstack/react-router";
-import { Archive,ArchiveRestore,MapPin,Eye,MoreHorizontal,Pencil,Plus,Star,Trash2 } from "lucide-react";
+import { Archive,ArchiveRestore,Eye,MoreHorizontal,Pencil,Plus,Star,Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Pill,ServiceTypePill } from "./ui-bits";
+import { Pill } from "./ui-bits";
+import {AddressIdentity,AddressService} from "./SharedRecordPresentation";
 import { MapsLink,MapPinLink } from "./MapsLink";
-import { ADDRESS_TYPE_LABEL,OBJECT_STATUS_LABEL,type Address } from "@/lib/types";
+import { OBJECT_STATUS_LABEL,type Address } from "@/lib/types";
 
 export function AddressCard({address:a,jobCount,photoCount,onAssign,onEdit,onRemove,onArchive,onPreview,selection}:{
  address:Address;jobCount:number;photoCount:number|null;
@@ -44,12 +45,10 @@ export function AddressCard({address:a,jobCount,photoCount,onAssign,onEdit,onRem
     <div className="min-w-0 space-y-3">
       <div className="flex items-start gap-2 pr-9">
        {selection&&<label className="flex size-11 shrink-0 cursor-pointer items-center justify-center"><input type="checkbox" className="size-6 accent-primary" aria-label={"Pažymėti objektą "+a.street} checked={selection.checked} disabled={selection.disabled} onChange={selection.onChange}/></label>}
-       <div className="min-w-0 flex-1"><Link to="/adresai/$addressId" params={{addressId:a.id}}
-         className="block break-words text-base font-semibold text-foreground hover:text-primary hover:underline">{a.street}</Link>
-       <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground"><MapPin className="size-4 shrink-0"/>{a.city}</p></div>
+       <AddressIdentity street={a.street} city={a.city} title={<Link to="/adresai/$addressId" params={{addressId:a.id}} className="block break-words text-base font-semibold text-foreground hover:text-primary hover:underline">{a.street}</Link>}/>
       </div>
       <div className="flex flex-wrap items-center gap-1.5 text-xs">
-       <ServiceTypePill type={a.type} label={ADDRESS_TYPE_LABEL[a.type]}/>
+       <AddressService type={a.type}/>
        {a.isPriority&&<Pill tone="warning"><Star className="size-3"/>Prioritetinis objektas</Pill>}
        {a.archivedAt?<Pill tone="warning">Archyvuotas</Pill>:<Pill tone={a.status==="nebeaptarnaujamas"?"danger":a.status==="naujas"?"success":"neutral"}>
         {OBJECT_STATUS_LABEL[a.status||"aktyvus"]}</Pill>}
