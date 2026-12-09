@@ -11,3 +11,12 @@ export const NAV_GROUPS=Object.freeze({
 });
 export const ADMIN_ONLY_NAV=Object.freeze(["/tabelis","/skelbimai","/paskyru-valdymas","/nustatymai/gpt","/archyvas","/istorija","/nustatymai","/saugykla","/pakeitimai","/siuksliadeze"]);
 export const isAdminNav=path=>ADMIN_ONLY_NAV.includes(path);
+
+// Presentation tree mirrors the expanded sidebar. Group nodes are not permission grants.
+export const NAV_PERMISSION_TREE=Object.freeze([
+ {label:"PAGRINDAS",nodes:NAV_GROUPS.main.filter(p=>p!=="/tabelis").map(p=>p==="/adresai"?{label:"Adresai",path:p,children:[{path:"/tabelis"}]}:{path:p})},
+ {label:"KOMANDA",nodes:NAV_GROUPS.team.map(path=>({path}))},
+ {label:"VALDYMAS",nodes:[{label:"Inventorius",children:NAV_GROUPS.inventory.map(path=>({path}))},...NAV_GROUPS.management.map(path=>({path}))]},
+ {label:"ADMINISTRAVIMAS",nodes:[...NAV_GROUPS.administration.map(path=>({path})),{label:"Nustatymai",children:NAV_GROUPS.settings.map(path=>({path}))},{label:"Archyvas",children:NAV_GROUPS.archive.map(path=>({path}))}]},
+ {label:"MANO PASKYRA",nodes:NAV_GROUPS.personal.map(path=>({path}))}
+]);
