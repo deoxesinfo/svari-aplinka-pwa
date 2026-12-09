@@ -337,6 +337,9 @@ check('calendar single occurrence transfer and missed outcome preserve recurrenc
  assert.deepEqual(f.db.prepare('SELECT * FROM sa_schedule_rules').all(),beforeRules);
  assert.deepEqual(f.db.prepare('SELECT * FROM sa_schedule_occurrences ORDER BY job_id').all(),beforeOccurrences);
  assert.deepEqual(f.db.prepare('SELECT * FROM sa_jobs WHERE id=?').get(other.id),other);assert.equal(count(f,'sa_jobs'),2);
+ const overdueRes=await jobReq({action:"create",data:{addressId:a.id,type:"laiptine",assignedPersonId:aWorker.id,date:"2020-01-01",priority:"vidutine",status:"laukia",notes:""}});assert.equal(overdueRes.status,201);const old=(await overdueRes.json()).item;
+ assert.equal((await jobReq({action:"cancelOverdue",id:job.id,expectedUpdatedAt:missed.updatedAt})).status,400);
+ const cancelRes=await jobReq({action:"cancelOverdue",id:old.id,expectedUpdatedAt:old.updatedAt});assert.equal(cancelRes.status,200);const cancelled=(await cancelRes.json()).item;assert.ok(cancelled.archivedAt);assert.equal(cancelled.history.at(-1).workAction,"cancelled");assert.equal(cancelled.date,"2020-01-01");assert.deepEqual(f.db.prepare("SELECT * FROM sa_schedule_rules").all(),beforeRules);assert.deepEqual(f.db.prepare("SELECT * FROM sa_schedule_occurrences ORDER BY job_id").all(),beforeOccurrences);
  const done=await jobReq({action:'status',id:job.id,expectedUpdatedAt:missed.updatedAt,status:'atlikta'});assert.equal(done.status,200);const completed=(await done.json()).item;
  assert.equal(completed.history.at(-1).personId,bWorker.id);assert.ok(completed.completedAt);assert.equal(completed.date,today);
  f.db.exec("UPDATE sa_memberships SET role='worker'");assert.equal((await jobReq({...transfer,expectedUpdatedAt:completed.updatedAt})).status,403);

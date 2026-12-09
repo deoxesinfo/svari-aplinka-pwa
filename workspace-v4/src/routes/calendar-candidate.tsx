@@ -140,7 +140,7 @@ function CalendarView(){
        {mode==="savaite"&&<div className="space-y-2" data-testid="calendar-week-summary">
          <div className="rounded-xl bg-muted/50 p-3">
            <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="text-sm font-bold">Savaitės suvestinė</h2><Pill tone="primary">Suplanuota: {periodStats.total}</Pill></div>
-           <TypeTotals counts={periodStats.counts}/>
+           <TypeTotals counts={periodStats.counts}/>{cells.includes(today)&&outcomeCounts(filteredJobs,today,today).overdue>0&&<span className="mt-2 inline-block rounded-full bg-[#ffead4] px-2 py-1 text-xs font-semibold text-[#9a4108]">Vėluojantys: {outcomeCounts(filteredJobs,today,today).overdue}</span>}
          </div>
 
        </div>}
@@ -151,7 +151,7 @@ function CalendarView(){
    <div className="mb-3 mt-5 flex flex-wrap items-center justify-between gap-2">
      <h2 className="text-lg font-bold">{mode==="diena"?"Dienos darbai":"Pasirinktos dienos darbai"}</h2><Pill tone="primary">{selected.length} darb.</Pill>
      <p className="w-full text-sm text-muted-foreground first-letter:uppercase">{fmtLong(day)}</p>
-     {day===today&&selectedStats.overdue>0&&<Pill tone="warning">Vėluojantys perkelti į šiandieną</Pill>}
+     {day===today&&selectedStats.overdue>0&&<span className="rounded-full bg-[#ffead4] px-2 py-1 text-xs font-semibold text-[#9a4108]">Vėluojantys perkelti į šiandieną</span>}
    </div>
    <div className="mb-3 grid grid-cols-4 gap-1.5 sm:gap-2">{([["pending","Laukia"],["done","Atlikti"],["missed","Neatlikti"],["overdue","Vėluojantys"]] as const).map(([v,label])=><button type="button" key={v} aria-pressed={outcome===v} onClick={()=>setOutcome(v)} className={"min-w-0 rounded-xl border px-1.5 py-2 text-left sm:p-2 "+(outcome===v?(v==="overdue"?"border-[#e68b30] ":"border-primary "):"border-transparent ")+(v==="done"?"bg-[#d0efde] text-[#155b3c]":v==="missed"?"bg-[#fbe4e9] text-[#a73b50]":v==="overdue"?"bg-[#ffead4] text-[#9a4108]":"bg-muted text-foreground")}><span className="block break-words text-[11px] leading-tight sm:text-xs">{label}</span><strong className="text-xl tabular-nums">{categories[v]}</strong></button>)}</div>
    <div className="space-y-3" data-testid="calendar-selected-jobs">{categories[outcome]?TYPES.map(t=>{

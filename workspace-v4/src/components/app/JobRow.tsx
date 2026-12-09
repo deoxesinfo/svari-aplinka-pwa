@@ -5,6 +5,7 @@ import { JobFormDialog } from "./forms";
 import { Confirm,Pill,ServiceTypePill } from "./ui-bits";
 import { Check, Camera, MessageSquare, User, AlertTriangle, ChevronRight, Star, MoreHorizontal, Pencil, Archive, ArchiveRestore, Trash2, ClipboardCheck,ArrowLeftRight,RotateCw,X,Clock3 } from "lucide-react";
 import {useCoreData,type CoreJob} from "@/lib/core-data";
+import {workDay,isCancelledJob} from "@/lib/job-day-outcomes.mjs";
 import { isOverdue } from "@/lib/scheduling";
 import { fmtShort, overdueLabel, todayISO } from "@/lib/dates";
 import type { Job } from "@/lib/types";
@@ -28,7 +29,7 @@ export function JobRow({ job, showDate, inspectionDate,calendarOutcome,calendarT
   const [deleteOpen,setDeleteOpen]=useState(false);
   const touch=useRef<{x:number;y:number}|null>(null);
   const justSwiped=useRef(false);
-  const today=todayISO();
+  const today=calendarToday??workDay();
   const address=addresses.find(a=>a.id===job.addressId);
   const done=calendarOutcome?calendarOutcome==="done":job.status==="atlikta";
   const overdueCard=calendarOutcome==="overdue";
@@ -111,7 +112,7 @@ export function JobRow({ job, showDate, inspectionDate,calendarOutcome,calendarT
               {job.inspection==="patikrinta"&&<Pill tone="success">Patikrinta</Pill>}
               {job.inspection==="taisyti"&&<Pill tone="danger">Reikia taisyti</Pill>}
               {/* Legacy follow-ups retain their history; do not add a second redundant „Taisymas“ badge. */}
-              {job.archivedAt&&<Pill>Archyvuota</Pill>}{calendarOutcome==="missed"&&<Pill tone="danger">Neatlikta</Pill>}
+              {job.archivedAt&&<Pill>{isCancelledJob(job)?"Atšaukta":"Archyvuota"}</Pill>}{calendarOutcome==="missed"&&<Pill tone="danger">Neatlikta</Pill>}
             </div>
             <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
               <span className="inline-flex items-center gap-1"><User className="size-3.5"/>{job.worker||"Nepriskirta"}</span>
