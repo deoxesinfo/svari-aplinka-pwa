@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {normalizeRoutePermissions,effectiveRouteAccess} from "../src/lib/route-permissions.mjs";
 import {tabelisActorClause} from "../server/route-permissions.mjs";
+import {routeAudience} from "../src/lib/staff-release-contract.mjs";
 import {prepareAccount} from "../server/account-contract.mjs";
 import {buildAccountBatch} from "../server/account-write-sql.mjs";
 import {readFileSync} from "node:fs";
@@ -11,6 +12,7 @@ test("child access fails closed and hidden parent preserves child grant",()=>{
   const session={role,permissions:{addresses},routePermissions:{tabelis}};
   assert.equal(effectiveRouteAccess(session,"tabelis"),addresses==="none"?"none":tabelis);
   assert.equal(session.routePermissions.tabelis,tabelis);
+  assert.equal(routeAudience(session,"/tabelis"),addresses==="none"||tabelis==="none"?"denied":"shared");
  }
  assert.equal(effectiveRouteAccess({role:"admin"},"tabelis"),"edit");
  assert.equal(effectiveRouteAccess({role:"manager",permissions:{addresses:"edit"}},"tabelis"),"none");
