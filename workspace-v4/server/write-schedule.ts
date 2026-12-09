@@ -36,6 +36,7 @@ export async function writeSchedule(ctx){
   const [targetAddress,targetPerson]=await Promise.all([targetRow(db,"addresses",org,addressId),targetRow(db,"people",org,personId)]);
   // New recurrence must never be accepted by an older database.
   if(["biweekly","monthly"].includes(creating?command.data?.recurrence:existingRule?.recurrence)){const schema=await db.prepare("SELECT version FROM sa_schema_versions WHERE version='0019' LIMIT 1").first();if(schema?.version!=="0019")return json(409,{ok:false,code:"SCHEDULE_CADENCE_SCHEMA_REQUIRED"});}
+  if((creating?command.data?.stair_entrance_numbers:existingRule?.stair_entrance_numbers)!=null){const schema=await db.prepare("SELECT version FROM sa_schema_versions WHERE version='0021' LIMIT 1").first();if(schema?.version!=="0021")return json(409,{ok:false,code:"SCHEDULE_ENTRANCES_SCHEMA_REQUIRED"});}
   const state={addresses:targetAddress?[targetAddress]:[],people:targetPerson?[targetPerson]:[],schedules:existingRule?[existingRule]:[]};
   let rule,existing=[];
   if(creating){

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Field, inputCls,textareaCls } from "./ui-bits";
 import {useCoreData,type CoreSchedule} from "@/lib/core-data";
 import {DAYS} from "@/lib/assignment-labels";
+import {entranceNumbersFor} from "@/lib/job-entrances.mjs";
 type CleaningService="laiptine"|"teritorija";type TransportMode="self"|"public"|"company";type AssignmentDraft=Omit<CoreSchedule,"id"|"active"|"created_at"|"updated_at">;
 import { todayISO } from "@/lib/dates";
 import type { Address } from "@/lib/types";
@@ -32,7 +33,8 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
  },[open,address?.id,initialPersonId,initialDay,editRule?.id]);
  const update=(patch:Partial<AssignmentDraft>)=>setDraft(d=>d?{...d,...patch}:d);
  const toggleService=(type:CleaningService)=>update({service_types:
-   draft?.service_types.includes(type)?draft.service_types.filter(t=>t!==type):[...(draft?.service_types||[]),type]});
+   draft?.service_types.includes(type)?draft.service_types.filter(t=>t!==type):[...(draft?.service_types||[]),type],...(type==="laiptine"&&draft?.service_types.includes(type)?{stair_entrance_numbers:undefined}:{})});
+ const availableNumbers=entranceNumbersFor(address) as number[],scheduleNumbers=draft?.stair_entrance_numbers??availableNumbers;
  const toggleDay=(kind:"stair_days"|"yard_days",day:number)=>{
    const old=draft?.[kind]||[];
    update({[kind]:old.includes(day)?old.filter(d=>d!==day):[...old,day].sort()} as Partial<AssignmentDraft>);
@@ -40,6 +42,7 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
  const save=async(event:FormEvent)=>{
    event.preventDefault();
    if(!draft||!address)return;
+   if(draft.service_types.includes("laiptine")&&draft.stair_entrance_numbers!==undefined&&(!scheduleNumbers.length||scheduleNumbers.some(n=>!availableNumbers.includes(n)))){toast.error("Pasirinkite galiojančias laiptines.");return;}
    if(busy||savingLock.current)return;savingLock.current=true;setSaving(true);
    try{
      const data={...draft,company_pass:draft.travel_mode==="public"&&draft.company_pass,pass_valid_until:draft.travel_mode==="public"&&draft.company_pass?draft.pass_valid_until:null,notes:draft.notes.trim().slice(0,2000)};
@@ -47,7 +50,7 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
      const count=result.generated;
      toast.success((editRule?"Grafikas atnaujintas.":"Priskyrimas sukurtas.")+" Nauji darbai: "+count+".");
      onOpenChange(false);onSaved?.();
-   }catch(error){toast.error(error instanceof Error&&error.message==="SCHEDULE_OVERLAP"?"Pasirinktas objektas jau turi persidengiantį tos rūšies grafiką.":error instanceof Error&&error.message==="SCHEDULE_HISTORY_PROTECTED"?"Būsimi darbai turi istoriją, nuotraukų arba pavadavimų. Grafikas nepakeistas.":error instanceof Error&&error.message==="SCHEDULE_MONTHLY_ANCHOR_REVIEW"?"Pasirinkite naują mėnesinio grafiko pradžios datą.":error instanceof Error&&error.message==="SCHEDULE_CADENCE_SCHEMA_REQUIRED"?"Nauji periodai dar neaktyvuoti duomenų bazėje.":error instanceof Error?error.message:"Nepavyko išsaugoti priskyrimo");}finally{savingLock.current=false;setSaving(false);}
+   }catch(error){toast.error(error instanceof Error&&error.message==="SCHEDULE_OVERLAP"?"Pasirinktas objektas jau turi persidengiantį tos rūšies grafiką.":error instanceof Error&&error.message==="SCHEDULE_HISTORY_PROTECTED"?"Būsimi darbai turi istoriją, nuotraukų arba pavadavimų. Grafikas nepakeistas.":error instanceof Error&&error.message==="SCHEDULE_MONTHLY_ANCHOR_REVIEW"?"Pasirinkite naują mėnesinio grafiko pradžios datą.":error instanceof Error&&error.message==="SCHEDULE_ENTRANCES_SCHEMA_REQUIRED"?"Individualios grafiko laiptinės dar neaktyvuotos duomenų bazėje.":error instanceof Error&&error.message==="SCHEDULE_CADENCE_SCHEMA_REQUIRED"?"Nauji periodai dar neaktyvuoti duomenų bazėje.":error instanceof Error?error.message:"Nepavyko išsaugoti priskyrimo");}finally{savingLock.current=false;setSaving(false);}
 
  };
  return <Dialog open={open} onOpenChange={o=>{if(!savingLock.current)onOpenChange(o)}}>
@@ -65,6 +68,7 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
              onChange={()=>toggleService(type)}/>{type==="laiptine"?"Laiptinių valymas":"Teritorijos valymas"}
            </label>)}
        </div>
+       {draft.service_types.includes("laiptine")&&availableNumbers.length>0&&<section className="space-y-2 rounded-lg border p-3 text-sm"><div className="flex items-center justify-between"><strong>Kurias laiptines valyti?</strong><span>{scheduleNumbers.length} iš {availableNumbers.length}</span></div><div className="grid max-h-60 grid-cols-5 gap-2 overflow-auto sm:grid-cols-8">{availableNumbers.map(n=><button type="button" key={n} aria-pressed={scheduleNumbers.includes(n)} aria-label={n+" laiptinė"} onClick={()=>update({stair_entrance_numbers:scheduleNumbers.includes(n)?scheduleNumbers.filter(x=>x!==n):[...scheduleNumbers,n].sort((a,b)=>a-b)})} className={"min-h-11 rounded-lg border font-semibold "+(scheduleNumbers.includes(n)?"bg-green-700 border-green-700 text-white":"bg-card")}>{n}</button>)}</div><div className="flex flex-wrap gap-2"><Button type="button" variant="outline" size="sm" onClick={()=>update({stair_entrance_numbers:undefined})}>Visos pagal adresą</Button><Button type="button" variant="ghost" size="sm" onClick={()=>update({stair_entrance_numbers:[]})}>Atžymėti visas</Button></div><p className="text-xs text-muted-foreground">{draft.stair_entrance_numbers===undefined?"Visos laiptinės pagal aktualų adresą.":"Pasirinkti konkretūs numeriai bus naudojami kiekvienam naujam grafiko darbui."}</p></section>}
        <Field label="Darbuotojas">
          <select className={inputCls} required disabled={Boolean(initialPersonId||editRule)} value={draft.person_id} onChange={e=>update({person_id:e.target.value})}>
            <option value="">Pasirinkti darbuotoją</option>

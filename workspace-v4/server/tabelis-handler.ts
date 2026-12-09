@@ -16,7 +16,8 @@ export async function tabelisHandler(ctx:any){
  const org=p.organization.id,actor=p.user.id,sessionHash=await sha256(token),db=ctx.env.SA_DB,today=workDay();
  let phase="READ";
  try{
-  const {guard,parts}=tabelisReadQueries(month,org,actor,sessionHash,CURRENT_ACCESS_SQL,today);
+  const stairSchema=(await db.prepare("SELECT version FROM sa_schema_versions WHERE version='0021' LIMIT 1").first())?.version==="0021";
+  const {guard,parts}=tabelisReadQueries(month,org,actor,sessionHash,CURRENT_ACCESS_SQL,today,stairSchema);
   const read=async(q:any,stage:string)=>{phase=stage;const result=await db.prepare(q.sql).bind(...q.args).all();if(result?.success!==true||!Array.isArray(result.results))throw Error("TABELIS_UNCONFIRMED");return result;};
   const allowed=async()=>{const r=await read(guard,"ACCESS");return r.results.length===1&&r.results[0]?.allowed===1;};
   if(!await allowed())return fail(403,"TABELIS_DENIED");
@@ -45,7 +46,7 @@ export async function tabelisHandler(ctx:any){
    return json(200,{ok:true,id:c.id,updatedAt:plan.stamp});
   }
   if(!eligible||c.digest!==digest||c.previousId!==(prior?.id??null)||old?.digest===digest)return fail(409,"TABELIS_CONFIRM_CONFLICT");
-  const q=tabelisSourceQuery(month,org,actor,sessionHash,CURRENT_ACCESS_SQL,today),id=crypto.randomUUID(),now=new Date(Math.max(Date.now(),prior?Date.parse(prior.created_at)+1:0)).toISOString(),write=closeTabelisStatement(q,{id,org,actor,month,source:raw,digest,now,previousId:prior?.id??null});
+  const q=tabelisSourceQuery(month,org,actor,sessionHash,CURRENT_ACCESS_SQL,today,false,stairSchema),id=crypto.randomUUID(),now=new Date(Math.max(Date.now(),prior?Date.parse(prior.created_at)+1:0)).toISOString(),write=closeTabelisStatement(q,{id,org,actor,month,source:raw,digest,now,previousId:prior?.id??null});
   const result=await db.prepare(write.sql).bind(...write.args).all();if(result.success!==true||result.results?.[0]?.id!==id)return fail(409,"TABELIS_CONFIRM_CONFLICT");
   return json(200,{ok:true,id,confirmedAt:now});
  }catch(e){if(e instanceof Error&&e.message==="TABELIS_LIMIT")return fail(413,"TABELIS_LIMIT");return fail(phase==="ACCESS"?403:503,phase==="ACCESS"?"TABELIS_DENIED":"TABELIS_"+phase+"_UNCONFIRMED");}

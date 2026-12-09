@@ -1,6 +1,7 @@
 import {workDay,activeMisses,nextWorkDay} from "./job-day-outcomes.mjs";
 import {cleaningType,quantityOf} from "./tabelis-snapshot.mjs";
 import {cadenceDates} from "./recurrence-cadence.mjs";
+import {validEntranceSelection} from "./job-entrances.mjs";
 export const TABELIS_COLORS=Object.freeze({done:"#d0efde",missed:"#fbe4e9",pending:"#e9eeeb",week:"#fff1b7",holiday:"#faeeee",month:"#e1f1e7"});
 export const TABELIS_TEXT=Object.freeze({done:"#155b3c",missed:"#a73b50",pending:"#34483d",week:"#66510a",holiday:"#855c5c",month:"#155b3c"});
 export function monthDays(month){
@@ -102,7 +103,9 @@ export function makeTabelis(source,month,today,service,filters={}){
   for(const date of dates){
    if(a.serviceEndedAt&&date>a.serviceEndedAt||planKeys.has(JSON.stringify([r.id,date,service]))||occupied.has(JSON.stringify([r.addressId,date,service])))continue;
    occupied.add(JSON.stringify([r.addressId,date,service]));
-   const qty=quantityOf(a,service);
+   const selected=modern&&service==="laiptine"?r.stairEntranceNumbers:null;
+   if(selected!=null&&(!validEntranceSelection(selected)||selected.some(n=>Array.isArray(a.entranceNumbers)?!a.entranceNumbers.includes(n):!known(a.entrances)||n>a.entrances))){warnings.add("Grafiko laiptinės nebeatitinka objekto. Reikia peržiūrėti priskyrimą.");continue;}
+   const qty=selected?.length??quantityOf(a,service);
    add({id:"forecast:"+r.id+":"+date+":"+service,date,addressId:r.addressId},""+date,"pending",null,{id:p.id,name:p.name},qty,{planned:true,planQty:qty,projected:true});
   }
  }

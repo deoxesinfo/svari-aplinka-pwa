@@ -15,6 +15,7 @@ export function AssignedSchedules({addressId,refreshToken=0}:{
      <p className="font-semibold">{people.find(p=>p.id===s.person_id)?.name||"Darbuotojas archyvuotas"}</p>
      <div className="mt-1"><ServiceTypePill type={s.service_types.length===2?"abu":s.service_types[0]??""}/></div>
      <p className="mt-1">{formatRecurrence(s)}</p>
+     {s.stair_entrance_numbers&&<p className="mt-1 text-xs">Laiptinės: {s.stair_entrance_numbers.join(", ")}</p>}
      <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground"><BusFront className="size-3.5"/>{travelModes[s.travel_mode]}{s.company_pass?" · įmonės nuolatinis":""}{s.start_time?" · "+s.start_time:""}</p>
      {s.notes&&<p className="mt-1 text-xs text-muted-foreground">{s.notes}</p>}
      <p className="mt-1 text-xs text-muted-foreground">{s.active?"Aktyvus priskyrimas":"Sustabdytas priskyrimas"}</p>

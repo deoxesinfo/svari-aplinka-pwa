@@ -37,13 +37,13 @@ export function scheduleChangeBatch(plan,ctx,accessSQL){
  const detail=JSON.stringify({scope:c.scope,operation:c.operation,date:c.date||null,service:c.service||null,previousPerson:rule.person_id,newPerson:target?.id||null,previousRevision:rule.updated_at,replacementId:replacement?.id||null,affectedJobs:rows.map(j=>j.id)});
  const batch=[q("changeAudit","INSERT INTO sa_activity_log(id,organization_id,actor_id,subject_type,subject_id,action,details_json) SELECT ?,?,?,'schedule',?,?,? WHERE "+guard.join(" AND "),[...aa,"schedule."+c.operation,detail,...args])];
  if(c.scope==="date"&&c.operation==="transfer"){
-  const before=JSON.parse(rows[0].data_json),fact=before.tabelisPlan??captureTabelis({type:c.service,addressId:address.id,assignedPersonId:rows[0].person_id,worker:before.worker||source.name},address,now);
+  const before=JSON.parse(rows[0].data_json),fact=before.tabelisPlan??captureTabelis({type:c.service,addressId:address.id,assignedPersonId:rows[0].person_id,worker:before.worker||source.name,entranceNumbers:before.entranceNumbers},address,now);
   const event={at:now,text:history,workAction:"transfer",workDay:workDay(now),fromPersonId:rows[0].person_id,fromPersonName:before.worker||source.name,personId:target.id,personName:target.name,actorId:actor,originalDate:c.date};
   batch.push(q("transferJob","UPDATE sa_jobs SET data_json=json_insert(json_set(data_json,'$.worker',?,'$.tabelisPlan',json(?)),'$.history[#]',json(?)),updated_at=? WHERE organization_id=? AND id=? AND "+audit,[target.name,JSON.stringify(fact),JSON.stringify(event),now,org,c.jobId,...aa]));
   batch.push(q("transferAccount","UPDATE sa_job_account_assignments SET person_id=?,user_id="+accountSQL+" WHERE organization_id=? AND job_id=? AND "+audit,[target.id,org,target.id,org,c.jobId,...aa]));
   batch.push(q("transferAssignment","INSERT INTO sa_address_assignments(id,organization_id,address_id,person_id) SELECT ?,?,?,? WHERE "+audit+" ON CONFLICT(organization_id,address_id,person_id) DO NOTHING",[assignmentId,org,address.id,target.id,...aa]));
  }else{
-  batch.push(q("archiveJobs","UPDATE sa_jobs SET archived_at=?,updated_at=?,data_json=json_insert(data_json,'$.history[#]',json_object('at',?,'text',?)) WHERE organization_id=? AND id IN(SELECT value FROM json_each(?)) AND "+audit,[now,now,now,history,org,ids,...aa]));
+  batch.push(q("archiveJobs","UPDATE sa_jobs SET archived_at=?,updated_at=?,data_json=json_insert(data_json,'$.history[#]',json_object('at',?,'text',?,'auditAction','archived','actorId',?,'personId',(SELECT person_id FROM sa_job_account_assignments a WHERE a.organization_id=sa_jobs.organization_id AND a.job_id=sa_jobs.id),'personName',json_extract(data_json,'$.worker'),'quantity',json_extract(data_json,'$.tabelisPlan.stairs'))) WHERE organization_id=? AND id IN(SELECT value FROM json_each(?)) AND "+audit,[now,now,now,history,actor,org,ids,...aa]));
   if(c.scope==="rule"){
    batch.push(q("deactivate","UPDATE sa_schedule_rules SET active=0,updated_at=? WHERE organization_id=? AND id=? AND "+audit,[now,org,rule.id,...aa]));
    if(replacement){
@@ -58,7 +58,7 @@ export function scheduleChangeBatch(plan,ctx,accessSQL){
    if(!replacement||replacement.person_id!==rule.person_id)batch.push(q("releaseAssignment","DELETE FROM sa_address_assignments WHERE organization_id=? AND address_id=? AND person_id=? AND NOT EXISTS(SELECT 1 FROM sa_schedule_rules r WHERE r.organization_id=? AND r.address_id=? AND r.person_id=? AND r.active=1 AND (r.recurrence<>'once' OR r.single_date>=?)) AND NOT EXISTS(SELECT 1 FROM sa_jobs j JOIN sa_job_account_assignments a ON a.organization_id=j.organization_id AND a.job_id=j.id WHERE j.organization_id=? AND j.address_id=? AND a.person_id=? AND j.status='laukia' AND j.archived_at IS NULL AND j.deleted_at IS NULL AND j.scheduled_date>=?) AND "+audit,[org,address.id,rule.person_id,org,address.id,rule.person_id,cutoff,org,address.id,rule.person_id,cutoff,...aa]));
   }
  }
- batch.push(q("oldReadback","SELECT id,address_id,person_id,recurrence,service_types,stair_days,yard_days,single_date,start_date,start_time,travel_mode,company_pass,pass_valid_until,notes,active,created_at,updated_at FROM sa_schedule_rules WHERE organization_id=? AND id=? AND "+audit,[org,rule.id,...aa]));
+ batch.push(q("oldReadback","SELECT * FROM sa_schedule_rules WHERE organization_id=? AND id=? AND "+audit,[org,rule.id,...aa]));
  if(batch.some(s=>s.args.some(v=>v===undefined)||(s.sql.match(/\?/g)||[]).length!==s.args.length||s.args.length>100)||JSON.stringify(batch).length>1000000)throw Error("SCHEDULE_BATCH_INVALID");
  return batch;
 }

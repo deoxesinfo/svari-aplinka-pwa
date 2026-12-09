@@ -1,6 +1,6 @@
 import {validateScheduleDraft,planOccurrences,plusDay} from "./schedule-contract.mjs";
 import {ruleDates,weekStart} from "../src/lib/employee-schedule-view.mjs";
-const fields=["address_id","person_id","recurrence","service_types","stair_days","yard_days","single_date","start_date","start_time","travel_mode","company_pass","pass_valid_until","notes"];
+const fields=["address_id","person_id","recurrence","service_types","stair_days","yard_days","single_date","start_date","start_time","travel_mode","company_pass","pass_valid_until","notes","stair_entrance_numbers"];
 const validId=x=>typeof x==="string"&&x.length>0&&x.length<=128&&/^[A-Za-z0-9_-]+$/.test(x);
 const stamp=x=>typeof x==="string"&&x.length<=32&&Number.isFinite(Date.parse(x));
 const day=x=>typeof x==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x))&&new Date(x+"T00:00:00Z").toISOString().slice(0,10)===x;
