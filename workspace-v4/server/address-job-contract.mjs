@@ -127,7 +127,7 @@ export function prepareJob(cmd,state,id,now,author=null){
  if(create||cmd.action==="update"){
   const draft=jobDraft(cmd.data,previous,state.addresses,state.people);
   if(previous&&(previous.tabelisPlan||previous.tabelisCompletion)&&(hasWorkEvidence(previous)||previous.date<workDay(now))&&(["addressId","date","type","assignedPersonId"].some(k=>previous[k]!==draft[k])||!sameEntranceSelection(previous.entranceNumbers,draft.entranceNumbers)))throw Error("JOB_TABELIS_HISTORY_PROTECTED");
-  if(create)j=history({...draft,id,createdAt:now,inspection:null,comments:[],history:[],completedAt:draft.status==="atlikta"?updatedAt:undefined},updatedAt,"Darbas sukurtas",{auditAction:"created"});
+  if(create)j=history({...draft,id,createdAt:now,inspection:null,comments:[],history:[],completedAt:draft.status==="atlikta"?updatedAt:undefined},updatedAt,"Darbas sukurtas");
   else{
    j={...previous,...draft};if(draft.entranceNumbers===undefined)delete j.entranceNumbers;
    if(draft.status!==previous.status){
@@ -187,7 +187,7 @@ export function prepareJob(cmd,state,id,now,author=null){
   j.tabelisCompletion=captureCompletion(j,accountAddress,updatedAt,cmd.completedEntranceNumbers,cmd.territoryCompleted)??undefined;
   if(j.tabelisCompletion&&j.history?.length){const extra={workAction:"completed",workDay:workDay(updatedAt),personId:j.assignedPersonId??null,personName:j.worker,originalDate:j.date,tabelis:j.tabelisCompletion};if(create)j=history(j,updatedAt,"Darbas užbaigtas",extra);else j.history=j.history.map((h,i)=>i===j.history.length-1?{...h,...extra}:h);}
  }
- if(!["comment","inspection"].includes(cmd.action)&&j.history?.length){const first=previous?.history?.length??0;j.history=j.history.map((h,i)=>i<first?h:{...h,auditAction:h.auditAction??h.workAction??({update:previous?.status==="atlikta"&&j.status==="laukia"?"reopened":"edited",archive:"archived",delete:"deleted",restore:"restored",restoreDeleted:"restored",status:j.status==="atlikta"?"completed":"reopened"}[cmd.action]??cmd.action),personId:h.personId??j.assignedPersonId??null,personName:h.personName??j.worker,actorId:author?.id??h.actorId??null,actorName:author?.displayName??h.actorName??null,previousStatus:previous?.status??null,newStatus:j.status,quantity:h.tabelis?.stairs??j.tabelisPlan?.stairs??null});}
+ if(!["comment","inspection"].includes(cmd.action)&&j.history?.length){const first=previous?.history?.length??0;j.history=j.history.map((h,i)=>i<first||!h.workAction&&(cmd.action==="create"||cmd.action==="update"&&previous?.status===j.status)?h:{...h,auditAction:h.auditAction??h.workAction??({update:previous?.status==="atlikta"&&j.status==="laukia"?"reopened":"edited",archive:"archived",delete:"deleted",restore:"restored",restoreDeleted:"restored",status:j.status==="atlikta"?"completed":"reopened"}[cmd.action]??cmd.action),personId:h.personId??j.assignedPersonId??null,personName:h.personName??j.worker,actorId:author?.id??h.actorId??null,actorName:author?.displayName??h.actorName??null,previousStatus:previous?.status??null,newStatus:j.status,quantity:h.tabelis?.stairs??j.tabelisPlan?.stairs??null});}
  if(typeof j.id!=="string"||!j.id||create&&state.jobs.some(x=>x.id===j.id))throw Error("CORE_ID_INVALID");
  // Proof fields can only come from the future dedicated GPS API, not this client command.
  if(!["comment","inspection"].includes(cmd.action)){delete j.gpsVerification;delete j.gpsOverride;delete j.gpsRequired;delete j.gpsRadiusMeters;}
