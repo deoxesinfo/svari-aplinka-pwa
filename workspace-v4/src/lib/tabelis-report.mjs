@@ -16,7 +16,7 @@ const unit=(fact,service)=>service==="laiptine"?fact?.stairs:fact?.territory;
 const serviceOf=(t,s)=>t===s||t==="abu";
 const byName=(a,b)=>a.localeCompare(b,"lt");
 export function makeTabelis(source,month,today,service,filters={}){
- const legacy=filters.reportVersion===1;
+ const legacy=filters.reportVersion===1,modern=filters.reportVersion===undefined||filters.reportVersion>=3;
  const days=monthDays(month),from=days[0],to=days.at(-1),inMonth=d=>typeof d==="string"&&d>=from&&d<=to;
  if(!["laiptine","teritorija"].includes(service)||!Array.isArray(source?.jobs)||!Array.isArray(source?.people)||!Array.isArray(source?.addresses)||!Array.isArray(source?.schedules))throw Error("TABELIS_SOURCE_INVALID");
  const people=new Map(source.people.map(p=>[p.id,p])),addresses=new Map(source.addresses.map(a=>[a.id,a])),allPeople=new Map(),allAddresses=new Map(),rowMap=new Map(),planKeys=new Set(),occupied=new Set();
@@ -62,6 +62,7 @@ export function makeTabelis(source,month,today,service,filters={}){
   const archived=!!(j.archivedAt||j.deletedAt);
   const removedAt=j.archivedAt||j.deletedAt;
   const archivedBefore=archived&&!completed&&!misses.length&&!cancelled&&removedAt&&workDay(removedAt)<=j.date;
+  if(modern)for(const h of history){const action=h.workAction??h.auditAction;if(!action||!h.at||!Number.isFinite(Date.parse(h.at)))continue;const d=h.workDay??workDay(h.at);if(!inMonth(d)&&!inMonth(j.date)&&!inMonth(completed))continue;const identity=action==="created"?original:actual,p=personInfo(h.personId??identity.id,h.personName||identity.name),a=plan?.addressName||addresses.get(j.addressId)?.name||"Nežinomas adresas";allPeople.set(p.id,p);allAddresses.set(j.addressId,a);if(h.fromPersonId){const f=personInfo(h.fromPersonId,h.fromPersonName);allPeople.set(f.id,f);}historyRows.push({id:j.id,at:h.at,day:d,action,personId:p.id,personName:p.name,fromPersonId:h.fromPersonId??null,fromPersonName:h.fromPersonName||"",address:a,addressId:j.addressId,actorId:h.actorId??null,actorName:h.actorName??null,previousStatus:h.previousStatus??null,newStatus:h.newStatus??null,quantity:service==="laiptine"?(h.quantity??h.tabelis?.stairs??null):null,type:j.type});}
   if(archivedBefore)continue;
   let planQty=service==="teritorija"?1:unit(plan,service);
   // Only an open future plan can use the current address quantity, explicitly as a projection.
@@ -72,7 +73,7 @@ export function makeTabelis(source,month,today,service,filters={}){
   const completedOnPlan=completed===j.date;
   const substituted=!legacy&&!samePerson&&!!original.id&&!!actual.id;
   const originName=original.name||people.get(original.id)?.name||"",actualName=actual.name||people.get(actual.id)?.name||"";
-  if(!legacy)for(const h of history){if(!h.workAction||!h.at||!Number.isFinite(Date.parse(h.at)))continue;const d=h.workDay??workDay(h.at);if(!inMonth(d)&&!inMonth(j.date)&&!inMonth(completed))continue;historyRows.push({id:j.id,at:h.at,day:d,action:h.workAction,personId:h.personId??actual.id,personName:h.personName||actualName,fromPersonId:h.fromPersonId??null,fromPersonName:h.fromPersonName||"",address:plan?.addressName||addresses.get(j.addressId)?.name||"",addressId:j.addressId});}
+  if(!legacy&&!modern)for(const h of history){if(!h.workAction||!h.at||!Number.isFinite(Date.parse(h.at)))continue;const d=h.workDay??workDay(h.at);if(!inMonth(d)&&!inMonth(j.date)&&!inMonth(completed))continue;historyRows.push({id:j.id,at:h.at,day:d,action:h.workAction,personId:h.personId??actual.id,personName:h.personName||actualName,fromPersonId:h.fromPersonId??null,fromPersonName:h.fromPersonName||"",address:plan?.addressName||addresses.get(j.addressId)?.name||"",addressId:j.addressId});}
   if(completedOnPlan&&samePerson){
    add(j,j.date,"done",completion||plan,actual,actualQty,{planned:true,planQty:known(planQty)?planQty:null,legacy:!completion,verifyPlan:service==="laiptine"&&!known(planQty)&&j.date<=today,verifyCompletion:service==="laiptine"&&!known(actualQty),linkTarget:!actual.id?"completion":null});
   }else{
