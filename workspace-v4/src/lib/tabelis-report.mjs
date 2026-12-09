@@ -16,11 +16,12 @@ const unit=(fact,service)=>service==="laiptine"?fact?.stairs:fact?.territory;
 const serviceOf=(t,s)=>t===s||t==="abu";
 const byName=(a,b)=>a.localeCompare(b,"lt");
 export function makeTabelis(source,month,today,service,filters={}){
+ const legacy=filters.reportVersion===1;
  const days=monthDays(month),from=days[0],to=days.at(-1),inMonth=d=>typeof d==="string"&&d>=from&&d<=to;
  if(!["laiptine","teritorija"].includes(service)||!Array.isArray(source?.jobs)||!Array.isArray(source?.people)||!Array.isArray(source?.addresses)||!Array.isArray(source?.schedules))throw Error("TABELIS_SOURCE_INVALID");
  const people=new Map(source.people.map(p=>[p.id,p])),addresses=new Map(source.addresses.map(a=>[a.id,a])),allPeople=new Map(),allAddresses=new Map(),rowMap=new Map(),planKeys=new Set(),occupied=new Set();
  const personKey=(id,name)=>id||("unresolved:"+(name||"Nepriskirta"));
- const personInfo=(id,name)=>({id:personKey(id,name),name:people.get(id)?.name||name||"Nepriskirta",archived:id?(!people.has(id)||people.get(id).status==="nebedirba"||!!people.get(id).deletedAt):false,unresolved:!id});
+ const personInfo=(id,name)=>({id:personKey(id,name),name:people.get(id)?.name||name||"Nepriskirta",archived:id?(!people.has(id)||people.get(id).status==="nebedirba"||!!people.get(id).deletedAt):false,unresolved:!id,temporary:!!people.get(id)?.temporaryWorker});
  for(const p of people.values())if(p.role==="darbuotojas"&&!p.deletedAt&&["aktyvus","atostogos"].includes(p.status))allPeople.set(p.id,personInfo(p.id,p.name));
  function rowFor(id,name,addressId,addressName){
   const p=personInfo(id,name),a=addresses.get(addressId),label=addressName||a?.name||"Nežinomas adresas";
@@ -29,7 +30,7 @@ export function makeTabelis(source,month,today,service,filters={}){
   const key=JSON.stringify([p.id,addressId]);if(!rowMap.has(key))rowMap.set(key,{key,person:p,addressId,address:label,cells:{},done:0,planned:0,unknown:0});
   return rowMap.get(key);
  }
- const entries=[],warnings=new Set();
+ const entries=[],warnings=new Set(),historyRows=[];
  function add(j,day,status,fact,person,qty,extra={}){
   if(!inMonth(day))return;
   const row=rowFor(person.id,person.name,j.addressId,fact?.addressName||addresses.get(j.addressId)?.name||j.addressName);
@@ -54,6 +55,9 @@ export function makeTabelis(source,month,today,service,filters={}){
   const transfer=history.find(h=>h.workAction==="transfer"),firstMiss=misses.find(h=>h.workDay===j.date);
   const original={id:plan?plan.personId:transfer?.fromPersonId??firstMiss?.personId??j.assignedPersonId??j.retainedPersonId??null,name:plan?.personName||transfer?.fromPersonName||firstMiss?.personName||j.worker||""};
   const actual={id:completion?completion.personId:completionEvent?.personId??j.assignedPersonId??j.retainedPersonId??null,name:completion?.personName||completionEvent?.personName||j.worker||""};
+  if(!legacy&&transfer){original.id=transfer.fromPersonId??null;original.name=transfer.fromPersonName||original.name;}
+  if(!legacy&&!completed){actual.id=j.assignedPersonId??j.retainedPersonId??null;actual.name=j.worker||"";}
+  if(!legacy)for(const [target,identity] of [["plan",original],["completion",actual]]){const linked=history.filter(h=>h.workAction==="tabelisLinked"&&h.target===target).at(-1);if(linked&&!identity.id&&(target==="plan"||completed)){identity.id=linked.personId;identity.name=linked.personName;}}
   const cancelled=history.some(h=>h.workAction==="cancelled"),retained=!!j.removed;
   const archived=!!(j.archivedAt||j.deletedAt);
   const removedAt=j.archivedAt||j.deletedAt;
@@ -66,12 +70,16 @@ export function makeTabelis(source,month,today,service,filters={}){
   const actualQty=service==="teritorija"?1:unit(completion,service);
   const samePerson=personKey(original.id,original.name)===personKey(actual.id,actual.name);
   const completedOnPlan=completed===j.date;
+  const substituted=!legacy&&!samePerson&&!!original.id&&!!actual.id;
+  const originName=original.name||people.get(original.id)?.name||"",actualName=actual.name||people.get(actual.id)?.name||"";
+  if(!legacy)for(const h of history){if(!h.workAction||!h.at||!Number.isFinite(Date.parse(h.at)))continue;const d=h.workDay??workDay(h.at);if(!inMonth(d)&&!inMonth(j.date)&&!inMonth(completed))continue;historyRows.push({id:j.id,at:h.at,day:d,action:h.workAction,personId:h.personId??actual.id,personName:h.personName||actualName,fromPersonId:h.fromPersonId??null,fromPersonName:h.fromPersonName||"",address:plan?.addressName||addresses.get(j.addressId)?.name||"",addressId:j.addressId});}
   if(completedOnPlan&&samePerson){
-   add(j,j.date,"done",completion||plan,actual,actualQty,{planned:true,planQty:known(planQty)?planQty:null,legacy:!completion,verifyPlan:service==="laiptine"&&!known(planQty)&&j.date<=today,verifyCompletion:service==="laiptine"&&!known(actualQty)});
+   add(j,j.date,"done",completion||plan,actual,actualQty,{planned:true,planQty:known(planQty)?planQty:null,legacy:!completion,verifyPlan:service==="laiptine"&&!known(planQty)&&j.date<=today,verifyCompletion:service==="laiptine"&&!known(actualQty),linkTarget:!actual.id?"completion":null});
   }else{
-   const status=completed&&completed<=j.date?"covered":j.date<today||misses.some(h=>h.workDay===j.date)||cancelled?"missed":"pending";
-   add(j,j.date,status,plan,original,planQty,{planned:true,planQty:known(planQty)?planQty:null,legacy:!plan&&!projectedPlan,projected:projectedPlan,verifyPlan:service==="laiptine"&&!known(planQty)&&j.date<=today,early:!!completed&&completed<j.date});
-   if(completed)add(j,completed,"done",completion||plan,actual,actualQty,{planned:false,legacy:!completion,substitution:!samePerson,verifyCompletion:service==="laiptine"&&!known(actualQty)});
+   const status=completed&&completed<=j.date?"covered":j.date<today||misses.some(h=>h.workDay===j.date)||cancelled?"missed":substituted&&!completed?"transferred":"pending";
+   add(j,j.date,status,plan,original,planQty,{planned:true,planQty:known(planQty)?planQty:null,legacy:!plan&&!projectedPlan,projected:projectedPlan,verifyPlan:service==="laiptine"&&!known(planQty)&&j.date<=today,early:!!completed&&completed<j.date,substitute:substituted?actualName:null,linkTarget:!original.id?"plan":null});
+   if(substituted&&!completed&&!archived&&!cancelled)add(j,j.date<today?today:j.date,"pending",plan,actual,planQty,{planned:false,substitution:true,substituteFor:originName,carryover:j.date<today});
+   if(completed)add(j,completed,"done",completion||plan,actual,actualQty,{planned:false,legacy:!completion,substitution:!samePerson,substituteFor:substituted?originName:null,linkTarget:!actual.id?"completion":null,verifyCompletion:service==="laiptine"&&!known(actualQty)});
   }
   // An occurrence contributes one original planned quantity; later missed days are evidence, not extra planned work.
   for(const h of misses)if(h.workDay!==j.date&&h.workDay!==completed)add(j,h.workDay,"missed",plan,{id:h.personId??original.id,name:h.personName||original.name},planQty,{planned:false,carryover:true});
@@ -102,10 +110,15 @@ export function makeTabelis(source,month,today,service,filters={}){
   if(e.planned){if(known(e.planQty)){stats.planned+=e.planQty;if(e.status==="done"||e.status==="covered")stats.fulfilled+=e.planQty;}else stats.unknown++;}
   if(e.status==="done"){if(known(e.qty)){stats.done+=e.qty;dayTotals[e.day]+=e.qty;}else stats.unknown++;worked.add(e.personId+"|"+e.day);}
   if(e.planned&&e.status==="missed")stats.missed+=e.planQty??0;
-  if(e.planned&&e.status==="pending")stats.pending+=e.planQty??0;
+  if(e.planned&&["pending","transferred"].includes(e.status))stats.pending+=e.planQty??0;
  }
+ const unlinked=[...new Map(entries.filter(e=>e.personId.startsWith("unresolved:")&&!e.projected).map(e=>[e.id+":"+ (e.linkTarget||"plan"),{...e,linkTarget:e.linkTarget||"plan"}])).values()];stats.unlinked=new Set(unlinked.map(e=>e.id)).size;
  stats.days=worked.size;stats.percent=stats.planned&&stats.unknown===0?Math.round(stats.fulfilled*100/stats.planned):null;
  const options=[...allPeople.values()].sort((a,b)=>Number(a.archived)-Number(b.archived)||byName(a.name,b.name));
- return {month,service,days,weeks:monthWeeks(days),rows,entries,stats,dayTotals,people:options,addresses:[...allAddresses].map(([id,name])=>({id,name})).sort((a,b)=>byName(a.name,b.name)),warnings:[...warnings]};
+ return {month,service,days,weeks:monthWeeks(days),rows,entries,stats,dayTotals,unlinked,history:historyRows.filter(h=>(!filters.person||h.personId===filters.person||h.fromPersonId===filters.person)&&(!filters.address||h.addressId===filters.address)).sort((a,b)=>b.at.localeCompare(a.at)),people:options,addresses:[...allAddresses].map(([id,name])=>({id,name})).sort((a,b)=>byName(a.name,b.name)),warnings:[...warnings]};
 }
-export function cellSummary(events=[]){const done=events.filter(e=>e.status==="done"),missed=events.filter(e=>e.status==="missed"),pending=events.filter(e=>e.status==="pending"),covered=events.filter(e=>e.status==="covered");const sum=a=>a.some(e=>e.qty===null)?"?":String(a.reduce((n,e)=>n+e.qty,0));return {parts:[...[[done,"done"],[missed,"missed"],[pending,"pending"]].filter(([a])=>a.length).map(([a,status])=>({status,text:sum(a)})),...(covered.length?[{status:"done",text:covered.some(e=>e.early)?"Anks.":"Pav."}]:[])],count:events.length};}
+export function cellSummary(events=[]){const done=events.filter(e=>e.status==="done"),missed=events.filter(e=>e.status==="missed"),pending=events.filter(e=>e.status==="pending"),covered=events.filter(e=>e.status==="covered"),transferred=events.filter(e=>e.status==="transferred");const sum=a=>a.some(e=>e.qty===null)?"?":String(a.reduce((n,e)=>n+e.qty,0));const note=(a,k,prefix)=>[...new Set(a.map(e=>e[k]).filter(Boolean))].map(n=>prefix+n.split(" ")[0]).join(", ");return {parts:[...[[done,"done"],[missed,"missed"],[pending,"pending"]].filter(([a])=>a.length).map(([a,status])=>{const label=note(a,"substituteFor","Už ")||note(a,"substitute","Pav. ");return {status,text:sum(a),...(label?{note:label}:{})}}),...(covered.length?[{status:covered.some(e=>e.substitute)?"pending":"done",text:covered.some(e=>e.early)?"Anks.":"Pav.",...(note(covered,"substitute","")?{note:note(covered,"substitute","")}:{})}]:[]),...(transferred.length?[{status:"pending",text:"Perl.",note:note(transferred,"substitute","")}]:[])],count:events.length};}
+export function summaryRows(rows,days,weeks){
+ const events=rows.flatMap(r=>Object.values(r.cells).flat()),defs=[["planned","Suplanuota","pending",e=>e.planned?e.planQty:0],["done","Atlikta","done",e=>e.status==="done"?e.qty:0],["missed","Neatlikta","missed",e=>e.planned&&e.status==="missed"?e.planQty:0]];
+ return defs.flatMap(([key,label,color,amount])=>{const daily=Object.fromEntries(days.map(d=>[d,0]));for(const e of events)if(Object.hasOwn(daily,e.day))daily[e.day]+=amount(e)??0;const total=Object.values(daily).reduce((a,b)=>a+b,0);return [{key,label,color,values:days.map(d=>daily[d]),total},{key:key+"Week",label:"Savaitė · "+label.toLowerCase(),color:"week",values:days.map(d=>{const w=weeks.find(w=>w.at(-1)===d);return w?w.reduce((n,x)=>n+daily[x],0):""}),total}];});
+}

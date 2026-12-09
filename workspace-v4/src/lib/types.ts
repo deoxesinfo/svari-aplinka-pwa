@@ -101,7 +101,8 @@ export interface Address {
 export interface HistoryEntry {
   at: string;
   text: string;
-  workAction?: "missed"|"transfer"|"completed"|"reopened"|"cancelled"|"undoMissed"|"tabelisVerified";
+  workAction?: "missed"|"transfer"|"completed"|"reopened"|"cancelled"|"undoMissed"|"tabelisVerified"|"tabelisLinked";
+  target?:"plan"|"completion";
   undoOf?:string;
   tabelis?:TabelisFact;
   workDay?:string;

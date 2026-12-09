@@ -30,7 +30,7 @@ export async function tabelisHandler(ctx:any){
   phase="REPORT";
   const old=prior?JSON.parse(prior.details_json):null;
   const eligible=closeAllowed(source,month,today);
-  if(r.method==="GET"){const row=selected.results?.[0]??null,chosen=row?JSON.parse(row.details_json):null;return json(200,{ok:true,month,today,source,digest,eligible,latestId:prior?.id??null,versions:versions.results??[],closed:chosen?{id:row.id,confirmedAt:chosen.confirmedAt,asOf:chosen.asOf??workDay(chosen.confirmedAt),digest:chosen.digest,source:chosen.source,changed:old.digest!==digest}:null});}
+  if(r.method==="GET"){const row=selected.results?.[0]??null,chosen=row?JSON.parse(row.details_json):null;return json(200,{ok:true,month,today,source,digest,eligible,latestId:prior?.id??null,versions:versions.results??[],closed:chosen?{id:row.id,reportVersion:chosen.reportVersion??1,confirmedAt:chosen.confirmedAt,asOf:chosen.asOf??workDay(chosen.confirmedAt),digest:chosen.digest,source:chosen.source,changed:old.digest!==digest}:null});}
   phase="WRITE";if(c.action==="verifyQuantity"){
    let plan;try{plan=quantityVerification(source,c,month,today,new Date().toISOString(),actor)}catch{return fail(409,"TABELIS_VERIFY_CONFLICT")}
    const batch=quantityVerificationBatch(plan,{org,actor,sessionHash,event:crypto.randomUUID(),accessSQL:CURRENT_ACCESS_SQL});
