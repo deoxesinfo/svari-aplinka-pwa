@@ -5,7 +5,7 @@ import {AccountPermissionHistory} from "./AccountPermissionHistory";
 import {PrivateVehiclePermission} from "./PrivateVehiclePermission";
 import {useAppConfirm} from "@/components/app/AppConfirmProvider";
 import { useCallback, useEffect, useState, useRef, type FormEvent, type ComponentProps } from "react";
-import { Check, ChevronDown, ChevronUp, MailPlus, RefreshCcw, ShieldCheck, UserRound, Lock, Unlock, Trash2, Copy, ExternalLink, Eye, EyeOff, Pencil } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, MailPlus, RefreshCcw, ShieldCheck, UserRound, Lock, Unlock, Trash2, Copy, ExternalLink, Eye, EyeOff } from "lucide-react";
 import {useRouteToast} from "@/lib/route-toast";
 import {LoadingIndicator} from "@/components/app/LoadingIndicator";
 import { Button } from "@/components/ui/button";
@@ -31,18 +31,28 @@ type PresetRole=StaffRole|"director";
 type Templates=Partial<Record<StaffRole,SAPermissionMap>>;
 type ApiResponse = {namedReady?:boolean;namedTemplates?:NamedPermissionTemplate[];namedTemplate?:NamedPermissionTemplate;deletedId?:string;probe?:{algorithm:string;pass:boolean;elapsedMs:number;code:string};ok:boolean;code?:string;accounts?:ManagedAccount[];account?:ManagedAccount;deliveryEnabled?:boolean;manualLinksEnabled?:boolean;livePermissionsEnabled?:boolean;manualLink?:string;expiresAt?:string;templates?:Templates;template?:{role:StaffRole;permissions:SAPermissionMap}};
 const LEVELS:{value:SAAccess;label:string}[]=[
-  {value:"none",label:"Nesuteikta"},
-  {value:"view",label:"Skaityti"},
-  {value:"edit",label:"Skaityti / keisti"}
+  {value:"none",label:"Nėra prieigos"},
+  {value:"view",label:"Tik peržiūra"},
+  {value:"edit",label:"Redaguoti"}
 ];
 const ROLE_LABEL:{[key:string]:string}={
   admin:"Administratorius",director:"Direktorė",manager:"Vadybininkas",worker:"Darbuotojas"
 };
 
 // The UI edits only server-supported module rights; unsupported routes stay locked.
+function PermissionControl({name,value,disabled,onChange,masked=false}:{name:string;value:SAAccess;disabled:boolean;onChange:(level:SAAccess)=>void;masked?:boolean}){
+ const last=useRef<SAAccess>(value==="none"?"view":value);
+ useEffect(()=>{if(value!=="none")last.current=value},[value]);
+ const visible=!masked&&value!=="none";
+ return <div className="flex shrink-0 items-center gap-1.5">
+ <select aria-label={name+" – prieigos lygis"} className="min-w-0 max-w-[10rem] rounded-lg border bg-background px-2 py-2 text-sm" disabled={disabled||masked} value={value} onChange={e=>{const level=e.target.value as SAAccess;if(level!=="none")last.current=level;onChange(level)}}>
+ {LEVELS.map(level=><option key={level.value} value={level.value}>{level.label}</option>)}</select>
+ <button type="button" disabled={disabled||masked} aria-label={name+(visible?" – paslėpti":" – rodyti")} title={masked?"Paslėpta pagrindinio meniu":visible?"Paslėpti":"Atkurti prieigą"} aria-pressed={visible} className={"grid size-10 shrink-0 place-items-center rounded-lg border "+(visible?"border-primary bg-primary/10 text-primary":"text-muted-foreground")} onClick={()=>{if(value!=="none")last.current=value;onChange(value==="none"?last.current:"none")}}>{visible?<Eye className="size-4"/>:<EyeOff className="size-4"/>}</button>
+ </div>;
+}
 function PermissionMenu({rights,busy,supported,limitNote,onChange}:{rights:SAPermissionMap;busy:boolean;supported:(key:string)=>boolean;limitNote:(key:string)=>string;onChange:(key:typeof SA_MODULES[number]["key"],level:SAAccess)=>void}){
  const groups=[["PAGRINDAS",NAV_GROUPS.main],["KOMANDA",NAV_GROUPS.team],["INVENTORIUS",NAV_GROUPS.inventory],["VALDYMAS",NAV_GROUPS.management],["ADMINISTRAVIMAS",NAV_GROUPS.administration],["NUSTATYMAI",NAV_GROUPS.settings],["ARCHYVAS",NAV_GROUPS.archive],["MANO PASKYRA",NAV_GROUPS.personal]] as const;
- return <div className="space-y-2"><p className="text-xs text-muted-foreground">Užmerkta akytė – nėra prieigos; akytė – tik peržiūra; pieštukas – peržiūra ir redagavimas.</p>{groups.map(([label,paths])=><details key={label} open={label==="PAGRINDAS"||label==="KOMANDA"} className="min-w-0 rounded-lg border p-2"><summary className="cursor-pointer px-1 py-2 text-xs font-semibold">{label}</summary><div className="divide-y">{paths.map((path:string)=>{const entry=NAV.find(n=>n.to===path),mod=SA_MODULES.find(m=>m.path===path);if(!entry)return null;const Icon=entry.icon,editable=!!mod&&mod.key!=="account"&&!isAdminNav(path)&&supported(mod.key),value=mod?(mod.key==="account"?"edit":rights[mod.key]??"none"):"none";return <div key={path} className="flex flex-wrap items-center justify-between gap-2 py-2"><div className="flex min-w-0 flex-1 items-start gap-2"><Icon className="mt-0.5 size-4 shrink-0"/><div className="min-w-0"><p className="break-words text-sm font-medium">{entry.label}</p><p className="text-xs text-muted-foreground">{editable&&mod?limitNote(mod.key):mod?.key==="account"?"Nuosava paskyra":"Atskira prieiga arba tik administratoriui"}</p></div></div>{editable&&mod?<div role="group" aria-label={entry.label+" prieiga"} className="flex shrink-0 gap-1">{LEVELS.map(level=>{const Symbol=level.value==="none"?EyeOff:level.value==="view"?Eye:Pencil;return <button key={level.value} type="button" disabled={busy} title={level.label} aria-label={entry.label+" – "+level.label} aria-pressed={value===level.value} className={"grid size-10 place-items-center rounded-lg border "+(value===level.value?"border-primary bg-primary/10 text-primary":"text-muted-foreground")} onClick={()=>onChange(mod.key,level.value)}><Symbol className="size-4"/></button>})}</div>:<Lock className="size-4 shrink-0 text-muted-foreground" aria-label="Valdoma atskirai"/>}</div>})}</div></details>)}</div>;
+ return <div className="space-y-2"><p className="text-xs text-muted-foreground">Pasirinkite prieigos lygį. Akytė automatiškai atspindi leidimą; ją paspaudus prieiga išjungiama arba atkuriama.</p>{groups.map(([label,paths])=><details key={label} open={label==="PAGRINDAS"||label==="KOMANDA"} className="min-w-0 rounded-lg border p-2"><summary className="cursor-pointer px-1 py-2 text-xs font-semibold">{label}</summary><div className="divide-y">{paths.map((path:string)=>{const entry=NAV.find(n=>n.to===path),mod=SA_MODULES.find(m=>m.path===path);if(!entry)return null;const Icon=entry.icon,editable=!!mod&&mod.key!=="account"&&!isAdminNav(path)&&supported(mod.key),value=mod?(mod.key==="account"?"edit":rights[mod.key]??"none"):"none";return <div key={path} className="flex flex-wrap items-center justify-between gap-2 py-2"><div className="flex min-w-0 flex-1 items-start gap-2"><Icon className="mt-0.5 size-4 shrink-0"/><div className="min-w-0"><p className="break-words text-sm font-medium">{entry.label}</p><p className="text-xs text-muted-foreground">{editable&&mod?limitNote(mod.key):mod?.key==="account"?"Nuosava paskyra":"Atskira prieiga arba tik administratoriui"}</p></div></div>{editable&&mod?<PermissionControl name={entry.label} value={value} disabled={busy} onChange={level=>onChange(mod.key,level)}/>:<Lock className="size-4 shrink-0 text-muted-foreground" aria-label="Valdoma atskirai"/>}</div>})}</div></details>)}</div>;
 }
 
 // Original account management card and permission layout, staged; no public route yet.
