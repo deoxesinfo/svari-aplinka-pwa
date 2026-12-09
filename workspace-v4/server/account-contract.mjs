@@ -1,4 +1,5 @@
 // V4.1 account administration contract. No credentials, tokens or email delivery.
+import {normalizeRoutePermissions} from "../src/lib/route-permissions.mjs";
 export const MODULES=Object.freeze(["overview","calendar","jobs","addresses","people","messages","analytics","photos","storage","inspections","changes","history","settings"]);
 function obj(x){return x!==null&&typeof x==="object"&&!Array.isArray(x);}
 function uuid(x){return typeof x==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(x);}
@@ -25,17 +26,19 @@ export function prepareAccount(command,actor,target,person,ids,now){
  if(!obj(command)||!uuid(actor?.id)||!uuid(actor?.org)||!uuid(ids?.event)||typeof now!=="string"||!Number.isFinite(Date.parse(now)))throw Error("ACCOUNT_COMMAND_INVALID");
  if(command.action==="prepare"){
   const initialPermissions=Object.hasOwn(command,"permissions");
-  strictKeys(command,initialPermissions?["action","personId","email","permissions"]:["action","personId","email"]);
+  const route=Object.hasOwn(command,"routePermissions");
+  strictKeys(command,[...(initialPermissions?["action","personId","email","permissions"]:["action","personId","email"]),...(route?["routePermissions"]:[])]);
   if(!uuid(command.personId)||!uuid(ids.user)||ids.user===actor.id||!person||person.id!==command.personId||!["darbuotojas","vadybininkas"].includes(person.role)||!["aktyvus","atostogos"].includes(person.status)||typeof person.updatedAt!=="string"||typeof person.name!=="string"||!person.name.trim())throw Error("ACCOUNT_PERSON_INVALID");
-  return {action:"prepare",org:actor.org,actor:actor.id,user:ids.user,event:ids.event,now,personId:person.id,personRevision:person.updatedAt,personRole:person.role,personStatus:person.status,email:normalizeEmail(command.email),name:person.name,role:person.role==="darbuotojas"?"worker":"manager",permissions:permissions(initialPermissions?command.permissions:{}),initialPermissions};
+  return {action:"prepare",org:actor.org,actor:actor.id,user:ids.user,event:ids.event,now,personId:person.id,personRevision:person.updatedAt,personRole:person.role,personStatus:person.status,email:normalizeEmail(command.email),name:person.name,role:person.role==="darbuotojas"?"worker":"manager",permissions:permissions(initialPermissions?command.permissions:{}),initialPermissions,...(route?{routePermissions:normalizeRoutePermissions(command.routePermissions)}:{})};
  }
  if(!["permissions","suspend","restore","delete"].includes(command.action))throw Error("ACCOUNT_COMMAND_INVALID");
- strictKeys(command,command.action==="permissions"?["action","userId","revision","permissions"]:command.action==="delete"?["action","userId","revision","confirmation"]:["action","userId","revision"]);
+ const route=command.action==="permissions"&&Object.hasOwn(command,"routePermissions");
+ strictKeys(command,command.action==="permissions"?["action","userId","revision","permissions",...(route?["routePermissions"]:[])]:command.action==="delete"?["action","userId","revision","confirmation"]:["action","userId","revision"]);
  if(!uuid(command.userId)||command.userId===actor.id||!target||target.userId!==command.userId||!["worker","manager"].includes(target.role)||target.revision!==command.revision)throw Error("ACCOUNT_CONFLICT");
  if(target.state==="deleted"&&(command.action!=="delete"||!target.email))throw Error("ACCOUNT_DELETED");
  if(command.action==="suspend"&&target.state==="suspended"||command.action==="restore"&&target.state!=="suspended")throw Error("ACCOUNT_STATE_INVALID");
  if(command.action==="delete"&&(typeof command.confirmation!=="string"||command.confirmation.trim().toLowerCase()!==target.email.toLowerCase()))throw Error("ACCOUNT_CONFIRMATION_INVALID");
- return {action:command.action,org:actor.org,actor:actor.id,user:target.userId,event:ids.event,now,expectedRevision:target.revision,expectedState:target.state,role:target.role,...(command.action==="permissions"?{permissions:permissions(command.permissions),previousPermissions:permissions(Object.fromEntries(Object.entries(target.permissions??{}).filter(([key])=>key!=="account")))}:{})};
+ return {action:command.action,org:actor.org,actor:actor.id,user:target.userId,event:ids.event,now,expectedRevision:target.revision,expectedState:target.state,role:target.role,...(command.action==="permissions"?{permissions:permissions(command.permissions),previousPermissions:permissions(Object.fromEntries(Object.entries(target.permissions??{}).filter(([key])=>key!=="account"))),...(route?{routePermissions:normalizeRoutePermissions(command.routePermissions),previousRoutePermissions:normalizeRoutePermissions(target.routePermissions??{})}:{})}:{})};
 }
 
 export const STAFF_TEMPLATE_MODULES=Object.freeze(["overview","calendar","jobs","addresses","people","messages","photos","inspections"]);
