@@ -1,8 +1,11 @@
+import {effectiveRouteAccess} from "./route-permissions.mjs";
+import {isAdminNav} from "./navigation-groups.mjs";
 export function staffReleaseEnabled(previewAllowed,flag){return previewAllowed===true&&flag==="true";}
 export function routeAudience(session,path){
  if(!session||!["admin","worker","manager"].includes(session.role)||typeof path!=="string")return "denied";
  if(path==="/paskyra")return "account";
- if(["/tabelis","/skelbimai","/paskyru-valdymas","/nustatymai/gpt","/archyvas"].includes(path))return session.role==="admin"?"admin":"denied";
+ if(path==="/tabelis")return session.role==="admin"?"admin":effectiveRouteAccess(session,"tabelis")==="none"?"denied":"shared";
+ if(isAdminNav(path))return session.role==="admin"?"admin":"denied";
  return session.role==="admin"?"admin":"staff";
 }
 export function activationReadiness(account,person){
