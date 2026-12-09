@@ -1,3 +1,11 @@
+## V4.5.50 – 2026-12-09 – TEST kandidatas
+
+- Kompaktiškas meniu, atskiri skelbimų, paskyrų valdymo, GPT Control Center ir personalo archyvo puslapiai, senos PUSH nuorodos ir visi esami veiksmai išsaugoti. Administravimo maršrutai tik administratoriui.
+- Mano paskyra visiems, asmeniniai nustatymai ir versijos tikrinimas; slaptažodžio atkūrimo mechanizmas nekeičiamas (savarankiškas keitimas yra atskiras saugumo darbas).
+- Direktorė: esama manager techninė rolė ir personalo pareigų pavadinimas; trys naujų paskyrų leidimų šablonai tik palaikomiems moduliams, individualus koregavimas. Esami išsaugoti manager/worker šablonai ir paskyros lieka, direktorės šablonas numatytas kode. Skelbimų, ataskaitų ir bendro inventoriaus delegavimas dar nepalaikomas esamu staff adapteriu; neplečiama automatiškai.
+- Darbuotojo darbo užbaigimui esamoje sistemoje reikia nuotraukų redagavimo teisės. Duomenų izoliacija nepakeista.
+- ZERO MIGRATIONS, STOP BEFORE LIVE. Rollback: V4.5.49 a8a261ae-7709-43d6-8970-ed5322c9b4f4 / f761fd986470af5fcd742c8509e333d8238b9e1d.
+
 ## V4.5.49 – 2026-12-09 – TEST kandidatas
 
 - Aktyvių administratorių privataus automobilio valdymas be papildomo leidimo; kitų savininkų privatūs įrašai neprieinami. Paskyrų leidimai ir kritinių veiksmų patvirtinimai išsaugoti.

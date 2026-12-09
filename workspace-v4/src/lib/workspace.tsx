@@ -3,7 +3,7 @@ import {clearSAAccess,setSAAccess,type SAPermissionMap} from "@/lib/sa-access";
 import {parseSession,workspaceAllowed} from "./session-contract.mjs";
 import {rebindExistingPush,disconnectLocalPush} from "./push-session";
 import {LoadingIndicator} from "@/components/app/LoadingIndicator";
-type Session=NonNullable<ReturnType<typeof parseSession>>;
+type Session=NonNullable<ReturnType<typeof parseSession>>&{director?:boolean};
 const Ctx=createContext<{session:Session;logout:()=>Promise<void>}|null>(null);
 export function useWorkspace(){const value=useContext(Ctx);if(!value)throw Error("WORKSPACE_SESSION_REQUIRED");return value;}
 async function request(path:string,method="GET"){
@@ -21,7 +21,7 @@ export function WorkspaceGate({children}:{children:ReactNode}){
    if(!alive||current!==epoch.current)return;
    if(r.status===401){location.replace("/");return;}
    if(!r.ok)throw Error("ACCESS_UNAVAILABLE");
-   const value=parseSession(await r.json());
+   const value:Session|null=parseSession(await r.json());
    if(!alive||current!==epoch.current)return;
    if(!value)throw Error("ACCESS_INVALID");
    if(!workspaceAllowed(value)){
@@ -33,6 +33,7 @@ export function WorkspaceGate({children}:{children:ReactNode}){
     const eligibility=await staff.json();
     if(!alive||current!==epoch.current)return;
     if(eligibility?.ok!==true||eligibility.readOnly!==true||eligibility.role!==value.role)throw Error("STAFF_ACCESS_INVALID");
+    value.director=value.role==="manager"&&eligibility.director===true;
    }
    setSAAccess(value.role,value.permissions as SAPermissionMap);setSession(value);
    void rebindExistingPush(value.role==="admin"||value.privateVehicles===true||["view","edit"].includes(value.permissions.messages));
@@ -51,7 +52,7 @@ export function WorkspaceGate({children}:{children:ReactNode}){
     if(!alive||current!==epoch.current)return;
     if(r.status===401){clearSAAccess();setSession(null);location.replace("/");return;}
     if(!r.ok)throw Error("ACCESS_UNAVAILABLE");
-    const value=parseSession(await r.json());
+    const value:Session|null=parseSession(await r.json());
     if(!alive||current!==epoch.current)return;
     if(!value||value.user.id!==session.user.id||value.organization.id!==session.organization.id||value.role!==session.role)throw Error("ACCESS_CHANGED");
     const staff=await request("/api/workspace/staff-access");
@@ -61,7 +62,8 @@ export function WorkspaceGate({children}:{children:ReactNode}){
     const eligible=await staff.json();
     if(!alive||current!==epoch.current)return;
     if(eligible?.ok!==true||eligible.role!==value.role||eligible.readOnly!==true)throw Error("STAFF_ACCESS_DENIED");
-    if(JSON.stringify(value.permissions)!==JSON.stringify(session.permissions)||Boolean(value.privateVehicles)!==Boolean(session.privateVehicles)){setSAAccess(value.role,value.permissions as SAPermissionMap);setSession(value);}
+    value.director=value.role==="manager"&&eligible.director===true;
+    if(JSON.stringify(value.permissions)!==JSON.stringify(session.permissions)||Boolean(value.privateVehicles)!==Boolean(session.privateVehicles)||Boolean(value.director)!==Boolean(session.director)){setSAAccess(value.role,value.permissions as SAPermissionMap);setSession(value);}
    }catch{if(alive&&current===epoch.current){clearSAAccess();setSession(null);setStatus("Sesijos arba teisių patikra nepatvirtinta. Patikrinkite ryšį ir sesiją.");}}
    finally{busy=false;}
   };

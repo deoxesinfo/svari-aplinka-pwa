@@ -3,7 +3,7 @@ import { SA_LAST_ROUTE_KEY } from "@/lib/navigation-persistence";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   LayoutDashboard, CalendarDays, ClipboardList, Building2, Images, ShieldCheck, Settings, Users, ChartNoAxesCombined,
-  PanelLeftClose, PanelLeftOpen, Menu, Sparkles, X, History, UserCircle, ScrollText, HardDrive, MessageSquare, LogOut, Trash2, ChevronDown, Package, CarFront, Wrench, SprayCan, Fuel,
+  PanelLeftClose, PanelLeftOpen, Menu, Sparkles, X, History, UserCircle, ScrollText, HardDrive, MessageSquare, LogOut, Trash2, ChevronDown, Package, CarFront, Wrench, SprayCan, Fuel, Megaphone, Archive,
 } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
 import {staffReadPlan} from "@/lib/staff-scope.mjs";
@@ -15,7 +15,7 @@ import {readTextSize} from "@/lib/display-size.mjs";
 import {pendingPhotos} from "@/lib/pwa-update-contract.mjs";
 import {ReleaseBell,useReleaseNotice} from "@/components/app/ReleaseBell";
 import {useUnreadMessages,UnreadBadge} from "@/components/app/UnreadMessages";
-import {NAV_GROUPS} from "@/lib/navigation-groups.mjs";
+import {NAV_GROUPS,isAdminNav} from "@/lib/navigation-groups.mjs";
 
 export const NAV = [
   { to: "/", label: "Apžvalga", icon: LayoutDashboard },
@@ -23,20 +23,24 @@ export const NAV = [
   { to: "/darbai", label: "Darbai", icon: ClipboardList },
   { to: "/adresai", label: "Adresai", icon: Building2 },
   { to: "/darbuotojai", label: "Darbuotojai", icon: Users },
+  { to: "/skelbimai", label: "Skelbimai", icon: Megaphone },
+  { to: "/paskyru-valdymas", label: "Paskyrų valdymas", icon: Users },
+  { to: "/nustatymai/gpt", label: "GPT Control Center", icon: ShieldCheck },
+  { to: "/archyvas", label: "Personalo archyvas", icon: Archive },
   { to: "/pranesimai", label: "Pranešimai", icon: MessageSquare },
-  { to: "/analitika", label: "Analitika", icon: ChartNoAxesCombined },
+  { to: "/analitika", label: "Ataskaitos", icon: ChartNoAxesCombined },
   { to: "/nuotraukos", label: "Nuotraukos", icon: Images },
   { to: "/saugykla", label: "Saugykla", icon: HardDrive },
   { to: "/patikrinimai", label: "Patikrinimai", icon: ShieldCheck },
-  { to: "/pakeitimai", label: "Pakeitimai", icon: History },
-  { to: "/istorija", label: "Istorija", icon: ScrollText },
-  { to: "/paskyra", label: "Paskyra", icon: UserCircle },
+  { to: "/pakeitimai", label: "Pakeitimų istorija", icon: History },
+  { to: "/istorija", label: "Veiksmų istorija", icon: ScrollText },
+  { to: "/paskyra", label: "Mano paskyra", icon: UserCircle },
   { to: "/siuksliadeze", label: "Šiukšliadėžė", icon: Trash2 },
   { to: "/nustatymai", label: "Nustatymai", icon: Settings },
   { to: "/inventorius/automobiliai", label: "Automobiliai", icon: CarFront },
   { to: "/inventorius/irankiai", label: "Įrankiai", icon: Wrench },
-  { to: "/inventorius/priemones", label: "Priemonės", icon: SprayCan },
-  { to: "/inventorius/kuras", label: "Kuras", icon: Fuel },
+  { to: "/inventorius/priemones", label: "Valymo priemonės", icon: SprayCan },
+  { to: "/inventorius/kuras", label: "Kuro apskaita", icon: Fuel },
 ] as const;
 
 function useActive() {
@@ -68,36 +72,42 @@ function NavList({ collapsed, onNavigate, unread }: { collapsed?: boolean; onNav
   useSAAccess();
   const {session}=useWorkspace();
   const allowed=new Set(SA_MODULES.filter(m=>canView(m.key)&&(session.role==="admin"||m.key==="account"||m.key==="messages"||staffReadPlan(session,m.path))).map(m=>m.path));
-  const visible=NAV.filter(n=>n.to!=="/istorija"&&(allowed.has(n.to)||n.to.startsWith("/inventorius/")&&(session.role==="admin"||session.privateVehicles===true&&["/inventorius/automobiliai","/inventorius/kuras"].includes(n.to))||n.to==="/siuksliadeze"&&session.role==="admin"&&canView("storage")));
+  const visible=NAV.filter(n=>isAdminNav(n.to)?session.role==="admin":allowed.has(n.to)||n.to.startsWith("/inventorius/")&&(session.role==="admin"||session.privateVehicles===true&&["/inventorius/automobiliai","/inventorius/kuras"].includes(n.to)));
   const settingsActive=NAV_GROUPS.settings.some(isActive);
   const inventoryActive=NAV_GROUPS.inventory.some(isActive);
   const [inventoryOpen,setInventoryOpen]=useState(inventoryActive);
   useEffect(()=>{if(inventoryActive)setInventoryOpen(true);},[inventoryActive]);
   const [settingsOpen,setSettingsOpen]=useState(settingsActive);
+  const archiveActive=NAV_GROUPS.archive.some(isActive);
+  const [archiveOpen,setArchiveOpen]=useState(archiveActive);
+  useEffect(()=>{if(archiveActive)setArchiveOpen(true)},[archiveActive]);
   useEffect(()=>{if(settingsActive)setSettingsOpen(true);},[settingsActive]);
   const link=(n:typeof NAV[number],nested=false)=><Link key={n.to} to={n.to}
     onClick={e=>{if(pendingPhotos()){e.preventDefault();return;}onNavigate?.();}}
     title={collapsed?n.label:undefined}
     className={cn("relative flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",isActive(n.to)?"bg-sidebar-accent text-sidebar-accent-foreground":"text-sidebar-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",collapsed&&"justify-center px-0",nested&&!collapsed&&"min-h-9 py-1.5")}>
     <n.icon className={cn("size-[18px] shrink-0",isActive(n.to)&&"text-sidebar-primary")}/>
-    {!collapsed&&<span className="min-w-0 flex-1">{n.to==="/nustatymai"&&nested?"Bendrieji nustatymai":n.label}</span>}
+    {!collapsed&&<span className="min-w-0 flex-1">{n.to==="/nustatymai"&&nested?"Sistemos nustatymai":n.to==="/darbai"&&session.role==="worker"?"Mano darbai":n.label}</span>}
     {n.to==="/pranesimai"&&<UnreadBadge count={unread} overlay={collapsed}/>}
   </Link>;
   const entries=(paths:readonly string[])=>paths.flatMap(path=>visible.filter(n=>n.to===path));
-  if(collapsed)return <nav className="flex flex-col gap-1" aria-label="Pagrindinė navigacija">{[...entries(NAV_GROUPS.main),...entries(NAV_GROUPS.team),...entries(NAV_GROUPS.inventory),...entries(NAV_GROUPS.management),...entries(NAV_GROUPS.settings)].map(n=>link(n))}</nav>;
+  if(collapsed)return <nav className="flex flex-col gap-1" aria-label="Pagrindinė navigacija">{[...entries(NAV_GROUPS.main),...entries(NAV_GROUPS.team),...entries(NAV_GROUPS.inventory),...entries(NAV_GROUPS.management),...entries(NAV_GROUPS.administration),...entries(NAV_GROUPS.settings),...entries(NAV_GROUPS.archive),...entries(NAV_GROUPS.personal)].map(n=>link(n))}</nav>;
   const section=(title:string,paths:readonly string[])=>{const items=entries(paths);return items.length?<section className="space-y-0.5 border-b border-sidebar-border pb-2"><h2 className="px-3 pt-1 text-[10px] font-semibold tracking-widest text-sidebar-foreground/65">{title}</h2>{items.map(n=>link(n))}</section>:null;};
-  const settings=entries(NAV_GROUPS.settings);
+  const settings=entries(NAV_GROUPS.settings),archive=entries(NAV_GROUPS.archive),admin=entries(NAV_GROUPS.administration);
   return <nav className="flex flex-col gap-2" aria-label="Pagrindinė navigacija">
     {section("PAGRINDAS",NAV_GROUPS.main)}
     {section("KOMANDA",NAV_GROUPS.team)}
-    <section className="space-y-0.5 border-b border-sidebar-border pb-2"><h2 className="px-3 pt-1 text-[10px] font-semibold tracking-widest text-sidebar-foreground/65">VALDYMAS</h2>
+    {(entries(NAV_GROUPS.inventory).length>0||entries(NAV_GROUPS.management).length>0)&&<section className="space-y-0.5 border-b border-sidebar-border pb-2"><h2 className="px-3 pt-1 text-[10px] font-semibold tracking-widest text-sidebar-foreground/65">VALDYMAS</h2>
     {entries(NAV_GROUPS.inventory).length>0&&<><button type="button" aria-expanded={inventoryOpen} onClick={()=>setInventoryOpen(v=>!v)} className={cn("flex min-h-10 w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-sidebar-foreground hover:bg-sidebar-accent/60",inventoryActive&&"bg-sidebar-accent text-sidebar-accent-foreground")}><Package className="size-[18px]"/><span className="flex-1 text-left">Inventorius</span><ChevronDown className={cn("size-4 transition-transform",inventoryOpen&&"rotate-180")}/></button>{inventoryOpen&&<div className="ml-5 space-y-0.5 border-l border-sidebar-border pl-2">{entries(NAV_GROUPS.inventory).map(n=>link(n,true))}</div>}</>}
     {entries(NAV_GROUPS.management).map(n=>link(n))}
-    </section>
-    {settings.length>0&&<section className="space-y-1"><h2 className="px-3 text-[10px] font-semibold tracking-widest text-sidebar-foreground/65">NUSTATYMAI</h2>
+    </section>}
+    {session.role==="admin"&&<section className="space-y-1"><h2 className="px-3 text-[10px] font-semibold tracking-widest text-sidebar-foreground/65">ADMINISTRAVIMAS</h2>
+      {admin.map(n=>link(n))}
       <button type="button" aria-expanded={settingsOpen} onClick={()=>setSettingsOpen(v=>!v)} className={cn("flex min-h-10 w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-sidebar-foreground hover:bg-sidebar-accent/60",settingsActive&&"bg-sidebar-accent text-sidebar-accent-foreground")}><Settings className="size-[18px]"/><span className="flex-1 text-left">Nustatymai</span><ChevronDown className={cn("size-4 transition-transform",settingsOpen&&"rotate-180")}/></button>
       {settingsOpen&&<div className="ml-5 space-y-0.5 border-l border-sidebar-border pl-2">{settings.map(n=>link(n,true))}</div>}
+      <button type="button" aria-expanded={archiveOpen} onClick={()=>setArchiveOpen(v=>!v)} className={cn("flex min-h-10 w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-sidebar-foreground hover:bg-sidebar-accent/60",archiveActive&&"bg-sidebar-accent text-sidebar-accent-foreground")}><Archive className="size-[18px]"/><span className="flex-1 text-left">Archyvas</span><ChevronDown className={cn("size-4 transition-transform",archiveOpen&&"rotate-180")}/></button>{archiveOpen&&<div className="ml-5 space-y-0.5 border-l border-sidebar-border pl-2">{archive.map(n=>link(n,true))}</div>
     </section>}
+    <div className="border-t border-sidebar-border pt-2">{entries(NAV_GROUPS.personal).map(n=>link(n))}</div>
   </nav>;
 }
 
@@ -116,7 +126,9 @@ function AccountShell({ children }: { children: ReactNode }) {
   const path = useRouterState({ select: (r) => r.location.pathname });
   useSAAccess();
   const module=moduleForPath(path);
-  const blocked=Boolean(module && !canView(module))||path.startsWith("/inventorius/")&&session.role!=="admin"&&!(session.privateVehicles===true&&["/inventorius/automobiliai","/inventorius/kuras"].includes(path));
+  const blocked=isAdminNav(path)&&session.role!=="admin"||Boolean(module && !canView(module))||path.startsWith("/inventorius/")&&session.role!=="admin"&&!(session.privateVehicles===true&&["/inventorius/automobiliai","/inventorius/kuras"].includes(path));
+  const bottomItems=NAV.filter(n => ["/","/kalendorius","/darbai","/adresai","/nuotraukos"].includes(n.to) && canView(moduleForPath(n.to) || "overview") && (session.role==="admin"||staffReadPlan(session,n.to)));
+  const mobileItems=bottomItems.length?bottomItems:NAV.filter(n=>n.to==="/paskyra");
   const firstAllowed=SA_MODULES.find(m=>canView(m.key)&&(session.role==="admin"||m.key==="account"||m.key==="messages"||staffReadPlan(session,m.path)));
   useEffect(() => setDrawer(false), [path]);
   useEffect(()=>{
@@ -193,8 +205,8 @@ function AccountShell({ children }: { children: ReactNode }) {
         </main>
         {/* Mobile bottom nav */}
         <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t bg-card/95 backdrop-blur lg:hidden" aria-label="Apatinė navigacija">
-          <div className="grid grid-cols-5">
-            {NAV.filter(n => ["/","/kalendorius","/darbai","/adresai","/nuotraukos"].includes(n.to) && canView(moduleForPath(n.to) || "overview") && (session.role==="admin"||staffReadPlan(session,n.to))).map((n) => (
+          <div className="grid" style={{gridTemplateColumns:`repeat(${mobileItems.length}, minmax(0, 1fr))`}}>
+            {mobileItems.map((n) => (
               <Link
                 key={n.to}
                 to={n.to}
@@ -205,7 +217,7 @@ function AccountShell({ children }: { children: ReactNode }) {
                 )}
               >
                 <n.icon className="size-5" />
-                {n.label}
+                {n.to==="/darbai"&&session.role==="worker"?"Mano darbai":n.label}
               </Link>
             ))}
           </div>

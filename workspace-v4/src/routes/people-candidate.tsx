@@ -21,6 +21,8 @@ import { PERSON_POSITION_LABEL, PERSON_ROLE_LABEL, personPositionLabel, personGr
 
 // Original personnel UI, staged on the V4 branch. Registered in isolated V4.1 Preview candidate.
 export function PeopleCandidate(){return <CoreDataGate><PeoplePage/></CoreDataGate>;}
+export function AnnouncementsCandidate(){return <CoreDataGate><PeoplePage key="announcements" fixedTab="skelbimai"/></CoreDataGate>;}
+export function PersonnelArchiveCandidate(){return <CoreDataGate><PeoplePage key="archive" fixedTab="archyvas"/></CoreDataGate>;}
 const ROLES = PERSON_ROLE_LABEL;
 const STATUSES: Record<PersonStatus,string>={
   aktyvus:"Aktyvus", atostogos:"Atostogauja", nebedirba:"Nebedirba", kandidatas:"Kandidatas"
@@ -30,15 +32,15 @@ const newPerson=():PersonInput=>({
   name:"",role:"darbuotojas",showPersonnelGroup:true,position:"valytojas",status:"aktyvus",
   startedAt:undefined,endedAt:undefined,notes:"",phone:"",employeeCode:"",positionTitle:"",homeAddress:"",homeCity:"",homeCityOther:""
 });
-function PeoplePage(){
+function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
  const toast=useRouteToast();
   const {data:{people,jobs,addresses,recruitmentLinks,schedules:workAssignments},busy,foregroundBusy,mutate}=useCoreData();
   // This page is behind the admin-only CoreDataGate; the account API independently checks admin access.
   const [accountEmails,setAccountEmails]=useState<Record<string,string>|null>(null),[emailError,setEmailError]=useState(false);
   useEffect(()=>{const c=new AbortController();let live=true;const load=async()=>{try{const r=await fetch("/api/workspace/accounts",{signal:c.signal,credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer"});const v=await r.json();if(!r.ok||v?.ok!==true||!Array.isArray(v.accounts))throw Error("ACCOUNT_EMAIL_UNCONFIRMED");if(live){setAccountEmails(Object.fromEntries(v.accounts.filter((a:any)=>a?.state!=="deleted"&&typeof a.personId==="string"&&typeof a.email==="string"&&a.email).map((a:any)=>[a.personId,a.email])));setEmailError(false);}}catch{if(live){setAccountEmails(null);setEmailError(true);}}};void load();return()=>{live=false;c.abort();};},[]);
   const registeredEmail=(p:CorePerson)=>accountEmails?.[p.id]??(emailError?"El. pašto patikra nepasiekiama":accountEmails===null?"Tikrinama…":"Paskyra nesukurta");
-  const [tab,setTab]=useState<Tab>(()=>location.hash.includes("skelbimai=1")?"skelbimai":"personalas");
-  useEffect(()=>{const wake=()=>{if(location.hash.includes("skelbimai=1"))setTab("skelbimai")};window.addEventListener("hashchange",wake);window.addEventListener("sa-notification-open",wake);return()=>{window.removeEventListener("hashchange",wake);window.removeEventListener("sa-notification-open",wake)}},[]);
+  const [tab,setTab]=useState<Tab>(()=>fixedTab??(location.hash.includes("skelbimai=1")?"skelbimai":"personalas"));
+  useEffect(()=>{const wake=()=>{if(!fixedTab&&location.hash.includes("skelbimai=1"))setTab("skelbimai")};window.addEventListener("hashchange",wake);window.addEventListener("sa-notification-open",wake);return()=>{window.removeEventListener("hashchange",wake);window.removeEventListener("sa-notification-open",wake)}},[]);
   const [search,setSearch]=useState("");
   const [importOpen,setImportOpen]=useState(false),[importText,setImportText]=useState(""),[importError,setImportError]=useState(""),[importing,setImporting]=useState(false);
   const importPreview=useMemo(()=>{try{return {rows:parsePeopleImport(importText),error:""}}catch(e){return {rows:[],error:importText.trim()?(e instanceof Error?e.message:"Netinkamas sąrašas"):""}}},[importText]);
@@ -155,7 +157,7 @@ function PeoplePage(){
   };
 
   return <div>
-    <PageHeader title="Darbuotojai" subtitle="Personalas, priskirti objektai ir darbo laikotarpių istorija"
+    {tab==="skelbimai"?<PageHeader title="Skelbimai" subtitle="Darbo skelbimų nuorodos ir priminimai"/>:<><PageHeader title={fixedTab==="archyvas"?"Personalo archyvas":"Darbuotojai"} subtitle="Personalas, priskirti objektai ir darbo laikotarpių istorija"
       actions={<div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy} onClick={()=>{setImportError("");setImportOpen(true)}}>Importuoti</Button><Button disabled={busy} onClick={()=>openForm()}><Plus/> Pridėti asmenį</Button></div>}/>
     <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
       {[
@@ -165,13 +167,13 @@ function PeoplePage(){
         <div className="mt-1 text-2xl font-bold tabular-nums">{value}</div>
       </div>)}
     </div>
-    <div className="mb-4 grid grid-cols-3 gap-1 rounded-lg bg-muted p-1">
-      {([["personalas","Personalas",Users],["archyvas","Archyvas",Archive],["skelbimai","Skelbimai",BriefcaseBusiness]] as const).map(([v,l,Icon])=>
+    {!fixedTab&&<div className="mb-4 grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
+      {([["personalas","Personalas",Users],["archyvas","Archyvas",Archive]] as const).map(([v,l,Icon])=>
         <button type="button" key={v} onClick={()=>setTab(v)}
           className={"flex min-w-0 items-center justify-center gap-1 rounded-md p-3 text-xs font-semibold sm:text-sm "+(tab===v?"bg-card shadow":"text-muted-foreground")}>
           <Icon className="size-4 shrink-0"/>{l}
         </button>)}
-    </div>
+    </div>}</>}
     {tab==="skelbimai"?<>
       <div className="card-surface mb-4 p-4">
         <h2 className="mb-2 font-semibold">Darbo skelbimų nuorodos</h2>

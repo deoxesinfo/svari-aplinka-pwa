@@ -1,0 +1,15 @@
+// UI presets only. The server continues to validate the existing technical role and exact scopes.
+export const technicalStaffRole=role=>role==="director"||role==="manager"?"manager":"worker";
+export const isDirectorPosition=title=>typeof title==="string"&&["direktorė","direktorius"].includes(title.trim().toLocaleLowerCase("lt"));
+const defaults=Object.freeze({
+ director:Object.freeze({overview:"view",calendar:"edit",jobs:"edit",addresses:"edit",people:"edit",messages:"edit",photos:"edit",inspections:"edit"}),
+ manager:Object.freeze({overview:"view",calendar:"edit",jobs:"edit",addresses:"view",people:"view",messages:"edit",photos:"edit",inspections:"edit"}),
+ worker:Object.freeze({overview:"view",calendar:"view",jobs:"edit",addresses:"view",people:"none",messages:"edit",photos:"edit",inspections:"none"})
+});
+export function defaultStaffPermissions(role,templates={}){
+ if(!Object.hasOwn(defaults,role))throw Error("STAFF_PRESET_INVALID");
+ // Preserve previously saved custom templates for existing roles. Director remains independent.
+ const saved=role!=="director"&&templates[role]&&typeof templates[role]==="object"?templates[role]:null;
+ const result={};for(const key of Object.keys(defaults[role])){const v=saved?saved[key]??"none":defaults[role][key];result[key]=["none","view","edit"].includes(v)?v:"none";}
+ return result;
+}
