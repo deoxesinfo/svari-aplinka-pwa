@@ -7,7 +7,7 @@ test("calendar uses independent calendar permission",()=>assert.ok((()=>staffRea
 test("hidden address route denied",()=>assert.ok((()=>staffReadPlan(w,"/adresai")===null&&staffReadPlan(w,"/adresai/a")===null)()));
 test("direct job route uses same permission and id",()=>assert.ok((()=>staffReadPlan(w,"/darbai/j1").id==="j1")()));
 test("invalid direct route denied",()=>assert.ok((()=>staffReadPlan(w,"/darbai/j1/extra")===null)()));
-test("photo and inspection lists require job plus module access",()=>{assert.equal(staffReadPlan({...w,permissions:{photos:"edit"}},"/nuotraukos"),null);assert.equal(staffReadPlan({...w,permissions:{jobs:"view",photos:"edit"}},"/nuotraukos").module,"photos");assert.equal(staffReadPlan({...w,permissions:{jobs:"view",inspections:"view"}},"/patikrinimai").module,"inspections");});
+test("photos independent of jobs; inspection still requires jobs",()=>{assert.equal(staffReadPlan({...w,permissions:{photos:"edit"}},"/nuotraukos").module,"photos");assert.equal(staffReadPlan({...w,permissions:{jobs:"view",photos:"edit"}},"/nuotraukos").module,"photos");assert.equal(staffReadPlan({...w,permissions:{jobs:"view",inspections:"view"}},"/patikrinimai").module,"inspections");});
 test("administrator never uses restricted adapter",()=>assert.ok((()=>staffReadPlan({...w,role:"admin"},"/darbai")===null)()));
 test("query binds only collection module and cursor",()=>assert.ok((()=>staffReadQuery(staffReadPlan(w,"/darbai"),"j1")==="collection=jobs&module=jobs&after=j1")()));
 test("edit permissions do not enable unvalidated mutations",()=>assert.ok((()=>staffReadOnly(w)&&staffReadOnly({...w,role:"manager"}))()));

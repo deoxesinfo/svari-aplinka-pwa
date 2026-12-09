@@ -20,7 +20,7 @@ async function authorized(ctx:any,adminOnly=false){
  if(access.status!==200)return access;
  const p=await access.json();
  if(p.ok!==true||!mediaId(p.user?.id)||!mediaId(p.organization?.id)||!["admin","worker","manager"].includes(p.role)||
-    p.role!=="admin"&&(adminOnly||!media.staffEnabled||!["view","edit"].includes(p.permissions?.jobs)||!["view","edit"].includes(p.permissions?.photos)))return fail(403,"MEDIA_ACCESS_DENIED");
+    p.role!=="admin"&&(adminOnly||!media.staffEnabled||!["view","edit"].includes(p.permissions?.photos)))return fail(403,"MEDIA_ACCESS_DENIED");
  if(!await mediaSchemaReady(media.db))return fail(503,"MEDIA_SCHEMA_NOT_READY");
  return {media,scope:{mediaMode:media.mode,org:p.organization.id,userId:p.user.id,role:p.role,sessionHash:await sha256(token)}};
 }

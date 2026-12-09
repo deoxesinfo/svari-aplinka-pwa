@@ -87,7 +87,7 @@ function NavList({ collapsed, onNavigate, unread }: { collapsed?: boolean; onNav
     title={collapsed?n.label:undefined}
     className={cn("relative flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",isActive(n.to)?"bg-sidebar-accent text-sidebar-accent-foreground":"text-sidebar-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",collapsed&&"justify-center px-0",nested&&!collapsed&&"min-h-9 py-1.5")}>
     <n.icon className={cn("size-[18px] shrink-0",isActive(n.to)&&"text-sidebar-primary")}/>
-    {!collapsed&&<span className="min-w-0 flex-1">{n.to==="/nustatymai"&&nested?"Sistemos nustatymai":n.to==="/darbai"&&session.role==="worker"?"Mano darbai":n.label}</span>}
+    {!collapsed&&<span className="min-w-0 flex-1">{n.to==="/nustatymai"&&nested?"Sistemos nustatymai":n.label}</span>}
     {n.to==="/pranesimai"&&<UnreadBadge count={unread} overlay={collapsed}/>}
   </Link>;
   const entries=(paths:readonly string[])=>paths.flatMap(path=>visible.filter(n=>n.to===path));
@@ -217,7 +217,7 @@ function AccountShell({ children }: { children: ReactNode }) {
                 )}
               >
                 <n.icon className="size-5" />
-                {n.to==="/darbai"&&session.role==="worker"?"Mano darbai":n.label}
+                {n.label}
               </Link>
             ))}
           </div>

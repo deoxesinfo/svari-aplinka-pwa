@@ -577,6 +577,7 @@ export const LEGACY_ROADMAP: PlannedEntry[] = [
 ];
 
 export const CHANGELOG:ChangeEntry[]=[
+ {version:"V4.5.53",date:"2026-12-09",title:"Įmonės duomenų matomumas",category:"taisymas",details:["Darbuotojai, adresai, darbai, kalendorius ir aktyvių darbų nuotraukos pagal suteiktus modulių leidimus visos įmonės mastu.","Privatūs dokumentai ir sistemos administravimas atskirai; pilnas delegavimas dar nebaigtas."]},
  {version:"V4.5.52",date:"2026-12-09",title:"Paskyrų aktyvavimo ir D1 parengties pataisymas",category:"taisymas",details:["Palaikoma pilna 0019 grafikų schema, išlaikytos ankstesnės saugumo patikros.","Kvietimų ir slaptažodžio atkūrimo techninių klaidų diagnostika; jokios migracijos."]},
  {version:"V4.5.51",date:"2026-12-09",title:"Personalo langai ir vairuotojų dokumentai",category:"funkcija",details:["Slenkami personalo langai ir patogūs veiksmai.","Privatūs administratoriaus vairuotojo dokumentai, galiojimo būsena.","Automobilio priskyrimas ir istorija. Be migracijų; PUSH ir delegavimas atskirai."]},
  {version:"V4.5.50",date:"2026-12-09",title:"Asmeninė paskyra, kompaktiškas meniu ir prieigos šablonai",category:"funkcija",details:["Savo slaptažodžio keitimas su dabartinio slaptažodžio patikra ir kitų sesijų atšaukimu.","Atskiri administratoriaus skelbimų, paskyrų valdymo ir GPT puslapiai; išlaikytos senos nuorodos.","Direktorės pareigos per esamą vadybininko rolę; naujų paskyrų numatytieji leidimai, esamos teisės nekeičiamos.","Asmeninė paskyra visiems ir prisitaikanti apatinė navigacija. Be migracijų."]},

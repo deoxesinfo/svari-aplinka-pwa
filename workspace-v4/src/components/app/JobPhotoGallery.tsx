@@ -30,7 +30,7 @@ async function api(path:string,signal:AbortSignal,body?:FormData|Record<string,u
 }
 export function JobPhotoGallery({jobId,addressId,allowCapture=true,initialTrash=false,showTitle=false}:{jobId:string;addressId:string;allowCapture?:boolean;initialTrash?:boolean;showTitle?:boolean}){
  const {session}=useWorkspace();
- if(session.role!=="admin"&&(!["view","edit"].includes(session.permissions.jobs)||!["view","edit"].includes(session.permissions.photos)))return null;
+ if(session.role!=="admin"&&!["view","edit"].includes(session.permissions.photos))return null;
  return <GalleryBody key={session.user.id+":"+session.organization.id+":"+jobId+":"+addressId} jobId={jobId} addressId={addressId} allowCapture={allowCapture} initialTrash={initialTrash} showTitle={showTitle}/>;
 }
 function GalleryBody({jobId,addressId,allowCapture,initialTrash,showTitle}:{jobId:string;addressId:string;allowCapture:boolean;initialTrash:boolean;showTitle:boolean}){

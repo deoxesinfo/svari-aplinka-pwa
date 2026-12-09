@@ -13,8 +13,8 @@ export function mediaReadQuery(ctx,id,accessSQL){
  const a=actor(ctx,accessSQL),keys=mediaObjectKeys(ctx.mediaMode,ctx.org,id);
  const t=ctx.role==="admin"?null:targetQuery(ctx,accessSQL,"read");
  if(!mediaId(ctx.jobId)||!mediaId(ctx.addressId))throw Error("MEDIA_ID_INVALID");
- const sql="SELECT m.id,m.organization_id,m.address_id,m.job_id,m.uploaded_by,m.object_key,m.thumbnail_key,i.mime_type,i.thumb_mime_type,i.byte_size,i.thumb_byte_size,i.width,i.height,i.thumb_width,i.thumb_height,i.sha256,i.thumb_sha256 FROM sa_photo_metadata m"+join+" WHERE m.organization_id=? AND m.id=? AND m.address_id=? AND m.job_id=? AND m.object_key=? AND m.thumbnail_key=? AND m.trashed_at IS "+(ctx.trashView===true?"NOT NULL":"NULL")+" AND m.purged_at IS NULL AND EXISTS("+a.sql+")"+(t?" AND EXISTS("+t.sql+")":"")+(ctx.role==="worker"?" AND m.uploaded_by=?":"")+" LIMIT 1";
- return {sql,args:[ctx.org,id,ctx.addressId,ctx.jobId,keys.full,keys.thumb,...a.args,...(t?t.args:[]),...(ctx.role==="worker"?[ctx.userId]:[])]};
+ const sql="SELECT m.id,m.organization_id,m.address_id,m.job_id,m.uploaded_by,m.object_key,m.thumbnail_key,i.mime_type,i.thumb_mime_type,i.byte_size,i.thumb_byte_size,i.width,i.height,i.thumb_width,i.thumb_height,i.sha256,i.thumb_sha256 FROM sa_photo_metadata m"+join+" WHERE m.organization_id=? AND m.id=? AND m.address_id=? AND m.job_id=? AND m.object_key=? AND m.thumbnail_key=? AND m.trashed_at IS "+(ctx.trashView===true?"NOT NULL":"NULL")+" AND m.purged_at IS NULL AND EXISTS("+a.sql+")"+(t?" AND EXISTS("+t.sql+")":"")+" LIMIT 1";
+ return {sql,args:[ctx.org,id,ctx.addressId,ctx.jobId,keys.full,keys.thumb,...a.args,...(t?t.args:[])]};
 }
 export function mediaSummaryQuery(ctx,accessSQL){
  if(ctx.role!=="admin")throw Error("MEDIA_ACCESS_DENIED");
@@ -31,7 +31,7 @@ export function mediaTrashQuery(ctx,id,action,confirmed,accessSQL){
 // No storage keys, uploader identifiers, raw GPS or pending uploads leave the query.
 export function mediaListQuery(ctx,accessSQL){
  const t=targetQuery(ctx,accessSQL,"read"),p=mediaPrefix(ctx.mediaMode);
- return {sql:"SELECT m.id,m.address_id AS addressId,m.job_id AS jobId,i.tag,i.mime_type AS mimeType,i.thumb_mime_type AS thumbMimeType,i.byte_size AS byteSize,i.thumb_byte_size AS thumbByteSize,i.width,i.height,m.created_at AS createdAt,m.trashed_at AS trashedAt,CASE WHEN m.purged_at='"+PURGE_PENDING+"' THEN 1 ELSE 0 END AS purgePending FROM ("+t.sql+") t JOIN sa_photo_metadata m ON m.organization_id=? AND m.job_id=t.job_id AND m.address_id=t.address_id"+join+" WHERE (m.purged_at IS NULL"+(ctx.role==="admin"?" OR m.purged_at='"+PURGE_PENDING+"'":"")+") AND m.object_key=?||m.organization_id||'/'||m.id||'/full' AND m.thumbnail_key=?||m.organization_id||'/'||m.id||'/thumb'"+(ctx.role==="admin"?"":" AND m.trashed_at IS NULL")+(ctx.role==="worker"?" AND m.uploaded_by=?":"")+" ORDER BY m.created_at DESC,m.id DESC LIMIT 16",args:[...t.args,ctx.org,p,p,...(ctx.role==="worker"?[ctx.userId]:[])]};
+ return {sql:"SELECT m.id,m.address_id AS addressId,m.job_id AS jobId,i.tag,i.mime_type AS mimeType,i.thumb_mime_type AS thumbMimeType,i.byte_size AS byteSize,i.thumb_byte_size AS thumbByteSize,i.width,i.height,m.created_at AS createdAt,m.trashed_at AS trashedAt,CASE WHEN m.purged_at='"+PURGE_PENDING+"' THEN 1 ELSE 0 END AS purgePending FROM ("+t.sql+") t JOIN sa_photo_metadata m ON m.organization_id=? AND m.job_id=t.job_id AND m.address_id=t.address_id"+join+" WHERE (m.purged_at IS NULL"+(ctx.role==="admin"?" OR m.purged_at='"+PURGE_PENDING+"'":"")+") AND m.object_key=?||m.organization_id||'/'||m.id||'/full' AND m.thumbnail_key=?||m.organization_id||'/'||m.id||'/thumb'"+(ctx.role==="admin"?"":" AND m.trashed_at IS NULL")+" ORDER BY m.created_at DESC,m.id DESC LIMIT 16",args:[...t.args,ctx.org,p,p]};
 }
 // Reuse the exact reservation quota (including trashed, legacy and pending rows).
 // A write-authorized scoped target is required before exposing the minimal capture policy.

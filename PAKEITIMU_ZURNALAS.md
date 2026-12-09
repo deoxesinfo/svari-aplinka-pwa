@@ -1,3 +1,9 @@
+## V4.5.53 – TEST kandidatas – įmonės matomumas
+
+- Darbo moduliai: įmonės mastas pagal dabartinius view/edit leidimus; sesija ir organizacija tikrinamos SQL.
+- Nuotraukos: nepriklausoma peržiūros teisė, be įkėlėjo filtro; įkėlimas, GPS, užbaigimas ir purge apsaugos nepakeistos.
+- Pilnas personalo ir kitų modulių valdymo delegavimas dar nebaigtas. ZERO MIGRATIONS. STOP BEFORE LIVE.
+
 ## V4.5.52 – 2026-12-09 – TEST kandidatas
 
 - D1 HEALTH: palaikoma pilna 0014 + 0019 schema, nežinomos žymos ir nepilna schema atmetamos. Tik skaitymo patikra, ZERO MIGRATIONS.

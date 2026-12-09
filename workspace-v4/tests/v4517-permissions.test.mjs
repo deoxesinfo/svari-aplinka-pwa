@@ -22,7 +22,7 @@ test("scoped edit whitelist denies view, arbitrary field, tenant and assignment 
  for(const c of [{...input,field:"managerId"},{...input,field:"gpsRequired"},{...input,organizationId:"foreign"},{...input,module:"storage"}])assert.throws(()=>scopedEditCommand(c));
  assert.throws(()=>scopedEditBatch({...principal,permissions:{jobs:"view"}},input,"hash","SELECT ?","audit","2026-12-02T00:00:00.000Z","2026-12-02"));
  const p=scopedEditBatch(principal,input,"hash","SELECT ?","audit","2026-12-02T00:00:00.000Z","2026-12-02");
- assert.equal(p.statements.length,3);assert.match(p.statements[0].sql,/a.person_id=actor.person_id/);assert.match(p.statements[0].sql,/json_extract\(x.permissions_json,\?\)\s*='edit'/);
+ assert.equal(p.statements.length,3);assert.match(p.statements[0].sql,/j.organization_id=actor.org/);assert.match(p.statements[0].sql,/json_extract\(x.permissions_json,\?\)\s*='edit'/);
  assert.match(p.statements[1].sql,/json_set\(data_json,\?,\?\)/);
  for(const s of p.statements)assert.equal((s.sql.match(/\?/g)||[]).length,s.args.length);
 });
