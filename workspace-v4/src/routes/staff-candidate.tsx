@@ -14,8 +14,10 @@ import {DashboardStats,DashboardProgress} from "@/components/app/Dashboard";
 import {AddressIdentity,AddressService,PersonnelIdentity,CalendarModeSwitch} from "@/components/app/SharedRecordPresentation";
 import {Eye,Phone} from "lucide-react";
 import {Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle,DialogFooter} from "@/components/ui/dialog";
-import {fmtDateTime,fmtLong,fmtMonth,addDays,startOfWeek,parseISO} from "@/lib/dates";
-import {shiftCalendarMonth} from "@/lib/employee-calendar";
+import {fmtDateTime,fmtLong,fmtMonth,fmtShort,diffDays,addDays,startOfWeek,parseISO} from "@/lib/dates";
+import {calendarRange,shiftCalendarMonth} from "@/lib/employee-calendar";
+import {calendarCounts} from "@/lib/calendar-presentation.mjs";
+import {CalendarDateGrid,SummaryStat,TypeTotals} from "@/components/app/SharedCalendarPresentation";
 import {ChevronLeft,ChevronRight,Search} from "lucide-react";
 import {useRouteToast} from "@/lib/route-toast";
 import {LoadingIndicator} from "@/components/app/LoadingIndicator";
@@ -80,12 +82,29 @@ function StaffReader({plan}:{plan:any}){
  const calendar=plan.module==="calendar";
  const allItems:any[]=Array.isArray(state?.items)?state.items:[];
  const forDay=(d:string)=>allItems.filter(j=>d===today&&j.todayOutcome!==undefined?j.todayOutcome!==null:j.date===d||d===today&&j.status==="laukia"&&j.date<today);
- const first=mode==="diena"?day:mode==="savaite"?startOfWeek(day):startOfWeek(day.slice(0,7)+"-01");
- const cells=Array.from({length:mode==="diena"?1:mode==="savaite"?7:42},(_,i)=>addDays(first,i));
+ const range=calendarRange(day,mode);
+ const first=mode==="menuo"?startOfWeek(range.from):range.from;
+ const count=mode==="diena"?1:mode==="savaite"?7:Math.ceil((diffDays(range.to,first)+1)/7)*7;
+ const cells=Array.from({length:count},(_,i)=>addDays(first,i));
+ const cellStats=new Map(cells.map(d=>[d,calendarCounts(forDay(d),today)]));
+ const periodStats=calendarCounts(allItems.filter(j=>j.date>=range.from&&j.date<=range.to),today);
+ const selectedStats=calendarCounts(forDay(day),today);
+ const periodTitle=mode==="menuo"?fmtMonth(day):mode==="savaite"?fmtShort(range.from)+" – "+fmtShort(range.to)+", "+range.to.slice(0,4):fmtLong(day)+", "+day.slice(0,4);
  const shift=(n:number)=>setDay(d=>mode==="menuo"?shiftCalendarMonth(d,n):addDays(d,n*(mode==="savaite"?7:1)));
  const items=(calendar?forDay(day):allItems).filter(j=>(status==="all"||j.status===status)&&(!search||[j.name,j.street,j.city,j.instructions,j.type,j.date].some(v=>String(v??"").toLocaleLowerCase("lt").includes(search.toLocaleLowerCase("lt")))));
  return <><PageHeader title={title}/><p className="mb-4 text-sm text-muted-foreground">Rodomi įmonės įrašai pagal suteiktas modulio teises.</p>{error&&<div role="alert" className="mb-3 rounded-lg border p-3 text-sm text-destructive">{error} <Button variant="outline" size="sm" disabled={pending>0} onClick={()=>setRetry(x=>x+1)}>Bandyti dar kartą</Button></div>}
- {state&&calendar&&<div className="card-surface mb-4 p-4"><div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-2"><Button variant="outline" size="icon" aria-label="Ankstesnis laikotarpis" onClick={()=>shift(-1)}><ChevronLeft/></Button><Button variant="outline" size="icon" aria-label="Kitas laikotarpis" onClick={()=>shift(1)}><ChevronRight/></Button><strong>{mode==="menuo"?fmtMonth(day):fmtLong(day)}</strong></div><div className="min-w-0 flex-1 sm:max-w-sm"><CalendarModeSwitch mode={mode} onChange={setMode}/><div className="mt-2 flex justify-end"><Button type="button" variant="outline" size="sm" onClick={()=>setDay(today)}>Šiandien</Button></div></div></div><div className={"grid gap-1 "+(mode==="diena"?"grid-cols-1":"grid-cols-7")}>{mode!=="diena"&&["Pr","An","Tr","Kt","Pn","Št","Sk"].map(d=><span key={d} className="text-center text-xs text-muted-foreground">{d}</span>)}{cells.map(d=><button key={d} type="button" onClick={()=>setDay(d)} aria-label={d+": "+forDay(d).length+" darbai"} className={"min-h-16 rounded-lg border p-2 text-left "+(d===day?"border-primary bg-primary/10":"bg-card")}><span className="text-xs font-bold">{mode==="diena"?fmtLong(d):parseISO(d).getDate()}</span>{forDay(d).length>0&&<span className="mt-1 block text-xs text-primary">{forDay(d).length} darb.</span>}</button>)}</div><h2 className="mt-4 font-semibold">{fmtLong(day)} · {forDay(day).length} darbai</h2></div>}
+ {state&&calendar&&<section className="card-surface mb-4 min-w-0 space-y-3 p-3 sm:p-4" aria-label="Kalendoriaus valdymas">
+ <CalendarModeSwitch mode={mode} onChange={setMode}/>
+ <div className="flex min-w-0 items-center gap-2"><Button variant="outline" size="icon" className="shrink-0" aria-label="Ankstesnis laikotarpis" onClick={()=>shift(-1)}><ChevronLeft/></Button><div className="min-w-0 flex-1 text-center text-sm font-bold first-letter:uppercase sm:text-base">{periodTitle}</div><Button variant="outline" size="icon" className="shrink-0" aria-label="Kitas laikotarpis" onClick={()=>shift(1)}><ChevronRight/></Button></div>
+ <div className="flex justify-end"><Button type="button" variant="outline" size="sm" onClick={()=>setDay(today)}>Šiandien</Button></div>
+ {mode==="diena"?<div className="grid grid-cols-3 gap-2" data-testid="calendar-day-summary"><SummaryStat kind="all" label="Darbai" value={selectedStats.total}/><SummaryStat kind="done" label="Atlikta" value={selectedStats.done}/><SummaryStat kind="overdue" label="Vėluoja" value={selectedStats.overdue}/></div>:<>
+ {mode==="menuo"&&<div className="grid grid-cols-3 gap-2" data-testid="calendar-month-summary"><SummaryStat kind="all" label="Suplanuota" value={periodStats.total}/><SummaryStat kind="days" label="Dienos su darbais" value={periodStats.days}/><SummaryStat kind="overdue" label="Vėluoja" value={periodStats.overdue}/></div>}
+ <CalendarDateGrid cells={cells} cellStats={cellStats} day={day} today={today} mode={mode} setDay={setDay}/>
+ {mode==="savaite"&&<div className="rounded-xl bg-muted/50 p-3" data-testid="calendar-week-summary"><div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="text-sm font-bold">Savaitės suvestinė</h2><Pill tone="primary">Suplanuota: {periodStats.total}</Pill></div><TypeTotals counts={periodStats.counts}/></div>}
+ </>}
+ <p className="text-xs text-muted-foreground">Suvestinė pagal paskyrai prieinamus darbus. Visa neatliktų darbų istorija čia nerodoma.</p>
+ </section>}
+ {state&&calendar&&<div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-bold">{mode==="diena"?"Dienos darbai":"Pasirinktos dienos darbai"}</h2><Pill tone="primary">{selectedStats.total} darb.</Pill><p className="w-full text-sm text-muted-foreground first-letter:uppercase">{fmtLong(day)}</p></div>}
  {state&&plan.kind!=="overview"&&!plan.id&&<div className="mb-4 flex flex-wrap items-center gap-2"><label className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border bg-card px-3"><Search className="size-4"/><input className="min-w-0 flex-1 bg-transparent py-2 text-sm" aria-label="Ieškoti" placeholder="Ieškoti" value={search} onChange={e=>setSearch(e.target.value)}/></label>{plan.kind==="jobs"&&<select className="rounded-lg border bg-card p-2 text-sm" aria-label="Darbo būsena" value={status} onChange={e=>setStatus(e.target.value)}><option value="all">Visi darbai</option><option value="laukia">Laukia</option><option value="atlikta">Atlikti</option></select>}</div>}
  {!state?error?null:<LoadingIndicator/>:state.notFound?<EmptyState title="Įrašas nepasiekiamas" text="Įrašas nerastas arba neturite prieigos."/>:plan.kind==="overview"?<><DashboardStats summary={state.summary}/><DashboardProgress summary={state.summary}/></>:!items.length?<EmptyState title={calendar?"Šiai dienai darbų nėra":"Įrašų nėra"} text="Nėra leidžiamų įrašų."/>:<div className="space-y-3">{[...items].sort((a,b)=>String(a.date||"").localeCompare(String(b.date||""))).map(item=><section key={item.id} className="card-surface space-y-2 p-4">
  {plan.kind==="people"?<><div className="flex justify-end"><Button type="button" size="sm" variant="outline" aria-label={"Peržiūrėti "+item.name} onClick={()=>setViewPerson(item.id)}><Eye className="size-4"/> Peržiūrėti</Button></div><PersonnelIdentity person={item}/></>:plan.kind==="addresses"?<><AddressIdentity street={item.street} city={item.city}/>{item.type&&<AddressService type={item.type}/>}</>:<div className="min-w-0 space-y-2">{item.street&&<AddressIdentity street={item.street} city={item.city}/>}<ServiceTypePill type={item.type}/></div>}
