@@ -78,7 +78,7 @@ export function makeTabelis(source,month,today,service,filters={}){
   }else{
    const status=completed&&completed<=j.date?"covered":j.date<today||misses.some(h=>h.workDay===j.date)||cancelled?"missed":substituted&&!completed?"transferred":"pending";
    add(j,j.date,status,plan,original,planQty,{planned:true,planQty:known(planQty)?planQty:null,legacy:!plan&&!projectedPlan,projected:projectedPlan,verifyPlan:service==="laiptine"&&!known(planQty)&&j.date<=today,early:!!completed&&completed<j.date,substitute:substituted?actualName:null,linkTarget:!original.id?"plan":null});
-   if(!legacy&&!samePerson&&actual.id&&!completed&&!archived&&!cancelled)add(j,j.date<today?today:j.date,"pending",plan,actual,planQty,{planned:false,substitution:substituted,substituteFor:substituted?originName:null,carryover:j.date<today});
+   if(!legacy&&!samePerson&&!completed&&!archived&&!cancelled)add(j,j.date<today?today:j.date,"pending",plan,actual,planQty,{planned:false,substitution:substituted,substituteFor:substituted?originName:null,linkTarget:!actual.id?"assignment":null,carryover:j.date<today});
    if(completed)add(j,completed,"done",completion||plan,actual,actualQty,{planned:false,legacy:!completion,substitution:!samePerson,substituteFor:substituted?originName:null,linkTarget:!actual.id?"completion":null,verifyCompletion:service==="laiptine"&&!known(actualQty)});
   }
   // An occurrence contributes one original planned quantity; later missed days are evidence, not extra planned work.
@@ -112,7 +112,7 @@ export function makeTabelis(source,month,today,service,filters={}){
   if(e.planned&&e.status==="missed")stats.missed+=e.planQty??0;
   if(e.planned&&["pending","transferred"].includes(e.status))stats.pending+=e.planQty??0;
  }
- const unlinked=[...new Map(entries.filter(e=>e.personId.startsWith("unresolved:")&&!e.id.startsWith("forecast:")&&!e.carryover).map(e=>[e.id+":"+ (e.linkTarget||"plan"),{...e,linkTarget:e.linkTarget||"plan"}])).values()];stats.unlinked=new Set(unlinked.map(e=>e.id)).size;
+ const unlinked=[...new Map(entries.filter(e=>e.personId.startsWith("unresolved:")&&!e.id.startsWith("forecast:")&&(!e.carryover||e.linkTarget)).map(e=>[e.id+":"+ (e.linkTarget||"plan"),{...e,linkTarget:e.linkTarget||"plan"}])).values()];stats.unlinked=new Set(unlinked.map(e=>e.id)).size;
  stats.days=worked.size;stats.percent=stats.planned&&stats.unknown===0?Math.round(stats.fulfilled*100/stats.planned):null;
  const options=[...allPeople.values()].sort((a,b)=>Number(a.archived)-Number(b.archived)||byName(a.name,b.name));
  return {month,service,days,weeks:monthWeeks(days),rows,entries,stats,dayTotals,unlinked,history:historyRows.filter(h=>(!filters.person||h.personId===filters.person||h.fromPersonId===filters.person)&&(!filters.address||h.addressId===filters.address)).sort((a,b)=>b.at.localeCompare(a.at)),people:options,addresses:[...allAddresses].map(([id,name])=>({id,name})).sort((a,b)=>byName(a.name,b.name)),warnings:[...warnings]};

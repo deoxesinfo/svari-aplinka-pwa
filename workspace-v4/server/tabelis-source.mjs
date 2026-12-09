@@ -83,11 +83,11 @@ export function quantityVerificationBatch(plan,{org,actor,sessionHash,event,acce
 // Historical correction is an append-only event; an actually unassigned open job is assigned atomically.
 export function identityVerification(source,c,month,today,now,actor){
  const j=source.jobs.find(x=>x.id===c.id),p=source.people.find(x=>x.id===c.personId);
- if(!j||!p||p.role!=="darbuotojas"||p.deletedAt||j.updatedAt!==c.expectedUpdatedAt||!["plan","completion"].includes(c.target)||c.confirmed!==true||typeof c.reason!=="string"||c.reason.trim().length<5||c.reason.length>500)throw Error("TABELIS_LINK_CONFLICT");
+ if(!j||!p||p.role!=="darbuotojas"||p.deletedAt||j.updatedAt!==c.expectedUpdatedAt||!["plan","completion","assignment"].includes(c.target)||c.confirmed!==true||typeof c.reason!=="string"||c.reason.trim().length<5||c.reason.length>500)throw Error("TABELIS_LINK_CONFLICT");
  const service=j.type==="teritorija"?"teritorija":"laiptine",r=makeTabelis(source,month,today,service);
  if(!r.unlinked.some(e=>e.id===j.id&&e.linkTarget===c.target))throw Error("TABELIS_LINK_CONFLICT");
- const assign=c.target==="plan"&&j.status==="laukia"&&!j.assignedPersonId&&!j.retainedPersonId&&!j.archivedAt&&!j.deletedAt;
- if(assign&&p.status!=="aktyvus")throw Error("TABELIS_LINK_CONFLICT");
+ const assign=["plan","assignment"].includes(c.target)&&j.status==="laukia"&&!j.assignedPersonId&&!j.retainedPersonId&&!j.archivedAt&&!j.deletedAt;
+ if(c.target==="assignment"&&!assign||assign&&p.status!=="aktyvus")throw Error("TABELIS_LINK_CONFLICT");
  const stamp=new Date(Math.max(Date.parse(now),Date.parse(j.updatedAt)+1)).toISOString();
  return {job:j,person:p,assign,stamp,reason:c.reason.trim(),event:{at:stamp,text:"Tabelio darbuotojas susietas pagal patvirtintus duomenis",workAction:"tabelisLinked",target:c.target,workDay:workDay(stamp),personId:p.id,personName:p.name,actorId:actor,originalDate:j.date}};
 }

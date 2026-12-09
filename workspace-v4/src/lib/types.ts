@@ -102,7 +102,7 @@ export interface HistoryEntry {
   at: string;
   text: string;
   workAction?: "missed"|"transfer"|"completed"|"reopened"|"cancelled"|"undoMissed"|"tabelisVerified"|"tabelisLinked";
-  target?:"plan"|"completion";
+  target?:"plan"|"completion"|"assignment";
   undoOf?:string;
   tabelis?:TabelisFact;
   workDay?:string;
