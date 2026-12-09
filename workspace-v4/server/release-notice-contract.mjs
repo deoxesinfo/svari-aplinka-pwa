@@ -11,10 +11,11 @@ export function noticeResponse(row,principal){
 // Validate actual bytes, not whether the stream object is null. Accept only the current
 // release, with either the legacy empty body or the exact version-only JSON command.
 export async function validAcknowledge(request,allowHistory=false){
- const version=request.headers.get("x-sa-release");
+ const version=request.headers.get("x-sa-release"),mode=request.headers.get("x-sa-release-mode"),all=mode==="all";
+ if(mode!==null&&!all)return false;
  if(new URL(request.url).search||!(allowHistory?knownReleaseVersion(version):version===RELEASE_NOTICE.version))return false;
  const length=request.headers.get("content-length");if(length!==null&&(!/^\d+$/.test(length)||Number(length)>128))return false;
- if(request.body===null)return true;
+ if(request.body===null)return !all;
  const reader=request.body.getReader(),buffer=new Uint8Array(128);let size=0;
  let timer;
  try{
@@ -24,9 +25,9 @@ export async function validAcknowledge(request,allowHistory=false){
    if(size+value.length>buffer.length){void reader.cancel().catch(()=>{});return false;}
    buffer.set(value,size);size+=value.length;
   }
-  if(size===0)return true;
+  if(size===0)return !all;
   if(request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase()!=="application/json")return false;
   const data=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(buffer.subarray(0,size)));
-  return data!==null&&typeof data==="object"&&!Array.isArray(data)&&Object.keys(data).length===1&&data.version===version;
+  return data!==null&&typeof data==="object"&&!Array.isArray(data)&&data.version===version&&(all?Object.keys(data).length===2&&data.all===true:Object.keys(data).length===1);
  }catch{void reader.cancel().catch(()=>{});return false;}finally{clearTimeout(timer);try{reader.releaseLock();}catch{}}
 }

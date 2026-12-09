@@ -18,11 +18,12 @@ export async function handleReleaseNotice(ctx,{dispatch,json,cookieValue,sha256,
   const hash=await sha256(token),db=env.SA_DB;
   const read=db.prepare(readNoticeSQL(accessSQL)).bind(hash);
   if(!post){const row=await read.first();return json(200,noticeResponse(row,p));}
-  // The legacy cursor is monotonic. Only the oldest pending version may advance it.
-  // An old client posting the newest release cannot implicitly acknowledge older versions.
+  // Monotonic account cursor. Legacy clients remain oldest-first; explicit bulk acknowledges only through the displayed version.
   const before=await read.first(),prior=noticeResponse(before,p),ordinal=releaseOrdinal(version);
   if(ordinal<=before.last_release)return json(200,prior);
-  if(prior.notices[0]?.version!==version)return fail(409,"NOTICE_CONFIRM_OLDEST_FIRST");
+  const all=request.headers.get("x-sa-release-mode")==="all";
+  if(!all&&prior.notices[0]?.version!==version)return fail(409,"NOTICE_CONFIRM_OLDEST_FIRST");
+  if(all&&!prior.notices.some(n=>n.version===version))return fail(409,"NOTICE_VERSION_CHANGED");
   const write=db.prepare(acknowledgeNoticeSQL(accessSQL)).bind(ordinal,hash,p.organization.id,p.user.id);
   const results=await db.batch([write,read]);
   const wrote=results?.[0]?.results?.[0],stored=results?.[1]?.results?.[0];

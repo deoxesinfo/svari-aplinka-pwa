@@ -60,15 +60,14 @@ export function AddressCard({address:a,jobCount,photoCount,onAssign,onEdit,onRem
        <span>{jobCount} darbai</span><span>{photoCount===null?"Nuotr. –":photoCount+" nuotr."}</span>
       </div>
     </div>
-    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-3">
-     <div className="flex min-w-0 items-center gap-2">
-     {!a.archivedAt&&<Button type="button" size="sm" className="min-h-10" onClick={onAssign}><Plus className="size-4"/>Sukurti darbą</Button>}
+    <div className="mt-4 flex min-w-0 flex-nowrap items-center gap-1 border-t pt-3 sm:gap-2">
+     {!a.archivedAt&&<Button type="button" size="sm" className="min-h-10 min-w-0 shrink gap-1 rounded-lg px-1.5 text-[11px] sm:gap-2 sm:px-3 sm:text-xs" onClick={onAssign} aria-label="Sukurti darbą"><Plus className="size-4"/><span className="truncate">Sukurti darbą</span></Button>}
      {onPreview&&<Button type="button" size="icon" variant="outline" className="size-10 shrink-0 rounded-lg text-primary" title="Peržiūrėti adresą" aria-label={"Peržiūrėti "+a.street} aria-haspopup="dialog" onClick={e=>onPreview(e.currentTarget)}><Eye className="size-4"/></Button>}
-     </div><div className="ml-auto flex items-center gap-2">
+     <div className="ml-auto"/>
      <MapPinLink street={a.street} city={a.city} latitude={a.latitude} longitude={a.longitude} confirmed={Boolean(a.gpsLocationConfirmed)}/>
-     <MapsLink street={a.street} city={a.city} latitude={a.latitude} longitude={a.longitude} confirmed={Boolean(a.gpsLocationConfirmed)} compact/>
+     <MapsLink street={a.street} city={a.city} latitude={a.latitude} longitude={a.longitude} confirmed={Boolean(a.gpsLocationConfirmed)} iconOnly/>
      <Button size="icon" variant="outline" className="size-10 shrink-0 rounded-lg" title="Redaguoti" aria-label={"Redaguoti "+a.street} onClick={onEdit}><Pencil className="size-4"/></Button>
-    </div></div>
+    </div>
    </div>
    <button type="button" className="absolute right-2 top-2 grid size-10 place-items-center rounded-lg text-muted-foreground hover:bg-muted"
     aria-label={shown?"Uždaryti adreso veiksmus":"Rodyti adreso veiksmus"} aria-expanded={shown&&!selection}

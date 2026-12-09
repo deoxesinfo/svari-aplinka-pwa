@@ -18,7 +18,7 @@ function parseNotices(value:any):Notice[]{
 export function useReleaseNotice(){
  const [notices,setNotices]=useState<Notice[]>([]),[ready,setReady]=useState(false),[error,setError]=useState(""),[busy,setBusy]=useState(false);
  const mounted=useRef(false),inflight=useRef<AbortController|null>(null),writing=useRef(false);
- const request=useCallback(async(version?:string)=>{
+ const request=useCallback(async(version?:string,all=false)=>{
   if(!mounted.current||writing.current)return;
   if(inflight.current){if(!version)return;inflight.current.abort();inflight.current=null;}
   const c=new AbortController();inflight.current=c;
@@ -26,7 +26,7 @@ export function useReleaseNotice(){
   const release=version?holdUpdate():()=>{};
   if(version){writing.current=true;setBusy(true);}
   try{
-   const r=await fetch("/api/workspace/release-notice",{method:version?"POST":"GET",...(version?{headers:{"x-sa-release":version,"content-type":"application/json"},body:JSON.stringify({version})}:{}),credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:version?"strict-origin":"no-referrer",signal:c.signal});
+   const r=await fetch("/api/workspace/release-notice",{method:version?"POST":"GET",...(version?(all?{headers:{"x-sa-release":version,"x-sa-release-mode":"all","content-type":"application/json"},body:JSON.stringify({version,all:true})}:{headers:{"x-sa-release":version,"content-type":"application/json"},body:JSON.stringify({version})}):{}),credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:version?"strict-origin":"no-referrer",signal:c.signal});
    let value;try{value=await r.json();}catch{throw Error(r.status+" · NOTICE_RESPONSE_INVALID");}
    if(!r.ok){const code=typeof value?.code==="string"&&/^[A-Z_]{1,70}$/.test(value.code)?value.code:"NOTICE_UNCONFIRMED";throw Error(r.status+" · "+code);}
    const next=parseNotices(value);
@@ -42,11 +42,12 @@ export function useReleaseNotice(){
   return()=>{mounted.current=false;inflight.current?.abort();clearInterval(timer);window.removeEventListener("focus",refresh);document.removeEventListener("visibilitychange",refresh);};
  },[refresh]);
  const acknowledge=useCallback((version:string)=>{if(notices[0]?.version===version&&!writing.current)void request(version);},[notices,request]);
- return {notices,ready,error,busy,refresh,acknowledge};
+ const acknowledgeAll=useCallback(()=>{const last=notices.at(-1);if(last&&!writing.current)void request(last.version,true);},[notices,request]);
+ return {notices,ready,error,busy,refresh,acknowledge,acknowledgeAll};
 }
 export function ReleaseBell({state,unreadMessages=null,unreadCounts=null}:{state:ReturnType<typeof useReleaseNotice>;unreadMessages?:number|null;unreadCounts?:{total:number;incoming:number;sent:number}|null}){
  const [open,setOpen]=useState(false);const trigger=useRef<HTMLButtonElement>(null);
- const {notices,ready,error,busy,refresh,acknowledge}=state;
+ const {notices,ready,error,busy,refresh,acknowledge,acknowledgeAll}=state;
  const total=notices.length+(unreadMessages??0);
  return <><button ref={trigger} type="button" aria-expanded={open} aria-haspopup="dialog" className="relative grid size-10 shrink-0 place-items-center rounded-lg hover:bg-muted" aria-label={total?"Pranešimai ("+total+" nauji)":"Pranešimai"} onClick={()=>{setOpen(true);refresh();}}><Bell className="size-5"/>{total>0&&<span className="absolute right-0 top-0 rounded-full bg-primary px-1.5 text-[10px] font-bold text-primary-foreground">{total>99?"99+":total}</span>}</button>
  <Dialog open={open} onOpenChange={v=>{if(!busy)setOpen(v);}}>
@@ -59,6 +60,7 @@ export function ReleaseBell({state,unreadMessages=null,unreadCounts=null}:{state
      <div className="min-w-0 flex-1"><DialogPrimitive.Title className="text-xl font-bold">Atnaujinimai</DialogPrimitive.Title><DialogPrimitive.Description className="mt-1 text-xs text-muted-foreground">Jūsų paskyros atnaujinimai ir sistemos pakeitimai.</DialogPrimitive.Description></div>
      <DialogPrimitive.Close asChild><button type="button" className="grid size-9 shrink-0 place-items-center rounded-lg hover:bg-muted" disabled={busy} aria-label="Uždaryti atnaujinimus"><X className="size-5"/></button></DialogPrimitive.Close>
     </header>
+    {notices.length>1&&<div className="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-2"><span className="text-xs text-muted-foreground">Neperskaityta: {notices.length}</span><Button type="button" size="sm" className="min-h-9 shrink-0 gap-1.5 px-3" disabled={busy} onClick={acknowledgeAll}><Check className="size-4"/>{busy?"Išsaugoma…":"Perskaičiau viską"}</Button></div>}
     <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
      {([{tab:"gauti",label:"Gauti pranešimai",count:unreadCounts?.incoming??0},{tab:"issiusti",label:"Atsakymai į išsiųstus",count:unreadCounts?.sent??0}] as const).filter(n=>n.count>0).map(n=><Link key={n.tab} to="/pranesimai" search={{tab:n.tab}} onClick={()=>{setOpen(false);window.dispatchEvent(new CustomEvent("sa-message-open-tab",{detail:n.tab}));}} className="flex items-center justify-between gap-2 rounded-xl border bg-background p-3 text-sm font-semibold text-primary"><span>{n.label}</span><span>{n.count} neperskaityta</span></Link>)}
      {error&&<p role="status" className="rounded-lg border p-3 text-sm text-muted-foreground">Pranešimų būsenos patvirtinti nepavyko. Bandykite dar kartą.<span className="mt-1 block text-xs">{error}</span></p>}
@@ -67,7 +69,7 @@ export function ReleaseBell({state,unreadMessages=null,unreadCounts=null}:{state
       <ul className="list-disc space-y-1 pl-4 text-sm">{notice.details.map((d,i)=><li key={i}>{d}</li>)}</ul>
       <p className="text-xs text-muted-foreground">{notice.date}</p>
       <Button className="w-full" disabled={busy||index!==0} onClick={()=>acknowledge(notice.version)}><Check className="size-4"/>{busy?"Išsaugoma…":"Perskaičiau"}</Button>
-     </section>)}<div className="flex gap-2 rounded-lg bg-primary/10 p-3 text-xs"><Info className="size-4 shrink-0 text-primary"/><span>Kiekvienas atnaujinimas patvirtinamas atskirai. Patvirtintos versijos šiai paskyrai daugiau nerodomos.</span></div></>:ready&&!error?<div className="grid min-h-48 place-content-center justify-items-center gap-3 py-8 text-center" role="status"><span className="grid size-14 place-items-center rounded-full bg-primary/10 text-primary"><Check className="size-8"/></span><strong>Naujų atnaujinimų nėra</strong><p className="text-sm text-muted-foreground">Visi šios paskyros atnaujinimai jau peržiūrėti.</p></div>:!error?<p role="status" className="py-4 text-sm">Tikrinama…</p>:<Button variant="outline" onClick={refresh}>Bandyti dar kartą</Button>}
+     </section>)}<div className="flex gap-2 rounded-lg bg-primary/10 p-3 text-xs"><Info className="size-4 shrink-0 text-primary"/><span>Atnaujinimus galite patvirtinti po vieną arba visus kartu. Patvirtintos versijos šiai paskyrai daugiau nerodomos.</span></div></>:ready&&!error?<div className="grid min-h-48 place-content-center justify-items-center gap-3 py-8 text-center" role="status"><span className="grid size-14 place-items-center rounded-full bg-primary/10 text-primary"><Check className="size-8"/></span><strong>Naujų atnaujinimų nėra</strong><p className="text-sm text-muted-foreground">Visi šios paskyros atnaujinimai jau peržiūrėti.</p></div>:!error?<p role="status" className="py-4 text-sm">Tikrinama…</p>:<Button variant="outline" onClick={refresh}>Bandyti dar kartą</Button>}
     </div>
    </DialogPrimitive.Content>
   </DialogPrimitive.Portal>

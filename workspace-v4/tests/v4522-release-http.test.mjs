@@ -99,3 +99,21 @@ test("each pending release acknowledged separately in chronological order; cross
  assert.equal(db.prepare("SELECT last_release FROM sa_release_notice_acknowledgements WHERE user_id='u1'").get().last_release,RELEASE_ORDINAL);
  }finally{db.close();}
 });
+
+test("explicit read-all is one account cursor write, bounded by displayed version; legacy, forged and future requests remain protected",async()=>{
+ const {db,http}=harness(false);try{
+ const last=RELEASE_HISTORY.at(-1).version,previous=RELEASE_HISTORY.at(-2).version;
+ const all=(version,user="hu1",extra={})=>http(user,true,{headers:{"x-sa-release":version,"x-sa-release-mode":"all",...extra},body:JSON.stringify({version,all:true})});
+ assert.equal((await http("hu1",true,{headers:{"x-sa-release-mode":"all"}})).status,400);
+ assert.equal((await http("hu1",true,{body:JSON.stringify({version:last,all:true})})).status,400);
+ assert.equal((await all("V999.999.999")).status,409);
+ assert.equal((await all(last,"hu1",{origin:"https://other.invalid"})).status,403);
+ assert.deepEqual((await all(previous)).notices.map(n=>n.version),[last]);
+ assert.deepEqual((await http("secondu1")).notices.map(n=>n.version),[last]);
+ assert.equal((await http("hu2")).notices.length,RELEASE_HISTORY.length);
+ assert.equal((await http("hu3")).notices.length,RELEASE_HISTORY.length);
+ assert.equal((await all(last)).notices.length,0);
+ assert.equal((await all(previous)).notices.length,0);
+ assert.equal(db.prepare("SELECT count(*) n FROM sa_release_notice_acknowledgements").get().n,1);
+ }finally{db.close();}
+});

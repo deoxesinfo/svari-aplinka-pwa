@@ -1,3 +1,9 @@
+## V4.5.68 – COMPACT ACTIONS & READ ALL – TEST kandidatas (2026-12-09)
+
+- Vienas aiškus atnaujinimų patvirtinimas iki rodomos versijos, naudojant esamą paskyros ir organizacijos monotonišką žymeklį bei D1 readback. Individualus patvirtinimas, žinučių būsenos ir kitų paskyrų duomenys nekeičiami.
+- Viena veiksmų eilė adresų kortelėje; kompaktiški važiavimo mygtukai tik su ikona, prieinamumo etiketė ir pilno dydžio navigacija išlaikytos. Siaurame ekrane teksto mygtukas gali susitraukti; kiti mygtukai fiksuoto 40 px dydžio.
+- DC faktinio importo funkcija valdoma atskiru konsoliduotu DC kandidatu; šiame ŠA diegime tik UX pakeitimai. 0 migracijų. Bazė V4.5.67, 3a0a3416, deployment 22c2d602-9428-478e-b1cb-3ccac4d997ef.
+
 ## V4.5.67 – SMART ADDRESS IMPORT COMPLETION & QUICK VIEW ALIGNMENT – TEST kandidatas (2026-12-09)
 
 - Laiptinių peržiūros antraštė atskirta nuo trijų lygiaverčių informacijos laukų: vanduo, įrankiai, durų kodas. Vienodas antraščių ir reikšmių išlygiavimas, siaurame ekrane vienas stulpelis, pastabos atskiroje eilutėje. Kodai ir toliau paslėpti iki atidengimo, peržiūra tik skaitymui.
