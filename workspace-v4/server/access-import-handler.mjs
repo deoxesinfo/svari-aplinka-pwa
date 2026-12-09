@@ -1,7 +1,7 @@
 import {planAccessImport} from "../src/lib/access-import.mjs";
 import {sha256,json} from "../../server/sa-v3-access.ts";
 const fail=(status,code)=>json(status,{ok:false,code});
-import {auth,accessImportStatements} from "./access-import-sql.mjs";
+import {auth,accessImportStatements,verifyAccessImportReadback} from "./access-import-sql.mjs";
 export async function runAccessImport(db,command,{org,actor,sessionHash,accessSQL}){
  try{
   const apply=command.action==="applyAccessImport";
@@ -17,6 +17,8 @@ export async function runAccessImport(db,command,{org,actor,sessionHash,accessSQ
   const id=crypto.randomUUID(),now=new Date().toISOString(),q=accessImportStatements(plan.changes,{org,actor,sessionHash,accessSQL,id,now});
   const written=await db.batch(q.map(s=>db.prepare(s.sql).bind(...s.args)));
   if(written.length!==2||written.some(x=>x.success!==true))return fail(503,"ACCESS_IMPORT_UNCONFIRMED");if(written[0].results?.length===0&&written[1].results?.length===0)return fail(409,"ACCESS_IMPORT_CHANGED");if(written[0].results?.[0]?.id!==id||written[1].results?.length!==plan.changes.length||written[1].results.some(x=>!plan.changes.some(c=>c.id===x.id)))return fail(503,"ACCESS_IMPORT_UNCONFIRMED");
-  return json(200,{ok:true,readOnly:false,counts:plan.counts,auditId:id});
+  const readback=await db.prepare("SELECT id,data_json,status,updated_at,archived_at,deleted_at FROM sa_addresses WHERE organization_id=? AND id IN (SELECT value FROM json_each(?)) AND "+auth(accessSQL)).bind(org,JSON.stringify(plan.changes.map(c=>c.id)),sessionHash,org,actor).all();
+  if(readback?.success!==true||!Array.isArray(readback.results)||!verifyAccessImportReadback(plan.changes,result.results,readback.results,now))return fail(503,"ACCESS_IMPORT_UNCONFIRMED");
+  return json(200,{ok:true,readOnly:false,verified:true,counts:plan.counts,auditId:id});
  }catch{return fail(503,"ACCESS_IMPORT_UNCONFIRMED");}
 }

@@ -1,5 +1,7 @@
 import {normalizeEntranceDetails,MAX_ENTRANCE_ROWS} from "./address-extensions.mjs";
 export const addressKey=v=>String(v??"").toLocaleLowerCase("lt").normalize("NFD").replace(/[^a-z0-9]/g,"");
+// Only remove the explicit street suffix; never fuzzy-match a misspelled street or house number.
+export const addressStreetStem=v=>addressKey(String(v??"").replace(/\s+g\.?\s*(?=\d)/i," "));
 const nonempty=v=>typeof v==="string"&&v.trim()!=="";
 const fields=["code","waterLocation","toolLocation","notes"];
 const label={code:"Durų kodas",waterLocation:"Vandens vieta",toolLocation:"Įrankių vieta",notes:"Pastabos"};
@@ -13,7 +15,7 @@ export function classifyWater(value){
  if(tool&&water&&/vanduo|vandens/.test(key))return {waterLocation:note,toolLocation:note};
  if(tool&&water&&!unrelated)return {toolLocation:note};
  if(tool&&!water)return {notes:note};
- if(water&&!unrelated&&!tool)return {waterLocation:note};
+ if(water&&!unrelated&&!tool||/^\d+\s*laipt\.?$/i.test(note))return {waterLocation:note};
  return {notes:note};
 }
 export function normalizeSourceRows(sheets){
@@ -35,14 +37,16 @@ export function normalizeSourceRows(sheets){
 export function planAccessImport(rows,addresses){
  if(!Array.isArray(rows)||!rows.length||rows.length>1000||!Array.isArray(addresses))throw Error("ACCESS_IMPORT_INVALID");
  const notices=[],groups=new Map(),matched=new Set(),proposals=new Map();
- const counts={rows:rows.length,matchedAddresses:0,changedAddresses:0,matchedFields:0,addedFields:0,conflicts:0,duplicates:0,unresolved:0};
+ const byField=()=>({code:0,waterLocation:0,toolLocation:0,notes:0,territoryAccessCode:0});
+ const counts={rows:rows.length,matchedAddresses:0,changedAddresses:0,matchedFields:0,addedFields:0,conflicts:0,duplicates:0,unresolved:0,matchedByField:byField(),addedByField:byField()};
+ const counted=(kind,field)=>{counts[kind+"Fields"]++;counts[kind+"ByField"][field]++;};
  const issue=(row,reason,field)=>{notices.push({street:row.street,number:row.number,source:row.source,reason,...field?{field:label[field]}:{}});counts[reason==="conflict"?"conflicts":"unresolved"]++;};
- const lookup=new Map();for(const a of addresses){const k=addressKey(a.street);if(!lookup.has(k))lookup.set(k,[]);lookup.get(k).push(a);}
+ const lookup=new Map(),stems=new Map();for(const a of addresses){const k=addressKey(a.street),s=addressStreetStem(a.street);if(!lookup.has(k))lookup.set(k,[]);lookup.get(k).push(a);if(!stems.has(s))stems.set(s,[]);stems.get(s).push(a);}
  for(const raw of rows){
   if(!raw||typeof raw!=="object"||Object.keys(raw).some(k=>!["street","number","source",...fields].includes(k)))throw Error("ACCESS_IMPORT_INVALID");
   const row={street:clean(raw.street,250),source:clean(raw.source,150),number:raw.number};
   for(const k of fields){const v=clean(raw[k],k==="code"?250:2000);if(v)row[k]=v;}
-  const candidates=lookup.get(addressKey(row.street))??[];
+  const exact=lookup.get(addressKey(row.street))??[],candidates=exact.length?exact:stems.get(addressStreetStem(row.street))??[];
   if(candidates.length!==1){issue(row,candidates.length?"ambiguous-address":"unmatched-address");continue;}
   const a=candidates[0];matched.add(a.id);
   if(a.archivedAt||a.deletedAt||!["laiptine","abu","teritorija"].includes(a.type)||!["aktyvus","naujas"].includes(a.status)){issue(row,"inactive-address");continue;}
@@ -71,19 +75,19 @@ export function planAccessImport(rows,addresses){
    const value=options.keys().next().value,explicit=a.territoryAccessCode,first=Array.isArray(a.entranceDetails)?a.entranceDetails.find(r=>r.number===1)?.code:undefined;
    const existing=[explicit,first,a.accessCode].filter(nonempty).map(v=>v.trim());
    if(existing.some(v=>v!==value)){issue(row,"conflict","code");continue;}
-   if(nonempty(explicit)||nonempty(first)){counts.matchedFields++;continue;}
-   if(nonempty(a.accessCode)){counts.matchedFields++;issue(row,"territory-info-review");continue;}
-   proposals.set(a.id,{id:a.id,street:a.street,city:a.city,revision:a.updatedAt,territoryAccessCode:value,fields:1});counts.addedFields++;continue;
+   if(nonempty(explicit)||nonempty(first)){counted("matched","territoryAccessCode");continue;}
+   if(nonempty(a.accessCode)){counted("matched","territoryAccessCode");issue(row,"territory-info-review");continue;}
+   proposals.set(a.id,{id:a.id,street:a.street,city:a.city,revision:a.updatedAt,territoryAccessCode:value,fields:1});counted("added","territoryAccessCode");continue;
   }
   const original=Array.isArray(a.entranceDetails)?a.entranceDetails.find(x=>x.number===row.number):null;
   const patch={};
   for(const [field,options] of values){
    if(options.size!==1){issue(row,"conflict",field);continue;}
    const value=options.keys().next().value,current=original?.[field];
-   if(nonempty(current)){if(current.trim()===value)counts.matchedFields++;else issue(row,"conflict",field);continue;}
+   if(nonempty(current)){if(current.trim()===value)counted("matched",field);else issue(row,"conflict",field);continue;}
    // Existing shared access code is not silently overridden by an individual code.
    if(field==="code"&&nonempty(a.accessCode)&&a.accessCode.trim()!==value){issue(row,"conflict",field);continue;}
-   patch[field]=value;counts.addedFields++;
+   patch[field]=value;counted("added",field);
   }
   if(!Object.keys(patch).length)continue;
   if(!proposals.has(a.id)){const existing=Array.isArray(a.entranceDetails)?a.entranceDetails:Array.from({length:a.entrances},(_,i)=>({number:i+1,code:""}));proposals.set(a.id,{id:a.id,street:a.street,city:a.city,revision:a.updatedAt,entranceDetails:existing.map(x=>({...x})),fields:0});}

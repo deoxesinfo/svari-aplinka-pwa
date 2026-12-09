@@ -1,6 +1,7 @@
 ## V4.5.67 – SMART ADDRESS IMPORT COMPLETION & QUICK VIEW ALIGNMENT – TEST kandidatas (2026-12-09)
 
 - Laiptinių peržiūros antraštė atskirta nuo trijų lygiaverčių informacijos laukų: vanduo, įrankiai, durų kodas. Vienodas antraščių ir reikšmių išlygiavimas, siaurame ekrane vienas stulpelis, pastabos atskiroje eilutėje. Kodai ir toliau paslėpti iki atidengimo, peržiūra tik skaitymui.
+- Excel originalas perskaitytas iš naujo: 195 eilutės, 64 unikalūs adresai. 58 tiesioginiai atitikmenys iš 92 LIVE objektų; pašalinus tik gatvės tipo santrumpos skirtumą – 63, viena rašybos klaida palikta peržiūrai. Laiptinių struktūra nekeičiama, įskaitant 0 laiptinių objektą. Masinis DC object.patch planas priimtas (54 objektai, 107 laiptinių įrašai), bet neįvykdytas: nepateikia esamų laukų tuštumo įrodymo ir nėra patvirtinto fill-only režimo. PWA importas tik tuščius laukus papildo ir po įrašymo tikrina visą objekto JSON bei reviziją; suvestinėje atskiri laiptinių/teritorijų kodų, vandens, įrankių ir pastabų skaičiai.
 - Faktinis duomenų importas dar nepatvirtintas; esamos reikšmės neturi būti perrašomos. LIVE bazė V4.5.66, commit 964d9ea4ec921e23f1170b318789c43b230fbce4, deployment 335d6fbd-fbd7-4720-8e06-53dcf033f34b, 963 PASS, 0 FAIL pagal BUILD žurnalą. 0 migracijų.
 
 ## V4.5.66 – PROFESSIONAL UX & SMART ADDRESS DATA IMPORT – TEST kandidatas (2026-12-09)

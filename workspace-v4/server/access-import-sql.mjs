@@ -1,7 +1,12 @@
 // CURRENT_ACCESS_SQL + current admin role grants all edit scopes (same contract as SA access dispatcher).
 export const auth=sql=>"EXISTS(SELECT 1 FROM ("+sql+") a WHERE a.organizationId=? AND a.userId=? AND a.role='admin')";
+const revisionFor=(revision,now)=>new Date(Math.max(Date.parse(now),Date.parse(revision)+1)).toISOString();
+const canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==="object"?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;
+export function verifyAccessImportReadback(changes,beforeRows,readRows,now){
+ try{if(readRows.length!==changes.length)return false;const before=new Map(beforeRows.map(r=>[r.id,r])),actual=new Map(readRows.map(r=>[r.id,r]));return changes.every(c=>{const b=before.get(c.id),r=actual.get(c.id);if(!b||!r||r.updated_at!==revisionFor(c.revision,now)||r.status!==b.status||r.archived_at!==b.archived_at||r.deleted_at!==b.deleted_at)return false;const expected={...JSON.parse(b.data_json),...(c.territoryAccessCode!==undefined?{territoryAccessCode:c.territoryAccessCode}:{entranceDetails:c.entranceDetails})};return JSON.stringify(canonical(expected))===JSON.stringify(canonical(JSON.parse(r.data_json)));});}catch{return false;}
+}
 export function accessImportStatements(changes,{org,actor,sessionHash,accessSQL,id,now}){
- const input=JSON.stringify(changes.map(c=>({id:c.id,revision:c.revision,details:c.entranceDetails,territoryCode:c.territoryAccessCode,updatedAt:new Date(Math.max(Date.parse(now),Date.parse(c.revision)+1)).toISOString()})));
+ const input=JSON.stringify(changes.map(c=>({id:c.id,revision:c.revision,details:c.entranceDetails,territoryCode:c.territoryAccessCode,updatedAt:revisionFor(c.revision,now)})));
  const gate=auth(accessSQL),proof="EXISTS(SELECT 1 FROM sa_activity_log l WHERE l.id=? AND l.organization_id=? AND l.action='address.access_import')";
  return [
   {sql:"INSERT INTO sa_activity_log(id,organization_id,actor_id,action,subject_type,subject_id,details_json,created_at) SELECT ?,?,?,'address.access_import','organization',?,?,? WHERE "+gate+" AND NOT EXISTS(SELECT 1 FROM json_each(?) x WHERE NOT EXISTS(SELECT 1 FROM sa_addresses d WHERE d.organization_id=? AND d.id=json_extract(x.value,'$.id') AND d.updated_at=json_extract(x.value,'$.revision') AND d.archived_at IS NULL AND d.deleted_at IS NULL)) RETURNING id",args:[id,org,actor,org,JSON.stringify({addresses:changes.length,fields:changes.reduce((n,c)=>n+c.fields,0)}),now,sessionHash,org,actor,input,org]},
