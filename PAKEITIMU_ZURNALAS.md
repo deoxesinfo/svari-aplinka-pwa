@@ -1,3 +1,9 @@
+## V4.5.57 – 2026-12-09 – TEST kandidatas
+
+- Patvirtintas kalendoriaus UX: suskleistas darbuotojo grafikas su A4; savaitės suvestinė be savaitės plano dublikato; keturios ikonos, švelnios būsenų spalvos.
+- Vienas darbo įrašas: neatlikta žymima šiandien (Europe/Vilnius), matoma tos dienos istorijoje, kitos dienos laukiančių sąraše. Perleidimas keičia tik konkretų priskyrimą, ne taisyklę; struktūrinė istorija saugo vykdytojus ir veiksmą atlikusią paskyrą. Esama GPS apsauga lieka. Tabelis, prieigos ir bendras PUSH įgyvendinimas atidėti.
+- ZERO MIGRATIONS. STOP BEFORE LIVE. Rollback V4.5.56: 175ad7ed-ee3d-4517-a150-182675bcbdc9 / 6af36c51d1e71bd07accd21a558bf6e3b1bd1790. Senesnė UI neskaito naujų struktūrinių istorijos žymų, tačiau duomenys išlieka istorijoje.
+
 ## V4.5.56 – 2026-12-09 – TEST kandidatas – Smart skelbimų valdymas
 
 - Visi / aktyvūs / neaktyvūs: trys filtrai ir skaitikliai. Tuščia senoji šiukšliadėžė paslėpta; likę įrašai atkuriami arba šalinami kaip anksčiau. Pašalintas D1 informacinis tekstas.

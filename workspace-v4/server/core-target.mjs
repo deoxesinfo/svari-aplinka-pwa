@@ -27,6 +27,7 @@ export async function loadMutationState(db,org,entity,command){
  if(old)result.jobs.push(old);
  const data=command.action==="create"||command.action==="update"?command.data:null;
  const addr=await targetRow(db,"addresses",org,data?.addressId??old?.addressId);if(addr)result.addresses.push(addr);
+ if(command.action==="transfer"){const p=await targetRow(db,"people",org,command.personId);if(p)result.people.push(p);}
  if(data&&typeof data==="object"&&!Array.isArray(data)){
   const ids=[data.assignedPersonId,data.managerId].filter(v=>typeof v==="string"&&v);
   for(const id of new Set(ids)){const p=await targetRow(db,"people",org,id);if(p)result.people.push(p);}

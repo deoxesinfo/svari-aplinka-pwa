@@ -99,6 +99,14 @@ export interface Address {
 export interface HistoryEntry {
   at: string;
   text: string;
+  workAction?: "missed"|"transfer"|"completed"|"reopened";
+  workDay?:string;
+  originalDate?:string;
+  personId?:string|null;
+  personName?:string;
+  fromPersonId?:string|null;
+  fromPersonName?:string;
+  actorId?:string;
 }
 
 export interface Comment {

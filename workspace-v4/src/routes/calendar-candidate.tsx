@@ -10,7 +10,9 @@ import { JobRow } from "@/components/app/JobRow";
 import { EmployeeSchedulePrint } from "@/components/app/EmployeeSchedulePrint";
 import { PageHeader, Pill, ServiceTypePill, SERVICE_COLORS } from "@/components/app/ui-bits";
 import { addDays,diffDays,fmtLong,fmtMonth,fmtShort,parseISO,startOfWeek,todayISO } from "@/lib/dates";
-import { jobsForDay,sortJobs } from "@/lib/scheduling";
+import { sortJobs } from "@/lib/scheduling";
+import {CompactSettingsCard} from "@/components/app/CompactSettingsCard";
+import {workDay,outcomeJobs,outcomeCounts,dayOutcome} from "@/lib/job-day-outcomes.mjs";
 import {JOB_TYPE_LABEL,type JobType} from "@/lib/types";
 import {calendarCounts,assignedStartTime} from "@/lib/calendar-presentation.mjs";
 
@@ -35,10 +37,11 @@ export function CalendarCandidate(){return <CoreDataGate><CalendarView/></CoreDa
 function CalendarView(){
  const toast=useRouteToast();
  const {data:{jobs,people,addresses}}=useCoreData();
- const today=todayISO();
+ const today=workDay();
  const [day,setDay]=useState(today);
  const [mode,setMode]=useState<CalendarMode>("savaite");
  const [create,setCreate]=useState(false);
+ const [outcome,setOutcome]=useState<"pending"|"done"|"missed">("pending");
  const [personId,setPersonId]=useState("");
  const [printing,setPrinting]=useState(false),[preparing,setPreparing]=useState(false);
 
@@ -53,11 +56,12 @@ function CalendarView(){
  const first=mode==="menuo"?startOfWeek(range.from):range.from;
  const count=mode==="diena"?1:mode==="savaite"?7:Math.ceil((diffDays(range.to,first)+1)/7)*7;
  const cells=Array.from({length:count},(_,i)=>addDays(first,i));
- const selected=sortJobs(jobsForDay(filteredJobs,day,today),today) as CoreJob[];
+ const selected=sortJobs(outcomeJobs(filteredJobs,day,today),today) as CoreJob[];
+ const categories=outcomeCounts(selected,day,today);
  const scheduled=jobsWithinRange(filteredJobs,range);
  const selectedStats=calendarCounts(selected,today);
  const periodStats=calendarCounts(scheduled,today);
- const cellStats=useMemo(()=>new Map(cells.map(d=>[d,calendarCounts(jobsForDay(filteredJobs,d,today),today)])),[filteredJobs,first,count,today]);
+ const cellStats=useMemo(()=>new Map(cells.map(d=>[d,calendarCounts(outcomeJobs(filteredJobs,d,today),today)])),[filteredJobs,first,count,today]);
  const periodTitle=mode==="menuo"?fmtMonth(day):mode==="savaite"?fmtShort(range.from)+" – "+fmtShort(range.to)+", "+range.to.slice(0,4):fmtLong(day)+", "+day.slice(0,4);
  const shift=(n:number)=>{
    if(mode==="diena")setDay(addDays(day,n));
@@ -77,8 +81,8 @@ function CalendarView(){
  return <div>
    <PageHeader title="Kalendorius" subtitle="Dienos, savaitės ir mėnesio valymo grafikas" actions={<Button onClick={()=>setCreate(true)}><Plus/> Pridėti darbą</Button>}/>
 
-   <div className="card-surface mb-4 space-y-3 p-4">
-     <label className="block text-sm font-semibold" htmlFor="schedule-worker"><Users className="mr-2 inline size-4"/>Darbuotojo grafikas</label>
+   <CompactSettingsCard className="mb-4" title="Darbuotojo grafikas" subtitle={(chosen?.name??"Visų darbuotojų darbai")+" · "+scheduled.length+" darb."} icon={Users}>
+     <label className="sr-only" htmlFor="schedule-worker">Pasirinkite darbuotoją</label>
      <select id="schedule-worker" className="w-full rounded-lg border bg-background p-3 text-sm" value={personId}
        onChange={e=>setPersonId(e.target.value)}>
        <option value="">Visų darbuotojų darbai</option>
@@ -98,7 +102,7 @@ function CalendarView(){
        </>}
        <p className="text-xs text-muted-foreground">Spausdinami pagal datą suplanuoti darbai. Vėluojantys darbai ekrane matomi šiandien, tačiau lape lieka jų pirminė data. Nuolatiniai grafikai generuojami artimiausioms 4 savaitėms.</p>
      </div>}
-   </div>
+   </CompactSettingsCard>
    <section className="card-surface min-w-0 space-y-3 p-3 sm:p-4" aria-label="Kalendoriaus valdymas">
      <div className="grid grid-cols-3 gap-1 rounded-xl bg-muted p-1">{(["diena","savaite","menuo"] as CalendarMode[]).map(m=><button key={m} type="button" onClick={()=>setMode(m)} aria-pressed={mode===m}
        className={"min-h-10 rounded-lg px-1 text-sm font-semibold transition-colors "+(mode===m?"bg-primary text-primary-foreground shadow-sm":"text-muted-foreground hover:bg-card")}>{m==="diena"?"Diena":m==="savaite"?"Savaitė":"Mėnuo"}</button>)}</div>
@@ -137,13 +141,7 @@ function CalendarView(){
            <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="text-sm font-bold">Savaitės suvestinė</h2><Pill tone="primary">Suplanuota: {periodStats.total}</Pill></div>
            <TypeTotals counts={periodStats.counts}/>
          </div>
-         <h2 className="text-sm font-semibold">Savaitės planas</h2>
-         {cells.map((d,i)=>{const stats=cellStats.get(d)!;return <button key={d} type="button" onClick={()=>setDay(d)} aria-pressed={day===d}
-           className={"flex w-full min-w-0 items-center gap-2 rounded-xl border p-2 text-left "+(day===d?"border-primary bg-primary/5":"border-border bg-card hover:bg-muted/30")}>
-           <span className="w-9 shrink-0 text-xs font-medium">{WEEKDAYS[i]}<span className="block text-muted-foreground">{parseISO(d).getDate()} d.</span></span>
-           <span className="min-w-0 flex-1"><span className="text-sm font-semibold">{stats.total} darb.</span><span className="mt-1 flex flex-wrap gap-1">{TYPES.filter(t=>stats.counts[t]>0).map(t=><ServiceTypePill key={t} type={t} label={String(stats.counts[t])}/>)}</span></span>
-           <ChevronRight className="size-4 shrink-0 text-muted-foreground"/>
-         </button>})}
+
        </div>}
        <div className="flex flex-wrap gap-1.5" aria-label="Valymo tipų spalvos">{TYPES.map(t=><ServiceTypePill key={t} type={t} label={SHORT[t]}/>)}</div>
        <p className="text-[11px] text-muted-foreground">Laikotarpio suvestinė pagal pirmines datas. Šiandienos langelyje matomi ir ankstesni neatlikti darbai.</p>
@@ -154,15 +152,16 @@ function CalendarView(){
      <p className="w-full text-sm text-muted-foreground first-letter:uppercase">{fmtLong(day)}</p>
      {day===today&&selectedStats.overdue>0&&<Pill tone="warning">Vėluojantys perkelti į šiandieną</Pill>}
    </div>
-   <div className="space-y-3" data-testid="calendar-selected-jobs">{selected.length?TYPES.map(t=>{
-     const list=selected.filter(j=>j.type===t);if(!list.length)return null;
+   <div className="mb-3 grid grid-cols-3 gap-2">{([["pending","Laukia"],["done","Atlikti"],["missed","Neatlikti"]] as const).map(([v,label])=><button type="button" key={v} aria-pressed={outcome===v} onClick={()=>setOutcome(v)} className={"rounded-xl border p-2 text-left "+(outcome===v?"border-primary ":"border-transparent ")+(v==="done"?"bg-[#d0efde] text-[#155b3c]":v==="missed"?"bg-[#fbe4e9] text-[#a73b50]":"bg-muted text-foreground")}><span className="block text-xs">{label}</span><strong className="text-xl tabular-nums">{categories[v]}</strong></button>)}</div>
+   <div className="space-y-3" data-testid="calendar-selected-jobs">{categories[outcome]?TYPES.map(t=>{
+     const list=selected.filter(j=>j.type===t&&dayOutcome(j,day,today)===outcome);if(!list.length)return null;
      return <details key={day+":"+t} open className="space-y-2">
        <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold [&::-webkit-details-marker]:hidden" style={SERVICE_COLORS[t]??{backgroundColor:"#e9edf0",color:"#475569"}}>
          <span className="min-w-0 flex-1">{JOB_TYPE_LABEL[t]}</span><span className="shrink-0 rounded-md bg-white/70 px-2 py-0.5 text-xs">{list.length} darb.</span><ChevronDown className="size-4 shrink-0"/>
        </summary>
-       <div className="space-y-2">{list.map(j=><div key={j.id}>{assignedStartTime(j)&&<p className="mb-1 flex items-center gap-1 pl-2 text-xs font-medium text-muted-foreground"><Clock3 className="size-3.5"/> {assignedStartTime(j)}</p>}<JobRow job={j} showDate inspectionDate={day}/></div>)}</div>
+       <div className="space-y-2">{list.map(j=><div key={j.id}>{assignedStartTime(j)&&<p className="mb-1 flex items-center gap-1 pl-2 text-xs font-medium text-muted-foreground"><Clock3 className="size-3.5"/> {assignedStartTime(j)}</p>}<JobRow job={j} showDate inspectionDate={day} calendarOutcome={outcome} calendarToday={today}/></div>)}</div>
      </details>;
-   }):<div className="card-surface p-7 text-center text-sm text-muted-foreground">Šiai dienai darbų nėra.</div>}</div>
+   }):<div className="card-surface p-7 text-center text-sm text-muted-foreground">Šioje kategorijoje darbų nėra.</div>}</div>
    <JobFormDialog open={create} onOpenChange={setCreate} defaultDate={day} manualSelection/>
    {printing&&chosen&&<EmployeeSchedulePrint person={chosen} jobs={filteredJobs} addresses={addresses} day={day} initialMode={mode} onClose={()=>setPrinting(false)}/>}
  </div>;

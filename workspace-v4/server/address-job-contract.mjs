@@ -1,4 +1,5 @@
 import {normalizeEntranceDetails,normalizePlanPhotoIds,normalizeTerritoryInfo,preserveEntranceInfo} from "../src/lib/address-extensions.mjs";
+import {workDay,dayOutcome} from "../src/lib/job-day-outcomes.mjs";
 // V4.1 address/job commands. Candidate, never accepts tenant or authentication data from the caller.
 const addressesFields=["street","city","type","entrances","entranceDetails","planPhotoIds","status","isPriority","stairwellVisitsPerWeek","territoryVisitsPerWeek","territoryAreaM2","territoryAccessCode","territoryInstructions","territoryToolsLocation","instructions","accessCode","notes","serviceStartedAt","serviceEndedAt","latitude","longitude","gpsLocationConfirmed","gpsReference","gpsProtectionEnabled"],jobFields=["addressId","type","worker","assignedPersonId","managerId","date","priority","instructions","status","notes","gpsRequired","gpsRadiusMeters"];
 function obj(v){return v!==null&&typeof v==="object"&&!Array.isArray(v);}
@@ -17,12 +18,12 @@ function checkRevision(previous,cmd){if(!previous||typeof cmd.expectedUpdatedAt!
 function timeOf(now,previous){if(typeof now!=="string"||!Number.isFinite(Date.parse(now)))throw Error("CORE_TIMESTAMP_INVALID");if(previous&&!Number.isFinite(Date.parse(previous.updatedAt)))throw Error("CORE_TIMESTAMP_INVALID");return new Date(Math.max(Date.parse(now),previous?Date.parse(previous.updatedAt)+1:0)).toISOString();}
 function assertCommand(cmd,actions){
  if(!obj(cmd)||!actions.includes(cmd.action))throw Error("CORE_COMMAND_INVALID");
- const keys=cmd.action==="create"?["action","data"]:cmd.action==="update"?["action","id","expectedUpdatedAt","data"]:cmd.action==="status"?["action","id","expectedUpdatedAt","status"]:cmd.action==="comment"?["action","id","expectedUpdatedAt","text"]:cmd.action==="inspection"?["action","id","expectedUpdatedAt","inspection"]:["action","id","expectedUpdatedAt"];
+ const keys=cmd.action==="create"?["action","data"]:cmd.action==="update"?["action","id","expectedUpdatedAt","data"]:cmd.action==="status"?["action","id","expectedUpdatedAt","status"]:cmd.action==="comment"?["action","id","expectedUpdatedAt","text"]:cmd.action==="inspection"?["action","id","expectedUpdatedAt","inspection"]:cmd.action==="missed"?["action","id","expectedUpdatedAt","day"]:cmd.action==="transfer"?["action","id","expectedUpdatedAt","personId"]:["action","id","expectedUpdatedAt"];
  if(Object.keys(cmd).sort().join(",")!==keys.sort().join(",")||cmd.action!=="create"&&(typeof cmd.id!=="string"||!cmd.id))throw Error("CORE_COMMAND_INVALID");
 }
-function history(job,at,text){
+function history(job,at,text,extra={}){
  if(!Array.isArray(job.history)||job.history.length>=2000)throw Error("CORE_HISTORY_LIMIT");
- return {...job,history:[...job.history,{at,text}]};
+ return {...job,history:[...job.history,{at,text,...extra}]};
 }
 function addressDraft(input){
  only(input,addressesFields);
@@ -109,7 +110,7 @@ export function prepareAddress(cmd,addresses,id,now,today){
  return {entity:"addresses",action:cmd.action,expectedUpdatedAt:previous?.updatedAt??null,record:{...a,updatedAt},cascade};
 }
 export function prepareJob(cmd,state,id,now,author=null){
- assertCommand(cmd,["create","update","archive","restore","delete","restoreDeleted","status","comment","inspection"]);
+ assertCommand(cmd,["create","update","archive","restore","delete","restoreDeleted","status","comment","inspection","missed","transfer"]);
  if(!obj(state)||!Array.isArray(state.jobs)||!Array.isArray(state.addresses)||!Array.isArray(state.people))throw Error("CORE_STATE_INVALID");
  const create=cmd.action==="create",previous=create?null:state.jobs.find(j=>j.id===cmd.id);
  if(!create)checkRevision(previous,cmd);
@@ -138,12 +139,19 @@ export function prepareJob(cmd,state,id,now,author=null){
   }else if(cmd.action==="restoreDeleted"){
    if(!j.deletedAt||!available(address))throw Error("JOB_ADDRESS_UNAVAILABLE");
    j=history({...j,deletedAt:undefined},updatedAt,"Administratoriaus sprendimu darbas atkurtas iš pašalintų");
+  }else if(cmd.action==="missed"){
+   if(!author||!day(cmd.day)||cmd.day!==workDay(now)||dayOutcome(j,cmd.day,cmd.day)!=="pending"||!statusActive(address))throw Error("JOB_STATE_INVALID");
+   j=history(j,updatedAt,"Darbas neatliktas; perkeliamas į kitą dieną",{workAction:"missed",workDay:cmd.day,personId:j.assignedPersonId??null,personName:j.worker,actorId:author.id,originalDate:j.date});
+  }else if(cmd.action==="transfer"){
+   const target=state.people.find(p=>p.id===cmd.personId&&p.role==="darbuotojas"&&p.status==="aktyvus");
+   if(!author||!target||target.id===j.assignedPersonId||j.status!=="laukia"||!statusActive(address))throw Error("JOB_ASSIGNEE_INVALID");
+   j=history({...j,worker:target.name,assignedPersonId:target.id},updatedAt,"Darbas perleistas: "+(previous.worker||"Nepriskirta")+" → "+target.name,{workAction:"transfer",workDay:workDay(now),fromPersonId:previous.assignedPersonId??null,fromPersonName:previous.worker,personId:target.id,personName:target.name,actorId:author.id,originalDate:j.date});
   }else if(cmd.action==="status"){
    const status=one(cmd.status,["laukia","atlikta"]);
    if(status===j.status)throw Error("JOB_STATE_INVALID");
    if(status==="atlikta"&&address?.gpsProtectionEnabled===true)throw Error("JOB_GPS_PROOF_REQUIRED");
    if(status==="atlikta"&&!available(address))throw Error("JOB_ADDRESS_UNAVAILABLE");
-   j=history({...j,status,completedAt:status==="atlikta"?updatedAt:undefined,inspection:status==="laukia"?null:j.inspection},updatedAt,status==="atlikta"?"Darbas užbaigtas":"Darbas atidarytas iš naujo");
+   j=history({...j,status,completedAt:status==="atlikta"?updatedAt:undefined,inspection:status==="laukia"?null:j.inspection},updatedAt,status==="atlikta"?"Darbas užbaigtas":"Darbas atidarytas iš naujo",author?{workAction:status==="atlikta"?"completed":"reopened",workDay:workDay(now),personId:j.assignedPersonId??null,personName:j.worker,actorId:author.id,originalDate:j.date}:{});
   }else if(cmd.action==="inspection"){
    const inspection=one(cmd.inspection,["patikrinta","taisyti"]);
    if(j.status!=="atlikta"||!statusActive(address)||j.inspection===inspection)throw Error("JOB_STATE_INVALID");
