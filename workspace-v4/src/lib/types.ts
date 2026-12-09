@@ -51,7 +51,7 @@ export interface Person {
   endedAt?: string | undefined; // most recent departure
   employmentPeriods?: EmploymentPeriod[]; // preserved after employee returns
 }
-export type RecruitmentLink = { id: string; title: string; url: string; notes: string; createdAt: string };
+export type RecruitmentLink = { id: string; title: string; url: string; notes: string; createdAt: string; active?:boolean };
 export type ObjectStatus = "aktyvus" | "naujas" | "sustabdytas" | "nebeaptarnaujamas";
 export const OBJECT_STATUS_LABEL: Record<ObjectStatus, string> = {
   aktyvus: "Aktyvus", naujas: "Naujas", sustabdytas: "Sustabdytas", nebeaptarnaujamas: "Nebeteikiamos paslaugos",

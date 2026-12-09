@@ -1,3 +1,10 @@
+## V4.5.56 – 2026-12-09 – TEST kandidatas – Smart skelbimų valdymas
+
+- Visi / aktyvūs / neaktyvūs: trys filtrai ir skaitikliai. Tuščia senoji šiukšliadėžė paslėpta; likę įrašai atkuriami arba šalinami kaip anksčiau. Pašalintas D1 informacinis tekstas.
+- Skelbimo deaktyvavimas atominiu D1 batch sustabdo tik jo individualiai įjungtus priminimus, nepakeičia gavėjų ar istorijos; aktyvavimas grąžina tik ankstesnius įjungimus, praėję terminai perskaičiuojami nuo aktyvavimo. Inactive reminder writes denied, history clear remains explicit. Pradėtas PUSH pristatymas gali būti nebeatšaukiamas.
+- ZERO MIGRATIONS, esami Workers ir Connections nekeičiami. Rollback V4.5.55: ee1811f7-0ee1-486b-84ff-49ad4e126b84 / cd77e9a41317487b636e9b5a5e01227121cdd7c4. Po deaktyvavimo rollback reikia suderinti būsenas: senesnė UI nežino inactive žymos ir gali vėl įjungti priminimus; be duomenų peržiūros automatiškai neatkurti.
+- Patvirtinta bendroji pranešimų politika: docs/SA-NOTIFICATION-RECIPIENT-POLICY-V1.md (kitas atskiras etapas, ne teiginys apie įdiegtas funkcijas). STOP BEFORE LIVE.
+
 ## V4.5.55 – 2026-12-09 – TEST kandidatas – Smart Accordion UX V2.0
 
 - Darbo skelbimų nuorodų forma ir pranešimų telefone blokas suskleisti pagal nutylėjimą; atskiri išskleidimai, vienodas V4.5.54 stilius, tikra prenumeratos būsena antraštėje (ne pristatymo garantija).

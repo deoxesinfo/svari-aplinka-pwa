@@ -5,6 +5,7 @@ import { CoreDataGate, useCoreData, type CorePerson } from "@/lib/core-data";
 import { useEffect,useMemo,useRef, useState, type FormEvent } from "react";
 import { Archive, BriefcaseBusiness, CalendarDays, ExternalLink, History, House, Link2, Mail, Pencil, Phone, Plus, RotateCcw, Search, Trash2, Users } from "lucide-react";
 import {AdReminderCards} from "@/components/app/AdReminderCards";
+import {recruitmentCounts} from "@/lib/recruitment-status.mjs";
 import {CompactSettingsCard} from "@/components/app/CompactSettingsCard";
 import {useRouteToast} from "@/lib/route-toast";
 import { Button } from "@/components/ui/button";
@@ -64,6 +65,8 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
   const [purging,setPurging]=useState<CorePerson|null>(null);
   const [archiveDate,setArchiveDate]=useState(todayISO());
   const [draft,setDraft]=useState<PersonInput>(newPerson);
+  const [adFilter,setAdFilter]=useState<"all"|"active"|"inactive">("all");
+  const adCounts=recruitmentCounts(recruitmentLinks);
   const [adTitle,setAdTitle]=useState("");
   const [adUrl,setAdUrl]=useState("");
   const [adNotes,setAdNotes]=useState("");
@@ -177,6 +180,7 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
         </button>)}
     </div>}</>}
     {tab==="skelbimai"?<>
+      <div className="mb-3 grid grid-cols-3 gap-2">{([["all","Visi"],["active","Aktyvūs"],["inactive","Neaktyvūs"]] as const).map(([v,label])=><button key={v} type="button" aria-pressed={adFilter===v} onClick={()=>setAdFilter(v)} className={"card-surface min-w-0 rounded-lg border p-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary "+(adFilter===v?"border-primary bg-primary/10":"border-transparent")}><span className="block text-xs text-muted-foreground">{label}</span><strong className={"mt-1 block text-2xl tabular-nums "+(adFilter===v?"text-primary":"")}>{adCounts[v]}</strong></button>)}</div>
       <CompactSettingsCard className="mb-3" title="Darbo skelbimų nuorodos" subtitle="Pridėti naują skelbimą" icon={Link2}>
         <p className="mb-4 text-sm text-muted-foreground">Įrašykite jau turimą skelbimo nuorodą. Mygtukas „Atidaryti“ vienu paspaudimu nukreips į skelbimo redagavimo ar paskelbimo puslapį. Skelbimai automatiškai nebus talpinami.</p>
         <form onSubmit={addAd} className="grid gap-3">
@@ -186,8 +190,7 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
           <div><Button type="submit" disabled={busy}><Plus/> Pridėti nuorodą</Button></div>
         </form>
       </CompactSettingsCard>
-      {recruitmentLinks.length?<AdReminderCards links={recruitmentLinks} onRemove={setRemoveLinkId}/>:<EmptyState icon={<BriefcaseBusiness className="size-8"/>} title="Skelbimų nuorodų dar nėra" text="Pridėkite naudojamos skelbimų platformos nuorodą."/>}
-      <p className="mt-4 text-xs text-muted-foreground">Nuorodos saugomos įmonės D1 duomenų bazėje. Nepateikite slaptažodžių.</p>
+      <AdReminderCards links={recruitmentLinks} filter={adFilter} onShowAll={()=>setAdFilter("all")} coreBusy={busy} onRemove={setRemoveLinkId} onStatus={async(id,active)=>{try{await mutate("recruitmentLinks",{action:active?"activate":"deactivate",id});toast.success(active?"Skelbimas aktyvuotas":"Skelbimas deaktyvuotas");return true;}catch{toast.error("Skelbimo būsena nepatvirtinta. Patikrinkite duomenis.");return false;}}}/>
     </>:<>
       <div className="mb-4 grid gap-2 sm:grid-cols-[2fr_1fr]">
         <div className="relative"><Search className="absolute left-3 top-3 size-4 text-muted-foreground"/>

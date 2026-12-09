@@ -104,7 +104,7 @@ export function rowOf(kind,row){
   if(!nonempty(out.title)||!nonempty(out.url)||!stamp(row.created_at))throw Error("CORE_LINK_INVALID");
   let u;try{u=new URL(out.url)}catch{throw Error("CORE_LINK_INVALID")}
   if(u.protocol!=="https:"||u.username||u.password)throw Error("CORE_LINK_INVALID");
-  return {...out,notes:out.notes??"",createdAt:row.created_at};
+  return {...out,notes:out.notes??"",active:!Object.hasOwn(data,"_inactiveAt"),createdAt:row.created_at};
  }
  if(!stamp(row.updated_at)||!stamp(out.createdAt))throw Error("CORE_TIMESTAMP_INVALID");
  out.status=row.status;out.updatedAt=row.updated_at;
