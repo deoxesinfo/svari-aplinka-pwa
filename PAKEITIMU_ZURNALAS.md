@@ -1,3 +1,9 @@
+## V4.5.52 – 2026-12-09 – TEST kandidatas
+
+- D1 HEALTH: palaikoma pilna 0014 + 0019 schema, nežinomos žymos ir nepilna schema atmetamos. Tik skaitymo patikra, ZERO MIGRATIONS.
+- Kvietimo ir slaptažodžio atkūrimo 503 diagnostika atskirta nuo negaliojančios nuorodos; token, origin, KDF ir sesijų apsaugos nepakeistos. Regresiniai testai abiem srautams.
+- STOP BEFORE LIVE. Rollback: V4.5.51 58651b6d-8b55-4898-a726-a3b3f111686a / 40add1383159849d7288786a5f96f6bc565c6495.
+
 ## V4.5.51 – 2026-12-09 – TEST kandidatas
 
 - Bendri dialogų dydžio, tarpų, teksto ir slinkimo pataisymai; personalo importo/redagavimo veiksmai atskirti nuo slenkamo turinio.

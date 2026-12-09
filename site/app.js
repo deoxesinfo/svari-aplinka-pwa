@@ -52,7 +52,7 @@ try{
     else{stage='INVITATION';const info=await api(reset?'reset-info':'invite-info','POST',{token});
      if(info.status===200&&info.data.ok===true&&typeof info.data.email==='string'&&typeof info.data.displayName==='string'){
       el('activation-name').textContent=info.data.displayName;el('activation-email').value=info.data.email;el('activation-identity').hidden=false;invitationVerified=true;status('Nustatykite savo slaptažodį.');
-     }else status(info.status===429?'Per daug bandymų. Pabandykite vėliau.':'Kvietimas negalioja arba jau panaudotas. Paprašykite naujos nuorodos.');
+     }else status(info.status===429?'Per daug bandymų. Pabandykite vėliau.':info.status===400?'Kvietimas negalioja arba jau panaudotas. Paprašykite naujos nuorodos.':diagnostic(info,'Kvietimo patikros paslauga nepasiekiama. Atidarykite originalią nuorodą vėliau'));
     }
    }
    else if(ready){stage='SESSION';if(!await access())status('Galite prisijungti.');}
