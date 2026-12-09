@@ -15,7 +15,7 @@ const grid="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2";
 export function AddressQuickView({addressId,photoCount,open,onOpenChange}:{addressId:string;photoCount:number|null;open:boolean;onOpenChange:(v:boolean)=>void}){
  const {data:{addresses,jobs,people,schedules}}=useCoreData();
  const a=addresses.find(x=>x.id===addressId&&!x.deletedAt);
- return <Dialog open={open&&Boolean(a)} onOpenChange={onOpenChange}><DialogContent className="w-[calc(100%-1rem)] max-w-2xl max-h-[90dvh] flex flex-col gap-0 overflow-hidden p-0">
+ return <Dialog open={open&&Boolean(a)} onOpenChange={onOpenChange}><DialogContent className="w-[calc(100vw-1rem)] max-w-2xl max-h-[90dvh] flex flex-col gap-0 overflow-hidden p-0">
  {a&&<QuickViewContent key={a.id} a={a} photoCount={photoCount} jobs={jobs} people={people} schedules={schedules} onClose={()=>onOpenChange(false)}/>}
  </DialogContent></Dialog>;
 }
@@ -34,7 +34,7 @@ function QuickViewContent({a,photoCount,jobs,people,schedules,onClose}:{a:CoreAd
  <Section title="Pagrindinė informacija" icon={<Info className="size-4"/>}><dl className={grid}><Field label="Darbai" value={addressJobs.length}/><Field label="Nuotraukos" value={photoCount??missing}/><Field label="Laiptinių skaičius" value={a.entranceDetails?.length??a.entrances}/><Field label="Objekto planai" value={a.planPhotoIds?.length??0}/><Field label="Aptarnavimo pradžia" value={show(a.serviceStartedAt)}/><Field label="Aptarnavimo pabaiga" value={show(a.serviceEndedAt)}/>{a.type!=="teritorija"&&<Field label="Laiptinių valymas per savaitę" value={show(a.stairwellVisitsPerWeek)}/>}
  {a.type!=="laiptine"&&<><Field label="Teritorijos valymas per savaitę" value={show(a.territoryVisitsPerWeek)}/><Field label="Teritorijos plotas" value={a.territoryAreaM2==null?missing:a.territoryAreaM2.toLocaleString("lt-LT")+" m²"}/></>}</dl></Section>
  <Section title="Prieiga ir laiptinės" icon={<Lock className="size-4"/>}>
- {a.type!=="laiptine"&&<div className="rounded-lg bg-muted/40 p-3"><p className="mb-1 text-xs font-medium text-muted-foreground">Teritorijos prieiga · {territory?.source==="firstEntrance"?"1 laiptinė":"Individualus teritorijos kodas"}</p>{territory?<AccessCode code={territory.code}/>:<p className="text-sm">{missing}</p>}</div>}
+ {a.type!=="laiptine"&&<div className="rounded-lg bg-muted/40 p-3"><p className="mb-1 text-xs font-medium text-muted-foreground">Teritorijos prieiga{territory?territory.source==="firstEntrance"?" · 1 laiptinė":" · Individualus teritorijos kodas":""}</p>{territory?<AccessCode code={territory.code}/>:<p className="text-sm">{missing}</p>}</div>}
  {(a.entranceDetails??[]).map(r=><article key={r.number} className="min-w-0 space-y-2 rounded-lg border p-3"><div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-sm">{r.number} laiptinė{r.floorCount!=null?" · "+r.floorCount+" aukšt.":""}</strong>{r.code?<AccessCode code={r.code}/>:<span className="text-xs text-muted-foreground">Kodo nėra</span>}</div><dl className={grid}><Field label="Vanduo" value={show(r.waterLocation)}/><Field label="Įrankiai" value={show(r.toolLocation)}/>{r.notes&&<Field label="Pastabos" value={r.notes}/>}</dl></article>)}
  {!a.entranceDetails?.length&&a.type!=="teritorija"&&<p className="text-sm text-muted-foreground">Individualių laiptinių informacija neįvesta.</p>}
  {a.accessCode&&<div><p className="mb-1 text-xs text-muted-foreground">Ankstesnis bendras durų kodas</p><AccessCode code={a.accessCode}/></div>}

@@ -94,5 +94,5 @@ export function Confirm({open,onOpenChange,title,text,confirmLabel="Ištrinti",o
 
 export function AccessCode({code}:{code:string}){
  const [show,setShow]=useState(false);
- return <div className="flex items-center gap-2"><code className="rounded-md bg-muted px-2.5 py-1 font-mono text-sm tracking-wider">{show?code||"—":"••••••••"}</code><button type="button" onClick={()=>setShow(x=>!x)} className="rounded-md p-1.5 text-muted-foreground hover:bg-muted" aria-label={show?"Slėpti kodą":"Rodyti kodą"}>{show?<EyeOff className="size-4"/>:<Eye className="size-4"/>}</button></div>;
+ return <div className="flex min-w-0 max-w-full items-center gap-2"><code className="min-w-0 break-all rounded-md bg-muted px-2.5 py-1 font-mono text-sm tracking-wider">{show?code||"—":"••••••••"}</code><button type="button" onClick={()=>setShow(x=>!x)} className="shrink-0 rounded-md p-1.5 text-muted-foreground hover:bg-muted" aria-label={show?"Slėpti kodą":"Rodyti kodą"}>{show?<EyeOff className="size-4"/>:<Eye className="size-4"/>}</button></div>;
 }

@@ -8,7 +8,7 @@ import { ADDRESS_TYPE_LABEL,OBJECT_STATUS_LABEL,type Address } from "@/lib/types
 
 export function AddressCard({address:a,jobCount,photoCount,onAssign,onEdit,onRemove,onArchive,onPreview,selection}:{
  address:Address;jobCount:number;photoCount:number|null;
- onAssign:()=>void;onEdit:()=>void;onRemove:()=>void;onArchive:()=>void;onPreview?:()=>void;
+ onAssign:()=>void;onEdit:()=>void;onRemove:()=>void;onArchive:()=>void;onPreview?:(trigger:HTMLButtonElement)=>void;
  selection?:{checked:boolean;disabled?:boolean;onChange:()=>void};
 }){
  const [shown,setShown]=useState(false);
@@ -63,7 +63,7 @@ export function AddressCard({address:a,jobCount,photoCount,onAssign,onEdit,onRem
     <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-3">
      <div className="flex min-w-0 items-center gap-2">
      {!a.archivedAt&&<Button type="button" size="sm" className="min-h-10" onClick={onAssign}><Plus className="size-4"/>Sukurti darbą</Button>}
-     {onPreview&&<Button type="button" size="icon" variant="outline" className="size-10 shrink-0 rounded-lg text-primary" title="Peržiūrėti adresą" aria-label={"Peržiūrėti "+a.street} aria-haspopup="dialog" onClick={onPreview}><Eye className="size-4"/></Button>}
+     {onPreview&&<Button type="button" size="icon" variant="outline" className="size-10 shrink-0 rounded-lg text-primary" title="Peržiūrėti adresą" aria-label={"Peržiūrėti "+a.street} aria-haspopup="dialog" onClick={e=>onPreview(e.currentTarget)}><Eye className="size-4"/></Button>}
      </div><div className="ml-auto flex items-center gap-2">
      <MapPinLink street={a.street} city={a.city} latitude={a.latitude} longitude={a.longitude} confirmed={Boolean(a.gpsLocationConfirmed)}/>
      <MapsLink street={a.street} city={a.city} latitude={a.latitude} longitude={a.longitude} confirmed={Boolean(a.gpsLocationConfirmed)} compact/>
