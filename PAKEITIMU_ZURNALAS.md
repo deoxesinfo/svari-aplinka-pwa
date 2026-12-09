@@ -1,3 +1,10 @@
+## V4.5.51 – 2026-12-09 – TEST kandidatas
+
+- Bendri dialogų dydžio, tarpų, teksto ir slinkimo pataisymai; personalo importo/redagavimo veiksmai atskirti nuo slenkamo turinio.
+- Vairuotojo pažymėjimas administratoriui: kategorijos, galiojimo data, rankinė patikra, neprivalomos dvi nuotraukos. Atskiras privatus R2 raktas, jokių viešų URL, atskira autorizacija, sąlyginiai įrašymai, vientisumo patikra ir pašalinimo tvora su personalo purge.
+- Automobilio priskyrimo istorija esamame details_json, serverio revizijos kontrolė, tik aktyvus tos organizacijos asmuo; esamas laisvo teksto atsakingas asmuo išlaikomas. Jokių migracijų. Istorija ribota iki 100 įrašų, neperrašoma automatiškai. Dokumentų nuotraukos į automobilį nekopijuojamos. Istorijoje tik personalo ID, ne dokumento duomenys.
+- Automatinis PUSH ir atskiras delegavimas dar neįjungti. Rollback į V4.5.50 po tikrų dokumentų įkėlimo negali užtikrinti naujų dokumentų purge ar naujos istorijos išsaugojimo redaguojant automobilį; prieš rollback būtina dokumentų ir istorijos patikra. STOP BEFORE LIVE. V4.5.50: 233c4ef6-36b3-4ed9-9ac1-aeb789fc07db / a05865aa7fd8186df5d2ed7095a9f8c9765521b5.
+
 ## V4.5.50 – 2026-12-09 – TEST kandidatas
 
 - Kompaktiškas meniu, atskiri skelbimų, paskyrų valdymo, GPT Control Center ir personalo archyvo puslapiai, senos PUSH nuorodos ir visi esami veiksmai išsaugoti. Administravimo maršrutai tik administratoriui.

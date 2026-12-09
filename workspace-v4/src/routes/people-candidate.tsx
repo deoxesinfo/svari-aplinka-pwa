@@ -1,3 +1,4 @@
+import {DriverDocumentsCard} from "@/components/app/DriverDocumentsCard";
 import {LegacyArchivedRecords} from "@/components/app/RecordTrash";
 import {RecordShare} from "@/components/app/RecordShare";
 import { CoreDataGate, useCoreData, type CorePerson } from "@/lib/core-data";
@@ -235,6 +236,7 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
               <Button variant="outline" size="sm" className="min-h-10 w-full gap-1.5 sm:w-auto" onClick={()=>openForm(p)}><Pencil className="size-4"/> Redaguoti</Button>
             </div>
           </div>
+          {p.role!=="kandidatas"&&<DriverDocumentsCard key={p.id} personId={p.id} name={p.name}/>}
           {p.role==="darbuotojas"&&<EmployeeAssignments person={p} rules={workAssignments} addresses={addresses} jobs={jobs} canEdit={p.status==="aktyvus"&&tab!=="archyvas"}/>}
           {p.notes&&<p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">{p.notes}</p>}
           <details className="mt-3 rounded-lg border p-3">
@@ -247,17 +249,17 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
         </article>;
       }):<EmptyState icon={<Users className="size-8"/>} title={tab==="archyvas"?"Archyvas tuščias":"Asmenų nerasta"} text="Pabandykite pakeisti paiešką ar filtrą."/>}</div>
     </>}
-    <Dialog open={importOpen} onOpenChange={o=>{if(!importing){setImportOpen(o);if(!o){setImportText("");setImportError("");}}}}><DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg"><DialogHeader><DialogTitle>Importuoti darbuotojus</DialogTitle><DialogDescription>Įklijuokite vardą ir pavardę bei pareigas iš dviejų Excel stulpelių arba atskirkite kabliataškiu. Darbo pradžia paliekama nežinoma, prisijungimo paskyros nekuriamos.</DialogDescription></DialogHeader><Field label="Darbuotojų sąrašas"><textarea rows={7} className={textareaCls} value={importText} disabled={importing} onChange={e=>{setImportText(e.target.value);setImportError("")}} placeholder={"Vardas Pavardė; Pareigos"}/></Field>{(importPreview.error||importError)&&<p role="alert" className="text-sm text-destructive">{importPreview.error||importError}</p>}{importDuplicates.length>0&&<p role="alert" className="text-sm text-destructive">Jau yra: {importDuplicates.map(p=>p.name).join(", ")}. Pašalinkite dublikatus iš importo sąrašo.</p>}{importPreview.rows.length>0&&<div className="space-y-2"><p className="font-semibold">Paruošta: {importPreview.rows.length}</p><div className="max-h-48 overflow-auto rounded-lg border p-2">{importPreview.rows.map(p=><div key={p.name} className="border-b py-1 text-sm last:border-0">{p.name} · {p.positionTitle}</div>)}</div></div>}<DialogFooter><Button variant="outline" disabled={importing} onClick={()=>{setImportOpen(false);setImportText("")}}>Atšaukti</Button><Button disabled={busy||importing||!!importPreview.error||!!importDuplicates.length||!importPreview.rows.length} onClick={()=>void importPeople()}>{importing?"Importuojama…":"Patvirtinti importą"}</Button></DialogFooter></DialogContent></Dialog>
+    <Dialog open={importOpen} onOpenChange={o=>{if(!importing){setImportOpen(o);if(!o){setImportText("");setImportError("");}}}}><DialogContent className="sa-person-dialog sm:max-w-lg"><DialogHeader><DialogTitle>Importuoti darbuotojus</DialogTitle><DialogDescription>Įklijuokite vardą ir pavardę bei pareigas iš dviejų Excel stulpelių arba atskirkite kabliataškiu. Darbo pradžia paliekama nežinoma, prisijungimo paskyros nekuriamos.</DialogDescription></DialogHeader><div className="sa-person-body"><Field label="Darbuotojų sąrašas"><textarea rows={7} className={textareaCls} value={importText} disabled={importing} onChange={e=>{setImportText(e.target.value);setImportError("")}} placeholder={"Vardas Pavardė; Pareigos"}/></Field>{(importPreview.error||importError)&&<p role="alert" className="text-sm text-destructive">{importPreview.error||importError}</p>}{importDuplicates.length>0&&<p role="alert" className="text-sm text-destructive">Jau yra: {importDuplicates.map(p=>p.name).join(", ")}. Pašalinkite dublikatus iš importo sąrašo.</p>}{importPreview.rows.length>0&&<div className="space-y-2"><p className="font-semibold">Paruošta: {importPreview.rows.length}</p><div className="max-h-48 overflow-auto rounded-lg border p-2">{importPreview.rows.map(p=><div key={p.name} className="border-b py-1 text-sm last:border-0">{p.name} · {p.positionTitle}</div>)}</div></div>}</div><DialogFooter><Button variant="outline" disabled={importing} onClick={()=>{setImportOpen(false);setImportText("")}}>Atšaukti</Button><Button disabled={busy||importing||!!importPreview.error||!!importDuplicates.length||!importPreview.rows.length} onClick={()=>void importPeople()}>{importing?"Importuojama…":"Patvirtinti importą"}</Button></DialogFooter></DialogContent></Dialog>
     <Dialog open={opened} onOpenChange={o=>{if(!avatarSaving&&!avatarPreparing){if(!o)setAvatarDraft(null);setOpened(o);}}}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="sa-person-dialog sm:max-w-lg">
         <DialogHeader><DialogTitle>{editing?"Redaguoti personalo profilį":"Naujas personalo profilis"}</DialogTitle>
           <DialogDescription>Personalo įrašas nėra prisijungimo paskyra.</DialogDescription></DialogHeader>
-        <form onSubmit={submit} className="space-y-4">
+        <div className="sa-person-body"><form id="sa-person-profile-form" onSubmit={submit} className="space-y-4">
           <PersonAvatarEditor key={editing?.id||"new"} personId={editing?.id||""} draft={avatarDraft} onChange={setAvatarDraft} busy={busy||avatarSaving} onPreparing={setAvatarPreparing} revision={editing?avatarRevision[editing.id]||0:0}/>
           <Field label="Vardas ir pavardė"><input className={inputCls} value={draft.name} onChange={e=>setDraft(d=>({...d,name:e.target.value}))} placeholder="Vardas Pavardė"/></Field>
           <Field label="Darbuotojo kodas (neprivaloma)"><input className={inputCls} type="text" inputMode="numeric" maxLength={12} value={draft.employeeCode||""} onChange={e=>setDraft(d=>({...d,employeeCode:e.target.value}))} placeholder="Pvz., 005"/></Field>
           <Field label="Telefono numeris (neprivaloma)"><input type="tel" autoComplete="tel" inputMode="tel" maxLength={22} className={inputCls} value={draft.phone||""} onChange={e=>setDraft(d=>({...d,phone:e.target.value}))} placeholder="+370 6XX XXXXX"/></Field>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <details open className="space-y-3 rounded-lg border p-3"><summary className="cursor-pointer font-semibold">Darbo informacija</summary><div className="grid gap-3 sm:grid-cols-2">
             <Field label="Personalo grupė"><select aria-label="Personalo grupė" className={inputCls} value={draft.showPersonnelGroup===false?"":draft.role}
               onChange={e=>e.target.value===""?setDraft(d=>({...d,showPersonnelGroup:false})):changeRole(e.target.value as PersonRole)}>
               <option value="">Nepasirinkta</option>
@@ -280,17 +282,18 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
               value={draft.endedAt}
               onChange={date=>setDraft(d=>({...d,endedAt:date}))} clearable/>
           </div>
+          </details>
           {editing&&editing.role!=="kandidatas"&&<Field label="Registruotas el. paštas"><input readOnly className={inputCls} value={registeredEmail(editing)}/><p className="text-xs text-muted-foreground">El. pašto adresas valdomas paskyrų valdymo skiltyje.</p></Field>}
           {editing&&<p className="text-xs text-muted-foreground">Profilis sukurtas: {editing.createdAt.slice(0,10)}. Šios datos keisti negalima. Ankstesni darbo laikotarpiai lieka istorijoje.</p>}
-          <section className="space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-3">
-            <h3 className="flex items-center gap-2 font-semibold"><House className="size-5 text-primary"/> Gyvenamoji vieta</h3>
+          <details className="space-y-3 rounded-lg border p-3">
+            <summary className="cursor-pointer font-semibold"><House className="mr-2 inline size-5 text-primary"/> Gyvenamoji vieta</summary>
             <Field label="Adresas (neprivaloma)"><input className={inputCls} maxLength={240} autoComplete="off" value={draft.homeAddress||""} onChange={e=>setDraft(d=>({...d,homeAddress:e.target.value}))} placeholder="Gatvė, namo ir buto numeris"/></Field>
             <Field label="Miestas / rajonas"><select className={inputCls} value={draft.homeCity||""} onChange={e=>setDraft(d=>({...d,homeCity:e.target.value,homeCityOther:e.target.value==="Kitas"?d.homeCityOther:""}))}>{["","Kaunas","Vilnius","Kauno rajonas","Kitas"].map(city=><option key={city} value={city}>{city||"Pasirinkti"}</option>)}</select></Field>
             {draft.homeCity==="Kitas"&&<Field label="Miestas / gyvenvietė"><input className={inputCls} maxLength={100} value={draft.homeCityOther||""} onChange={e=>setDraft(d=>({...d,homeCityOther:e.target.value}))} placeholder="Įrašykite gyvenvietę"/></Field>}
-          </section>
+          </details>
           <Field label="Pastabos"><textarea className={textareaCls} rows={3} value={draft.notes} onChange={e=>setDraft(d=>({...d,notes:e.target.value}))} placeholder="Personalo pastabos (be slaptažodžių)"/></Field>
-          <DialogFooter className="flex flex-col-reverse gap-4 sm:flex-row sm:gap-4 sm:space-x-0 [&>button]:min-h-11"><Button type="button" variant="outline" disabled={avatarSaving||avatarPreparing} onClick={()=>{setAvatarDraft(null);setOpened(false)}}>Atšaukti</Button><Button type="submit" disabled={busy||avatarSaving||avatarPreparing}>{avatarSaving?"Saugoma…":"Išsaugoti"}</Button></DialogFooter>
-        </form>
+        </form></div>
+          <DialogFooter><Button type="button" variant="outline" disabled={avatarSaving||avatarPreparing} onClick={()=>{setAvatarDraft(null);setOpened(false)}}>Atšaukti</Button><Button type="submit" form="sa-person-profile-form" disabled={busy||avatarSaving||avatarPreparing}>{avatarSaving?"Saugoma…":"Išsaugoti"}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
     {tab==="archyvas"&&<LegacyArchivedRecords kind="people"/>}{tab==="skelbimai"&&<LegacyArchivedRecords kind="links"/>}

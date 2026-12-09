@@ -345,3 +345,12 @@ input[type=checkbox]:focus-visible{outline:2px solid #206647;outline-offset:2px;
 input[type=checkbox]:disabled{opacity:.55;cursor:not-allowed;}
 .sa-object-photo-date{border:1px solid color-mix(in oklch,var(--border) 70%,var(--muted-foreground));background:var(--background);border-radius:.5rem;}
 .sa-object-photo-date:focus-within{outline:2px solid var(--primary);outline-offset:1px;}
+
+/* Shared safe-area dialog bounds, retain specialized widths and existing scroll lock. */
+.sa-dialog-panel{overflow-wrap:anywhere;}
+.sa-dialog-panel form,.sa-dialog-panel form>* , .sa-dialog-panel label{min-width:0;max-width:100%;}
+.sa-dialog-panel input:not([type=checkbox]):not([type=radio]),.sa-dialog-panel select,.sa-dialog-panel textarea{min-width:0;max-width:100%;box-sizing:border-box;}
+.sa-person-dialog{display:flex!important;flex-direction:column;overflow:hidden!important;max-height:min(90dvh,calc(100dvh - max(16px,env(safe-area-inset-top)) - max(16px,env(safe-area-inset-bottom))));}
+.sa-person-dialog>.sa-person-body{min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:12px;padding:2px;}
+.sa-person-dialog>.sa-dialog-footer{flex-shrink:0;border-top:1px solid var(--border);padding-top:12px;}
+@media(max-width:639px){.sa-person-dialog>.sa-dialog-footer{display:grid;grid-template-columns:1fr 1fr;gap:8px;}.sa-dialog-footer>button{height:auto;min-height:44px;}}

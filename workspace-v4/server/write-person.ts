@@ -6,6 +6,7 @@ import {rowOf} from "./core-contract.mjs";
 import {targetRow} from "./core-target.mjs";
 import {preparePerson,linkedProfileEditAllowed,linkedDeparture,linkedRehire} from "./person-contract.mjs";
 import {lifecycleGuard,personLifecycleStatements} from "./person-lifecycle-sql.mjs";
+import {driverDocumentKey,purgeDriverDocument} from "./driver-document.mjs";
 import {avatarKey,avatarContext,writeAvatarObject} from "./person-avatar.mjs";
 import {corePreviewAllowed,coreProductionAllowed} from "./core-preview-guard.ts";
 // Staged only. No Pages route. Linked profiles are gated until assignment/account lifecycle is ready.
@@ -107,6 +108,7 @@ export async function writePerson(ctx){
    if(claim?.id!==p.id)return json(409,{ok:false,code:"PERSON_CONFLICT_OR_LINKED"});
    const locked=target+" AND p.deleted_at IS NOT NULL AND json_extract(p.data_json,'$._purgePending')=1",authorized=async()=>!!await db.prepare("SELECT p.id FROM sa_people p WHERE "+locked).bind(...args).first();
    const hash=async b=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",b))).map(n=>n.toString(16).padStart(2,"0")).join("");
+   await purgeDriverDocument(media.bucket,driverDocumentKey(media.mode,org,p.id),authorized);
    await writeAvatarObject({bucket:media.bucket,key:avatarKey(media.mode,org,p.id),input:{action:"purgePerson",bytes:new Uint8Array(0)},hash,authorized});
    const auditId=crypto.randomUUID(),audit=[auditId,org,p.id];
    const statement=db.prepare(auditInsert+authGuard+" AND EXISTS(SELECT 1 FROM sa_people p WHERE "+locked+")").bind(auditId,org,actor,"person.purge",p.id,...auth,...args);

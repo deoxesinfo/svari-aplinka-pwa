@@ -5,7 +5,7 @@ export type FuelRecord={id:string;vehicle_id:string;vehicle_name?:string;filled_
 export type Movement={id:string;delta_milli:number;note:string;created_at:string};
 export type InventoryReminder={id:string;revision:number;kind:string;days_before:number|null;target_date:string|null;threshold_milli:number|null;push:number;email:number;enabled:number;accepted:number;};
 export type InventoryAssignment={id:string;person_name:string;quantity_milli:number;assigned_at:string;returned_at:string|null;note:string};
-export type InventoryList={privateVehicleAllowed?:boolean;people:{id:string;name:string}[];items:InventoryItem[];archivedItems:InventoryItem[];categories:InventoryCategory[];fuel:FuelRecord[]};
+export type InventoryList={privateVehicleAllowed?:boolean;driverPeople?:{id:string;name:string;status:string}[];people:{id:string;name:string}[];items:InventoryItem[];archivedItems:InventoryItem[];categories:InventoryCategory[];fuel:FuelRecord[]};
 export type InventoryDetail={item:InventoryItem;movements:Movement[];fuel:FuelRecord[];assignments:InventoryAssignment[];reminders:InventoryReminder[]};
 export async function inventoryRequest(org:string,query="",command?:Record<string,unknown>,signal?:AbortSignal){
  const r=await fetch("/api/workspace/inventory"+query,{method:command?"POST":"GET",...(command?{headers:{"content-type":"application/json"},body:JSON.stringify(command)}:{}),credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:"strict-origin",signal:signal??AbortSignal.timeout(command?.action==="item_delete"?90000:20000)});

@@ -577,6 +577,7 @@ export const LEGACY_ROADMAP: PlannedEntry[] = [
 ];
 
 export const CHANGELOG:ChangeEntry[]=[
+ {version:"V4.5.51",date:"2026-12-09",title:"Personalo langai ir vairuotojų dokumentai",category:"funkcija",details:["Slenkami personalo langai ir patogūs veiksmai.","Privatūs administratoriaus vairuotojo dokumentai, galiojimo būsena.","Automobilio priskyrimas ir istorija. Be migracijų; PUSH ir delegavimas atskirai."]},
  {version:"V4.5.50",date:"2026-12-09",title:"Asmeninė paskyra, kompaktiškas meniu ir prieigos šablonai",category:"funkcija",details:["Savo slaptažodžio keitimas su dabartinio slaptažodžio patikra ir kitų sesijų atšaukimu.","Atskiri administratoriaus skelbimų, paskyrų valdymo ir GPT puslapiai; išlaikytos senos nuorodos.","Direktorės pareigos per esamą vadybininko rolę; naujų paskyrų numatytieji leidimai, esamos teisės nekeičiamos.","Asmeninė paskyra visiems ir prisitaikanti apatinė navigacija. Be migracijų."]},
  {version:"V4.5.49",date:"2026-12-09",title:"Administratoriaus teisės ir paprastesnis darbų planavimas",category:"taisymas",details:["Administratoriaus Private Mode, savininko izoliacija.","Aiškus kalendoriaus mygtukas ir rankinis darbo planavimas.","Trys GPT leidimų pasirinkimai, išsaugoti ankstesni leidimai."]},
  {version:"V4.5.48",date:"2026-12-09",title:"Patikrų planavimas, privatūs automobiliai ir pranešimai",category:"funkcija",details:["Kalendoriaus patikros planavimas iš pasirinkto darbo.","Privačių automobilių leidimai, savininko jungiklis ir izoliuota 0020 schema.","Pranešimo nuoroda į esamą programėlės langą."]},

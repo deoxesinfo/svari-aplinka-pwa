@@ -1,4 +1,5 @@
 import {inventoryId} from "./inventory-contract.mjs";
+import {hideDriverAssignments} from "./vehicle-driver.mjs";
 const grants="sa_private_vehicle_grants",directory="sa_private_vehicle_directory";
 const ownedTables=/\bsa_inventory_(items|categories|fuel|media|reminders|deliveries|movements|assignments)\b/g;
 export const ownedSQL=sql=>sql.replace(ownedTables,"sa_owned_inventory_$1");
@@ -37,7 +38,7 @@ export async function ownedInventoryList(actor){
  const args=[org,user,...auth];
  const query=async(sql,bind=args)=>{const q=await db.prepare(sql).bind(...bind).all();if(q.success!==true||!Array.isArray(q.results)||q.results.length>1000)throw Error("OWNED_INVENTORY_READ");return q.results;};
  const fields="SELECT i.*,d.owner_id AS _owner,d.is_private AS _private,(SELECT p.id FROM sa_owned_inventory_media p WHERE p.organization_id=i.organization_id AND p.item_id=i.id AND p.purpose='photo' AND p.state='active' ORDER BY p.is_cover DESC,p.created_at DESC,p.id LIMIT 1) AS cover_id";
- const clean=({ _owner,_private,...row })=>({...row,organization_id:org,owned_vehicle:true,is_private:_private===1,can_manage:_owner===user&&actor.canPrivate,can_toggle:_owner===user&&actor.canPrivate});
+ const clean=({ _owner,_private,...row })=>({...(role==="admin"?row:hideDriverAssignments(row)),organization_id:org,owned_vehicle:true,is_private:_private===1,can_manage:_owner===user&&actor.canPrivate,can_toggle:_owner===user&&actor.canPrivate});
  const items=(await query(fields+base+" AND i.archived_at IS NULL ORDER BY i.name,i.id LIMIT 1001")).map(clean);
  const archivedItems=(await query(fields+base+" AND d.owner_id=? AND "+grantExists("d.organization_id","d.owner_id")+" AND i.archived_at IS NOT NULL ORDER BY i.archived_at DESC,i.id LIMIT 1001",[...args,user])).map(clean);
  const fuel=(await query("SELECT f.*,i.name AS vehicle_name FROM "+directory+" d JOIN sa_owned_inventory_items i ON i.organization_id=d.owner_id AND i.id=d.vehicle_id JOIN sa_owned_inventory_fuel f ON f.organization_id=i.organization_id AND f.vehicle_id=i.id WHERE d.organization_id=? AND "+visible+" AND "+actorGuard+" AND f.deleted_at IS NULL ORDER BY f.filled_on DESC,f.id LIMIT 1001")).map(r=>({...r,organization_id:org}));
