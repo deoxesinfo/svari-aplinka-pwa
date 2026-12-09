@@ -60,14 +60,17 @@ test("shared checkbox, original restore and complete central trash entry points"
  assert.ok(gallery.includes("chosen.includes(p.id))&&!p.purgePending"));assert.ok(plan.includes('action:"trash",addressId,id,confirmed:true'));
 });
 
-test("archived and removed jobs can purge past occurrence only; current and future occurrences remain protected",async()=>{
+test("non-accounting archived and removed jobs can purge past occurrence only; current and future occurrences remain protected",async()=>{
  const {sql,input}=fixture();try{
- sql.exec("ALTER TABLE sa_jobs ADD COLUMN archived_at TEXT;ALTER TABLE sa_schedule_occurrences ADD COLUMN work_date TEXT");
+ sql.exec("ALTER TABLE sa_jobs ADD COLUMN archived_at TEXT;ALTER TABLE sa_jobs ADD COLUMN status TEXT DEFAULT 'laukia';ALTER TABLE sa_jobs ADD COLUMN scheduled_date TEXT DEFAULT '2026-12-06';ALTER TABLE sa_schedule_occurrences ADD COLUMN work_date TEXT");
  sql.prepare("UPDATE sa_jobs SET deleted_at=NULL,archived_at=? WHERE organization_id=?").run(now,org);
  sql.prepare("INSERT INTO sa_schedule_occurrences VALUES(?,?,?)").run(org,job,"2026-12-07");
  const next={...input,today:"2026-12-07",allowArchive:true};
  assert.equal((await purgeCoreRecord(next)).status,409);
  sql.prepare("UPDATE sa_schedule_occurrences SET work_date='2026-12-06' WHERE organization_id=?").run(org);
+ sql.prepare("UPDATE sa_jobs SET data_json=? WHERE organization_id=?").run(JSON.stringify({type:"laiptine"}),org);
+ assert.equal((await purgeCoreRecord(next)).status,409);
+ sql.prepare("UPDATE sa_jobs SET data_json=? WHERE organization_id=?").run(JSON.stringify({type:"patikra"}),org);
  assert.equal((await purgeCoreRecord(next)).status,200);
  assert.equal(sql.prepare("SELECT count(*) n FROM sa_schedule_occurrences WHERE organization_id=?").get(org).n,0);
  assert.equal(sql.prepare("SELECT count(*) n FROM sa_jobs WHERE organization_id=?").get(foreign).n,1);
