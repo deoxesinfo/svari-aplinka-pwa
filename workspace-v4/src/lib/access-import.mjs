@@ -8,9 +8,10 @@ export function classifyWater(value){
  const note=clean(value,2000),key=addressKey(note);
  if(!note)return {};
  // Preserve source wording; do not extract or infer door codes from free text.
- const tool=/irank/.test(key),water=/vanduo|vandens|rusy|rusio|rusys|rusije|rusije|silumosmazg|kambariuk|sandeliuk|pol aipt|polaipt|nusileidus|spintoje|wcpat alpoje|wcpat alpoje|wc patalpoje|wcpatalpoje/.test(key);
+ const tool=/irank/.test(key),water=/vanduo|vandens|rusy|rusio|rusije|silumosmazg|kambariuk|sandeliuk|polaipt|nusileidus|spintoje|wcpatalpoje/.test(key);
  const unrelated=/siurb|plovim|kart|cipas|slaubaum/.test(key);
- if(tool&&water&&/vanduo|vandens/.test(key))return {notes:note};
+ if(tool&&water&&/vanduo|vandens/.test(key))return {waterLocation:note,toolLocation:note};
+ if(tool&&water&&!unrelated)return {toolLocation:note};
  if(tool&&!water)return {notes:note};
  if(water&&!unrelated&&!tool)return {waterLocation:note};
  return {notes:note};
@@ -48,6 +49,8 @@ export function planAccessImport(rows,addresses){
   if(!Number.isSafeInteger(row.number)||row.number<1||row.number>10000){issue(row,"unknown-entrance");continue;}
   const available=Array.isArray(a.entranceDetails)?a.entranceDetails.map(x=>x.number):Number.isSafeInteger(a.entrances)&&a.entrances>0&&a.entrances<=MAX_ENTRANCE_ROWS?Array.from({length:a.entrances},(_,i)=>i+1):[];
   if(!available.includes(row.number)){issue(row,"unknown-entrance");continue;}
+  if(Array.isArray(a.entranceDetails)){try{normalizeEntranceDetails(a.entranceDetails);}catch{issue(row,"invalid-existing");continue;}if(a.entranceDetails.length!==a.entrances){issue(row,"invalid-existing");continue;}}
+  if(row.code&&/[\u0000-\u001f\u007f]/.test(row.code)){issue(row,"invalid-code");delete row.code;}
   const k=a.id+"|"+row.number;if(!groups.has(k))groups.set(k,{a,row,values:new Map()});
   const group=groups.get(k);
   for(const field of fields){if(!nonempty(row[field]))continue;const values=group.values.get(field)??new Map();if(values.has(row[field]))counts.duplicates++;else values.set(row[field],row);group.values.set(field,values);}

@@ -6,7 +6,7 @@ import {useCoreData} from "@/lib/core-data";
 import {useWorkspace} from "@/lib/workspace";
 import {holdUpdate,pendingPhotos} from "@/lib/pwa-update-contract.mjs";
 import {readAccessWorkbook} from "@/lib/access-import-xlsx";
-const reasons:Record<string,string>={"unmatched-address":"Adresas nerastas","ambiguous-address":"Keli adresų atitikmenys","inactive-address":"Objektas neaktyvus arba ne laiptinių","unknown-entrance":"Laiptinė nenurodyta arba neatitinka esamos","conflict":"Nesutampanti informacija – palikta nepakeista"};
+const reasons:Record<string,string>={"unmatched-address":"Adresas nerastas","ambiguous-address":"Keli adresų atitikmenys","inactive-address":"Objektas neaktyvus arba ne laiptinių","unknown-entrance":"Laiptinė nenurodyta arba neatitinka esamos","invalid-existing":"Esamos laiptinės struktūrą būtina peržiūrėti","invalid-code":"Kodo formatą būtina patikrinti","conflict":"Nesutampanti informacija – palikta nepakeista"};
 export function AccessImportDialog(){
  const {session}=useWorkspace(),{busy,refresh}=useCoreData();
  const allowed=session.role==="admin"&&["people","addresses","jobs","calendar"].every(k=>session.permissions?.[k]==="edit");
