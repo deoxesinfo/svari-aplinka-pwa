@@ -3,7 +3,7 @@ import {LegacyArchivedRecords} from "@/components/app/RecordTrash";
 import {RecordShare} from "@/components/app/RecordShare";
 import { CoreDataGate, useCoreData, type CorePerson } from "@/lib/core-data";
 import { useEffect,useMemo,useRef, useState, type FormEvent } from "react";
-import { Archive, BriefcaseBusiness, CalendarDays, ExternalLink, History, House, Link2, Mail, Pencil, Phone, Plus, RotateCcw, Search, Trash2, Users } from "lucide-react";
+import { Archive, BriefcaseBusiness, CalendarDays, ExternalLink, Eye, History, House, Link2, Mail, Pencil, Phone, Plus, RotateCcw, Search, Trash2, Users } from "lucide-react";
 import {AdReminderCards} from "@/components/app/AdReminderCards";
 import {recruitmentCounts} from "@/lib/recruitment-status.mjs";
 import {CompactSettingsCard} from "@/components/app/CompactSettingsCard";
@@ -51,6 +51,8 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
   async function importPeople(){if(busy||submitLock.current||!importPreview.rows.length||importPreview.error||importDuplicates.length)return;submitLock.current=true;setImporting(true);setImportError("");const release=holdUpdate();try{const saved=await mutate("people",{action:"createBatch",rows:importPreview.rows});toast.success("Įtraukta darbuotojų: "+saved.people.length);setImportText("");setImportOpen(false);}catch(e){setImportError(relationMessage(e,"Importas nepatvirtintas. Patikrinkite darbuotojų sąrašą prieš kartodami."));}finally{release();submitLock.current=false;setImporting(false);}}
   const [filter,setFilter]=useState("visi");
   const [shareIds,setShareIds]=useState<string[]>([]);
+  const [viewPersonId,setViewPersonId]=useState<string|null>(null);
+  const viewedPerson=people.find(p=>p.id===viewPersonId);
   useEffect(()=>setShareIds([]),[tab,filter,search]);
   const [editing,setEditing]=useState<CorePerson|null>(null);
   const [opened,setOpened]=useState(false);
@@ -215,7 +217,7 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
         const periods=p.employmentPeriods||[];
         const permanent=workAssignments.filter(x=>x.person_id===p.id);
         return <article className="card-surface p-4" key={p.id}>
-          <label className="mb-2 flex w-fit items-center gap-2 text-xs"><input type="checkbox" className="size-5 accent-primary" aria-label={"Pažymėti darbuotoją "+p.name} checked={shareIds.includes(p.id)} disabled={busy} onChange={()=>setShareIds(v=>v.includes(p.id)?v.filter(x=>x!==p.id):[...v,p.id])}/> Pažymėti kortelę</label>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><label className="flex items-center gap-2 text-xs"><input type="checkbox" className="size-5 accent-primary" aria-label={"Pažymėti darbuotoją "+p.name} checked={shareIds.includes(p.id)} disabled={busy} onChange={()=>setShareIds(v=>v.includes(p.id)?v.filter(x=>x!==p.id):[...v,p.id])}/> Pažymėti kortelę</label><Button type="button" variant="outline" size="sm" className="min-h-10 gap-1.5" aria-label={"Peržiūrėti "+p.name} onClick={()=>setViewPersonId(p.id)}><Eye className="size-4"/> Peržiūrėti</Button></div>
           <div className="grid grid-cols-[3rem_minmax(0,1fr)] items-start gap-3 sm:grid-cols-[3rem_minmax(0,1fr)_auto]">
             <PersonAvatar key={p.id} person={p} revision={avatarRevision[p.id]||0}/>
             <div className="min-w-0 space-y-1">
@@ -252,6 +254,21 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
         </article>;
       }):<EmptyState icon={<Users className="size-8"/>} title={tab==="archyvas"?"Archyvas tuščias":"Asmenų nerasta"} text="Pabandykite pakeisti paiešką ar filtrą."/>}</div>
     </>}
+    <Dialog open={Boolean(viewedPerson)} onOpenChange={o=>{if(!o)setViewPersonId(null)}}>
+      <DialogContent className="sa-person-dialog sm:max-w-lg">
+        <DialogHeader><DialogTitle>Darbuotojo kortelė – peržiūra</DialogTitle><DialogDescription>Tik peržiūra. Duomenų pakeisti negalima.</DialogDescription></DialogHeader>
+        {viewedPerson&&<div className="sa-person-body space-y-3">
+          <div className="flex items-start gap-3"><PersonAvatar person={viewedPerson} revision={avatarRevision[viewedPerson.id]||0}/><div className="min-w-0"><p className="break-words font-semibold">{viewedPerson.name}</p><p className="text-sm text-muted-foreground">Darbuotojo kodas: {viewedPerson.employeeCode||"Neįvesta"}</p><div className="mt-1 flex flex-wrap gap-1">{personPositionLabel(viewedPerson)&&<Pill>{personPositionLabel(viewedPerson)}</Pill>}{personGroupLabel(viewedPerson)&&<Pill>{personGroupLabel(viewedPerson)}</Pill>}<Pill tone={viewedPerson.status==="aktyvus"?"success":"neutral"}>{STATUSES[viewedPerson.status]}</Pill></div></div></div>
+          <dl className="divide-y rounded-lg border px-3 text-sm">{[["Telefonas",viewedPerson.phone],["Kontaktinis el. paštas",viewedPerson.contactEmail],["Paskyra / el. paštas",viewedPerson.role==="kandidatas"?"Netaikoma":registeredEmail(viewedPerson)],["Gyvenamoji vieta",[viewedPerson.homeAddress,viewedPerson.homeCity==="Kitas"?viewedPerson.homeCityOther:viewedPerson.homeCity].filter(Boolean).join(", ")],["Darbo pradžia",viewedPerson.startedAt],["Darbo pabaiga",viewedPerson.endedAt],["Laikinas darbuotojas",viewedPerson.temporaryWorker?"Taip":"Ne"]].map(([label,value])=><div key={label} className="grid gap-1 py-2 sm:grid-cols-2"><dt className="text-muted-foreground">{label}</dt><dd className="break-words font-medium">{value||"Neįvesta"}</dd></div>)}</dl>
+          {viewedPerson.role!=="kandidatas"&&<DriverDocumentsCard key={viewedPerson.id} personId={viewedPerson.id} name={viewedPerson.name} readOnly/>}
+          {viewedPerson.role==="darbuotojas"&&<EmployeeAssignments person={viewedPerson} rules={workAssignments} addresses={addresses} jobs={jobs} canEdit={false}/>}
+          <details className="rounded-lg border p-3"><summary className="cursor-pointer font-semibold text-sm">Darbų statistika</summary>{(()=>{const items=jobs.filter(j=>!j.archivedAt&&!j.deletedAt&&(viewedPerson.role==="vadybininkas"?j.managerId===viewedPerson.id:j.assignedPersonId===viewedPerson.id));return <div className="mt-2 text-sm space-y-1"><p>Visi darbai: {items.length}</p><p>Atlikta: {items.filter(j=>j.status==="atlikta").length}</p><p>Laukia atlikimo: {items.filter(j=>j.status==="laukia").length}</p></div>})()}</details>
+          <details className="rounded-lg border p-3"><summary className="cursor-pointer font-semibold text-sm">Darbo laikotarpių istorija ({viewedPerson.employmentPeriods?.length||0})</summary><div className="mt-2 space-y-1 text-sm">{(viewedPerson.employmentPeriods||[]).map((period,i)=><p key={i}>{period.startedAt||"Pradžia nežinoma"} → {period.endedAt||"Pabaiga nenurodyta"}</p>)}{!viewedPerson.employmentPeriods?.length&&<p className="text-muted-foreground">Istorijos nėra.</p>}</div></details>
+          <details className="rounded-lg border p-3"><summary className="cursor-pointer font-semibold text-sm">Pastabos</summary><p className="mt-2 whitespace-pre-wrap break-words text-sm">{viewedPerson.notes||"Pastabų nėra."}</p></details>
+        </div>}
+        <DialogFooter><Button type="button" variant="outline" onClick={()=>setViewPersonId(null)}>Uždaryti</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
     <Dialog open={importOpen} onOpenChange={o=>{if(!importing){setImportOpen(o);if(!o){setImportText("");setImportError("");}}}}><DialogContent className="sa-person-dialog sm:max-w-lg"><DialogHeader><DialogTitle>Importuoti darbuotojus</DialogTitle><DialogDescription>Įklijuokite vardą ir pavardę bei pareigas iš dviejų Excel stulpelių arba atskirkite kabliataškiu. Darbo pradžia paliekama nežinoma, prisijungimo paskyros nekuriamos.</DialogDescription></DialogHeader><div className="sa-person-body"><Field label="Darbuotojų sąrašas"><textarea rows={7} className={textareaCls} value={importText} disabled={importing} onChange={e=>{setImportText(e.target.value);setImportError("")}} placeholder={"Vardas Pavardė; Pareigos"}/></Field>{(importPreview.error||importError)&&<p role="alert" className="text-sm text-destructive">{importPreview.error||importError}</p>}{importDuplicates.length>0&&<p role="alert" className="text-sm text-destructive">Jau yra: {importDuplicates.map(p=>p.name).join(", ")}. Pašalinkite dublikatus iš importo sąrašo.</p>}{importPreview.rows.length>0&&<div className="space-y-2"><p className="font-semibold">Paruošta: {importPreview.rows.length}</p><div className="max-h-48 overflow-auto rounded-lg border p-2">{importPreview.rows.map(p=><div key={p.name} className="border-b py-1 text-sm last:border-0">{p.name} · {p.positionTitle}</div>)}</div></div>}</div><DialogFooter><Button variant="outline" disabled={importing} onClick={()=>{setImportOpen(false);setImportText("")}}>Atšaukti</Button><Button disabled={busy||importing||!!importPreview.error||!!importDuplicates.length||!importPreview.rows.length} onClick={()=>void importPeople()}>{importing?"Importuojama…":"Patvirtinti importą"}</Button></DialogFooter></DialogContent></Dialog>
     <Dialog open={opened} onOpenChange={o=>{if(!avatarSaving&&!avatarPreparing){if(!o)setAvatarDraft(null);setOpened(o);}}}>
       <DialogContent className="sa-person-dialog sm:max-w-lg">
