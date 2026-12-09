@@ -4,8 +4,9 @@ const ownedTables=/\bsa_inventory_(items|categories|fuel|media|reminders|deliver
 export const ownedSQL=sql=>sql.replace(ownedTables,"sa_owned_inventory_$1");
 export const ownedDB=db=>({prepare:sql=>db.prepare(ownedSQL(sql)),batch:statements=>db.batch(statements)});
 export async function vehicleSchemaReady(db){try{return (await db.prepare("SELECT version FROM sa_owned_inventory_schema WHERE version=1").first())?.version===1;}catch{return false;}}
-export async function vehicleGrant(db,org,user){if(!await vehicleSchemaReady(db))return false;return (await db.prepare("SELECT allowed FROM "+grants+" WHERE organization_id=? AND user_id=?").bind(org,user).first())?.allowed===1;}
-export const grantExists=(org,user)=>"EXISTS(SELECT 1 FROM "+grants+" vg WHERE vg.organization_id="+org+" AND vg.user_id="+user+" AND vg.allowed=1)";
+export async function vehicleGrant(db,org,user){if(!await vehicleSchemaReady(db))return false;return (await db.prepare("SELECT 1 AS allowed WHERE "+grantExists("?","?")).bind(org,user).first())?.allowed===1;}
+// The same effective permission is checked by every owner-scoped query, including reminders.
+export const grantExists=(org,user)=>"EXISTS(SELECT 1 FROM sa_memberships vm LEFT JOIN "+grants+" vg ON vg.organization_id=vm.organization_id AND vg.user_id=vm.user_id WHERE vm.organization_id="+org+" AND vm.user_id="+user+" AND ((vm.role='admin' AND vm.active=1) OR vg.allowed=1))";
 export function inventoryActorGuard(accessSQL,ready){
  const staff=ready?" OR (a.role IN ('worker','manager') AND "+grantExists("a.organizationId","a.userId")+" AND EXISTS(SELECT 1 FROM sa_person_accounts pa JOIN sa_people p ON p.organization_id=pa.organization_id AND p.id=pa.person_id WHERE pa.organization_id=a.organizationId AND pa.user_id=a.userId AND p.deleted_at IS NULL AND p.status IN('aktyvus','atostogos') AND json_extract(p.data_json,'$.role')=CASE a.role WHEN 'worker' THEN 'darbuotojas' ELSE 'vadybininkas' END))":"";
  return "EXISTS(SELECT 1 FROM ("+accessSQL+") a WHERE a.organizationId=? AND a.userId=? AND (a.role='admin'"+staff+"))";

@@ -203,8 +203,8 @@ export function AccountManagementCandidate(){
             {expanded===a.userId?<ChevronUp className="size-5 shrink-0"/>:<ChevronDown className="size-5 shrink-0"/>}
           </button>
           {expanded===a.userId&&<div className="space-y-3 border-t p-3">
-            {a.state!=="deleted"&&<PrivateVehiclePermission key={a.userId} userId={a.userId} disabled={busy}/>}
-            {a.role==="admin"?<p className="text-sm">Administratoriaus teisės pilnos ir čia nekeičiamos.</p>:a.state==="deleted"?<div className="space-y-2"><p className="text-sm">{a.email?"Sena pašalinta paskyra dar rezervuoja el. paštą.":"Prisijungimas pašalintas, el. paštas atlaisvintas. Istorija išsaugota."}</p>{a.email&&<Button variant="destructive" disabled={busy} onClick={()=>{setDeleteTarget(a);setDeleteConfirmation("");}}><Trash2 className="size-4"/> Atlaisvinti el. paštą</Button>}</div>:<>
+            {a.state!=="deleted"&&a.role!=="admin"&&<PrivateVehiclePermission key={a.userId} userId={a.userId} disabled={busy}/>}
+            {a.role==="admin"?<p className="text-sm">Administratoriaus teisės pilnos, įskaitant savo privačių automobilių valdymą. Kitų paskyrų privatūs automobiliai nematomi.</p>:a.state==="deleted"?<div className="space-y-2"><p className="text-sm">{a.email?"Sena pašalinta paskyra dar rezervuoja el. paštą.":"Prisijungimas pašalintas, el. paštas atlaisvintas. Istorija išsaugota."}</p>{a.email&&<Button variant="destructive" disabled={busy} onClick={()=>{setDeleteTarget(a);setDeleteConfirmation("");}}><Trash2 className="size-4"/> Atlaisvinti el. paštą</Button>}</div>:<>
               {a.state==="pending"&&<p className="text-xs text-muted-foreground">{activationReadiness(a,people.find(p=>p.id===a.personId)).eligible?"Paskyra tinkama vienkartiniam kvietimui.":"Aktyvavimui trūksta tinkamo personalo ryšio."}</p>}
               <div className="space-y-2">
                 {SA_MODULES.filter(m=>m.key!=="account").map(m=><div key={m.key} className="grid grid-cols-[1fr_minmax(130px,180px)] items-center gap-3 rounded-md border-b py-2">

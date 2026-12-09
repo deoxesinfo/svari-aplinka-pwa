@@ -142,9 +142,9 @@ export function AddressFormDialog({
 }
 
 export function JobFormDialog({
-  open, onOpenChange, job, defaultAddressId, defaultDate, defaultType, onSaved, inspectionSource,
+  open, onOpenChange, job, defaultAddressId, defaultDate, defaultType, onSaved, inspectionSource, manualSelection=false,
 }: {
-  open: boolean; onOpenChange: (o: boolean) => void; job?: CoreJob; defaultAddressId?: string; defaultDate?: string; defaultType?: JobInput["type"]; onSaved?: (j: CoreJob) => void; inspectionSource?: CoreJob;
+  open: boolean; onOpenChange: (o: boolean) => void; job?: CoreJob; defaultAddressId?: string; defaultDate?: string; defaultType?: JobInput["type"]; onSaved?: (j: CoreJob) => void; inspectionSource?: CoreJob; manualSelection?:boolean;
 }) {
  const toast=useRouteToast(),ask=useAppConfirm();
   const {data:{addresses,people},busy,mutate}=useCoreData();
@@ -152,10 +152,10 @@ export function JobFormDialog({
   const workerChoices=people.filter(p=>p.role==="darbuotojas" && (p.status==="aktyvus"||!inspectionSource&&(p.status==="atostogos"||p.id===job?.assignedPersonId))&&(!inspectionSource||(inspectionSource.assignedPersonId?p.id!==inspectionSource.assignedPersonId:p.name!==inspectionSource.worker)));
   const managers=people.filter(p=>p.role==="vadybininkas" && p.status!=="nebedirba");
   const blank = (): JobInput => ({
-    addressId: selectDefaultJobAddressId(addresses, defaultAddressId),
+    addressId: manualSelection?"":selectDefaultJobAddressId(addresses, defaultAddressId),
     type: defaultType ?? "laiptine",
-    worker: inspectionSource?"":workerChoices[0]?.name ?? "",
-    assignedPersonId:inspectionSource?undefined:workerChoices[0]?.id,
+    worker: inspectionSource||manualSelection?"":workerChoices[0]?.name ?? "",
+    assignedPersonId:inspectionSource||manualSelection?undefined:workerChoices[0]?.id,
     managerId: "",
     date: defaultDate ?? todayISO(),
     priority: "vidutine",
@@ -164,11 +164,12 @@ export function JobFormDialog({
     notes: ""
   });
   const [v,setV]=useState<JobInput>(blank);
+  const [typeChosen,setTypeChosen]=useState(!manualSelection);
   const [saveState,setSaveState]=useState<"saved"|"dirty"|"saving"|"error">("saved");
   const baseline=useRef(""),revision=useRef(""),initialStatus=useRef<JobInput["status"]>("laukia"),lock=useRef(false);
   const fingerprint=(x:JobInput)=>JSON.stringify(jobPayload(x));
   useEffect(()=>{
-    if(open){const next=job?{...job}:blank();setV(next);baseline.current=fingerprint(next);revision.current=job?.updatedAt??"";initialStatus.current=next.status;setSaveState("saved");}
+    if(open){const next=job?{...job}:blank();setTypeChosen(!!job||!manualSelection);setV(next);baseline.current=fingerprint(next);revision.current=job?.updatedAt??"";initialStatus.current=next.status;setSaveState("saved");}
     // Reset only when opening a different card, not on server refresh during autosave.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[open,job?.id]);
@@ -179,7 +180,7 @@ export function JobFormDialog({
     if(job&&!dirty){setSaveState("saved");return;}
     const location=addresses.find(a=>a.id===v.addressId);
     if(inspectionSource&&(!v.assignedPersonId||!workerChoices.some(p=>p.id===v.assignedPersonId)||v.addressId!==inspectionSource.addressId||v.type!=="patikrinimas")){if(manual)toast.error("Pasirinkite kitą aktyvų darbuotoją patikrai.");return;}
-    if(!v.addressId||!isAvailableJobAddress(location)||!v.date||location?.gpsProtectionEnabled&&!hasConfirmedPin(location)){if(manual)toast.error("Patikrinkite aktyvų adresą, datą ir GPS vietą.");return;}
+    if(!typeChosen||!v.addressId||!isAvailableJobAddress(location)||!v.date||location?.gpsProtectionEnabled&&!hasConfirmedPin(location)){if(manual)toast.error("Patikrinkite aktyvų adresą, datą ir GPS vietą.");return;}
     const savedJob={...v,instructions:v.instructions.trim()||location?.instructions||""};
     lock.current=true;setSaveState("saving");
     try{const data=jobPayload(savedJob),result=await mutate("jobs",job?{action:"update",id:job.id,expectedUpdatedAt:revision.current,data}:{action:"create",data});
@@ -196,13 +197,13 @@ export function JobFormDialog({
     <Dialog open={open} onOpenChange={o=>{if(o)onOpenChange(true);else void close();}}>
       <DialogContent className="sa-job-dialog max-h-[90dvh] min-w-0 overflow-x-hidden overflow-y-auto overscroll-x-none px-4 py-6 sm:px-6">
         <DialogHeader className="min-w-0">
-          <DialogTitle>{inspectionSource?"Planuoti patikrą":job ? "Redaguoti darbą" : "Naujas darbas"}</DialogTitle>
+          <DialogTitle>{inspectionSource?"Planuoti patikrą":job ? "Redaguoti darbą" : manualSelection?"Planuoti darbą":"Naujas darbas"}</DialogTitle>
           <DialogDescription>{inspectionSource?"Pasirinkite kitą darbuotoją ir patikros datą. Pirminis darbas nekeičiamas.":"Neužbaigti darbai automatiškai perkeliami į šiandieną."}</DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} onBlur={e=>{if(job&&e.target instanceof HTMLElement&&e.target.matches("input,textarea,select")&&e.relatedTarget instanceof HTMLElement&&!e.relatedTarget.matches("button,[role=button]")&&!lock.current)void save(false);}} className="grid min-w-0 w-full max-w-full grid-cols-1 gap-4"><fieldset disabled={!job&&saveState==="saving"} className="contents">
           <Field label="Adresas">
             <select className={inputCls} value={v.addressId} required disabled={Boolean(inspectionSource)} onChange={(e) => up("addressId", e.target.value)}>
-              {availableAddresses.length === 0 && <option value="">Nėra aktyvių adresų</option>}
+              {availableAddresses.length === 0 ? <option value="">Nėra aktyvių adresų</option>:manualSelection&&<option value="">Pasirinkite adresą</option>}
               {job && v.addressId && !isAvailableJobAddress(addresses.find(a=>a.id===v.addressId)) &&
                 <option value={v.addressId} disabled>Šio darbo adresas archyvuotas arba pašalintas</option>}
               {availableAddresses.map((a) => <option key={a.id} value={a.id}>{a.street}, {a.city}</option>)}
@@ -214,11 +215,12 @@ export function JobFormDialog({
           </div>}
           <div className="grid min-w-0 w-full grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Tipas">
-              <select className={inputCls} value={v.type} disabled={Boolean(inspectionSource)} onChange={(e) => up("type", e.target.value as JobInput["type"])}>
+              <select className={inputCls} value={typeChosen?v.type:""} required disabled={Boolean(inspectionSource)} onChange={(e) => {if(e.target.value){setTypeChosen(true);up("type",e.target.value as JobInput["type"]);}else setTypeChosen(false);}}>
+                {manualSelection&&<option value="">Pasirinkite darbo tipą</option>}
                 {Object.entries(JOB_TYPE_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
               </select>
             </Field>
-            <Field label={inspectionSource?"Patikrą atliks":"Valymo darbuotojas"}>
+            <Field label={inspectionSource||typeChosen&&v.type==="patikrinimas"?"Patikrą atliks":manualSelection?"Darbuotojas":"Valymo darbuotojas"}>
               <select className={inputCls} value={v.assignedPersonId??""} required={Boolean(inspectionSource)} onChange={e=>{const p=workerChoices.find(x=>x.id===e.target.value);setV(prev=>({...prev,assignedPersonId:p?.id,worker:p?.name??""}));setSaveState(prev=>prev==="saving"||prev==="error"?prev:"dirty");}}>
                 <option value="">Nepriskirtas</option>
                 {workerChoices.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
@@ -249,7 +251,7 @@ export function JobFormDialog({
           <Field label="Pastabos"><textarea className={textareaCls} value={v.notes} onChange={(e) => up("notes", e.target.value)} /></Field>
           </fieldset><DialogFooter className="mt-3 border-t pt-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:gap-3">
             <Button type="button" variant="outline" disabled={saveState==="saving"} onClick={close}>{job?"Uždaryti":"Atšaukti"}</Button>
-            <Button type="submit" aria-live="polite" variant={saveState==="error"?"destructive":"default"} className={job&&!dirty&&saveState==="saved"?"bg-primary/10 text-primary hover:bg-primary/10":undefined} disabled={busy||saveState==="saving"||availableAddresses.length===0||!!job&&!dirty}>{saveState==="saving"?<><LoaderCircle className="animate-spin"/> Išsaugoma…</>:saveState==="error"?<><AlertCircle/> Nepatvirtinta – patikrinti prieš kartojant</>:job&&!dirty?<><CheckCircle2/> Visi pakeitimai išsaugoti</>:job?<>{v.status!==initialStatus.current?"Išsaugoti būseną":"Neišsaugoti pakeitimai"}</>:"Išsaugoti"}</Button>
+            <Button type="submit" aria-live="polite" variant={saveState==="error"?"destructive":"default"} className={job&&!dirty&&saveState==="saved"?"bg-primary/10 text-primary hover:bg-primary/10":undefined} disabled={busy||saveState==="saving"||availableAddresses.length===0||!typeChosen||!v.addressId||!!job&&!dirty}>{saveState==="saving"?<><LoaderCircle className="animate-spin"/> Išsaugoma…</>:saveState==="error"?<><AlertCircle/> Nepatvirtinta – patikrinti prieš kartojant</>:job&&!dirty?<><CheckCircle2/> Visi pakeitimai išsaugoti</>:job?<>{v.status!==initialStatus.current?"Išsaugoti būseną":"Neišsaugoti pakeitimai"}</>:"Išsaugoti"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

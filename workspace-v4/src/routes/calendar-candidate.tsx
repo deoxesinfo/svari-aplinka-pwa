@@ -163,7 +163,7 @@ function CalendarView(){
        <div className="space-y-2">{list.map(j=><div key={j.id}>{assignedStartTime(j)&&<p className="mb-1 flex items-center gap-1 pl-2 text-xs font-medium text-muted-foreground"><Clock3 className="size-3.5"/> {assignedStartTime(j)}</p>}<JobRow job={j} showDate inspectionDate={day}/></div>)}</div>
      </details>;
    }):<div className="card-surface p-7 text-center text-sm text-muted-foreground">Šiai dienai darbų nėra.</div>}</div>
-   <JobFormDialog open={create} onOpenChange={setCreate} defaultDate={day}/>
+   <JobFormDialog open={create} onOpenChange={setCreate} defaultDate={day} manualSelection/>
    {printing&&chosen&&<EmployeeSchedulePrint person={chosen} jobs={filteredJobs} addresses={addresses} day={day} initialMode={mode} onClose={()=>setPrinting(false)}/>}
  </div>;
 }

@@ -60,7 +60,7 @@ export async function inventory(ctx:any){
  let c;try{c=inventoryCommand(await body(r));}catch{return fail(400,"INVENTORY_INVALID");}
  const now=new Date().toISOString();
  if(c.action==="vehicle_privacy"){const v=await changeVehiclePrivacy(a,c,now);return v.ok?ok({id:c.id}):fail(v.status,v.code);}
- if(c.action==="item_save"&&c.kind==="vehicle"&&c.revision===0&&a.canPrivate){
+ if(c.action==="item_save"&&c.kind==="vehicle"&&c.revision===0&&a.canPrivate&&(a.role!=="admin"||c.privateVehicle===true)){
   const v=await createOwnedVehicle(a,c,vehicleDetailsWithMileageDate(c.details,null,now),now);return v.ok?ok({id:c.id}):fail(v.status,v.code);
  }
  if(Object.hasOwn(c,"privateVehicle"))return fail(403,"PRIVATE_VEHICLE_PERMISSION_DENIED");

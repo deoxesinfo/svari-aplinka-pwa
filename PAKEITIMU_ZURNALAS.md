@@ -1,3 +1,11 @@
+## V4.5.49 – 2026-12-09 – TEST kandidatas
+
+- Aktyvių administratorių privataus automobilio valdymas be papildomo leidimo; kitų savininkų privatūs įrašai neprieinami. Paskyrų leidimai ir kritinių veiksmų patvirtinimai išsaugoti.
+- Private Mode kortelės viršuje dešinėje; naujas administratoriaus automobilis pagal nutylėjimą bendras.
+- Kalendoriaus patikros mygtukas nepriklauso nuo foninio papildymo; standartinė forma su rankiniu adreso, tipo ir darbuotojo pasirinkimu. Pasirinkta kalendoriaus diena išlieka.
+- GPT Control Center trys pasirenkami lygiai. Naujas pilnas valdymas naudoja esamą critical reikšmę. Seni write leidimai neplečiami be aiškaus pasirinkimo ir patvirtinimo.
+- Be migracijų, duomenų rašymo ar infrastruktūros konfigūracijos pakeitimų. V4.5.48 rollback: 8b8e0c34-6a74-4335-adab-c8d183242dfa / f778a9e4ab1e005ef781c42af5931ff8bf457848. STOP BEFORE LIVE.
+
 ## V4.5.48 – 2026-12-09 – TEST kandidatas
 
 - Patikros mygtukas kalendoriaus dienos darbų kortelėse; naujas darbas tik patvirtinus formą.

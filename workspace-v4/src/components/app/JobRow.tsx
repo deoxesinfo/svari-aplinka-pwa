@@ -15,7 +15,7 @@ import { hasConfirmedPin } from "@/lib/address-gps";
 import {usePhotoCount} from "@/lib/photo-counts";
 
 export function JobRow({ job, showDate, inspectionDate }: { job: CoreJob; showDate?: boolean; inspectionDate?: string }) {
-  const {data:{addresses,people},busy,mutate}=useCoreData();
+  const {data:{addresses,people},busy,foregroundBusy,mutate}=useCoreData();
   const employee=false;const photoCount=usePhotoCount("jobs",job.id);
   const [detailsOpen,setDetailsOpen]=useState(false);
   const [editing,setEditing]=useState(false);
@@ -115,7 +115,7 @@ export function JobRow({ job, showDate, inspectionDate }: { job: CoreJob; showDa
         </button>
         {address&&<div className="relative flex items-center justify-end gap-2 border-t border-border/70 px-3 py-2.5 sm:px-4" data-testid="job-card-footer">
           <MapPinLink street={address.street} city={address.city} latitude={address.latitude} longitude={address.longitude} confirmed={hasConfirmedPin(address)}/>
-          {inspectionDate&&job.type!=="patikrinimas"&&!job.archivedAt&&<Button type="button" variant="outline" className="min-h-10 shrink-0 gap-1.5 whitespace-nowrap border-[#9aafbf] px-2 text-xs font-semibold text-[#345570] hover:bg-[#edf3f7] hover:text-[#345570] sm:px-3" disabled={busy||address.status==="sustabdytas"||address.status==="nebeaptarnaujamas"||Boolean(address.archivedAt||address.deletedAt)} onClick={()=>setInspectionOpen(true)}><ClipboardCheck className="size-4 shrink-0"/>Planuoti patikrą</Button>}
+          {inspectionDate&&job.type!=="patikrinimas"&&!job.archivedAt&&<Button type="button" variant="outline" className="min-h-10 shrink-0 gap-1.5 whitespace-nowrap px-2 text-xs font-semibold text-primary hover:bg-primary/10 hover:text-primary sm:px-3" disabled={foregroundBusy||address.status==="sustabdytas"||address.status==="nebeaptarnaujamas"||Boolean(address.archivedAt||address.deletedAt)} onClick={()=>setInspectionOpen(true)}><ClipboardCheck className="size-4 shrink-0"/>Planuoti patikrą</Button>}
           <MapsLink street={address.street} city={address.city}
             {...(address.latitude===undefined?{}:{latitude:address.latitude})}
             {...(address.longitude===undefined?{}:{longitude:address.longitude})}
@@ -128,7 +128,7 @@ export function JobRow({ job, showDate, inspectionDate }: { job: CoreJob; showDa
     </div>
     {detailsOpen&&<JobDetailDialog jobId={job.id} open={detailsOpen} onOpenChange={setDetailsOpen}/>}
     {!employee&&editing&&<JobFormDialog job={job} open={editing} onOpenChange={setEditing}/>}
-    {inspectionOpen&&inspectionDate&&address&&<JobFormDialog open={inspectionOpen} onOpenChange={setInspectionOpen} defaultAddressId={job.addressId} defaultDate={inspectionDate<today?today:inspectionDate} defaultType="patikrinimas" inspectionSource={job}/> }
+    {inspectionOpen&&inspectionDate&&address&&<JobFormDialog open={inspectionOpen} onOpenChange={setInspectionOpen} defaultDate={inspectionDate<today?today:inspectionDate} manualSelection/> }
     {!employee&&<Confirm open={deleteOpen} onOpenChange={o=>{if(!busy)setDeleteOpen(o);}} title={job.archivedAt?"Ištrinti darbą visam laikui?":"Archyvuoti darbą?"}
       text={job.archivedAt?"Darbas bus galutinai pašalintas, jeigu nėra saugomų priklausomybių.":"Darbas ir istorija bus perkelti į archyvą."}
       busy={busy} onConfirm={()=>void confirmDelete()}/>}
