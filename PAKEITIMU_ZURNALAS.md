@@ -1,3 +1,9 @@
+## V4.5.63 – SMART TABELIS PROFESSIONAL UX & SUBSTITUTION MANAGER – TEST kandidatas (2026-12-09)
+
+- Vienkartinis perleidimas esamam arba laikinam darbuotojui; laikino profilio sukūrimas ir darbo priskyrimas vienoje esamoje D1 audit/write transakcijoje. Nėra prisijungimo teisių, naujų nuolatinių grafikų ar adresų priskyrimų. Dublikatų vardų/kontaktų patikra; esamas profilis pasirenkamas aiškiai. Kontaktai tik administratoriui. GPS reikalavimai nepakeisti.
+- Dvipusiai pavadavimo žymėjimai, atskiri plano ir fakto rezultatai, neperskaičiuojamos ankstesnės patvirtintos ataskaitos (reportVersion 1), naujos versijos 2. Nesusietų darbų sąrašas ir pagrįstas, revizijomis bei tenant apribotas taisymas; faktinių kiekių ar datų nekeičiame. Istorija saugoma esamame job JSON ir activity log. Nežinomų kiekių neimituojame.
+- Tabelio GET atidarius, pakeitus mėnesį/versiją, pagal kanonines kolekcijų revizijas ar rankiniu būdu; pašalinti focus/visibility tabelio listeneriai. Bendras grafikų 30 s mechanizmas nekeistas. Paskutinio sėkmingo skaitymo laikas, kompaktiški pranešimai, vertical scroll chaining, fiksuotas adresų stulpelis ir antraštė. Dienos/savaičių/mėnesio plano, fakto ir neatliktų kiekių suvestinės ekrane ir visuose 4 eksportuose. Naujų migracijų, Connections, Worker, DNS ar mokamų paslaugų nėra. Rollback V4.5.62 6914ebe7-f01b-41c8-bac7-c61432974580 / 8355459f67304c5f51a96705b8691c6174aef704. Po naujų rašymų rollback reikalauja apskaitos įrašų ir laikinų profilių metaduomenų apsaugos peržiūros. STOP BEFORE LIVE.
+
 ## V4.5.62 – SMART TABELIS paprastas nuskaitymas – TEST kandidatas
 
 - V4.5.61 LIVE naudotojo ekrane TABELIS_READ_UNCONFIRMED; autorizacija pasiekta, tikslus D1 atmetimo pranešimas nepasiekiamas. Pakeista tik tabelio nuskaitymo dalis, ne darbai, grafikai ar dizainas.

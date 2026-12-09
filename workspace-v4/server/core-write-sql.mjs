@@ -34,7 +34,7 @@ export function buildWriteBatch(plan,context,accessSQL){
  if(assignment){
   for(const id of [r.assignedPersonId,...(transfer?[]:[r.managerId])].filter(Boolean)){
    const p=state.people.find(x=>x.id===id);if(!p)throw Error("CORE_PLAN_PERSON_MISSING");
-   if(newPerson&&id===newPerson.id){guard.push("NOT EXISTS(SELECT 1 FROM sa_people WHERE id=? OR organization_id=? AND (json_extract(data_json,'$.normalizedName')=? OR lower(trim(json_extract(data_json,'$.name')))=lower(?) OR (?<>'' AND json_extract(data_json,'$.phone')=?)))");args.push(id,org,newPerson.data.normalizedName,newPerson.data.name,newPerson.data.phone,newPerson.data.phone);continue;}
+   if(newPerson&&id===newPerson.id){guard.push("NOT EXISTS(SELECT 1 FROM sa_people WHERE id=? OR organization_id=? AND (json_extract(data_json,'$.normalizedName')=? OR lower(trim(json_extract(data_json,'$.name')))=lower(?) OR (?<>'' AND replace(replace(replace(replace(replace(replace(coalesce(json_extract(data_json,'$.phone'),''),'+',''),' ',''),'-',''),'(',''),')',''),'.','')=?) OR (?<>'' AND lower(trim(json_extract(data_json,'$.contactEmail')))=?)))");const phone=newPerson.data.phone.replace(/\D/g,""),email=newPerson.data.contactEmail.toLowerCase();args.push(id,org,newPerson.data.normalizedName,newPerson.data.name,phone,phone,email,email);continue;}
    guard.push("EXISTS(SELECT 1 FROM sa_people WHERE organization_id=? AND id=? AND updated_at=? AND deleted_at IS NULL"+(transfer?" AND status=\x27aktyvus\x27 AND json_extract(data_json,\x27$.role\x27)=\x27darbuotojas\x27":"")+")");args.push(org,p.id,p.updatedAt);
   }
  }
