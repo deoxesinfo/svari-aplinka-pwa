@@ -7,14 +7,19 @@ function actor(ctx,accessSQL){
  if(!mediaId(ctx.org)||!mediaId(ctx.userId)||!hash(ctx.sessionHash)||!["admin","worker","manager"].includes(ctx.role)||typeof accessSQL!=="string"||!accessSQL)throw Error("MEDIA_ACCESS_INVALID");
  return {sql:"SELECT x.userId,x.organizationId FROM ("+accessSQL+") x WHERE x.userId=? AND x.organizationId=? AND x.role=?",args:[ctx.sessionHash,ctx.userId,ctx.org,ctx.role]};
 }
+// Read-only gallery access uses current permissions and active personnel; admin trash remains separate.
+function photoActor(ctx,accessSQL){
+ const a=actor(ctx,accessSQL);
+ if(ctx.role==="admin")return a;
+ return {sql:"SELECT x.userId,x.organizationId FROM ("+accessSQL+") x JOIN sa_person_accounts pa ON pa.organization_id=x.organizationId AND pa.user_id=x.userId JOIN sa_people p ON p.organization_id=pa.organization_id AND p.id=pa.person_id WHERE x.userId=? AND x.organizationId=? AND x.role=? AND json_extract(x.permissions_json,'$.photos') IN('view','edit') AND p.deleted_at IS NULL AND p.status IN('aktyvus','atostogos') AND json_extract(p.data_json,'$.role')=CASE x.role WHEN 'worker' THEN 'darbuotojas' ELSE 'vadybininkas' END",args:a.args};
+}
 const join=" JOIN sa_v4_media_uploads i ON i.id=m.id AND i.organization_id=m.organization_id AND i.address_id=m.address_id AND i.job_id=m.job_id AND i.user_id=m.uploaded_by AND i.state='committed' AND i.mime_type=m.mime_type AND i.byte_size=m.byte_size ";
 export function mediaReadQuery(ctx,id,accessSQL){
  if(ctx.trashView===true&&ctx.role!=="admin")throw Error("MEDIA_ACCESS_DENIED");
- const a=actor(ctx,accessSQL),keys=mediaObjectKeys(ctx.mediaMode,ctx.org,id);
- const t=ctx.role==="admin"?null:targetQuery(ctx,accessSQL,"read");
+ const a=photoActor(ctx,accessSQL),keys=mediaObjectKeys(ctx.mediaMode,ctx.org,id);
  if(!mediaId(ctx.jobId)||!mediaId(ctx.addressId))throw Error("MEDIA_ID_INVALID");
- const sql="SELECT m.id,m.organization_id,m.address_id,m.job_id,m.uploaded_by,m.object_key,m.thumbnail_key,i.mime_type,i.thumb_mime_type,i.byte_size,i.thumb_byte_size,i.width,i.height,i.thumb_width,i.thumb_height,i.sha256,i.thumb_sha256 FROM sa_photo_metadata m"+join+" WHERE m.organization_id=? AND m.id=? AND m.address_id=? AND m.job_id=? AND m.object_key=? AND m.thumbnail_key=? AND m.trashed_at IS "+(ctx.trashView===true?"NOT NULL":"NULL")+" AND m.purged_at IS NULL AND EXISTS("+a.sql+")"+(t?" AND EXISTS("+t.sql+")":"")+" LIMIT 1";
- return {sql,args:[ctx.org,id,ctx.addressId,ctx.jobId,keys.full,keys.thumb,...a.args,...(t?t.args:[])]};
+ const sql="SELECT m.id,m.organization_id,m.address_id,m.job_id,m.uploaded_by,m.object_key,m.thumbnail_key,i.mime_type,i.thumb_mime_type,i.byte_size,i.thumb_byte_size,i.width,i.height,i.thumb_width,i.thumb_height,i.sha256,i.thumb_sha256 FROM sa_photo_metadata m"+join+" WHERE m.organization_id=? AND m.id=? AND m.address_id=? AND m.job_id=? AND m.object_key=? AND m.thumbnail_key=? AND m.trashed_at IS "+(ctx.trashView===true?"NOT NULL":"NULL")+" AND m.purged_at IS NULL AND EXISTS("+a.sql+") LIMIT 1";
+ return {sql,args:[ctx.org,id,ctx.addressId,ctx.jobId,keys.full,keys.thumb,...a.args]};
 }
 export function mediaSummaryQuery(ctx,accessSQL){
  if(ctx.role!=="admin")throw Error("MEDIA_ACCESS_DENIED");
@@ -59,7 +64,7 @@ export function mediaCountsQuery(ctx,accessSQL,cursor=null){
 
 import {galleryOptions} from "../src/lib/gallery-page-contract.mjs";
 export function galleryPageQueries(ctx,accessSQL,input,now=Date.now()){
- if(ctx.role!=="admin")throw Error("MEDIA_ACCESS_DENIED");const x=galleryOptions(input),a=actor(ctx,accessSQL),p=mediaPrefix(ctx.mediaMode);
+ const x=galleryOptions(input);if(ctx.role!=="admin"&&x.trash)throw Error("MEDIA_ACCESS_DENIED");const a=photoActor(ctx,accessSQL),p=mediaPrefix(ctx.mediaMode);
  const args=[...a.args,p,p];let where=" FROM ("+a.sql+") a JOIN sa_photo_metadata m ON m.organization_id=a.organizationId"+join+" WHERE m.object_key=?||m.organization_id||'/'||m.id||'/full' AND m.thumbnail_key=?||m.organization_id||'/'||m.id||'/thumb' AND "+(x.trash?"m.trashed_at IS NOT NULL AND (m.purged_at IS NULL OR m.purged_at='"+PURGE_PENDING+"')":"m.trashed_at IS NULL AND m.purged_at IS NULL");
  if(x.addressId){where+=" AND m.address_id=?";args.push(x.addressId);}if(x.planOnly)where+=" AND EXISTS(SELECT 1 FROM sa_addresses d JOIN json_each(d.data_json,'$.planPhotoIds') j WHERE d.organization_id=m.organization_id AND d.id=m.address_id AND d.deleted_at IS NULL AND j.value=m.id)";if(x.tag){where+=" AND i.tag=?";args.push(x.tag);}if(x.from){where+=" AND substr(m.created_at,1,10)>=?";args.push(x.from);}if(x.to){where+=" AND substr(m.created_at,1,10)<=?";args.push(x.to);}if(x.age){where+=" AND m.trashed_at<=?";args.push(new Date(now-x.age*86400000).toISOString());}
  const fields="m.id,m.address_id AS addressId,m.job_id AS jobId,i.tag,i.mime_type AS mimeType,i.thumb_mime_type AS thumbMimeType,i.byte_size AS byteSize,i.thumb_byte_size AS thumbByteSize,i.width,i.height,m.created_at AS createdAt,m.trashed_at AS trashedAt,CASE WHEN m.purged_at='"+PURGE_PENDING+"' THEN 1 ELSE 0 END AS purgePending";

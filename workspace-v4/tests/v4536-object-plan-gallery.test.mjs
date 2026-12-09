@@ -36,6 +36,6 @@ test("address has a separate upload card and one photo gallery with scope-aware 
  const route=read("../src/routes/address-detail-candidate.tsx"),plan=read("../src/components/app/ObjectPlanGallery.tsx"),gallery=read("../src/components/app/PagedPhotoGallery.tsx"),css=read("../src/styles.css");
  assert.match(route,/ObjectPlanGallery addressId=\{a.id\}/);assert.match(route,/PagedPhotoGallery addressId=\{a.id\}/);assert.doesNotMatch(route,/AddressPhotoHistory|AddressPlanPreview/);
  assert.match(plan,/type="file" accept="image\/\*" multiple/);assert.match(plan,/processImage\(file\)/);assert.match(plan,/PhotoViewer/);
- assert.match(gallery,/const bulk=!trash;/);assert.match(gallery,/const opts=\{trash,addressId,age,tag,from,to,page,size\}/);assert.match(gallery,/collectActivePhotoIds\(page=>getPage\(\{\.\.\.opts,page,size:100\}/);assert.match(gallery,/action:"trash",confirmed:true/);
+ assert.match(gallery,/const bulk=!trash&&canManage;/);assert.match(gallery,/const opts=\{trash,addressId,age,tag,from,to,page,size\}/);assert.match(gallery,/collectActivePhotoIds\(page=>getPage\(\{\.\.\.opts,page,size:100\}/);assert.match(gallery,/action:"trash",confirmed:true/);
  assert.doesNotMatch(gallery,/Priskirti objekto planui|Nuotraukų istorija/);assert.match(css,/\.sa-object-photo-dates\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
 });

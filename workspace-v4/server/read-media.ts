@@ -134,7 +134,7 @@ import {galleryPageQueries} from "./media-read-sql.mjs";
 export async function listGalleryPage(ctx:any){
  if(ctx.request.method!=="GET")return fail(405,"METHOD_NOT_ALLOWED");
  let opts;try{opts=readGalleryOptions(new URL(ctx.request.url).searchParams)}catch{return fail(400,"MEDIA_QUERY_INVALID")}
- try{const a=await authorized(ctx,true);if(a instanceof Response)return a;
+ try{const a=await authorized(ctx,opts.trash);if(a instanceof Response)return a;
  const q=galleryPageQueries(a.scope,CURRENT_ACCESS_SQL,opts);
  const [count,page]=await a.media.db.batch([q.count,q.page].map(s=>a.media.db.prepare(s.sql).bind(...s.args)));
  const total=count?.results?.[0]?.total;

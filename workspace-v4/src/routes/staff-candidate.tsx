@@ -6,6 +6,7 @@ import {collectPages} from "@/lib/core-client-contract.mjs";
 import {Button} from "@/components/ui/button";
 import {WorkerCompletion} from "@/components/app/WorkerCompletion";
 import {JobPhotoGallery} from "@/components/app/JobPhotoGallery";
+import {PagedPhotoGallery} from "@/components/app/PagedPhotoGallery";
 import {usePendingPhotos} from "@/lib/photo-pending";
 import {pendingPhotos,updateHeld,holdUpdate} from "@/lib/pwa-update-contract.mjs";
 import {PageHeader,EmptyState,ServiceTypePill} from "@/components/app/ui-bits";
@@ -34,6 +35,7 @@ export function StaffRoute(){
  const path=useRouterState({select:r=>r.location.pathname});
  const plan=staffReadPlan(session,path);
  if(!plan)return <><PageHeader title="Prieiga"/><EmptyState title="Ši funkcija dar neprieinama" text="Rodomos tik patvirtintos, jums leidžiamos funkcijos."/><Link to="/paskyra" className="text-primary underline">Mano paskyra</Link></>;
+ if(plan.module==="photos")return <><PageHeader title="Nuotraukos"/><PagedPhotoGallery/></>;
  return <StaffReader key={session.user.id+":"+session.organization.id+":"+path} plan={plan}/>;
 }
 function StaffReader({plan}:{plan:any}){
