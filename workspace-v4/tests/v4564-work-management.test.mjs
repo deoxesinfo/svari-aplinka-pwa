@@ -16,3 +16,6 @@ const archived={...job,tabelisPlan:captureTabelis(job,address,now),archivedAt:no
 const source={jobs:[archived],people:[person],addresses:[address],schedules:[]};
 test("archive history independent of active totals",()=>{const r=makeTabelis(source,"2026-12",today,"laiptine");assert.equal(r.stats.planned,0);assert.equal(r.rows.length,0);assert.equal(r.history.length,1);assert.equal(r.history[0].actorId,"admin");});
 test("legacy report behavior remains versioned",()=>assert.equal(makeTabelis(source,"2026-12",today,"laiptine",{reportVersion:2}).history.length,0));
+
+import {captureCompletion} from "../src/lib/tabelis-snapshot.mjs";
+test("partial completion records selected subset and remaining quantity without double-counting",()=>{const j={...job,entranceNumbers:[2,5]},plan=captureTabelis(j,address,now),done=captureCompletion({...j,tabelisPlan:plan},address,now,[5]);assert.equal(done.stairs,1);assert.equal(done.partialEntrances,true);assert.throws(()=>captureCompletion({...j,tabelisPlan:plan},address,now,[3]));const r=makeTabelis({...source,jobs:[{...j,status:"atlikta",completedAt:now,tabelisPlan:plan,tabelisCompletion:done}]},"2026-12",today,"laiptine");assert.equal(r.stats.planned,2);assert.equal(r.stats.done,1);assert.equal(r.stats.missed,1);assert.equal(r.stats.percent,50);});

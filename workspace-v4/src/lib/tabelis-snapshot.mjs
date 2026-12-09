@@ -12,4 +12,13 @@ export function captureTabelis(job,address,at,plan=null){
  const numbers=usePlan?plan.entranceNumbers:job.entranceNumbers,selected=validEntranceSelection(numbers)?[...numbers]:null;
  return {version:1,addressId:job.addressId,addressName:usePlan?plan.addressName:[address?.street,address?.city].filter(Boolean).join(", "),type:job.type,personId:job.assignedPersonId??null,personName:job.worker||"",stairs:job.type==="teritorija"?null:usePlan?plan.stairs:selected?selected.length:quantityOf(address,"laiptine"),...(job.type!=="teritorija"&&selected?{entranceNumbers:selected}:{}),territory:job.type==="laiptine"?null:1,capturedAt:at};
 }
+// A closed partial job records only the verified subset, never a new address count.
+export function captureCompletion(job,address,at,selection){
+ const fact=captureTabelis(job,address,at,job.tabelisPlan);
+ if(selection===undefined)return fact;
+ const planned=job.tabelisPlan?.entranceNumbers??job.entranceNumbers;
+ if(job.type!=="laiptine"||!fact||!validEntranceSelection(planned)||!validEntranceSelection(selection)||selection.some(n=>!planned.includes(n)))throw Error("JOB_COMPLETED_ENTRANCES_INVALID");
+ const done=[...selection].sort((a,b)=>a-b);
+ return {...fact,stairs:done.length,entranceNumbers:done,partialEntrances:done.length<planned.length};
+}
 export function hasWorkEvidence(job){return job.status==="atlikta"||!!job.completedAt||(job.history??[]).some(h=>["completed","missed","cancelled","undoMissed","reopened"].includes(h.workAction));}

@@ -38,6 +38,7 @@ export function JobRow({ job, showDate, inspectionDate,calendarOutcome,calendarT
   const undoable=!!inspectionDate&&!!undoTarget(job,inspectionDate,today)&&(calendarOutcome==="done"||calendarOutcome==="missed");
   const transferAllowed=(calendarOutcome==="pending"||overdueCard)&&job.status==="laukia"&&!job.archivedAt&&!job.deletedAt;
   async function markOutcome(missed:boolean){if(outcomeBusy||!actionable)return;
+   if(!missed&&job.type==="laiptine"&&job.entranceNumbers?.length){setDetailsOpen(true);return;}
    if(inspectionDate!==today&&!await ask({title:missed?"Perkelti vėluojantį darbą dar viena diena?":"Užbaigti vėluojantį darbą šiandien?",text:missed?"Bus fiksuojamas šiandienos sprendimas dėl pasirinktos dienos.":"Faktinė atlikimo data bus šiandiena.",confirmLabel:missed?"Neatlikta":"Atlikta"}))return;
    try{await mutateJobOutcome(job,missed?{action:"missed",id:job.id,expectedUpdatedAt:job.updatedAt,day:inspectionDate}:{action:"status",id:job.id,expectedUpdatedAt:job.updatedAt,status:"atlikta"});toast.success(missed?"Darbas perkeltas į kitą dieną":"Darbas užbaigtas");}catch{toast.error("Darbo būsena nepatvirtinta. Patikrinkite duomenis.");}}
   async function undoOutcome(){if(outcomeBusy||!undoable)return;try{await mutateJobOutcome(job,{action:"undoOutcome",id:job.id,expectedUpdatedAt:job.updatedAt,day:inspectionDate});toast.success("Darbo būsena grąžinta");}catch{toast.error("Grąžinimas nepatvirtintas.");}}

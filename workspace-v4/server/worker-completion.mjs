@@ -1,12 +1,12 @@
 import {workDay} from "../src/lib/job-day-outcomes.mjs";
-import {captureTabelis} from "../src/lib/tabelis-snapshot.mjs";
+import {captureCompletion} from "../src/lib/tabelis-snapshot.mjs";
 import {targetQuery} from "./media-write-sql.mjs";
 import {completionEvidence} from "./photo-gps-contract.mjs";
 import {mediaId} from "./media-environment.mjs";
 const photoJoin=" FROM sa_photo_metadata m JOIN sa_v4_media_uploads i ON i.id=m.id AND i.organization_id=m.organization_id AND i.job_id=m.job_id AND i.address_id=m.address_id AND i.user_id=m.uploaded_by AND i.state='committed' WHERE m.organization_id=? AND m.job_id=? AND m.address_id=? AND m.uploaded_by=? AND m.trashed_at IS NULL AND m.purged_at IS NULL";
 const photoArgs=s=>[s.org,s.jobId,s.addressId,s.userId];
 export function completionCommand(c){
- if(!c||typeof c!=="object"||Array.isArray(c)||Object.keys(c).sort().join(",")!=="addressId,expectedUpdatedAt,jobId,position"||!mediaId(c.jobId)||!mediaId(c.addressId)||typeof c.expectedUpdatedAt!=="string"||!Number.isFinite(Date.parse(c.expectedUpdatedAt)))throw Error("COMPLETE_INVALID");
+ if(!c||typeof c!=="object"||Array.isArray(c)||!["addressId,expectedUpdatedAt,jobId,position","addressId,completedEntranceNumbers,expectedUpdatedAt,jobId,position"].includes(Object.keys(c).sort().join(","))||!mediaId(c.jobId)||!mediaId(c.addressId)||typeof c.expectedUpdatedAt!=="string"||!Number.isFinite(Date.parse(c.expectedUpdatedAt)))throw Error("COMPLETE_INVALID");
  const p=c.position;if(p!==null&&(!p||typeof p!=="object"||Object.keys(p).sort().join(",")!=="accuracy,latitude,longitude"||![p.accuracy,p.latitude,p.longitude].every(Number.isFinite)||p.accuracy<=0||Math.abs(p.latitude)>90||Math.abs(p.longitude)>180))throw Error("COMPLETE_INVALID");return c;
 }
 export function completionPhotos(s){return {sql:"SELECT m.id,m.job_id AS jobId,m.address_id AS addressId,m.uploaded_by AS uploadedBy,m.trashed_at AS trashedAt,m.purged_at AS purgedAt,i.state,i.address_revision AS addressRevision,i.job_revision AS jobRevision,json_extract(i.proof_json,'$.mode') AS proofMode"+photoJoin+" ORDER BY m.id LIMIT 16",args:photoArgs(s)}}
@@ -17,7 +17,7 @@ export function completionPlan(s,c,t,photos,now){
  if(!Array.isArray(job.history)||job.history.length>=2000)throw Error("COMPLETE_HISTORY_LIMIT");
  const proof=completionEvidence({actor:{role:s.role,userId:s.userId},job,address,position:c.position,photos,now});
  const stamp=new Date(Math.max(Date.parse(now),Date.parse(t.job_revision)+1)).toISOString();
- return {proof,stamp,addressRevision:t.address_revision,jobRevision:t.job_revision,tabelis:captureTabelis(job,address,stamp,job.tabelisPlan)};
+ return {proof,stamp,addressRevision:t.address_revision,jobRevision:t.job_revision,tabelis:captureCompletion(job,address,stamp,c.completedEntranceNumbers)};
 }
 export function completionBatch(s,p,event,accessSQL){
  if(s.role!=="worker"||!mediaId(event)||!["none","gps_live"].includes(p.proof?.mode))throw Error("COMPLETE_INVALID");
@@ -28,7 +28,7 @@ export function completionBatch(s,p,event,accessSQL){
  const ga=[event,s.org,s.userId,s.jobId];
  return [
  {kind:"audit",sql:"INSERT INTO sa_activity_log(id,organization_id,actor_id,action,subject_type,subject_id,details_json) SELECT ?,?,?,'job.worker_complete','job',?,? WHERE EXISTS(SELECT 1 FROM ("+t.sql+") target WHERE target.job_revision=? AND target.address_revision=? AND target.job_status='laukia' AND json_type(target.job_json,'$.history')='array' AND json_array_length(target.job_json,'$.history')<2000) AND "+photo+" AND "+pending,args:[...ga,JSON.stringify({proof:p.proof}),...t.args,p.jobRevision,p.addressRevision,...photoArgs(s),...(p.proof.mode==="gps_live"?[p.addressRevision,p.jobRevision]:[]),s.org,s.jobId,s.org,s.jobId]},
- {kind:"write",sql:"UPDATE sa_jobs SET status='atlikta',updated_at=?,data_json=json_set(data_json,'$.completedAt',?,'$.inspection',NULL,'$.tabelisCompletion',CASE WHEN ? IS NULL THEN NULL ELSE json_set(json(?),'$.personId',(SELECT person_id FROM sa_job_account_assignments a WHERE a.organization_id=sa_jobs.organization_id AND a.job_id=sa_jobs.id)) END,'$.history',json_insert(json_extract(data_json,'$.history'),'$[#]',json_object('at',?,'text','Darbuotojas užbaigė darbą','workAction','completed','personId',(SELECT person_id FROM sa_job_account_assignments a WHERE a.organization_id=sa_jobs.organization_id AND a.job_id=sa_jobs.id),'personName',json_extract(data_json,'$.worker'),'workDay',?,'tabelis',CASE WHEN ? IS NULL THEN NULL ELSE json_set(json(?),'$.personId',(SELECT person_id FROM sa_job_account_assignments a WHERE a.organization_id=sa_jobs.organization_id AND a.job_id=sa_jobs.id)) END))) WHERE organization_id=? AND id=? AND updated_at=? AND status='laukia' AND "+gate,args:[p.stamp,p.stamp,p.tabelis?JSON.stringify(p.tabelis):null,JSON.stringify(p.tabelis??null),p.stamp,workDay(p.stamp),p.tabelis?JSON.stringify(p.tabelis):null,JSON.stringify(p.tabelis??null),s.org,s.jobId,p.jobRevision,...ga]},
+ {kind:"write",sql:"UPDATE sa_jobs SET status='atlikta',updated_at=?,data_json=json_set(data_json,'$.completedAt',?,'$.inspection',NULL,'$.tabelisCompletion',CASE WHEN ? IS NULL THEN NULL ELSE json_set(json(?),'$.personId',(SELECT person_id FROM sa_job_account_assignments a WHERE a.organization_id=sa_jobs.organization_id AND a.job_id=sa_jobs.id)) END,'$.history',json_insert(json_extract(data_json,'$.history'),'$[#]',json_object('at',?,'text','Darbuotojas užbaigė darbą','workAction','completed','actorId',(SELECT actor_id FROM sa_activity_log WHERE id=? AND organization_id=sa_jobs.organization_id),'personId',(SELECT person_id FROM sa_job_account_assignments a WHERE a.organization_id=sa_jobs.organization_id AND a.job_id=sa_jobs.id),'personName',json_extract(data_json,'$.worker'),'workDay',?,'tabelis',CASE WHEN ? IS NULL THEN NULL ELSE json_set(json(?),'$.personId',(SELECT person_id FROM sa_job_account_assignments a WHERE a.organization_id=sa_jobs.organization_id AND a.job_id=sa_jobs.id)) END))) WHERE organization_id=? AND id=? AND updated_at=? AND status='laukia' AND "+gate,args:[p.stamp,p.stamp,p.tabelis?JSON.stringify(p.tabelis):null,JSON.stringify(p.tabelis??null),p.stamp,event,workDay(p.stamp),p.tabelis?JSON.stringify(p.tabelis):null,JSON.stringify(p.tabelis??null),s.org,s.jobId,p.jobRevision,...ga]},
  {kind:"readback",sql:"SELECT id,status,updated_at AS updatedAt,json_extract(data_json,'$.completedAt') AS completedAt FROM sa_jobs WHERE organization_id=? AND id=? AND updated_at=? AND "+gate,args:[s.org,s.jobId,p.stamp,...ga]}
  ];
 }

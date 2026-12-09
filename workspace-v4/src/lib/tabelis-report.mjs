@@ -71,14 +71,18 @@ export function makeTabelis(source,month,today,service,filters={}){
   const actualQty=service==="teritorija"?1:unit(completion,service);
   const samePerson=personKey(original.id,original.name)===personKey(actual.id,actual.name);
   const completedOnPlan=completed===j.date;
+  const partial=modern&&service==="laiptine"&&!!completed&&completion?.partialEntrances===true&&known(planQty)&&known(actualQty)&&actualQty<planQty;
+  const remaining=partial?planQty-actualQty:0;
   const substituted=!legacy&&!samePerson&&!!original.id&&!!actual.id;
   const originName=original.name||people.get(original.id)?.name||"",actualName=actual.name||people.get(actual.id)?.name||"";
   if(!legacy&&!modern)for(const h of history){if(!h.workAction||!h.at||!Number.isFinite(Date.parse(h.at)))continue;const d=h.workDay??workDay(h.at);if(!inMonth(d)&&!inMonth(j.date)&&!inMonth(completed))continue;historyRows.push({id:j.id,at:h.at,day:d,action:h.workAction,personId:h.personId??actual.id,personName:h.personName||actualName,fromPersonId:h.fromPersonId??null,fromPersonName:h.fromPersonName||"",address:plan?.addressName||addresses.get(j.addressId)?.name||"",addressId:j.addressId});}
+  if(partial&&completed<=j.date)add(j,j.date,"missed",plan,original,remaining,{planned:true,planQty:remaining,partial:true});
+  const creditedPlan=partial&&completed<=j.date?actualQty:planQty;
   if(completedOnPlan&&samePerson){
-   add(j,j.date,"done",completion||plan,actual,actualQty,{planned:true,planQty:known(planQty)?planQty:null,legacy:!completion,verifyPlan:service==="laiptine"&&!known(planQty)&&j.date<=today,verifyCompletion:service==="laiptine"&&!known(actualQty),linkTarget:!actual.id?"completion":null});
+   add(j,j.date,"done",completion||plan,actual,actualQty,{planned:true,planQty:known(creditedPlan)?creditedPlan:null,legacy:!completion,verifyPlan:service==="laiptine"&&!known(planQty)&&j.date<=today,verifyCompletion:service==="laiptine"&&!known(actualQty),linkTarget:!actual.id?"completion":null});
   }else{
    const status=completed&&completed<=j.date?"covered":j.date<today||misses.some(h=>h.workDay===j.date)||cancelled?"missed":substituted&&!completed?"transferred":"pending";
-   add(j,j.date,status,plan,original,planQty,{planned:true,planQty:known(planQty)?planQty:null,legacy:!plan&&!projectedPlan,projected:projectedPlan,verifyPlan:service==="laiptine"&&!known(planQty)&&j.date<=today,early:!!completed&&completed<j.date,substitute:substituted?actualName:null,linkTarget:!original.id?"plan":null});
+   add(j,j.date,status,plan,original,creditedPlan,{planned:true,planQty:known(creditedPlan)?creditedPlan:null,legacy:!plan&&!projectedPlan,projected:projectedPlan,verifyPlan:service==="laiptine"&&!known(planQty)&&j.date<=today,early:!!completed&&completed<j.date,substitute:substituted?actualName:null,linkTarget:!original.id?"plan":null});
    if(!legacy&&!samePerson&&!completed&&!archived&&!cancelled)add(j,j.date<today?today:j.date,"pending",plan,actual,planQty,{planned:false,substitution:substituted,substituteFor:substituted?originName:null,linkTarget:!actual.id?"assignment":null,carryover:j.date<today});
    if(completed)add(j,completed,"done",completion||plan,actual,actualQty,{planned:false,legacy:!completion,substitution:!samePerson,substituteFor:substituted?originName:null,linkTarget:!actual.id?"completion":null,verifyCompletion:service==="laiptine"&&!known(actualQty)});
   }
