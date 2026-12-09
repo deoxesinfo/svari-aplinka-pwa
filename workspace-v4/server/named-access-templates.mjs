@@ -24,7 +24,7 @@ export async function namedTemplatesReady(db){
  return row?.name==="sa_named_access_templates";
 }
 export async function listNamedTemplates(db,org,auth,args){
- const rows=await db.prepare("SELECT id,name,role,permissions_json,revision,updated_at FROM sa_named_access_templates WHERE organization_id=? AND "+auth+" ORDER BY name_key LIMIT "+(NAMED_TEMPLATE_LIMIT+1)).bind(org,...args).all();
+ const rows=await db.prepare("SELECT id,name,role,permissions_json,route_permissions_json,revision,updated_at FROM sa_named_access_templates WHERE organization_id=? AND "+auth+" ORDER BY name_key LIMIT "+(NAMED_TEMPLATE_LIMIT+1)).bind(org,...args).all();
  if(rows.success!==true||!Array.isArray(rows.results)||rows.results.length>NAMED_TEMPLATE_LIMIT)throw Error("NAMED_TEMPLATE_LIST_UNCONFIRMED");
  return rows.results.map(readNamedTemplate);
 }
@@ -37,13 +37,13 @@ export async function writeNamedTemplate(db,cmd,org,actor,auth,args,ids,now){
   if(remaining)throw Error("NAMED_TEMPLATE_UNCONFIRMED");
   return {deletedId:p.id};
  }
- const id=p.id??ids.id,rev=ids.revision,rights=JSON.stringify(p.permissions);
+ const id=p.id??ids.id,rev=ids.revision,rights=JSON.stringify(p.permissions),routeRights=JSON.stringify(p.routePermissions);
  if(!uuid(id)||!uuid(rev))throw Error("NAMED_TEMPLATE_INVALID");
  const out=p.id===null?
-  await db.prepare("INSERT INTO sa_named_access_templates(organization_id,id,name,name_key,role,permissions_json,revision,updated_at,updated_by) SELECT ?,?,?,?,?,?,?,?,? WHERE "+auth+" AND (SELECT count(*) FROM sa_named_access_templates WHERE organization_id=?)<? ON CONFLICT DO NOTHING").bind(org,id,p.name,p.nameKey,p.role,rights,rev,now,actor,...args,org,NAMED_TEMPLATE_LIMIT).run():
-  await db.prepare("UPDATE sa_named_access_templates SET name=?,name_key=?,role=?,permissions_json=?,revision=?,updated_at=?,updated_by=? WHERE organization_id=? AND id=? AND revision=? AND "+auth+" AND NOT EXISTS(SELECT 1 FROM sa_named_access_templates WHERE organization_id=? AND name_key=? AND id<>?)").bind(p.name,p.nameKey,p.role,rights,rev,now,actor,org,id,p.revision,...args,org,p.nameKey,id).run();
+  await db.prepare("INSERT INTO sa_named_access_templates(organization_id,id,name,name_key,role,permissions_json,route_permissions_json,revision,updated_at,updated_by) SELECT ?,?,?,?,?,?,?,?,?,? WHERE "+auth+" AND (SELECT count(*) FROM sa_named_access_templates WHERE organization_id=?)<? ON CONFLICT DO NOTHING").bind(org,id,p.name,p.nameKey,p.role,rights,routeRights,rev,now,actor,...args,org,NAMED_TEMPLATE_LIMIT).run():
+  await db.prepare("UPDATE sa_named_access_templates SET name=?,name_key=?,role=?,permissions_json=?,route_permissions_json=?,revision=?,updated_at=?,updated_by=? WHERE organization_id=? AND id=? AND revision=? AND "+auth+" AND NOT EXISTS(SELECT 1 FROM sa_named_access_templates WHERE organization_id=? AND name_key=? AND id<>?)").bind(p.name,p.nameKey,p.role,rights,routeRights,rev,now,actor,org,id,p.revision,...args,org,p.nameKey,id).run();
  if(out.success!==true||out.meta?.changes!==1)return {conflict:true};
- const row=await db.prepare("SELECT id,name,role,permissions_json,revision,updated_at FROM sa_named_access_templates WHERE organization_id=? AND id=? AND revision=? AND "+auth).bind(org,id,rev,...args).first();
- if(!row||row.permissions_json!==rights||row.name!==p.name||row.role!==p.role)throw Error("NAMED_TEMPLATE_UNCONFIRMED");
+ const row=await db.prepare("SELECT id,name,role,permissions_json,route_permissions_json,revision,updated_at FROM sa_named_access_templates WHERE organization_id=? AND id=? AND revision=? AND "+auth).bind(org,id,rev,...args).first();
+ if(!row||row.permissions_json!==rights||row.route_permissions_json!==routeRights||row.name!==p.name||row.role!==p.role)throw Error("NAMED_TEMPLATE_UNCONFIRMED");
  return {namedTemplate:readNamedTemplate(row)};
 }
