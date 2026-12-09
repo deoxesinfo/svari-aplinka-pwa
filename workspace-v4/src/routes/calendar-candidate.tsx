@@ -9,6 +9,7 @@ import { JobFormDialog } from "@/components/app/forms";
 import { JobRow } from "@/components/app/JobRow";
 import { EmployeeSchedulePrint } from "@/components/app/EmployeeSchedulePrint";
 import { PageHeader, Pill, ServiceTypePill, SERVICE_COLORS } from "@/components/app/ui-bits";
+import {CalendarModeSwitch} from "@/components/app/SharedRecordPresentation";
 import { addDays,diffDays,fmtLong,fmtMonth,fmtShort,parseISO,startOfWeek } from "@/lib/dates";
 import { sortJobs } from "@/lib/scheduling";
 import {CompactSettingsCard} from "@/components/app/CompactSettingsCard";
@@ -105,8 +106,7 @@ function CalendarView(){
      </div>}
    </CompactSettingsCard>
    <section className="card-surface min-w-0 space-y-3 p-3 sm:p-4" aria-label="Kalendoriaus valdymas">
-     <div className="grid grid-cols-3 gap-1 rounded-xl bg-muted p-1">{(["diena","savaite","menuo"] as CalendarMode[]).map(m=><button key={m} type="button" onClick={()=>setMode(m)} aria-pressed={mode===m}
-       className={"min-h-10 rounded-lg px-1 text-sm font-semibold transition-colors "+(mode===m?"bg-primary text-primary-foreground shadow-sm":"text-muted-foreground hover:bg-card")}>{m==="diena"?"Diena":m==="savaite"?"Savaitė":"Mėnuo"}</button>)}</div>
+     <CalendarModeSwitch mode={mode} onChange={setMode}/>
      <div className="flex min-w-0 items-center gap-2">
        <Button variant="outline" size="icon" className="shrink-0" aria-label="Ankstesnis laikotarpis" onClick={()=>shift(-1)}><ChevronLeft/></Button>
        <div className="min-w-0 flex-1 text-center text-sm font-bold first-letter:uppercase sm:text-base">{periodTitle}</div>
