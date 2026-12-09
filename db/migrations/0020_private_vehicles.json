@@ -1,0 +1,7 @@
+{
+  "version": 2,
+  "migrationId": "0020_private_vehicles",
+  "compatibility": "new-objects-only",
+  "sqlPath": "research/sa-private-vehicles-v1/0020-candidate.sql",
+  "sqlBlobSha": "27b1b5f7f1d1373664f91defae8ea55b019a6cf3"
+}
