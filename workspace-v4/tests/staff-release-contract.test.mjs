@@ -4,7 +4,7 @@ import {staffReleaseEnabled,routeAudience,activationReadiness} from '../src/lib/
 const person={"id":"p1","role":"darbuotojas","status":"aktyvus"},account={"personId":"p1","role":"worker","state":"pending","confirmed":false,"awaitingPassword":true};
 test("staff requires exact preview and explicit string flag",()=>assert.ok((()=>staffReleaseEnabled(true,"true")&&!staffReleaseEnabled(true,undefined)&&!staffReleaseEnabled(true,true)&&!staffReleaseEnabled(false,"true"))()));
 test("administrator keeps original routes",()=>assert.ok((()=>routeAudience({role:"admin"},"/darbai")==="admin")()));
-test("worker and manager never mount admin routes",()=>assert.ok((()=>["worker","manager"].every(role=>routeAudience({role},"/darbai")==="staff"&&routeAudience({role},"/adresai/a")==="staff"))()));
+test("worker and manager never mount admin routes",()=>assert.ok((()=>["worker","manager"].every(role=>routeAudience({role,permissions:{jobs:"view"}},"/darbai")==="staff"&&routeAudience({role,permissions:{addresses:"view"}},"/adresai/a")==="staff"&&routeAudience({role},"/darbai")==="denied"))()));
 test("own account route is separate",()=>assert.ok((()=>["worker","manager","admin"].every(role=>routeAudience({role},"/paskyra")==="account"))()));
 test("unknown role denied",()=>assert.ok((()=>routeAudience({role:"owner"},"/darbai")==="denied")()));
 test("pending linked eligible but never claims delivery",()=>assert.ok((()=>activationReadiness(account,person).eligible&&!activationReadiness(account,person).deliveryEnabled)()));
