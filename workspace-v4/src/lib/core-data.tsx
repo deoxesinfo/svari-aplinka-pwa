@@ -79,7 +79,7 @@ function AdminCoreDataProvider({children}:{children:ReactNode}){
   if(!confirmed||confirmed.updatedAt!==job.updatedAt)throw Error("CORE_CONFLICT");
   const preview=predictJobOutcome(confirmed,command,new Date().toISOString()) as CoreJob;
   const current=epoch.current;
-  if(!fastController.current){fastController.current=new AbortController();fastRelease.current=holdUpdate();fastFailed.current=false;lock.current=true;setBusy(true);setFastBusy(true);}
+  if(!fastController.current){fastController.current=new AbortController();fastRelease.current=holdUpdate();fastFailed.current=false;lock.current=true;setBusy(true);setFastBusy(true);setForegroundBusy(true);}
   const c=fastController.current;fastIds.current.add(job.id);
   setOptimistic(old=>new Map(old).set(job.id,preview));
   const task=fastQueue.current.then(async()=>{
@@ -98,7 +98,7 @@ function AdminCoreDataProvider({children}:{children:ReactNode}){
      try{const updated=await readAll(c.signal);if(current===epoch.current&&!c.signal.aborted){loadedAt.current=Date.now();setData(updated);}}
      catch{if(current===epoch.current&&!c.signal.aborted){setData(null);setError("Darbo būsenos nepatvirtintos. Atnaujinkite duomenis prieš kartodami veiksmus.");}}
     }
-    if(current===epoch.current&&!c.signal.aborted&&fastIds.current.size===0){fastController.current=null;fastRelease.current?.();fastRelease.current=null;lock.current=false;setBusy(false);setFastBusy(false);}
+    if(current===epoch.current&&!c.signal.aborted&&fastIds.current.size===0){fastController.current=null;fastRelease.current?.();fastRelease.current=null;lock.current=false;setBusy(false);setFastBusy(false);setForegroundBusy(false);}
    }
   });
   fastQueue.current=settled.then(()=>{},()=>{});
