@@ -1,0 +1,2 @@
+import test from "node:test";import assert from "node:assert/strict";import {readFileSync} from "node:fs";
+test("self password uses authenticated identity and bounded origin/throttle/old credential guard",()=>{const s=readFileSync(new URL("../server/self-password.ts",import.meta.url),"utf8");for(const term of ["sameOriginPost","CURRENT_ACCESS_SQL","reserveLoginBudget","verifyPassword","hashNewPassword","db.batch","session_token_hash<>?","sessionCookie(session.token)"])assert.ok(s.includes(term));assert.ok(!s.includes("c.userId"));});

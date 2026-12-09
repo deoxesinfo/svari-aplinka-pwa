@@ -68,7 +68,7 @@ function StaffReader({plan}:{plan:any}){
   })();
   return()=>{alive=false;c.abort();loading.current=false;};
  },[plan.kind,plan.module,plan.id,retry]);
- const title=names[plan.module]||"Peržiūra";
+ const title=session.role==="worker"&&plan.module==="jobs"?"Mano darbai":names[plan.module]||"Peržiūra";
  const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Vilnius"}).format(new Date());
  const calendar=plan.module==="calendar";
  const allItems:any[]=Array.isArray(state?.items)?state.items:[];
@@ -90,7 +90,7 @@ function StaffReader({plan}:{plan:any}){
  {plan.kind==="jobs"&&!plan.id&&["view","edit"].includes(session.permissions.jobs)&&<Link className="text-primary text-sm underline mr-3" to="/darbai/$jobId" params={{jobId:item.id}}>{plan.module==="photos"?"Peržiūrėti nuotraukas":plan.module==="inspections"?"Peržiūrėti patikrinimą":"Darbo informacija"}</Link>}
  {plan.kind==="jobs"&&plan.id&&plan.module==="jobs"&&session.role==="manager"&&<ManagerReview key={item.id+":"+item.updatedAt} item={item} refresh={()=>{if(!pendingPhotos())setRetry(x=>x+1);}}/>}
  {plan.module==="inspections"&&<p className="text-sm">{item.inspection==="patikrinta"?"Patikrinta":item.inspection==="taisyti"?"Reikia taisyti":"Neįvertinta"}</p>}
- {plan.kind==="jobs"&&plan.id&&item.addressId&&<JobPhotoGallery jobId={item.id} addressId={item.addressId}/>}
+ {plan.kind==="jobs"&&plan.id&&item.addressId&&["view","edit"].includes(session.permissions.photos)&&<JobPhotoGallery jobId={item.id} addressId={item.addressId}/>}
  {plan.kind==="jobs"&&plan.id&&plan.module==="jobs"&&session.role==="worker"&&session.permissions.jobs==="edit"&&session.permissions.photos==="edit"&&<WorkerCompletion key={item.id+":"+item.updatedAt} item={item} refresh={()=>{if(!pendingPhotos())setRetry(x=>x+1);}}/>}
  {plan.kind==="jobs"&&sessionAllowsAddress(plan,item)&&<Link className="text-primary text-sm underline" to="/adresai/$addressId" params={{addressId:item.addressId}} onClick={e=>{if(pendingPhotos())e.preventDefault();}}>Objekto informacija</Link>}
  </section>)}</div>}</>;
