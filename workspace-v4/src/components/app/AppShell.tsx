@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
 import {staffReadPlan} from "@/lib/staff-scope.mjs";
-import { canView,moduleForPath,useSAAccess,SA_MODULES } from "@/lib/sa-access";
+import { canView,moduleForPath,useSAAccess,SA_MODULES,type SAPermissionMap,type SARole } from "@/lib/sa-access";
 import { cn } from "@/lib/utils";
 import {previewIndicator} from "@/lib/ux-contract.mjs";
 import {SA_RELEASE_VERSION} from "@/lib/release-version";
@@ -44,6 +44,12 @@ export const NAV = [
   { to: "/inventorius/kuras", label: "Kuro apskaita", icon: Fuel },
 ] as const;
 
+// Shared by the real sidebar and the non-impersonating permission preview.
+export function visibleNavForSession(session:{role:SARole;permissions:SAPermissionMap;privateVehicles?:boolean}){
+ const allowed=new Set(SA_MODULES.filter(m=>(session.role==="admin"||m.key==="account"||["view","edit"].includes(session.permissions[m.key]??"none"))&&(session.role==="admin"||m.key==="account"||m.key==="messages"||staffReadPlan(session,m.path))).map(m=>m.path));
+ return NAV.filter(n=>isAdminNav(n.to)?session.role==="admin":allowed.has(n.to)||n.to.startsWith("/inventorius/")&&(session.role==="admin"||session.privateVehicles===true&&["/inventorius/automobiliai","/inventorius/kuras"].includes(n.to)));
+}
+
 function useActive() {
   const path = useRouterState({ select: (r) => r.location.pathname });
   return (to: string) => (to === "/" ? path === "/" : path === to || path.startsWith(to + "/"));
@@ -72,8 +78,7 @@ function NavList({ collapsed, onNavigate, unread }: { collapsed?: boolean; onNav
   const isActive = useActive();
   useSAAccess();
   const {session}=useWorkspace();
-  const allowed=new Set(SA_MODULES.filter(m=>canView(m.key)&&(session.role==="admin"||m.key==="account"||m.key==="messages"||staffReadPlan(session,m.path))).map(m=>m.path));
-  const visible=NAV.filter(n=>isAdminNav(n.to)?session.role==="admin":allowed.has(n.to)||n.to.startsWith("/inventorius/")&&(session.role==="admin"||session.privateVehicles===true&&["/inventorius/automobiliai","/inventorius/kuras"].includes(n.to)));
+  const visible=visibleNavForSession(session);
   const addressesActive=isActive("/adresai")||isActive("/tabelis");
   const [addressesOpen,setAddressesOpen]=useState(addressesActive);
   useEffect(()=>{if(addressesActive)setAddressesOpen(true)},[addressesActive]);
