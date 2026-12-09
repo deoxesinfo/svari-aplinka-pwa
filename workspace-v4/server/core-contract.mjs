@@ -76,7 +76,8 @@ const fields={
     "gpsRadiusMeters",
     "startTime",
     "tabelisPlan",
-    "tabelisCompletion"
+    "tabelisCompletion",
+    "entranceNumbers"
   ],
   "recruitmentLinks": [
     "title",

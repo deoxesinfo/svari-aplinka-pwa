@@ -9,7 +9,7 @@ import {JobPhotoGallery} from "@/components/app/JobPhotoGallery";
 import {PagedPhotoGallery} from "@/components/app/PagedPhotoGallery";
 import {usePendingPhotos} from "@/lib/photo-pending";
 import {pendingPhotos,updateHeld,holdUpdate} from "@/lib/pwa-update-contract.mjs";
-import {PageHeader,EmptyState,ServiceTypePill} from "@/components/app/ui-bits";
+import {PageHeader,EmptyState,ServiceTypePill,AccessCode} from "@/components/app/ui-bits";
 import {ADDRESS_TYPE_LABEL,type AddressType} from "@/lib/types";
 import {fmtDateTime,fmtLong,fmtMonth,addDays,startOfWeek,parseISO} from "@/lib/dates";
 import {shiftCalendarMonth} from "@/lib/employee-calendar";
@@ -89,6 +89,7 @@ function StaffReader({plan}:{plan:any}){
  {item.date&&<p className="text-sm">{item.date}{item.startTime?" · "+item.startTime:""}</p>}
  <p className="text-sm text-muted-foreground">{({laukia:"Laukia",atlikta:"Atlikta",aktyvus:"Aktyvus",atostogos:"Atostogos",naujas:"Naujas"} as Record<string,string>)[item.status]||item.status}</p>
  {item.instructions&&<p className="whitespace-pre-wrap text-sm">{item.instructions}</p>}
+ {Array.isArray(item.assignedEntrances)&&item.assignedEntrances.length>0&&<section className="space-y-2 rounded-lg border p-3 text-sm"><h3 className="font-semibold">Priskirtos laiptinės ({item.assignedEntrances.length})</h3>{item.assignedEntrances.map((r:any)=><div key={r.number} className="border-t pt-2"><strong>{r.number} laiptinė</strong>{r.available?<>{r.code?<AccessCode code={r.code}/>:<p className="text-xs text-muted-foreground">Kodas neįvestas</p>}{r.floorCount&&<p>Aukštai: {r.floorCount}</p>}{r.notes&&<p className="whitespace-pre-wrap">{r.notes}</p>}</>:<p className="text-xs text-muted-foreground">Adreso informacija nepasiekiama.</p>}</div>)}</section>}
  {calendar&&day===today&&item.todayOutcome==="overdue"&&<span className="inline-block rounded-full bg-[#ffead4] px-2 py-1 text-xs font-semibold text-[#9a4108]">Vėluojantis</span>}
  {calendar&&day===today&&session.role==="manager"&&item.canCancelOverdue===true&&<ManagerCancelOverdue key={item.id+":"+item.updatedAt} item={item} refresh={()=>setRetry(x=>x+1)}/>}
  {plan.kind==="people"&&item.phone&&<p className="text-sm">{item.phone}</p>}

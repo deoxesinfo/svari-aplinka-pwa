@@ -1,8 +1,9 @@
 import {captureTabelis,hasWorkEvidence} from "../src/lib/tabelis-snapshot.mjs";
+import {isStairJob,normalizeJobEntrances,sameEntranceSelection} from "../src/lib/job-entrances.mjs";
 import {normalizeEntranceDetails,normalizePlanPhotoIds,normalizeTerritoryInfo,preserveEntranceInfo} from "../src/lib/address-extensions.mjs";
 import {workDay,dayOutcome,canActOnDay,undoTarget} from "../src/lib/job-day-outcomes.mjs";
 // V4.1 address/job commands. Candidate, never accepts tenant or authentication data from the caller.
-const addressesFields=["street","city","type","entrances","entranceDetails","planPhotoIds","status","isPriority","stairwellVisitsPerWeek","territoryVisitsPerWeek","territoryAreaM2","territoryAccessCode","territoryInstructions","territoryToolsLocation","instructions","accessCode","notes","serviceStartedAt","serviceEndedAt","latitude","longitude","gpsLocationConfirmed","gpsReference","gpsProtectionEnabled"],jobFields=["addressId","type","worker","assignedPersonId","managerId","date","priority","instructions","status","notes","gpsRequired","gpsRadiusMeters"];
+const addressesFields=["street","city","type","entrances","entranceDetails","planPhotoIds","status","isPriority","stairwellVisitsPerWeek","territoryVisitsPerWeek","territoryAreaM2","territoryAccessCode","territoryInstructions","territoryToolsLocation","instructions","accessCode","notes","serviceStartedAt","serviceEndedAt","latitude","longitude","gpsLocationConfirmed","gpsReference","gpsProtectionEnabled"],jobFields=["addressId","type","worker","assignedPersonId","managerId","date","priority","instructions","status","notes","gpsRequired","gpsRadiusMeters","entranceNumbers"];
 function obj(v){return v!==null&&typeof v==="object"&&!Array.isArray(v);}
 function day(v){if(typeof v!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;const d=new Date(v+"T00:00:00Z");return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===v;}
 function dateOpt(v){if(v==null||v==="")return undefined;if(!day(v))throw Error("CORE_DATE_INVALID");return v;}
@@ -74,7 +75,12 @@ function jobDraft(input,previous,addresses,people){
  let nextStatus=status;
  if(previous?.status==="atlikta"&&previous.priority!=="auksta"&&priority==="auksta")nextStatus="laukia";
  if(gpsRequired&&nextStatus==="atlikta"&&(!previous||previous.status!=="atlikta"||previous.addressId!==address.id))throw Error("JOB_GPS_PROOF_REQUIRED");
- return {addressId:address.id,type,worker:person?.name||"",assignedPersonId:person?.id,managerId:manager?.id,date,priority,instructions:txt(input.instructions,8000)||address.instructions||"",status:nextStatus,notes:txt(input.notes,8000)};
+ const sameTarget=previous?.addressId===address.id&&previous?.type===type;
+ const oldSelection=sameTarget?previous?.entranceNumbers:undefined;
+ if(isStairJob(type)&&previous?.entranceNumbers!==undefined&&!sameTarget&&input.entranceNumbers===undefined)throw Error("JOB_ENTRANCES_INVALID");
+ const entranceNumbers=isStairJob(type)?normalizeJobEntrances(input.entranceNumbers,address,type,oldSelection):undefined;
+ if(!isStairJob(type)&&input.entranceNumbers!==undefined)throw Error("JOB_ENTRANCES_INVALID");
+ return {addressId:address.id,type,worker:person?.name||"",assignedPersonId:person?.id,managerId:manager?.id,date,priority,instructions:txt(input.instructions,8000)||address.instructions||"",status:nextStatus,notes:txt(input.notes,8000),...(entranceNumbers!==undefined?{entranceNumbers}:{})};
 }
 export function prepareAddress(cmd,addresses,id,now,today){
  assertCommand(cmd,["create","update","archive","restore","delete","restoreDeleted"]);
@@ -120,10 +126,10 @@ export function prepareJob(cmd,state,id,now,author=null){
  let j;
  if(create||cmd.action==="update"){
   const draft=jobDraft(cmd.data,previous,state.addresses,state.people);
-  if(previous&&(previous.tabelisPlan||previous.tabelisCompletion)&&(hasWorkEvidence(previous)||previous.date<workDay(now))&&["addressId","date","type","assignedPersonId"].some(k=>previous[k]!==draft[k]))throw Error("JOB_TABELIS_HISTORY_PROTECTED");
+  if(previous&&(previous.tabelisPlan||previous.tabelisCompletion)&&(hasWorkEvidence(previous)||previous.date<workDay(now))&&(["addressId","date","type","assignedPersonId"].some(k=>previous[k]!==draft[k])||!sameEntranceSelection(previous.entranceNumbers,draft.entranceNumbers)))throw Error("JOB_TABELIS_HISTORY_PROTECTED");
   if(create)j=history({...draft,id,createdAt:now,inspection:null,comments:[],history:[],completedAt:draft.status==="atlikta"?updatedAt:undefined},updatedAt,"Darbas sukurtas");
   else{
-   j={...previous,...draft};
+   j={...previous,...draft};if(draft.entranceNumbers===undefined)delete j.entranceNumbers;
    if(draft.status!==previous.status){
     j.completedAt=draft.status==="atlikta"?updatedAt:undefined;
     if(draft.status==="laukia")j.inspection=null;
@@ -176,7 +182,7 @@ export function prepareJob(cmd,state,id,now,author=null){
   }
  }
  const accountAddress=state.addresses.find(a=>a.id===j.addressId);
- if(create||cmd.action==="update"&&previous&&!hasWorkEvidence(previous)&&previous.date>=workDay(now)&&["addressId","date","type","assignedPersonId"].some(k=>previous[k]!==j[k]))j.tabelisPlan=captureTabelis(j,accountAddress,updatedAt)??undefined;
+ if(create||cmd.action==="update"&&previous&&!hasWorkEvidence(previous)&&previous.date>=workDay(now)&&(["addressId","date","type","assignedPersonId"].some(k=>previous[k]!==j[k])||!sameEntranceSelection(previous.entranceNumbers,j.entranceNumbers)))j.tabelisPlan=captureTabelis(j,accountAddress,updatedAt)??undefined;
  if(j.status==="atlikta"&&(!previous||previous.status!=="atlikta")){
   j.tabelisCompletion=captureTabelis(j,accountAddress,updatedAt,j.tabelisPlan)??undefined;
   if(j.tabelisCompletion&&j.history?.length)j.history=j.history.map((h,i)=>i===j.history.length-1?{...h,workAction:"completed",workDay:workDay(updatedAt),personId:j.assignedPersonId??null,personName:j.worker,originalDate:j.date,tabelis:j.tabelisCompletion}:h);

@@ -16,6 +16,7 @@ import {usePendingPhotos} from "@/lib/photo-pending";
 import {pendingPhotos} from "@/lib/pwa-update-contract.mjs";
 import {useCoreData} from "@/lib/core-data";
 import { JOB_TYPE_LABEL, type Job } from "@/lib/types";
+import {selectedEntranceInfo} from "@/lib/job-entrances.mjs";
 
 import { fmtDateTime, fmtLong, overdueLabel, todayISO } from "@/lib/dates";
 
@@ -104,10 +105,11 @@ function JobDialogContent({ jobId, onClose }: { jobId: string; onClose: () => vo
             <MapPin className="size-4" />{address.street}, {address.city} →
           </Link>}
           {address && <MapsLink street={address.street} city={address.city} />}
-          {address && <div><p className="mb-1 text-xs text-muted-foreground">Patekimo kodas (administratoriui)</p>
+          {address && !job.entranceNumbers?.length && <div><p className="mb-1 text-xs text-muted-foreground">Patekimo kodas (administratoriui)</p>
             <AccessCode code={address.accessCode} /></div>}
           <div><p className="text-xs text-muted-foreground">Laiptinių skaičius</p>
-            <p className="font-medium">{address?.entrances ?? "—"}</p></div>
+            <p className="font-medium">{job.entranceNumbers?.length??job.tabelisPlan?.stairs??address?.entrances??"—"}</p></div>
+          {job.entranceNumbers?.length? <div className="space-y-2"><p className="font-semibold text-sm">Priskirtos laiptinės</p>{selectedEntranceInfo(address,job.entranceNumbers).map((r:any)=><div key={r.number} className="rounded border p-2 text-sm"><strong>{r.number} laiptinė</strong>{r.available?<>{r.code?<AccessCode code={r.code}/>:<p className="text-xs text-muted-foreground">Kodas neįvestas</p>}{r.floorCount&&<p>Aukštai: {r.floorCount}</p>}{r.notes&&<p className="whitespace-pre-wrap">{r.notes}</p>}</>:<p className="text-xs text-muted-foreground">Adreso informacija nepasiekiama.</p>}</div>)}</div>:null}
           <div><p className="text-xs text-muted-foreground">Valymo instrukcijos</p>
             <p className="whitespace-pre-wrap text-sm">{job.instructions || address?.instructions || "Instrukcijų nėra"}</p></div>
           <div><p className="text-xs text-muted-foreground">Atsakingas</p>

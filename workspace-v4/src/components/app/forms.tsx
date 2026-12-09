@@ -10,7 +10,9 @@ import { useCoreData,type CoreAddress,type CoreJob } from "@/lib/core-data";
 import { addressPayload,jobPayload,type AddressInput,type JobInput } from "@/lib/core-form-fields";
 import { todayISO } from "@/lib/dates";
 import { ADDRESS_TYPE_LABEL, JOB_TYPE_LABEL, PRIORITY_LABEL, STATUS_LABEL, OBJECT_STATUS_LABEL, type Address, type Job } from "@/lib/types";
-import { Field, inputCls, textareaCls } from "./ui-bits";
+import { Field, inputCls, textareaCls, AccessCode } from "./ui-bits";
+import {isStairJob,entranceNumbersFor,selectedEntranceInfo} from "@/lib/job-entrances.mjs";
+import {hasWorkEvidence} from "@/lib/tabelis-snapshot.mjs";
 import { AddressLocationPicker } from "./AddressLocationPicker";
 import { hasConfirmedPin } from "@/lib/address-gps";
 import { isAvailableJobAddress, selectDefaultJobAddressId } from "@/lib/job-address";
@@ -165,6 +167,7 @@ export function JobFormDialog({
   });
   const [v,setV]=useState<JobInput>(blank);
   const [typeChosen,setTypeChosen]=useState(!manualSelection);
+  const selectedAddress=addresses.find(a=>a.id===v.addressId),entranceOptions=entranceNumbersFor(selectedAddress) as number[],selectedEntrances=v.entranceNumbers??[],stairSelectionLocked=!!job&&(hasWorkEvidence(job)||job.date<todayISO());
   const [saveState,setSaveState]=useState<"saved"|"dirty"|"saving"|"error">("saved");
   const baseline=useRef(""),revision=useRef(""),initialStatus=useRef<JobInput["status"]>("laukia"),lock=useRef(false);
   const fingerprint=(x:JobInput)=>JSON.stringify(jobPayload(x));
@@ -174,14 +177,17 @@ export function JobFormDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[open,job?.id]);
   const dirty=fingerprint(v)!==baseline.current;
-  const up=<K extends keyof JobInput>(k:K,val:JobInput[K])=>{setV(prev=>({...prev,[k]:val}));setSaveState(prev=>prev==="saving"||prev==="error"?prev:"dirty");};
+  const up=<K extends keyof JobInput>(k:K,val:JobInput[K])=>{setV(prev=>({...prev,[k]:val,...((k==="addressId"||k==="type")&&prev[k]!==val?{entranceNumbers:undefined}:{})}));setSaveState(prev=>prev==="saving"||prev==="error"?prev:"dirty");};
   const save=async(manual:boolean)=>{
     if(!open||lock.current||busy||(!manual&&(!job||!dirty||v.status!==initialStatus.current||saveState==="error")))return;
     if(job&&!dirty){setSaveState("saved");return;}
     const location=addresses.find(a=>a.id===v.addressId);
     if(inspectionSource&&(!v.assignedPersonId||!workerChoices.some(p=>p.id===v.assignedPersonId)||v.addressId!==inspectionSource.addressId||v.type!=="patikrinimas")){if(manual)toast.error("Pasirinkite kitą aktyvų darbuotoją patikrai.");return;}
     if(!typeChosen||!v.addressId||!isAvailableJobAddress(location)||!v.date||location?.gpsProtectionEnabled&&!hasConfirmedPin(location)){if(manual)toast.error("Patikrinkite aktyvų adresą, datą ir GPS vietą.");return;}
-    const savedJob={...v,instructions:v.instructions.trim()||location?.instructions||""};
+    const options=entranceNumbersFor(location);
+    const needsSelection=isStairJob(v.type)&&options.length>0&&(!job||job.addressId!==v.addressId||job.type!==v.type||v.entranceNumbers!==undefined);
+    if(needsSelection&&!selectedEntrances.length){if(manual)toast.error("Pasirinkite bent vieną laiptinę.");return;}
+    const savedJob={...v,entranceNumbers:isStairJob(v.type)&&selectedEntrances.length?selectedEntrances:undefined,instructions:v.instructions.trim()||location?.instructions||""};
     lock.current=true;setSaveState("saving");
     try{const data=jobPayload(savedJob),result=await mutate("jobs",job?{action:"update",id:job.id,expectedUpdatedAt:revision.current,data}:{action:"create",data});
       if(job){if(typeof result.item?.updatedAt!=="string"||!result.item.updatedAt)throw Error("JOB_REVISION_UNCONFIRMED");revision.current=result.item.updatedAt;baseline.current=fingerprint(v);initialStatus.current=v.status;setSaveState("saved");}
@@ -226,6 +232,13 @@ export function JobFormDialog({
                 {workerChoices.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
               </select>
             </Field>
+            {typeChosen&&isStairJob(v.type)&&v.addressId&&<section className="min-w-0 space-y-2 rounded-lg border p-3 sm:col-span-2">
+              <div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-sm">Kurias laiptines valyti?</strong><span className="text-sm text-muted-foreground">{selectedEntrances.length} iš {entranceOptions.length}</span></div>
+              {entranceOptions.length===0?<p className="text-xs text-muted-foreground">Adrese laiptinių skaičius neįvestas. Kiekis negali būti nustatytas automatiškai.</p>:<><div className="grid max-h-60 grid-cols-5 gap-2 overflow-y-auto sm:grid-cols-8">{entranceOptions.map(n=><button type="button" key={n} disabled={stairSelectionLocked} aria-pressed={selectedEntrances.includes(n)} aria-label={n+" laiptinė"} onClick={()=>up("entranceNumbers",selectedEntrances.includes(n)?selectedEntrances.filter(x=>x!==n):[...selectedEntrances,n].sort((a,b)=>a-b))} className={"min-h-11 rounded-lg border text-sm font-semibold "+(selectedEntrances.includes(n)?"border-green-700 bg-green-700 text-white":"bg-card")}>{n}</button>)}</div><div className="flex flex-wrap gap-2"><Button type="button" size="sm" variant="outline" disabled={stairSelectionLocked} onClick={()=>up("entranceNumbers",entranceOptions)}>Pasirinkti visas</Button><Button type="button" size="sm" variant="ghost" disabled={stairSelectionLocked} onClick={()=>up("entranceNumbers",[])}>Atžymėti visas</Button></div></>}
+              {job&&v.entranceNumbers===undefined&&<p className="text-xs text-muted-foreground">Ankstesnis darbas be individualaus pasirinkimo. Esama apimtis nekeičiama, kol nepasirinksite laiptinių.</p>}
+              {stairSelectionLocked&&<p className="text-xs text-muted-foreground">Istorinė apimtis apsaugota nuo pakeitimų.</p>}
+              {selectedEntrances.length>0&&<details className="rounded border p-2 text-sm"><summary className="cursor-pointer font-medium">Durų kodai · automatiškai iš adreso</summary>{selectedEntranceInfo(selectedAddress,selectedEntrances).map((r:any)=><div key={r.number} className="mt-2 border-t pt-2"><strong>{r.number} laiptinė</strong>{r.available?<>{r.code?<AccessCode code={r.code}/>:<p className="text-xs text-muted-foreground">Kodas neįvestas</p>}{r.floorCount&&<p className="text-xs">Aukštai: {r.floorCount}</p>}{r.notes&&<p className="whitespace-pre-wrap text-xs">{r.notes}</p>}</>:<p className="text-xs text-muted-foreground">Anksčiau priskirta laiptinė; dabartinė adreso kortelė jos nebeturi.</p>}</div>)}</details>}
+            </section>}
             <Field label="Atsakingas vadybininkas">
               <select className={inputCls} value={v.managerId ?? ""} onChange={e=>up("managerId",e.target.value || undefined)}>
                 <option value="">Nepriskirta</option>
