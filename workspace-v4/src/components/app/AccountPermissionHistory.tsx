@@ -1,0 +1,15 @@
+import {useEffect,useState} from "react";
+import {Button} from "@/components/ui/button";
+import {Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle,DialogFooter} from "@/components/ui/dialog";
+import {History,RotateCcw} from "lucide-react";
+import {SA_MODULES,type SAPermissionMap} from "@/lib/sa-access";
+type Event={id:string;createdAt:string;actorName:string;previousPermissions:SAPermissionMap|null;permissions:SAPermissionMap|null};
+const label=(v:string|undefined)=>v==="edit"?"Redaguoti":v==="view"?"Peržiūrėti":"Nėra prieigos";
+export function AccountPermissionHistory({userId,name,disabled,onRestore}:{userId:string;name:string;disabled:boolean;onRestore:(map:SAPermissionMap)=>void}){
+ const [open,setOpen]=useState(false),[items,setItems]=useState<Event[]|null>(null),[error,setError]=useState("");
+ useEffect(()=>{if(!open)return;const c=new AbortController();setItems(null);setError("");void fetch("/api/workspace/accounts?"+new URLSearchParams({permissionHistory:userId}),{signal:c.signal,credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer"}).then(async r=>{const v=await r.json();if(!r.ok||v?.ok!==true||v.userId!==userId||!Array.isArray(v.history)||v.history.length>50)throw Error("HISTORY_UNCONFIRMED");if(!c.signal.aborted)setItems(v.history);}).catch(()=>{if(!c.signal.aborted)setError("Nepavyko patvirtinti istorijos.")});return()=>c.abort()},[userId,open]);
+ return <><Button type="button" variant="outline" disabled={disabled} onClick={()=>setOpen(true)}><History className="size-4"/> Leidimų istorija</Button>
+ <Dialog open={open} onOpenChange={setOpen}><DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-lg"><DialogHeader><DialogTitle>Leidimų istorija · {name}</DialogTitle><DialogDescription>Paskutiniai iki 50 pakeitimų. Ankstesnės teisės įkeliamos į juodraštį, ne į aktyvią paskyrą.</DialogDescription></DialogHeader>
+ {error?<p role="alert" className="text-sm text-destructive">{error}</p>:items===null?<p className="text-sm">Kraunama…</p>:items.length===0?<p className="text-sm text-muted-foreground">Pakeitimų istorijos nėra.</p>:<div className="space-y-2">{items.map(e=><details key={e.id} className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">{e.createdAt?.slice(0,16).replace("T"," ")} · {e.actorName}</summary>{e.previousPermissions&&e.permissions?<div className="mt-2 space-y-2">{SA_MODULES.filter(m=>m.key!=="account"&&(e.previousPermissions?.[m.key]??"none")!==(e.permissions?.[m.key]??"none")).map(m=><p key={m.key} className="text-sm">{m.name}: {label(e.previousPermissions?.[m.key])} → {label(e.permissions?.[m.key])}</p>)}<Button type="button" size="sm" variant="outline" disabled={disabled} onClick={()=>{onRestore({...e.previousPermissions});setOpen(false)}}><RotateCcw className="size-4"/> Atkurti ankstesnes teises į juodraštį</Button></div>:<p className="mt-2 text-xs text-muted-foreground">Senesnis pakeitimas. Tiksli teisių kopija neišsaugota.</p>}</details>)}</div>}
+ <DialogFooter><Button type="button" variant="outline" onClick={()=>setOpen(false)}>Uždaryti</Button></DialogFooter></DialogContent></Dialog></>;
+}
