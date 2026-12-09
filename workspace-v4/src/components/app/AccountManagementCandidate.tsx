@@ -1,4 +1,5 @@
 import {StaffSharePermission} from "./StaffSharePermission";
+import {PrivateVehiclePermission} from "./PrivateVehiclePermission";
 import {useAppConfirm} from "@/components/app/AppConfirmProvider";
 import { useCallback, useEffect, useState, useRef, type FormEvent } from "react";
 import { Check, ChevronDown, ChevronUp, MailPlus, RefreshCcw, ShieldCheck, UserRound, Lock, Unlock, Trash2, Copy, ExternalLink } from "lucide-react";
@@ -202,6 +203,7 @@ export function AccountManagementCandidate(){
             {expanded===a.userId?<ChevronUp className="size-5 shrink-0"/>:<ChevronDown className="size-5 shrink-0"/>}
           </button>
           {expanded===a.userId&&<div className="space-y-3 border-t p-3">
+            {a.state!=="deleted"&&<PrivateVehiclePermission key={a.userId} userId={a.userId} disabled={busy}/>}
             {a.role==="admin"?<p className="text-sm">Administratoriaus teisės pilnos ir čia nekeičiamos.</p>:a.state==="deleted"?<div className="space-y-2"><p className="text-sm">{a.email?"Sena pašalinta paskyra dar rezervuoja el. paštą.":"Prisijungimas pašalintas, el. paštas atlaisvintas. Istorija išsaugota."}</p>{a.email&&<Button variant="destructive" disabled={busy} onClick={()=>{setDeleteTarget(a);setDeleteConfirmation("");}}><Trash2 className="size-4"/> Atlaisvinti el. paštą</Button>}</div>:<>
               {a.state==="pending"&&<p className="text-xs text-muted-foreground">{activationReadiness(a,people.find(p=>p.id===a.personId)).eligible?"Paskyra tinkama vienkartiniam kvietimui.":"Aktyvavimui trūksta tinkamo personalo ryšio."}</p>}
               <div className="space-y-2">

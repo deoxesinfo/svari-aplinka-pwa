@@ -6,6 +6,6 @@ export function parseSession(v){
  const permissions=Object.create(null);
  for(const k of MODULES){if(!Object.hasOwn(v.permissions,k)||!["none","view","edit"].includes(v.permissions[k]))return null;permissions[k]=v.permissions[k];}
  if(v.role==="admin"&&MODULES.some(k=>permissions[k]!=="edit"))return null;
- return {user:{id:v.user.id,email:v.user.email,displayName:v.user.displayName},organization:{id:v.organization.id,name:v.organization.name},role:v.role,permissions};
+ return {user:{id:v.user.id,email:v.user.email,displayName:v.user.displayName},organization:{id:v.organization.id,name:v.organization.name},role:v.role,permissions,...(v.privateVehicles===true?{privateVehicles:true}:{})};
 }
 export function workspaceAllowed(session){return session?.role==="admin"&&MODULES.every(k=>session.permissions?.[k]==="edit");}

@@ -68,7 +68,7 @@ function NavList({ collapsed, onNavigate, unread }: { collapsed?: boolean; onNav
   useSAAccess();
   const {session}=useWorkspace();
   const allowed=new Set(SA_MODULES.filter(m=>canView(m.key)&&(session.role==="admin"||m.key==="account"||m.key==="messages"||staffReadPlan(session,m.path))).map(m=>m.path));
-  const visible=NAV.filter(n=>n.to!=="/istorija"&&(allowed.has(n.to)||n.to.startsWith("/inventorius/")&&session.role==="admin"||n.to==="/siuksliadeze"&&session.role==="admin"&&canView("storage")));
+  const visible=NAV.filter(n=>n.to!=="/istorija"&&(allowed.has(n.to)||n.to.startsWith("/inventorius/")&&(session.role==="admin"||session.privateVehicles===true&&["/inventorius/automobiliai","/inventorius/kuras"].includes(n.to))||n.to==="/siuksliadeze"&&session.role==="admin"&&canView("storage")));
   const settingsActive=NAV_GROUPS.settings.some(isActive);
   const inventoryActive=NAV_GROUPS.inventory.some(isActive);
   const [inventoryOpen,setInventoryOpen]=useState(inventoryActive);
@@ -116,7 +116,7 @@ function AccountShell({ children }: { children: ReactNode }) {
   const path = useRouterState({ select: (r) => r.location.pathname });
   useSAAccess();
   const module=moduleForPath(path);
-  const blocked=Boolean(module && !canView(module))||path.startsWith("/inventorius/")&&session.role!=="admin";
+  const blocked=Boolean(module && !canView(module))||path.startsWith("/inventorius/")&&session.role!=="admin"&&!(session.privateVehicles===true&&["/inventorius/automobiliai","/inventorius/kuras"].includes(path));
   const firstAllowed=SA_MODULES.find(m=>canView(m.key)&&(session.role==="admin"||m.key==="account"||m.key==="messages"||staffReadPlan(session,m.path)));
   useEffect(() => setDrawer(false), [path]);
   useEffect(()=>{

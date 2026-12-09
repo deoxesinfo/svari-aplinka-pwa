@@ -35,7 +35,7 @@ export function WorkspaceGate({children}:{children:ReactNode}){
     if(eligibility?.ok!==true||eligibility.readOnly!==true||eligibility.role!==value.role)throw Error("STAFF_ACCESS_INVALID");
    }
    setSAAccess(value.role,value.permissions as SAPermissionMap);setSession(value);
-   void rebindExistingPush(value.role==="admin"||["view","edit"].includes(value.permissions.messages));
+   void rebindExistingPush(value.role==="admin"||value.privateVehicles===true||["view","edit"].includes(value.permissions.messages));
   }catch{if(alive&&current===epoch.current)setStatus("Sesijos patvirtinti nepavyko.");}})();
   return()=>{alive=false;clearSAAccess();};
  },[retry]);
@@ -61,7 +61,7 @@ export function WorkspaceGate({children}:{children:ReactNode}){
     const eligible=await staff.json();
     if(!alive||current!==epoch.current)return;
     if(eligible?.ok!==true||eligible.role!==value.role||eligible.readOnly!==true)throw Error("STAFF_ACCESS_DENIED");
-    if(JSON.stringify(value.permissions)!==JSON.stringify(session.permissions)){setSAAccess(value.role,value.permissions as SAPermissionMap);setSession(value);}
+    if(JSON.stringify(value.permissions)!==JSON.stringify(session.permissions)||Boolean(value.privateVehicles)!==Boolean(session.privateVehicles)){setSAAccess(value.role,value.permissions as SAPermissionMap);setSession(value);}
    }catch{if(alive&&current===epoch.current){clearSAAccess();setSession(null);setStatus("Sesijos arba teisių patikra nepatvirtinta. Patikrinkite ryšį ir sesiją.");}}
    finally{busy=false;}
   };
@@ -80,5 +80,5 @@ export function WorkspaceGate({children}:{children:ReactNode}){
  }
  if(!session&&status==="loading")return <main className="grid min-h-dvh place-items-center"><LoadingIndicator compact/></main>;
  if(!session)return <main className="mx-auto max-w-xl p-6"><section className="card-surface space-y-4 p-6"><h1 className="text-xl font-semibold">Švari Aplinka</h1><p role="status">{status}</p><button className="text-primary underline" onClick={()=>setRetry(n=>n+1)}>Patikrinti sesiją</button><a className="ml-4 text-primary underline" href="/">Grįžti į prisijungimą</a></section></main>;
- return <Ctx.Provider key={session.user.id+":"+JSON.stringify(session.permissions)} value={{session,logout}}>{children}</Ctx.Provider>;
+ return <Ctx.Provider key={session.user.id+":"+JSON.stringify(session.permissions)+":"+Boolean(session.privateVehicles)} value={{session,logout}}>{children}</Ctx.Provider>;
 }

@@ -1,11 +1,11 @@
 export type InventoryKind="vehicle"|"supply"|"tool";
-export type InventoryItem={id:string;kind:InventoryKind;category_id:string|null;name:string;unit:string;quantity_milli:number;minimum_milli:number|null;location:string;status:"active"|"service"|"inactive";icon:string;visual:"icon"|"photo"|"realistic";details_json:string;revision:number;archived_at:string|null;cover_id?:string|null;};
+export type InventoryItem={id:string;kind:InventoryKind;category_id:string|null;name:string;unit:string;quantity_milli:number;minimum_milli:number|null;location:string;status:"active"|"service"|"inactive";icon:string;visual:"icon"|"photo"|"realistic";details_json:string;revision:number;archived_at:string|null;cover_id?:string|null;owned_vehicle?:boolean;is_private?:boolean;can_manage?:boolean;can_toggle?:boolean;};
 export type InventoryCategory={id:string;kind:"supply"|"tool";name:string;icon:string};
 export type FuelRecord={id:string;vehicle_id:string;vehicle_name?:string;filled_on:string;liters_milli:number;cents:number;odometer:number|null;station:string;note:string};
 export type Movement={id:string;delta_milli:number;note:string;created_at:string};
 export type InventoryReminder={id:string;revision:number;kind:string;days_before:number|null;target_date:string|null;threshold_milli:number|null;push:number;email:number;enabled:number;accepted:number;};
 export type InventoryAssignment={id:string;person_name:string;quantity_milli:number;assigned_at:string;returned_at:string|null;note:string};
-export type InventoryList={people:{id:string;name:string}[];items:InventoryItem[];archivedItems:InventoryItem[];categories:InventoryCategory[];fuel:FuelRecord[]};
+export type InventoryList={privateVehicleAllowed?:boolean;people:{id:string;name:string}[];items:InventoryItem[];archivedItems:InventoryItem[];categories:InventoryCategory[];fuel:FuelRecord[]};
 export type InventoryDetail={item:InventoryItem;movements:Movement[];fuel:FuelRecord[];assignments:InventoryAssignment[];reminders:InventoryReminder[]};
 export async function inventoryRequest(org:string,query="",command?:Record<string,unknown>,signal?:AbortSignal){
  const r=await fetch("/api/workspace/inventory"+query,{method:command?"POST":"GET",...(command?{headers:{"content-type":"application/json"},body:JSON.stringify(command)}:{}),credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:"strict-origin",signal:signal??AbortSignal.timeout(command?.action==="item_delete"?90000:20000)});

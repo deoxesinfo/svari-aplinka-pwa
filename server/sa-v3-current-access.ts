@@ -12,6 +12,7 @@ export async function currentAccess(ctx:SAContext):Promise<Response>{
  if(!row)return json(401,{ok:false,code:"LOGIN_REQUIRED"});
  const map=JSON.parse(row.permissions_json) as Record<string,unknown>;
  const permissions=Object.fromEntries(SA_API_MODULES.map(module=>[module,row.role==="admin"||module==="account"?"edit":map[module]==="edit"?"edit":map[module]==="view"?"view":"none"]));
- return json(200,{ok:true,user:{id:row.userId,email:row.email,displayName:row.displayName},organization:{id:row.organizationId,name:row.organizationName},role:row.role,permissions});
+ let privateVehicles=false;try{privateVehicles=(await ctx.env.SA_DB.prepare("SELECT allowed FROM sa_private_vehicle_grants WHERE organization_id=? AND user_id=?").bind(row.organizationId,row.userId).first<{allowed:number}>())?.allowed===1;}catch{}
+ return json(200,{ok:true,privateVehicles,user:{id:row.userId,email:row.email,displayName:row.displayName},organization:{id:row.organizationId,name:row.organizationName},role:row.role,permissions});
  }catch{return json(503,{ok:false,code:"ACCESS_UNAVAILABLE"});}
 }
