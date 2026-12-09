@@ -123,7 +123,7 @@ export interface Comment {
   authorRole?: "admin" | "manager" | "worker";
 }
 
-export type TabelisFact={version:1;addressId:string;addressName:string;type:JobType;personId:string|null;personName:string;stairs:number|null;territory:number|null;entranceNumbers?:number[];partialEntrances?:boolean;capturedAt:string;verifiedAt?:string;verifiedBy?:string};
+export type TabelisFact={version:1;addressId:string;addressName:string;type:JobType;personId:string|null;personName:string;stairs:number|null;territory:number|null;entranceNumbers?:number[];partialEntrances?:boolean;partialTerritory?:boolean;capturedAt:string;verifiedAt?:string;verifiedBy?:string};
 export interface Job {
   /** Explicit job-specific entrance numbers; legacy jobs may omit this. */
   entranceNumbers?:number[];

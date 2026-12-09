@@ -38,7 +38,7 @@ export function JobRow({ job, showDate, inspectionDate,calendarOutcome,calendarT
   const undoable=!!inspectionDate&&!!undoTarget(job,inspectionDate,today)&&(calendarOutcome==="done"||calendarOutcome==="missed");
   const transferAllowed=(calendarOutcome==="pending"||overdueCard)&&job.status==="laukia"&&!job.archivedAt&&!job.deletedAt;
   async function markOutcome(missed:boolean){if(outcomeBusy||!actionable)return;
-   if(!missed&&job.type==="laiptine"&&job.entranceNumbers?.length){setDetailsOpen(true);return;}
+   if(!missed&&["laiptine","abu"].includes(job.type)&&job.entranceNumbers?.length){setDetailsOpen(true);return;}
    if(inspectionDate!==today&&!await ask({title:missed?"Perkelti vėluojantį darbą dar viena diena?":"Užbaigti vėluojantį darbą šiandien?",text:missed?"Bus fiksuojamas šiandienos sprendimas dėl pasirinktos dienos.":"Faktinė atlikimo data bus šiandiena.",confirmLabel:missed?"Neatlikta":"Atlikta"}))return;
    try{await mutateJobOutcome(job,missed?{action:"missed",id:job.id,expectedUpdatedAt:job.updatedAt,day:inspectionDate}:{action:"status",id:job.id,expectedUpdatedAt:job.updatedAt,status:"atlikta"});toast.success(missed?"Darbas perkeltas į kitą dieną":"Darbas užbaigtas");}catch{toast.error("Darbo būsena nepatvirtinta. Patikrinkite duomenis.");}}
   async function undoOutcome(){if(outcomeBusy||!undoable)return;try{await mutateJobOutcome(job,{action:"undoOutcome",id:job.id,expectedUpdatedAt:job.updatedAt,day:inspectionDate});toast.success("Darbo būsena grąžinta");}catch{toast.error("Grąžinimas nepatvirtintas.");}}
@@ -127,7 +127,7 @@ export function JobRow({ job, showDate, inspectionDate,calendarOutcome,calendarT
               {job.managerId&&<span className="inline-flex items-center gap-1 text-primary"><User className="size-3.5"/>Vadyba: {people.find(p=>p.id===job.managerId)?.name||"Nežinoma"}</span>}
               <span className="inline-flex items-center gap-1"><Camera className="size-3.5"/>Nuotr. {photoCount===null?"–":photoCount}</span>
               <span className="inline-flex items-center gap-1"><MessageSquare className="size-3.5"/>{job.comments.length}</span>
-              {done&&<span className="inline-flex items-center gap-1 text-primary"><Check className="size-3.5"/>Atlikta</span>}{jobPending(job.id)&&<span role="status" className="text-xs text-muted-foreground">Saugoma…</span>}
+              {done&&<span className="inline-flex items-center gap-1 text-primary"><Check className="size-3.5"/>{job.tabelisCompletion?.partialEntrances||job.tabelisCompletion?.partialTerritory?"Dalinai atlikta":"Atlikta"}</span>}{jobPending(job.id)&&<span role="status" className="text-xs text-muted-foreground">Saugoma…</span>}
             </div>
           </div>
           <ChevronRight aria-hidden="true" className="mt-2 size-5 shrink-0 text-muted-foreground"/>

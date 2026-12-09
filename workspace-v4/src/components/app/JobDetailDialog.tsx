@@ -44,7 +44,7 @@ function JobDialogContent({ jobId, onClose }: { jobId: string; onClose: () => vo
   const [noteState,setNoteState]=useState<"saved"|"dirty"|"saving"|"error">("saved"),noteLock=useRef(false);
   const [editOpen, setEditOpen] = useState(false);
   const [finishOpen, setFinishOpen] = useState(false);
-  const [completionSelection,setCompletionSelection]=useState<number[]|null>(null);
+  const [completionSelection,setCompletionSelection]=useState<number[]|null>(null),[territoryDone,setTerritoryDone]=useState(true);
 
   const [deleteOpen, setDeleteOpen] = useState(false);
   const employee=false;
@@ -59,7 +59,7 @@ function JobDialogContent({ jobId, onClose }: { jobId: string; onClose: () => vo
 
 
   const done = job.status === "atlikta";
-  const completionNumbers=job.type==="laiptine"?(job.entranceNumbers??[]):[],selectedCompletion=completionSelection??completionNumbers;
+  const completionNumbers=["laiptine","abu"].includes(job.type)?(job.entranceNumbers??[]):[],selectedCompletion=completionSelection??completionNumbers,combined=job.type==="abu"&&completionNumbers.length>0,partial=completionNumbers.length>0&&(selectedCompletion.length<completionNumbers.length||combined&&!territoryDone),noWork=completionNumbers.length>0&&!selectedCompletion.length&&(!combined||!territoryDone);
 
   const save=async()=>{
     if(busy||noteLock.current||!draft.trim())return;noteLock.current=true;setNoteState("saving");
@@ -67,10 +67,10 @@ function JobDialogContent({ jobId, onClose }: { jobId: string; onClose: () => vo
   };
   const inspect=async(inspection:"patikrinta"|"taisyti")=>{if(busy||!done||job.inspection===inspection)return;try{await mutate("jobs",{action:"inspection",id:job.id,expectedUpdatedAt:job.updatedAt,inspection});toast.success(inspection==="patikrinta"?"Darbas patikrintas":"Pažymėta: reikia taisyti");}catch{toast.error("Patikrinimo rezultatas nepatvirtintas.");}};
   const changeStatus=async(status:"laukia"|"atlikta")=>{
-    if(busy||status==="atlikta"&&completionNumbers.length>0&&!selectedCompletion.length)return;
+    if(busy||status==="atlikta"&&noWork)return;
     if(status==="atlikta"&&(address?.gpsProtectionEnabled===true)){toast.error("GPS patikra dar neaktyvi.");return;}
     if(draft.trim()){toast.error("Pirmiausia išsaugokite pastabą.");return;}
-    try{await mutate("jobs",{action:"status",id:job.id,expectedUpdatedAt:job.updatedAt,status,...(status==="atlikta"&&completionNumbers.length?{completedEntranceNumbers:selectedCompletion}:{})});setFinishOpen(false);toast.success(status==="atlikta"?"Darbas užbaigtas":"Darbas atidarytas iš naujo");if(status==="atlikta")onClose();}catch{toast.error("Darbo būsenos pakeitimas nepatvirtintas.");}
+    try{await mutate("jobs",{action:"status",id:job.id,expectedUpdatedAt:job.updatedAt,status,...(status==="atlikta"&&completionNumbers.length?{completedEntranceNumbers:selectedCompletion,...(combined?{territoryCompleted:territoryDone}:{})}:{})});setFinishOpen(false);toast.success(status==="atlikta"?"Darbas užbaigtas":"Darbas atidarytas iš naujo");if(status==="atlikta")onClose();}catch{toast.error("Darbo būsenos pakeitimas nepatvirtintas.");}
   };
 
   return <>
@@ -91,7 +91,7 @@ function JobDialogContent({ jobId, onClose }: { jobId: string; onClose: () => vo
       <div className="flex flex-wrap gap-2">
         <ServiceTypePill type={job.type}/>
         {address?.isPriority && <Pill tone="warning"><Star className="size-3"/> Prioritetinis objektas</Pill>}
-        <Pill tone={done ? "success" : "warning"}>{done ? "Atlikta" : "Laukia atlikimo"}</Pill>
+        <Pill tone={done ? "success" : "warning"}>{done ? job.tabelisCompletion?.partialEntrances||job.tabelisCompletion?.partialTerritory?"Dalinai atlikta":"Atlikta" : "Laukia atlikimo"}</Pill>
         {!done && job.date < todayISO() && <Pill tone="danger">{overdueLabel(job.date, todayISO())}</Pill>}
         <Pill>{job.worker || "Nepriskirta"}</Pill>
         {job.managerId && <Pill>Vadybininkas: {people.find(p=>p.id===job.managerId)?.name || "Nežinomas"}</Pill>}
@@ -183,7 +183,7 @@ function JobDialogContent({ jobId, onClose }: { jobId: string; onClose: () => vo
         </div>
         {done
           ? <Button type="button" variant="outline" className="min-h-11 w-full" disabled={busy} onClick={()=>void changeStatus("laukia")}><RotateCcw/> Atidaryti iš naujo</Button>
-          : <><div>{completionNumbers.length>0&&<EntranceCompletionPicker numbers={completionNumbers} selected={selectedCompletion} onChange={setCompletionSelection} disabled={busy}/>}</div><Button type="button" className="min-h-11 w-full" disabled={busy||Boolean(address?.gpsProtectionEnabled===true)||completionNumbers.length>0&&!selectedCompletion.length} onClick={()=>setFinishOpen(true)}><CheckCircle2/> Užbaigti darbą</Button></>}
+          : <><div>{completionNumbers.length>0&&<EntranceCompletionPicker numbers={completionNumbers} selected={selectedCompletion} onChange={setCompletionSelection} disabled={busy}/>} {combined&&<label className="mt-2 flex items-center gap-2 rounded border p-3 text-sm"><input type="checkbox" className="size-5 accent-primary" checked={territoryDone} disabled={busy} onChange={e=>setTerritoryDone(e.target.checked)}/>Teritorija išvalyta</label>}</div><Button type="button" className="min-h-11 w-full" disabled={busy||Boolean(address?.gpsProtectionEnabled===true)||noWork} onClick={()=>setFinishOpen(true)}><CheckCircle2/> Užbaigti darbą</Button></>}
         <Button type="button" variant="secondary" className="min-h-11 w-full" disabled={pending>0||noteState==="saving"} onClick={onClose}><X/> Atšaukti</Button>
         <p className="rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground">Pašalinimas nėra galutinis: darbas ir jo istorija išsaugomi, jį galėsite atkurti per „Darbai“.</p>
       </section>}
@@ -191,7 +191,7 @@ function JobDialogContent({ jobId, onClose }: { jobId: string; onClose: () => vo
 
     <JobFormDialog open={editOpen} onOpenChange={setEditOpen} job={job} />
     <Confirm open={finishOpen} onOpenChange={setFinishOpen}
-      title={completionNumbers.length&&selectedCompletion.length<completionNumbers.length?"Užbaigti dalinai atliktą darbą?":"Užbaigti darbą?"} text={completionNumbers.length&&selectedCompletion.length<completionNumbers.length?"Nepasirinktos laiptinės bus apskaitytos kaip neatliktos.":"Darbas bus perkeltas į skirtuką „Atlikti“. GPS apsaugoti darbai šiame etape neužbaigiami."}
+      title={partial?"Užbaigti dalinai atliktą darbą?":"Užbaigti darbą?"} text={partial?"Nepasirinktos laiptinės arba teritorija bus apskaitytos kaip neatliktos.":"Darbas bus perkeltas į skirtuką „Atlikti“. GPS apsaugoti darbai šiame etape neužbaigiami."}
       busy={busy} closeBusy={foregroundBusy||pending>0} confirmVariant="default" confirmLabel="Užbaigti darbą" onConfirm={()=>changeStatus("atlikta")} />
     <Confirm open={deleteOpen} onOpenChange={setDeleteOpen} title={job.archivedAt?"Ištrinti šį darbą visam laikui?":"Archyvuoti šį darbą?"}
       text={job.archivedAt?"Galutinis ištrynimas galimas tik kai nėra saugomų priklausomybių.":"Darbas ir jo istorija bus archyvuoti. Adresas ir kiti darbai išliks."}

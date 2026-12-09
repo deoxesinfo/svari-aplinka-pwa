@@ -1,5 +1,5 @@
 import {cadenceDates} from "../src/lib/recurrence-cadence.mjs";
-import {normalizeJobEntrances} from "../src/lib/job-entrances.mjs";
+import {normalizeJobEntrances,entranceNumbersFor} from "../src/lib/job-entrances.mjs";
 // Candidate recurrence planner. Pure calendar dates, no Supabase or automatic DB writes.
 const fields=["address_id","person_id","recurrence","service_types","stair_days","yard_days","single_date","start_date","start_time","travel_mode","company_pass","pass_valid_until","notes","stair_entrance_numbers"];
 function day(v){if(typeof v!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;const d=new Date(v+"T00:00:00Z");return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===v;}
@@ -33,7 +33,7 @@ export function planOccurrences(rule,state,existing,today,horizon=28){
  if(rule.recurrence==="once"&&day(rule.single_date)&&rule.single_date<today)return [];
  const d=validateScheduleDraft(Object.fromEntries(fields.map(k=>[k,rule[k]])),state,today);
  const seen=new Set(existing.map(o=>occurrenceKey(o.schedule_id,o.work_date,o.service)));
- const out=[],matches=new Map();
+ const out=[],matches=new Map(),allEntranceNumbers=entranceNumbersFor(address),stairNumbers=d.stair_entrance_numbers??(allEntranceNumbers.length?allEntranceNumbers:undefined);
  if(d.recurrence!=="once")for(const service of d.service_types){const spec=d.recurrence==="monthly"?{kind:"monthly",anchorDate:d.start_date,monthDay:Number(d.start_date.slice(-2))}:{kind:d.recurrence,anchorDate:d.start_date,weekdays:service==="laiptine"?d.stair_days:d.yard_days};matches.set(service,new Set(cadenceDates(spec,today,plusDay(today,horizon-1))));}
  for(let i=0;i<horizon;i++){
   const date=plusDay(today,i);
@@ -44,7 +44,7 @@ export function planOccurrences(rule,state,existing,today,horizon=28){
    const key=occurrenceKey(rule.id,date,service);
    if(seen.has(key))continue;
    seen.add(key);
-   out.push({schedule_id:rule.id,work_date:date,service,addressId:address.id,assignedPersonId:person.id,worker:person.name,priority:"vidutine",status:"laukia",instructions:address.instructions||"",notes:d.notes,startTime:d.start_time||undefined,...(service==="laiptine"&&d.stair_entrance_numbers?{entranceNumbers:[...d.stair_entrance_numbers]}:{})});
+   out.push({schedule_id:rule.id,work_date:date,service,addressId:address.id,assignedPersonId:person.id,worker:person.name,priority:"vidutine",status:"laukia",instructions:address.instructions||"",notes:d.notes,startTime:d.start_time||undefined,...(service==="laiptine"&&stairNumbers?{entranceNumbers:[...stairNumbers]}:{})});
   }
  }
  return out;

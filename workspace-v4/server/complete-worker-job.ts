@@ -12,7 +12,7 @@ export async function completeWorkerJob(ctx){
  const a=await access.json();if(a?.ok!==true||a.role!=="worker"||a.permissions?.jobs!=="edit"||a.permissions?.photos!=="edit")return fail(403,"COMPLETE_DENIED");
  let c;try{
   if(r.headers.get("content-type")?.split(";")[0]!=="application/json"||!r.body)throw Error("INVALID");
-  const rd=r.body.getReader(),buf=new Uint8Array(4096);let n=0;try{for(;;){const {done,value}=await rd.read();if(done)break;if(n+value.length>buf.length){await rd.cancel();throw Error("INVALID")}buf.set(value,n);n+=value.length;}}finally{rd.releaseLock();}
+  const rd=r.body.getReader(),buf=new Uint8Array(65536);let n=0;try{for(;;){const {done,value}=await rd.read();if(done)break;if(n+value.length>buf.length){await rd.cancel();throw Error("INVALID")}buf.set(value,n);n+=value.length;}}finally{rd.releaseLock();}
   c=completionCommand(JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(buf.subarray(0,n))));
  }catch{return fail(400,"COMPLETE_INVALID");}
  const s={role:"worker",org:a.organization.id,userId:a.user.id,sessionHash:await sha256(token),jobId:c.jobId,addressId:c.addressId},db=ctx.env.SA_DB;

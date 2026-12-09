@@ -6,7 +6,7 @@ import {mediaId} from "./media-environment.mjs";
 const photoJoin=" FROM sa_photo_metadata m JOIN sa_v4_media_uploads i ON i.id=m.id AND i.organization_id=m.organization_id AND i.job_id=m.job_id AND i.address_id=m.address_id AND i.user_id=m.uploaded_by AND i.state='committed' WHERE m.organization_id=? AND m.job_id=? AND m.address_id=? AND m.uploaded_by=? AND m.trashed_at IS NULL AND m.purged_at IS NULL";
 const photoArgs=s=>[s.org,s.jobId,s.addressId,s.userId];
 export function completionCommand(c){
- if(!c||typeof c!=="object"||Array.isArray(c)||!["addressId,expectedUpdatedAt,jobId,position","addressId,completedEntranceNumbers,expectedUpdatedAt,jobId,position"].includes(Object.keys(c).sort().join(","))||!mediaId(c.jobId)||!mediaId(c.addressId)||typeof c.expectedUpdatedAt!=="string"||!Number.isFinite(Date.parse(c.expectedUpdatedAt)))throw Error("COMPLETE_INVALID");
+ if(!c||typeof c!=="object"||Array.isArray(c)||!["addressId,expectedUpdatedAt,jobId,position","addressId,completedEntranceNumbers,expectedUpdatedAt,jobId,position","addressId,completedEntranceNumbers,expectedUpdatedAt,jobId,position,territoryCompleted"].includes(Object.keys(c).sort().join(","))||!mediaId(c.jobId)||!mediaId(c.addressId)||typeof c.expectedUpdatedAt!=="string"||!Number.isFinite(Date.parse(c.expectedUpdatedAt)))throw Error("COMPLETE_INVALID");
  const p=c.position;if(p!==null&&(!p||typeof p!=="object"||Object.keys(p).sort().join(",")!=="accuracy,latitude,longitude"||![p.accuracy,p.latitude,p.longitude].every(Number.isFinite)||p.accuracy<=0||Math.abs(p.latitude)>90||Math.abs(p.longitude)>180))throw Error("COMPLETE_INVALID");return c;
 }
 export function completionPhotos(s){return {sql:"SELECT m.id,m.job_id AS jobId,m.address_id AS addressId,m.uploaded_by AS uploadedBy,m.trashed_at AS trashedAt,m.purged_at AS purgedAt,i.state,i.address_revision AS addressRevision,i.job_revision AS jobRevision,json_extract(i.proof_json,'$.mode') AS proofMode"+photoJoin+" ORDER BY m.id LIMIT 16",args:photoArgs(s)}}
@@ -17,7 +17,7 @@ export function completionPlan(s,c,t,photos,now){
  if(!Array.isArray(job.history)||job.history.length>=2000)throw Error("COMPLETE_HISTORY_LIMIT");
  const proof=completionEvidence({actor:{role:s.role,userId:s.userId},job,address,position:c.position,photos,now});
  const stamp=new Date(Math.max(Date.parse(now),Date.parse(t.job_revision)+1)).toISOString();
- return {proof,stamp,addressRevision:t.address_revision,jobRevision:t.job_revision,tabelis:captureCompletion(job,address,stamp,c.completedEntranceNumbers)};
+ return {proof,stamp,addressRevision:t.address_revision,jobRevision:t.job_revision,tabelis:captureCompletion(job,address,stamp,c.completedEntranceNumbers,c.territoryCompleted)};
 }
 export function completionBatch(s,p,event,accessSQL){
  if(s.role!=="worker"||!mediaId(event)||!["none","gps_live"].includes(p.proof?.mode))throw Error("COMPLETE_INVALID");

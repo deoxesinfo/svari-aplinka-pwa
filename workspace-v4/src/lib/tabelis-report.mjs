@@ -69,10 +69,10 @@ export function makeTabelis(source,month,today,service,filters={}){
   // Only an open future plan can use the current address quantity, explicitly as a projection.
   const projectedPlan=!plan&&j.status==="laukia"&&j.date>=today&&!archived;
   if(projectedPlan)planQty=quantityOf(addresses.get(j.addressId),service);
-  const actualQty=service==="teritorija"?1:unit(completion,service);
+  const actualQty=service==="teritorija"?modern&&completion?.partialTerritory===true?0:1:unit(completion,service);
   const samePerson=personKey(original.id,original.name)===personKey(actual.id,actual.name);
   const completedOnPlan=completed===j.date;
-  const partial=modern&&service==="laiptine"&&!!completed&&completion?.partialEntrances===true&&known(planQty)&&known(actualQty)&&actualQty<planQty;
+  const partial=modern&&!!completed&&(service==="laiptine"?completion?.partialEntrances===true:completion?.partialTerritory===true)&&known(planQty)&&Number.isSafeInteger(actualQty)&&actualQty>=0&&actualQty<planQty;
   const remaining=partial?planQty-actualQty:0;
   const substituted=!legacy&&!samePerson&&!!original.id&&!!actual.id;
   const originName=original.name||people.get(original.id)?.name||"",actualName=actual.name||people.get(actual.id)?.name||"";
@@ -80,12 +80,12 @@ export function makeTabelis(source,month,today,service,filters={}){
   if(partial&&completed<=j.date)add(j,j.date,"missed",plan,original,remaining,{planned:true,planQty:remaining,partial:true});
   const creditedPlan=partial&&completed<=j.date?actualQty:planQty;
   if(completedOnPlan&&samePerson){
-   add(j,j.date,"done",completion||plan,actual,actualQty,{planned:true,planQty:known(creditedPlan)?creditedPlan:null,legacy:!completion,verifyPlan:service==="laiptine"&&!known(planQty)&&j.date<=today,verifyCompletion:service==="laiptine"&&!known(actualQty),linkTarget:!actual.id?"completion":null});
+   if(!(partial&&actualQty===0))add(j,j.date,"done",completion||plan,actual,actualQty,{planned:true,planQty:known(creditedPlan)?creditedPlan:null,legacy:!completion,verifyPlan:service==="laiptine"&&!known(planQty)&&j.date<=today,verifyCompletion:service==="laiptine"&&!known(actualQty),linkTarget:!actual.id?"completion":null});
   }else{
    const status=completed&&completed<=j.date?"covered":j.date<today||misses.some(h=>h.workDay===j.date)||cancelled?"missed":substituted&&!completed?"transferred":"pending";
-   add(j,j.date,status,plan,original,creditedPlan,{planned:true,planQty:known(creditedPlan)?creditedPlan:null,legacy:!plan&&!projectedPlan,projected:projectedPlan,verifyPlan:service==="laiptine"&&!known(planQty)&&j.date<=today,early:!!completed&&completed<j.date,substitute:substituted?actualName:null,linkTarget:!original.id?"plan":null});
+   if(!(partial&&creditedPlan===0))add(j,j.date,status,plan,original,creditedPlan,{planned:true,planQty:known(creditedPlan)?creditedPlan:null,legacy:!plan&&!projectedPlan,projected:projectedPlan,verifyPlan:service==="laiptine"&&!known(planQty)&&j.date<=today,early:!!completed&&completed<j.date,substitute:substituted?actualName:null,linkTarget:!original.id?"plan":null});
    if(!legacy&&!samePerson&&!completed&&!archived&&!cancelled)add(j,j.date<today?today:j.date,"pending",plan,actual,planQty,{planned:false,substitution:substituted,substituteFor:substituted?originName:null,linkTarget:!actual.id?"assignment":null,carryover:j.date<today});
-   if(completed)add(j,completed,"done",completion||plan,actual,actualQty,{planned:false,legacy:!completion,substitution:!samePerson,substituteFor:substituted?originName:null,linkTarget:!actual.id?"completion":null,verifyCompletion:service==="laiptine"&&!known(actualQty)});
+   if(completed&&!(partial&&actualQty===0))add(j,completed,"done",completion||plan,actual,actualQty,{planned:false,legacy:!completion,substitution:!samePerson,substituteFor:substituted?originName:null,linkTarget:!actual.id?"completion":null,verifyCompletion:service==="laiptine"&&!known(actualQty)});
   }
   // An occurrence contributes one original planned quantity; later missed days are evidence, not extra planned work.
   for(const h of misses)if(h.workDay!==j.date&&h.workDay!==completed)add(j,h.workDay,"missed",plan,{id:h.personId??original.id,name:h.personName||original.name},planQty,{planned:false,carryover:true});
