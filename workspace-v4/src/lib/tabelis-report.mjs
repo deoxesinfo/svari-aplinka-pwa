@@ -38,7 +38,7 @@ export function makeTabelis(source,month,today,service,filters={}){
   const event={id:j.id,day,status,qty:amount,personId:row.person.id,personName:row.person.name,addressId:j.addressId,address:row.address,originalDate:j.date,actualDate:j.completedAt?workDay(j.completedAt):null,revision:j.updatedAt??null,...extra};
   (row.cells[day]??=[]).push(event);entries.push(event);
   if(status==="done"&&amount!==null)row.done+=amount;
-  if(extra.planned&&amount!==null)row.planned+=amount;
+  if(extra.planned&&known(extra.planQty))row.planned+=extra.planQty;
   if(amount===null&&["done","missed","pending","covered"].includes(status)){row.unknown++;warnings.add("Nežinomas istorinis laiptinių kiekis");}
   if(row.person.unresolved)warnings.add("Yra darbų be patikimai susieto darbuotojo ID");
   if(extra.projected)warnings.add("Dalis būsimų darbų prognozuojama pagal aktyvius grafikus");
@@ -66,11 +66,11 @@ export function makeTabelis(source,month,today,service,filters={}){
   const samePerson=personKey(original.id,original.name)===personKey(actual.id,actual.name);
   const completedOnPlan=completed===j.date;
   if(completedOnPlan&&samePerson){
-   add(j,j.date,"done",completion||plan,actual,actualQty,{planned:true,planQty:known(planQty)?planQty:known(actualQty)?actualQty:null,legacy:!completion});
+   add(j,j.date,"done",completion||plan,actual,actualQty,{planned:true,planQty:known(planQty)?planQty:known(actualQty)?actualQty:null,legacy:!completion,verifyPlan:service==="laiptine"&&!known(planQty)&&!known(actualQty),verifyCompletion:service==="laiptine"&&!known(actualQty)});
   }else{
    const status=completedOnPlan?"covered":j.date<today||misses.some(h=>h.workDay===j.date)||cancelled?"missed":"pending";
-   add(j,j.date,status,plan,original,planQty,{planned:true,planQty:known(planQty)?planQty:null,legacy:!plan&&!projectedPlan,projected:projectedPlan});
-   if(completed)add(j,completed,"done",completion||plan,actual,actualQty,{planned:false,legacy:!completion,substitution:!samePerson});
+   add(j,j.date,status,plan,original,planQty,{planned:true,planQty:known(planQty)?planQty:null,legacy:!plan&&!projectedPlan,projected:projectedPlan,verifyPlan:service==="laiptine"&&!known(planQty)&&j.date<=today});
+   if(completed)add(j,completed,"done",completion||plan,actual,actualQty,{planned:false,legacy:!completion,substitution:!samePerson,verifyCompletion:service==="laiptine"&&!known(actualQty)});
   }
   // An occurrence contributes one original planned quantity; later missed days are evidence, not extra planned work.
   for(const h of misses)if(h.workDay!==j.date&&h.workDay!==completed)add(j,h.workDay,"missed",plan,{id:h.personId??original.id,name:h.personName||original.name},planQty,{planned:false,carryover:true});
@@ -103,7 +103,7 @@ export function makeTabelis(source,month,today,service,filters={}){
   if(e.planned&&e.status==="missed")stats.missed+=e.planQty??0;
   if(e.planned&&e.status==="pending")stats.pending+=e.planQty??0;
  }
- stats.days=worked.size;stats.percent=stats.planned?Math.round(stats.fulfilled*100/stats.planned):null;
+ stats.days=worked.size;stats.percent=stats.planned&&stats.unknown===0?Math.round(stats.fulfilled*100/stats.planned):null;
  const options=[...allPeople.values()].sort((a,b)=>Number(a.archived)-Number(b.archived)||byName(a.name,b.name));
  return {month,service,days,weeks:monthWeeks(days),rows,entries,stats,dayTotals,people:options,addresses:[...allAddresses].map(([id,name])=>({id,name})).sort((a,b)=>byName(a.name,b.name)),warnings:[...warnings]};
 }

@@ -120,7 +120,7 @@ export function prepareJob(cmd,state,id,now,author=null){
  let j;
  if(create||cmd.action==="update"){
   const draft=jobDraft(cmd.data,previous,state.addresses,state.people);
-  if(previous&&(previous.tabelisPlan||previous.tabelisCompletion)&&hasWorkEvidence(previous)&&["addressId","date","type","assignedPersonId"].some(k=>previous[k]!==draft[k]))throw Error("JOB_TABELIS_HISTORY_PROTECTED");
+  if(previous&&(previous.tabelisPlan||previous.tabelisCompletion)&&(hasWorkEvidence(previous)||previous.date<workDay(now))&&["addressId","date","type","assignedPersonId"].some(k=>previous[k]!==draft[k]))throw Error("JOB_TABELIS_HISTORY_PROTECTED");
   if(create)j=history({...draft,id,createdAt:now,inspection:null,comments:[],history:[],completedAt:draft.status==="atlikta"?updatedAt:undefined},updatedAt,"Darbas sukurtas");
   else{
    j={...previous,...draft};

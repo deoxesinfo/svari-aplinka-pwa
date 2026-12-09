@@ -99,7 +99,7 @@ export interface Address {
 export interface HistoryEntry {
   at: string;
   text: string;
-  workAction?: "missed"|"transfer"|"completed"|"reopened"|"cancelled"|"undoMissed";
+  workAction?: "missed"|"transfer"|"completed"|"reopened"|"cancelled"|"undoMissed"|"tabelisVerified";
   undoOf?:string;
   tabelis?:TabelisFact;
   workDay?:string;
@@ -120,7 +120,7 @@ export interface Comment {
   authorRole?: "admin" | "manager" | "worker";
 }
 
-export type TabelisFact={version:1;addressId:string;addressName:string;type:JobType;personId:string|null;personName:string;stairs:number|null;territory:number|null;capturedAt:string};
+export type TabelisFact={version:1;addressId:string;addressName:string;type:JobType;personId:string|null;personName:string;stairs:number|null;territory:number|null;capturedAt:string;verifiedAt?:string;verifiedBy?:string};
 export interface Job {
   tabelisPlan?:TabelisFact;
   tabelisCompletion?:TabelisFact;

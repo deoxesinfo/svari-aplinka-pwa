@@ -4,7 +4,7 @@ import {CURRENT_ACCESS_SQL} from "../../server/sa-v3-current-access.ts";
 import {sameOriginPost,configuredAuthOrigin} from "../../server/security/request-origin.ts";
 import {monthDays} from "../src/lib/tabelis-report.mjs";
 import {workDay} from "../src/lib/job-day-outcomes.mjs";
-import {tabelisSourceQuery,parseTabelisSource,closeAllowed,closeTabelisStatement,closedQuery} from "./tabelis-source.mjs";
+import {tabelisSourceQuery,parseTabelisSource,closeAllowed,closeTabelisStatement,closedQuery,closedVersionsQuery,quantityVerification,quantityVerificationBatch} from "./tabelis-source.mjs";
 const fail=(s:number,code:string)=>json(s,{ok:false,code});
 async function body(r:Request){if(r.headers.get("content-type")?.split(";")[0]!=="application/json"||!r.body)throw Error("INVALID");const rd=r.body.getReader(),buf=new Uint8Array(4096);let n=0;try{for(;;){const {done,value}=await rd.read();if(done)break;if(n+value.length>buf.length){await rd.cancel();throw Error("INVALID");}buf.set(value,n);n+=value.length;}}finally{rd.releaseLock();}return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(buf.subarray(0,n)));}
 export async function tabelisHandler(ctx:any){
@@ -12,16 +12,24 @@ export async function tabelisHandler(ctx:any){
  const token=cookieValue(r);if(!token)return fail(401,"LOGIN_REQUIRED");
  const access=await dispatch({...ctx,request:new Request(r.url,{method:"GET",headers:{cookie:r.headers.get("cookie")||""}})},"access");if(access.status!==200)return access;
  const p=await access.json();if(p?.ok!==true||p.role!=="admin"||!["people","addresses","jobs","calendar"].every(k=>p.permissions?.[k]==="edit"))return fail(403,"TABELIS_DENIED");
- let month,c:any=null;try{if(r.method==="GET"){if([...u.searchParams.keys()].join(",")!=="month")throw Error("INVALID");month=u.searchParams.get("month");}else{if(u.search)throw Error("INVALID");c=await body(r);if(Object.keys(c).sort().join(",")!=="action,digest,month,previousId"||c.action!=="confirm"||!(/^[a-f0-9]{64}$/).test(c.digest)||c.previousId!==null&&typeof c.previousId!=="string")throw Error("INVALID");month=c.month;}monthDays(month);}catch{return fail(400,"TABELIS_INVALID");}
+ let month,c:any=null,version:string|null=null;try{if(r.method==="GET"){const keys=[...u.searchParams.keys()].sort().join(",");if(!["month","month,version"].includes(keys))throw Error("INVALID");month=u.searchParams.get("month");version=u.searchParams.get("version");if(version&&!/^[a-f0-9-]{36}$/.test(version))throw Error("INVALID");}else{if(u.search)throw Error("INVALID");c=await body(r);const keys=Object.keys(c).sort().join(",");if(c.action==="confirm"){if(keys!=="action,digest,month,previousId"||!(/^[a-f0-9]{64}$/).test(c.digest)||c.previousId!==null&&typeof c.previousId!=="string")throw Error("INVALID");}else if(c.action==="verifyQuantity"){if(keys!=="action,confirmed,expectedUpdatedAt,id,month,quantity,target"||c.confirmed!==true||typeof c.id!=="string"||c.id.length>128||!Number.isFinite(Date.parse(c.expectedUpdatedAt)))throw Error("INVALID");}else throw Error("INVALID");month=c.month;}monthDays(month);}catch{return fail(400,"TABELIS_INVALID");}
  const org=p.organization.id,actor=p.user.id,sessionHash=await sha256(token),db=ctx.env.SA_DB,today=workDay();
  try{
-  const q=tabelisSourceQuery(month,org,actor,sessionHash,CURRENT_ACCESS_SQL),cq=closedQuery(org,month,actor,sessionHash,CURRENT_ACCESS_SQL);
-  const [a,b]=await db.batch([db.prepare(q.sql).bind(...q.args),db.prepare(cq.sql).bind(...cq.args)]);
-  if(a.success!==true||b.success!==true||a.results?.length!==1)return fail(403,"TABELIS_DENIED");
+  const q=tabelisSourceQuery(month,org,actor,sessionHash,CURRENT_ACCESS_SQL,today),cq=closedQuery(org,month,actor,sessionHash,CURRENT_ACCESS_SQL),vq=closedVersionsQuery(org,month,actor,sessionHash,CURRENT_ACCESS_SQL),sq=version?closedQuery(org,month,actor,sessionHash,CURRENT_ACCESS_SQL,version):cq;
+  const [a,b,versions,selected]=await db.batch([db.prepare(q.sql).bind(...q.args),db.prepare(cq.sql).bind(...cq.args),db.prepare(vq.sql).bind(...vq.args),db.prepare(sq.sql).bind(...sq.args)]);
+  if(a.success!==true||b.success!==true||versions.success!==true||selected.success!==true||a.results?.length!==1||versions.results?.length>100)return fail(403,"TABELIS_DENIED");
+  if(version&&selected.results?.length!==1)return fail(404,"TABELIS_VERSION_NOT_FOUND");
   const raw=a.results[0].source,source=parseTabelisSource(raw),digest=await sha256(raw),prior=b.results?.[0]??null;
   const old=prior?JSON.parse(prior.details_json):null;
   const eligible=closeAllowed(source,month,today);
-  if(r.method==="GET")return json(200,{ok:true,month,today,source,digest,eligible,closed:old?{id:prior.id,confirmedAt:old.confirmedAt,digest:old.digest,source:old.source,changed:old.digest!==digest}:null});
+  if(r.method==="GET"){const row=selected.results?.[0]??null,chosen=row?JSON.parse(row.details_json):null;return json(200,{ok:true,month,today,source,digest,eligible,latestId:prior?.id??null,versions:versions.results??[],closed:chosen?{id:row.id,confirmedAt:chosen.confirmedAt,digest:chosen.digest,source:chosen.source,changed:old.digest!==digest}:null});}
+  if(c.action==="verifyQuantity"){
+   let plan;try{plan=quantityVerification(source,c,month,today,new Date().toISOString(),actor)}catch{return fail(409,"TABELIS_VERIFY_CONFLICT")}
+   const batch=quantityVerificationBatch(plan,{org,actor,sessionHash,event:crypto.randomUUID(),accessSQL:CURRENT_ACCESS_SQL});
+   const result=await db.batch(batch.map(s=>db.prepare(s.sql).bind(...s.args)));
+   if(result.length!==2||result.some(s=>s.success!==true)||result[0].meta?.changes!==1||result[1].results?.[0]?.id!==c.id)return fail(409,"TABELIS_VERIFY_CONFLICT");
+   return json(200,{ok:true,id:c.id,updatedAt:plan.stamp});
+  }
   if(!eligible||c.digest!==digest||c.previousId!==(prior?.id??null)||old?.digest===digest)return fail(409,"TABELIS_CONFIRM_CONFLICT");
   const id=crypto.randomUUID(),now=new Date().toISOString(),write=closeTabelisStatement(q,{id,org,actor,month,source:raw,digest,now,previousId:prior?.id??null});
   const result=await db.prepare(write.sql).bind(...write.args).all();if(result.success!==true||result.results?.[0]?.id!==id)return fail(409,"TABELIS_CONFIRM_CONFLICT");
