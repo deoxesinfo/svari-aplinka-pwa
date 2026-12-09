@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {onRequest} from "../functions/api/health.js";
 const req=method=>({method});
-const db=row=>({prepare:sql=>{assert.match(sql,/^SELECT /);assert.match(sql,/sa_schema_versions/);return {first:async()=>row};}});
+const db=row=>({prepare:sql=>{assert.match(sql,/^SELECT /);assert.match(sql,/sa_schema_versions/);return {first:async()=>({schedules:0,...row})};}});
 test("health verifies 7 versions without write",async()=>{const r=await onRequest({request:req("GET"),env:{SA_DB:db({total:7,matched:7})}});assert.equal(r.status,200);assert.deepEqual(await r.json(),{ok:true,version:"4.0.0-p3",authConfigured:false});assert.equal(r.headers.get("cache-control"),"no-store");});
 test("no D1 binding fails closed",async()=>assert.equal((await onRequest({request:req("GET"),env:{}})).status,503));
 test("missing or extra schema markers fail",async()=>{for(const row of [{total:6,matched:6},{total:8,matched:7},{total:7,matched:6}])assert.equal((await onRequest({request:req("GET"),env:{SA_DB:db(row)}})).status,503);});
