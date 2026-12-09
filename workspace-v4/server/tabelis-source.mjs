@@ -63,8 +63,9 @@ export function quantityVerification(source,c,month,today,now,actor){
  const key=c.target==="plan"?"tabelisPlan":"tabelisCompletion",old=j[key];
  if(Number.isSafeInteger(old?.stairs)&&old.stairs>0)throw Error("TABELIS_VERIFY_CONFLICT");
  const history=j.history??[],transfer=history.find(h=>h.workAction==="transfer"),firstMiss=history.find(h=>h.workAction==="missed"&&h.workDay===j.date),completed=history.filter(h=>h.workAction==="completed").at(-1);
- const id=old?.personId??(c.target==="plan"?transfer?.fromPersonId??firstMiss?.personId:completed?.personId)??j.assignedPersonId??j.retainedPersonId??null;
- const name=old?.personName||(c.target==="plan"?transfer?.fromPersonName||firstMiss?.personName:completed?.personName)||j.worker||"";
+ const linked=history.filter(h=>h.workAction==="tabelisLinked"&&h.target===c.target).at(-1);
+ const id=old?.personId??linked?.personId??(c.target==="plan"&&transfer?transfer.fromPersonId??null:(c.target==="plan"?firstMiss?.personId:completed?.personId)??j.assignedPersonId??j.retainedPersonId??null);
+ const name=old?.personName||linked?.personName||(c.target==="plan"?transfer?.fromPersonName||firstMiss?.personName:completed?.personName)||j.worker||"";
  const stamp=new Date(Math.max(Date.parse(now),Date.parse(j.updatedAt)+1)).toISOString();
  const fact={version:1,addressId:j.addressId,addressName:old?.addressName||source.addresses.find(a=>a.id===j.addressId)?.name||"",type:j.type,personId:id,personName:name,stairs:c.quantity,territory:j.type==="abu"?1:null,capturedAt:old?.capturedAt??stamp,verifiedAt:stamp,verifiedBy:actor};
  return {key,fact,stamp,job:j,reason:c.reason.trim()};
@@ -76,4 +77,26 @@ export function quantityVerificationBatch(plan,{org,actor,sessionHash,event,acce
  const history={at:stamp,text:"Tabelio istorinis kiekis patvirtintas",workAction:"tabelisVerified",actorId:actor,tabelis:fact};
  return [{sql:"INSERT INTO sa_activity_log(id,organization_id,actor_id,action,subject_type,subject_id,details_json) SELECT ?,?,?,'tabelis.verifyQuantity','job',?,? WHERE "+auth+" AND EXISTS(SELECT 1 FROM sa_jobs WHERE "+guard+")",args:[event,org,actor,job.id,JSON.stringify({target:key,quantity:fact.stairs,reason}),sessionHash,org,actor,...args]},
  {sql:"UPDATE sa_jobs SET data_json=json_set(data_json,'"+path+"',json(?),'$.history',json_insert(coalesce(json_extract(data_json,'$.history'),json('[]')),'$[#]',json(?))),updated_at=? WHERE "+guard+" AND "+gate+" RETURNING id",args:[JSON.stringify(fact),JSON.stringify(history),stamp,...args,...ga]}];
+}
+
+// Repair only an unresolved accounting identity, never replace a known employee.
+// Historical correction is an append-only event; an actually unassigned open job is assigned atomically.
+export function identityVerification(source,c,month,today,now,actor){
+ const j=source.jobs.find(x=>x.id===c.id),p=source.people.find(x=>x.id===c.personId);
+ if(!j||!p||p.role!=="darbuotojas"||p.deletedAt||j.updatedAt!==c.expectedUpdatedAt||!["plan","completion"].includes(c.target)||c.confirmed!==true||typeof c.reason!=="string"||c.reason.trim().length<5||c.reason.length>500)throw Error("TABELIS_LINK_CONFLICT");
+ const service=j.type==="teritorija"?"teritorija":"laiptine",r=makeTabelis(source,month,today,service);
+ if(!r.unlinked.some(e=>e.id===j.id&&e.linkTarget===c.target))throw Error("TABELIS_LINK_CONFLICT");
+ const assign=c.target==="plan"&&j.status==="laukia"&&!j.assignedPersonId&&!j.retainedPersonId&&!j.archivedAt&&!j.deletedAt;
+ if(assign&&p.status!=="aktyvus")throw Error("TABELIS_LINK_CONFLICT");
+ const stamp=new Date(Math.max(Date.parse(now),Date.parse(j.updatedAt)+1)).toISOString();
+ return {job:j,person:p,assign,stamp,reason:c.reason.trim(),event:{at:stamp,text:"Tabelio darbuotojas susietas pagal patvirtintus duomenis",workAction:"tabelisLinked",target:c.target,workDay:workDay(stamp),personId:p.id,personName:p.name,actorId:actor,originalDate:j.date}};
+}
+export function identityVerificationBatch(plan,{org,actor,sessionHash,event,accessSQL}){
+ const {job,person,assign,stamp,reason}=plan,auth="EXISTS(SELECT 1 FROM ("+accessSQL+") a WHERE a.organizationId=? AND a.userId=? AND a.role='admin')",guard="organization_id=? AND id=? AND updated_at=? AND json_extract(data_json,'$._jobPurgePending') IS NULL AND json_array_length(data_json,'$.history')<2000"+(assign?" AND status='laukia' AND archived_at IS NULL AND deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM sa_job_account_assignments a WHERE a.organization_id=sa_jobs.organization_id AND a.job_id=sa_jobs.id AND a.person_id IS NOT NULL)":""),
+ personGuard="EXISTS(SELECT 1 FROM sa_people WHERE organization_id=? AND id=? AND deleted_at IS NULL AND json_extract(data_json,'$.role')='darbuotojas' AND json_extract(data_json,'$.name')=?"+(assign?" AND status='aktyvus'":"")+")",args=[org,job.id,job.updatedAt],gate="EXISTS(SELECT 1 FROM sa_activity_log l WHERE l.id=? AND l.organization_id=? AND l.subject_type='job' AND l.subject_id=? AND l.action='tabelis.linkPerson')",ga=[event,org,job.id];
+ const history="json_insert(coalesce(json_extract(data_json,'$.history'),json('[]')),'$[#]',json(?))";
+ const out=[{sql:"INSERT INTO sa_activity_log(id,organization_id,actor_id,action,subject_type,subject_id,details_json) SELECT ?,?,?,'tabelis.linkPerson','job',?,? WHERE "+auth+" AND EXISTS(SELECT 1 FROM sa_jobs WHERE "+guard+") AND "+personGuard,args:[event,org,actor,job.id,JSON.stringify({target:plan.event.target,personId:person.id,reason}),sessionHash,org,actor,...args,org,person.id,person.name]},
+ {sql:"UPDATE sa_jobs SET data_json=json_set(data_json,'$.history',"+history+(assign?",'$.worker',?":"")+"),updated_at=? WHERE "+guard+" AND "+gate+" RETURNING id",args:[JSON.stringify(plan.event),...(assign?[person.name]:[]),stamp,...args,...ga]}];
+ if(assign){const account="(SELECT pa.user_id FROM sa_person_accounts pa JOIN sa_memberships m ON m.organization_id=pa.organization_id AND m.user_id=pa.user_id JOIN sa_account_directory d ON d.organization_id=m.organization_id AND d.user_id=m.user_id JOIN sa_users u ON u.id=m.user_id WHERE pa.organization_id=? AND pa.person_id=? AND m.role='worker' AND m.active=1 AND d.suspended_at IS NULL AND d.deleted_at IS NULL AND (d.activation_required=0 OR d.activation_completed_at IS NOT NULL) AND u.suspended_at IS NULL AND u.deleted_at IS NULL LIMIT 1)";out.push({sql:"INSERT INTO sa_job_account_assignments(organization_id,job_id,person_id,user_id) SELECT ?,?,?,"+account+" WHERE "+gate+" ON CONFLICT(organization_id,job_id) DO UPDATE SET person_id=excluded.person_id,user_id=excluded.user_id",args:[org,job.id,person.id,org,person.id,...ga]});}
+ return out;
 }

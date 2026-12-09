@@ -4,7 +4,7 @@ import {CURRENT_ACCESS_SQL} from "../../server/sa-v3-current-access.ts";
 import {sameOriginPost,configuredAuthOrigin} from "../../server/security/request-origin.ts";
 import {monthDays} from "../src/lib/tabelis-report.mjs";
 import {workDay} from "../src/lib/job-day-outcomes.mjs";
-import {tabelisSourceQuery,parseTabelisSource,closeAllowed,closeTabelisStatement,closedQuery,closedVersionsQuery,quantityVerification,quantityVerificationBatch,tabelisReadQueries,sourceFromCollections} from "./tabelis-source.mjs";
+import {tabelisSourceQuery,parseTabelisSource,closeAllowed,closeTabelisStatement,closedQuery,closedVersionsQuery,quantityVerification,quantityVerificationBatch,tabelisReadQueries,sourceFromCollections,identityVerification,identityVerificationBatch} from "./tabelis-source.mjs";
 const fail=(s:number,code:string)=>json(s,{ok:false,code});
 async function body(r:Request){if(r.headers.get("content-type")?.split(";")[0]!=="application/json"||!r.body)throw Error("INVALID");const rd=r.body.getReader(),buf=new Uint8Array(4096);let n=0;try{for(;;){const {done,value}=await rd.read();if(done)break;if(n+value.length>buf.length){await rd.cancel();throw Error("INVALID");}buf.set(value,n);n+=value.length;}}finally{rd.releaseLock();}return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(buf.subarray(0,n)));}
 export async function tabelisHandler(ctx:any){
@@ -12,7 +12,7 @@ export async function tabelisHandler(ctx:any){
  const token=cookieValue(r);if(!token)return fail(401,"LOGIN_REQUIRED");
  const access=await dispatch({...ctx,request:new Request(r.url,{method:"GET",headers:{cookie:r.headers.get("cookie")||""}})},"access");if(access.status!==200)return access;
  const p=await access.json();if(p?.ok!==true||p.role!=="admin"||!["people","addresses","jobs","calendar"].every(k=>p.permissions?.[k]==="edit"))return fail(403,"TABELIS_DENIED");
- let month,c:any=null,version:string|null=null;try{if(r.method==="GET"){const keys=[...u.searchParams.keys()].sort().join(",");if(!["month","month,version"].includes(keys))throw Error("INVALID");month=u.searchParams.get("month");version=u.searchParams.get("version");if(version&&!/^[a-f0-9-]{36}$/.test(version))throw Error("INVALID");}else{if(u.search)throw Error("INVALID");c=await body(r);const keys=Object.keys(c).sort().join(",");if(c.action==="confirm"){if(keys!=="action,digest,month,previousId"||!(/^[a-f0-9]{64}$/).test(c.digest)||c.previousId!==null&&typeof c.previousId!=="string")throw Error("INVALID");}else if(c.action==="verifyQuantity"){if(keys!=="action,confirmed,expectedUpdatedAt,id,month,quantity,reason,target"||c.confirmed!==true||typeof c.id!=="string"||c.id.length>128||!Number.isFinite(Date.parse(c.expectedUpdatedAt)))throw Error("INVALID");}else throw Error("INVALID");month=c.month;}monthDays(month);}catch{return fail(400,"TABELIS_INVALID");}
+ let month,c:any=null,version:string|null=null;try{if(r.method==="GET"){const keys=[...u.searchParams.keys()].sort().join(",");if(!["month","month,version"].includes(keys))throw Error("INVALID");month=u.searchParams.get("month");version=u.searchParams.get("version");if(version&&!/^[a-f0-9-]{36}$/.test(version))throw Error("INVALID");}else{if(u.search)throw Error("INVALID");c=await body(r);const keys=Object.keys(c).sort().join(",");if(c.action==="confirm"){if(keys!=="action,digest,month,previousId"||!(/^[a-f0-9]{64}$/).test(c.digest)||c.previousId!==null&&typeof c.previousId!=="string")throw Error("INVALID");}else if(c.action==="verifyQuantity"){if(keys!=="action,confirmed,expectedUpdatedAt,id,month,quantity,reason,target"||c.confirmed!==true||typeof c.id!=="string"||c.id.length>128||!Number.isFinite(Date.parse(c.expectedUpdatedAt)))throw Error("INVALID");}else if(c.action==="linkPerson"){if(keys!=="action,confirmed,expectedUpdatedAt,id,month,personId,reason,target"||c.confirmed!==true||typeof c.id!=="string"||c.id.length>128||typeof c.personId!=="string"||c.personId.length>128||!Number.isFinite(Date.parse(c.expectedUpdatedAt)))throw Error("INVALID");}else throw Error("INVALID");month=c.month;}monthDays(month);}catch{return fail(400,"TABELIS_INVALID");}
  const org=p.organization.id,actor=p.user.id,sessionHash=await sha256(token),db=ctx.env.SA_DB,today=workDay();
  let phase="READ";
  try{
@@ -31,7 +31,13 @@ export async function tabelisHandler(ctx:any){
   const old=prior?JSON.parse(prior.details_json):null;
   const eligible=closeAllowed(source,month,today);
   if(r.method==="GET"){const row=selected.results?.[0]??null,chosen=row?JSON.parse(row.details_json):null;return json(200,{ok:true,month,today,source,digest,eligible,latestId:prior?.id??null,versions:versions.results??[],closed:chosen?{id:row.id,reportVersion:chosen.reportVersion??1,confirmedAt:chosen.confirmedAt,asOf:chosen.asOf??workDay(chosen.confirmedAt),digest:chosen.digest,source:chosen.source,changed:old.digest!==digest}:null});}
-  phase="WRITE";if(c.action==="verifyQuantity"){
+  phase="WRITE";if(c.action==="linkPerson"){
+   let plan;try{plan=identityVerification(source,c,month,today,new Date().toISOString(),actor)}catch{return fail(409,"TABELIS_LINK_CONFLICT")}
+   const batch=identityVerificationBatch(plan,{org,actor,sessionHash,event:crypto.randomUUID(),accessSQL:CURRENT_ACCESS_SQL}),result=await db.batch(batch.map(s=>db.prepare(s.sql).bind(...s.args)));
+   if(result.length!==batch.length||result.some(s=>s.success!==true)||result[0].meta?.changes!==1||result[1].results?.[0]?.id!==c.id||plan.assign&&result[2].meta?.changes!==1)return fail(409,"TABELIS_LINK_CONFLICT");
+   return json(200,{ok:true,id:c.id,updatedAt:plan.stamp});
+  }
+  if(c.action==="verifyQuantity"){
    let plan;try{plan=quantityVerification(source,c,month,today,new Date().toISOString(),actor)}catch{return fail(409,"TABELIS_VERIFY_CONFLICT")}
    const batch=quantityVerificationBatch(plan,{org,actor,sessionHash,event:crypto.randomUUID(),accessSQL:CURRENT_ACCESS_SQL});
    const result=await db.batch(batch.map(s=>db.prepare(s.sql).bind(...s.args)));
