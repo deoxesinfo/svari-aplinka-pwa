@@ -1,6 +1,7 @@
 import {createContext,useContext,useEffect,useRef,useState,type ReactNode} from "react";
 import {holdUpdate,updateHeld,pendingPhotos} from "@/lib/pwa-update-contract.mjs";
 import {todayISO} from "./dates";
+import {predictJobOutcome} from "./job-day-outcomes.mjs";
 import {scheduleFillKey,runAllFill} from "./schedule-auto-contract.mjs";
 import {Button} from "@/components/ui/button";
 import {LoadingIndicator} from "@/components/app/LoadingIndicator";
@@ -16,7 +17,7 @@ export type CoreJob=Revisioned<Job>&{assignedPersonId?:string;startTime?:string;
 export type CoreSchedule={id:string;address_id:string;person_id:string;recurrence:"once"|"weekly"|"biweekly"|"monthly";service_types:("laiptine"|"teritorija")[];stair_days:number[];yard_days:number[];single_date:string|null;start_date:string;start_time:string|null;travel_mode:"self"|"public"|"company";company_pass:boolean;pass_valid_until:string|null;notes:string;active:boolean;updated_at:string;created_at:string};
 type Data={people:CorePerson[];addresses:CoreAddress[];jobs:CoreJob[];recruitmentLinks:RecruitmentLink[];schedules:CoreSchedule[]};
 type Command={action:string;id?:string;expectedUpdatedAt?:string;data?:unknown;[key:string]:unknown};
-type State={data:Data;busy:boolean;foregroundBusy:boolean;refresh:()=>void;mutate:(kind:string,command:Command)=>Promise<any>;fillSchedules:(today:string,offset?:number)=>Promise<{processed:number;generated:number;remaining:number;nextOffset:number|null}>};
+type State={data:Data;fastBusy:boolean;jobPending:(id:string)=>boolean;mutateJobOutcome:(job:CoreJob,command:Command)=>Promise<any>;busy:boolean;foregroundBusy:boolean;refresh:()=>void;mutate:(kind:string,command:Command)=>Promise<any>;fillSchedules:(today:string,offset?:number)=>Promise<{processed:number;generated:number;remaining:number;nextOffset:number|null}>};
 type ProviderState=Omit<State,"data">&{data:Data|null;error:string;retry:()=>void;refreshIfStale:()=>void};
 const Ctx=createContext<ProviderState|null>(null);
 export function useCoreData():State{const ctx=useContext(Ctx);if(!ctx?.data)throw Error("CORE_DATA_REQUIRED");return {...ctx,data:ctx.data};}
@@ -60,6 +61,8 @@ function AdminCoreDataProvider({children}:{children:ReactNode}){
  const {session}=useWorkspace();
  const [data,setData]=useState<Data|null>(null),[busy,setBusy]=useState(false),[foregroundBusy,setForegroundBusy]=useState(false),[error,setError]=useState(""),[retry,setRetry]=useState(0);
  const epoch=useRef(0),lock=useRef(false),controller=useRef<AbortController|null>(null),loadedAt=useRef(0);
+ const fastQueue=useRef<Promise<void>>(Promise.resolve()),fastIds=useRef(new Set<string>()),fastController=useRef<AbortController|null>(null),fastRelease=useRef<(()=>void)|null>(null),fastFailed=useRef(false);
+ const [optimistic,setOptimistic]=useState<Map<string,CoreJob>>(new Map()),[fastBusy,setFastBusy]=useState(false);
  const autoKey=useRef(""),autoRunning=useRef(false),lastWake=useRef(0),[tick,setTick]=useState(0);
  const lastInteraction=useRef(Date.now()),autoDone=useRef(new Set<string>()),autoDay=useRef("");
  const editing=()=>Boolean(document.querySelector('[role="dialog"],[role="alertdialog"],[aria-modal="true"],[data-sa-editing="true"]'))||Boolean(document.activeElement?.matches("input,textarea,select,[contenteditable=true]"));
@@ -68,8 +71,39 @@ function AdminCoreDataProvider({children}:{children:ReactNode}){
  useEffect(()=>{
   const current=++epoch.current,c=new AbortController();controller.current=c;lock.current=true;setBusy(true);setError("");
   void readAll(c.signal).then(d=>{if(current===epoch.current&&!c.signal.aborted){loadedAt.current=Date.now();setData(d);}}).catch(()=>{if(current===epoch.current&&!c.signal.aborted){setData(null);setError("Nepavyko įkelti duomenų. Atnaujinkite.");}}).finally(()=>{if(current===epoch.current){lock.current=false;setBusy(false);}});
-  return()=>{++epoch.current;c.abort();controller.current?.abort();lock.current=false;};
+  return()=>{++epoch.current;c.abort();controller.current?.abort();fastController.current?.abort();fastRelease.current?.();fastRelease.current=null;fastController.current=null;fastIds.current.clear();lock.current=false;};
  },[session.organization.id,session.user.id,retry]);
+ async function mutateJobOutcome(job:CoreJob,command:Command){
+  if(!data||pendingPhotos()||fastFailed.current&&!!fastController.current||fastIds.current.has(job.id)||lock.current&&!fastController.current||command.id!==job.id||command.expectedUpdatedAt!==job.updatedAt)throw Error("CORE_BUSY");
+  const confirmed=data.jobs.find(j=>j.id===job.id);
+  if(!confirmed||confirmed.updatedAt!==job.updatedAt)throw Error("CORE_CONFLICT");
+  const preview=predictJobOutcome(confirmed,command,new Date().toISOString()) as CoreJob;
+  const current=epoch.current;
+  if(!fastController.current){fastController.current=new AbortController();fastRelease.current=holdUpdate();fastFailed.current=false;lock.current=true;setBusy(true);setFastBusy(true);}
+  const c=fastController.current;fastIds.current.add(job.id);
+  setOptimistic(old=>new Map(old).set(job.id,preview));
+  const task=fastQueue.current.then(async()=>{
+   if(c.signal.aborted||current!==epoch.current)throw Error("CORE_SESSION_CHANGED");
+   const result=confirmMutation("jobs",command,await api("/api/workspace/jobs",c.signal,command));
+   if(typeof result.item.updatedAt!=="string"||result.item.updatedAt===confirmed.updatedAt)throw Error("CORE_RESPONSE_INVALID");
+   if(current===epoch.current&&!c.signal.aborted)setData(d=>d?{...d,jobs:d.jobs.map(old=>old.id===job.id?{...result.item,scheduleId:old.scheduleId,scheduleService:old.scheduleService,occurrenceDate:old.occurrenceDate}:old)}:d);
+   return result;
+  });
+  const settled=task.catch(e=>{fastFailed.current=true;throw e;}).finally(async()=>{
+   if(current!==epoch.current||c.signal.aborted)return;
+   fastIds.current.delete(job.id);setOptimistic(old=>{const next=new Map(old);next.delete(job.id);return next;});
+   if(fastIds.current.size===0){
+    // No full collection read after successful writes. Reconcile only an uncertain/conflicting batch.
+    if(fastFailed.current){
+     try{const updated=await readAll(c.signal);if(current===epoch.current&&!c.signal.aborted){loadedAt.current=Date.now();setData(updated);}}
+     catch{if(current===epoch.current&&!c.signal.aborted){setData(null);setError("Darbo būsenos nepatvirtintos. Atnaujinkite duomenis prieš kartodami veiksmus.");}}
+    }
+    if(current===epoch.current&&!c.signal.aborted&&fastIds.current.size===0){fastController.current=null;fastRelease.current?.();fastRelease.current=null;lock.current=false;setBusy(false);setFastBusy(false);}
+   }
+  });
+  fastQueue.current=settled.then(()=>{},()=>{});
+  return settled;
+ }
  async function mutate(kind:string,command:Command){
   if(lock.current||pendingPhotos()||!data||!Object.hasOwn(writePath,kind))throw Error("CORE_BUSY");
   const current=epoch.current,c=new AbortController();controller.current=c;lock.current=true;setBusy(true);setForegroundBusy(true);
@@ -104,5 +138,6 @@ function AdminCoreDataProvider({children}:{children:ReactNode}){
  useEffect(()=>{const wake=()=>{if(document.visibilityState!=="visible")return;if(Date.now()-lastWake.current>=60000&&!lock.current&&!updateHeld()&&!pendingPhotos()&&!document.querySelector('[role="dialog"],[aria-modal="true"],[data-sa-editing="true"]')&&!document.activeElement?.matches("input,textarea,select,[contenteditable=true]")){lastWake.current=Date.now();if(!loadedAt.current||Date.now()-loadedAt.current>=15000)retryLoad();}setTick(n=>n+1);};const timer=setInterval(()=>{if(document.visibilityState==="visible"){if(!loadedAt.current)wake();else setTick(n=>n+1);}},30000);window.addEventListener("focus",wake);document.addEventListener("visibilitychange",wake);return()=>{clearInterval(timer);window.removeEventListener("focus",wake);document.removeEventListener("visibilitychange",wake);};},[]);
  useEffect(()=>{if(!data||busy||lock.current||autoRunning.current||updateHeld()||pauseAuto())return;const today=todayISO(),commands=fillPlan(data.schedules,data.addresses,data.people,today),key=scheduleFillKey(today,commands);if(autoKey.current===key)return;if(!commands.length){autoKey.current=key;return;}autoRunning.current=true;void fillSchedules(today,0,true).catch(()=>{/* CoreDataGate reports an unconfirmed result, not a false success. */}).finally(()=>{autoRunning.current=false;});},[data,busy,tick]);
  const refreshIfStale=()=>{if(!updateHeld()&&shouldRefreshCore(loadedAt.current,Date.now(),lock.current,!!data))retryLoad();};
- return <Ctx.Provider value={{data,busy,foregroundBusy,refresh:retryLoad,mutate,fillSchedules,error,retry:retryLoad,refreshIfStale}}>{children}</Ctx.Provider>;
+ const presented=data&&optimistic.size?{...data,jobs:data.jobs.map(j=>optimistic.get(j.id)??j)}:data;
+ return <Ctx.Provider value={{data:presented,busy,fastBusy,jobPending:id=>optimistic.has(id),mutateJobOutcome,foregroundBusy,refresh:retryLoad,mutate,fillSchedules,error,retry:retryLoad,refreshIfStale}}>{children}</Ctx.Provider>;
 }

@@ -3,7 +3,7 @@ import {managerReviewGuard} from "./job-review-contract.mjs";
 const tableMap={"addresses":"sa_addresses","jobs":"sa_jobs"};
 export function buildWriteBatch(plan,context,accessSQL){
  const {org,actor,sessionHash,auditId,state}=context,{record:r,entity,action,expectedUpdatedAt}=plan;
- const table=tableMap[entity];if(!table||!r||!r.id||!["create","update","archive","restore","delete","restoreDeleted","status","comment","inspection","missed","transfer","cancelOverdue"].includes(action))throw Error("CORE_PLAN_INVALID");
+ const table=tableMap[entity];if(!table||!r||!r.id||!["create","update","archive","restore","delete","restoreDeleted","status","comment","inspection","missed","transfer","cancelOverdue","undoOutcome"].includes(action))throw Error("CORE_PLAN_INVALID");
  const creating=action==="create",transfer=entity==="jobs"&&action==="transfer",assignment=entity==="jobs"&&["create","update","transfer"].includes(action);
  const principal=context.principal;
  const manager=principal?.role==="manager";
@@ -25,7 +25,7 @@ export function buildWriteBatch(plan,context,accessSQL){
   else throw Error("CORE_CASCADE_INVALID");
   guard.push("NOT EXISTS(SELECT 1 FROM sa_jobs WHERE "+cascadeWhere+" AND ((json_type(data_json,'$.history') IS NOT NULL AND json_type(data_json,'$.history')<>'array') OR json_array_length(data_json,'$.history')>=2000))");args.push(...cascadeArgs);
  }
- if(entity==="jobs"&&(assignment||["restore","restoreDeleted","inspection","missed","cancelOverdue"].includes(action)||action==="status"&&r.status==="atlikta")){
+ if(entity==="jobs"&&(assignment||["restore","restoreDeleted","inspection","missed","cancelOverdue","undoOutcome"].includes(action)||action==="status"&&r.status==="atlikta")){
   const a=state.addresses.find(x=>x.id===r.addressId);
   if(!a)throw Error("CORE_PLAN_ADDRESS_MISSING");
   guard.push("EXISTS(SELECT 1 FROM sa_addresses WHERE organization_id=? AND id=? AND updated_at=? AND archived_at IS NULL AND deleted_at IS NULL)");args.push(org,a.id,a.updatedAt);

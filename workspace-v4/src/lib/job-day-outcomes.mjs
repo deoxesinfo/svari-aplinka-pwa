@@ -7,7 +7,7 @@ export function nextWorkDay(day){const d=new Date(day+"T00:00:00Z");d.setUTCDate
 export function isCancelledJob(job){return !!job.archivedAt&&!job.deletedAt&&(job.history??[]).some(h=>h.workAction==="cancelled"&&h.at===job.archivedAt);}
 export function dayOutcome(job,day,today){
  if(job.deletedAt||job.archivedAt&&!isCancelledJob(job))return null;
- const history=job.history??[],missed=history.filter(h=>h.workAction==="missed"&&typeof h.workDay==="string");
+ const missed=activeMisses(job);
  if(isCancelledJob(job))return missed.some(h=>h.workDay===day)?"missed":null;
  const lastMissed=missed.reduce((last,h)=>h.workDay>last?h.workDay:last,"");
  if(job.status==="atlikta"){
@@ -22,3 +22,34 @@ export function dayOutcome(job,day,today){
 }
 export function outcomeJobs(jobs,day,today){return jobs.filter(j=>dayOutcome(j,day,today)!==null);}
 export function outcomeCounts(jobs,day,today){const counts={pending:0,done:0,missed:0,overdue:0};for(const job of jobs){const outcome=dayOutcome(job,day,today);if(outcome)counts[outcome]++;}return counts;}
+
+export function activeMisses(job){
+ const history=job.history??[],undone=new Set(history.filter(h=>h.workAction==="undoMissed").map(h=>h.undoOf));
+ return history.filter(h=>h.workAction==="missed"&&typeof h.workDay==="string"&&!undone.has(h.at));
+}
+export function canActOnDay(job,day,today){
+ if(job.status!=="laukia"||job.archivedAt||job.deletedAt)return false;
+ const outcome=dayOutcome(job,day,today);
+ return day===today&&["pending","overdue"].includes(outcome)||day===nextWorkDay(today)&&outcome==="overdue";
+}
+export function undoTarget(job,day,today){
+ if(job.archivedAt||job.deletedAt)return null;
+ const outcome=dayOutcome(job,day,today),last=(job.history??[]).filter(h=>h.workAction).at(-1);
+ if(outcome==="done"&&job.status==="atlikta"&&job.inspection!=="patikrinta"&&job.inspection!=="taisyti")return {kind:"done"};
+ if(outcome==="missed"&&job.status==="laukia"&&last?.workAction==="missed"&&last.workDay===day&&activeMisses(job).some(h=>h.at===last.at))return {kind:"missed",at:last.at};
+ return null;
+}
+// UI-only prediction. The server independently validates and returns the canonical record.
+export function predictJobOutcome(job,command,now){
+ const today=workDay(now),history=job.history??[],at=new Date(Math.max(Date.parse(now),Date.parse(job.updatedAt)+1)).toISOString();
+ const entry=(workAction,workDay,extra={})=>[...history,{at,text:"Saugoma…",workAction,workDay,...extra}];
+ if(command.action==="missed"&&canActOnDay(job,command.day,today))return {...job,history:entry("missed",command.day)};
+ if(command.action==="status"&&command.status==="atlikta"&&job.status==="laukia"&&!job.archivedAt&&!job.deletedAt)return {...job,status:"atlikta",completedAt:at,history:entry("completed",today)};
+ if(command.action==="cancelOverdue"&&canActOnDay(job,command.day??today,today)&&dayOutcome(job,command.day??today,today)==="overdue")return {...job,archivedAt:at,history:entry("cancelled",today)};
+ if(command.action==="undoOutcome"){
+  const target=undoTarget(job,command.day,today);
+  if(target?.kind==="done")return {...job,status:"laukia",completedAt:undefined,inspection:null,history:entry("reopened",today)};
+  if(target?.kind==="missed")return {...job,history:entry("undoMissed",command.day,{undoOf:target.at})};
+ }
+ throw Error("JOB_OUTCOME_INVALID");
+}

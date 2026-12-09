@@ -1,3 +1,9 @@
+## V4.5.59 – 2026-12-09 – TEST kandidatas
+
+- Optimistic UI: momentinės kortelės/skaitikliai; atskirų darbų eilė, D1 readback po kiekvieno rašymo, bendras perskaitymas tik nepatvirtinus; jokio automatinio write retry. Grąžinimo ikona atšaukia paskutinę tinkamą žymą, istorija lieka. Jau perkeltą rytojaus darbą leidžiama užbaigti šiandien, perplanuoti arba atšaukti, tikras veiksmų laikas nefalsifikuojamas. GPS ir leidimai lieka.
+- Kuro eilutės pieštukas ir šiukšliadėžė; CAS pagal ankstesnius laukus, esama automobilio autorizacija ir soft-delete, be R2 trynimo. Ridos data iš odometerUpdatedAt alyvos kortelėje, senų nežinomų datų nekuriame.
+- ZERO MIGRATIONS, STOP BEFORE LIVE. Rollback V4.5.58: d20f062b-67c8-4d87-9629-29816aa518d8 / a25488b228f313c0812a74fa2887e027eb94bf8a. Senesnė UI nesupranta undoMissed istorijos, prieš rollback būtina įvertinti jau atliktus grąžinimus. Kuro pataisos duomenų automatiškai neatkuria.
+
 ## V4.5.58 – 2026-12-09 – TEST kandidatas
 
 - Tikslus adreso ID rankinio planavimo formoje. Ketvirtas oranžinis vėluojančių darbų filtras, kalendoriaus legenda, dienų žymėjimas ir kortelės. Atšaukiant archyvuojamas tik konkretus darbas, istorija ir grafikas lieka. Priskirto vadybininko atšaukimas tik su darbų ir kalendoriaus edit teisėmis. Be migracijų.

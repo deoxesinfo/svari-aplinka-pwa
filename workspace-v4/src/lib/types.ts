@@ -99,7 +99,8 @@ export interface Address {
 export interface HistoryEntry {
   at: string;
   text: string;
-  workAction?: "missed"|"transfer"|"completed"|"reopened"|"cancelled";
+  workAction?: "missed"|"transfer"|"completed"|"reopened"|"cancelled"|"undoMissed";
+  undoOf?:string;
   workDay?:string;
   originalDate?:string;
   personId?:string|null;

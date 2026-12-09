@@ -6,6 +6,7 @@ import {inventoryCommand,inventoryId} from "./inventory-contract.mjs";
 import {resolveMediaContext} from "./media-environment.mjs";
 import {purgeArchivedInventory} from "./inventory-archive-purge.mjs";
 import {nextVehicleDriver,hideDriverAssignments} from "./vehicle-driver.mjs";
+import {fuelChangeStatement} from "./inventory-fuel-write.mjs";
 import {vehicleDetailsWithMileageDate} from "./inventory-vehicle-details.mjs";
 import {staffPreviewEnabled,STAFF_ELIGIBILITY_SQL} from "./staff-preview-guard.ts";
 import {vehicleSchemaReady,vehicleGrant,inventoryActorGuard,legacyTarget,inventoryTarget,itemMetadata,ownedInventoryList,ownedReminderTarget,createOwnedVehicle,changeVehiclePrivacy} from "./private-vehicles.mjs";
@@ -66,7 +67,7 @@ export async function inventory(ctx:any){
   const v=await createOwnedVehicle(a,c,vehicleDetailsWithMileageDate(c.details,null,now),now);return v.ok?ok({id:c.id}):fail(v.status,v.code);
  }
  if(Object.hasOwn(c,"privateVehicle"))return fail(403,"PRIVATE_VEHICLE_PERMISSION_DENIED");
- const targetId=c.action==="fuel_create"?c.vehicleId:["movement","assignment_create","reminder_create","reminder_update"].includes(c.action)?c.itemId:c.action==="reminder_disable"?await ownedReminderTarget(a,c.id):["item_save","item_archive","item_trash","item_untrash","item_restore","item_delete","vehicle_driver_set"].includes(c.action)?c.id:null;
+ const targetId=["fuel_create","fuel_update","fuel_delete"].includes(c.action)?c.vehicleId:["movement","assignment_create","reminder_create","reminder_update"].includes(c.action)?c.itemId:c.action==="reminder_disable"?await ownedReminderTarget(a,c.id):["item_save","item_archive","item_trash","item_untrash","item_restore","item_delete","vehicle_driver_set"].includes(c.action)?c.id:null;
  const scope=targetId?await inventoryTarget(a,targetId,true):legacyTarget(a);
  if(!scope)return fail(403,"INVENTORY_ACCESS_DENIED");const {db,org,auth,guard}=scope;
  if(scope.owned&&(["category_create","movement","assignment_create","assignment_return"].includes(c.action)||c.action==="item_save"&&c.kind!=="vehicle"))return fail(403,"INVENTORY_ACCESS_DENIED");
@@ -97,6 +98,8 @@ export async function inventory(ctx:any){
   sql="INSERT INTO sa_inventory_movements(organization_id,id,item_id,item_kind,actor_id,delta_milli,note,created_at) SELECT i.organization_id,?,i.id,i.kind,?,?,?,? FROM sa_inventory_items i WHERE i.organization_id=? AND i.id=? AND i.kind IN('supply','tool') AND i.archived_at IS NULL AND i.quantity_milli+? BETWEEN 0 AND 1000000000000 AND "+guard+" RETURNING id";args=[c.id,user,c.deltaMilli,c.note,now,org,c.itemId,c.deltaMilli,...auth];
  }else if(c.action==="fuel_create"){
   sql="INSERT INTO sa_inventory_fuel(organization_id,id,vehicle_id,actor_id,filled_on,liters_milli,cents,odometer,station,note,created_at) SELECT i.organization_id,?,i.id,?,?,?,?,?,?,?,? FROM sa_inventory_items i WHERE i.organization_id=? AND i.id=? AND i.kind='vehicle' AND i.archived_at IS NULL AND "+guard+" RETURNING id";args=[c.id,user,c.filledOn,c.litersMilli,c.cents,c.odometer,c.station,c.note,now,org,c.vehicleId,...auth];
+ }else if(c.action==="fuel_update"||c.action==="fuel_delete"){
+  const change=fuelChangeStatement(c,scope,now);sql=change.sql;args=change.args;
  }else if(c.action==="assignment_create"){
   sql="INSERT INTO sa_inventory_assignments(organization_id,id,item_id,person_id,person_name,quantity_milli,assigned_at,note) SELECT i.organization_id,?,i.id,p.id,coalesce(json_extract(p.data_json,'$.name'),p.id),?,?,? FROM sa_inventory_items i JOIN sa_people p ON p.organization_id=i.organization_id AND p.id=? WHERE i.organization_id=? AND i.id=? AND i.kind='tool' AND i.archived_at IS NULL AND i.quantity_milli-coalesce((SELECT sum(x.quantity_milli) FROM sa_inventory_assignments x WHERE x.organization_id=i.organization_id AND x.item_id=i.id AND x.returned_at IS NULL),0)>=? AND EXISTS(SELECT 1 FROM sa_people p WHERE p.organization_id=i.organization_id AND p.id=? AND p.deleted_at IS NULL AND p.status IN('aktyvus','atostogos')) AND "+guard+" RETURNING id";args=[c.id,c.quantityMilli,now,c.note,c.personId,org,c.itemId,c.quantityMilli,c.personId,...auth];
  }else if(c.action==="assignment_return"){
