@@ -1,0 +1,110 @@
+import {workDay,activeMisses,nextWorkDay} from "./job-day-outcomes.mjs";
+import {cleaningType,quantityOf} from "./tabelis-snapshot.mjs";
+import {cadenceDates} from "./recurrence-cadence.mjs";
+export const TABELIS_COLORS=Object.freeze({done:"#d0efde",missed:"#fbe4e9",pending:"#e9eeeb",week:"#fff1b7",holiday:"#faeeee",month:"#e1f1e7"});
+export const TABELIS_TEXT=Object.freeze({done:"#155b3c",missed:"#a73b50",pending:"#34483d",week:"#66510a",holiday:"#855c5c",month:"#155b3c"});
+export function monthDays(month){
+ if(typeof month!=="string"||!/^20\d{2}-(0[1-9]|1[0-2])$/.test(month))throw Error("TABELIS_MONTH_INVALID");
+ const [y,m]=month.split("-").map(Number),n=new Date(Date.UTC(y,m,0)).getUTCDate();
+ return Array.from({length:n},(_,i)=>month+"-"+String(i+1).padStart(2,"0"));
+}
+export function monthWeeks(days){const result=[];for(const day of days){if(!result.length||new Date(day+"T00:00:00Z").getUTCDay()===1)result.push([]);result.at(-1).push(day);}return result;}
+function easter(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),v=h+l-7*m+114;return new Date(Date.UTC(y,Math.floor(v/31)-1,v%31+1)).toISOString().slice(0,10);}
+export function dayIsOff(day){const d=new Date(day+"T00:00:00Z"),w=d.getUTCDay(),m=day.slice(5),e=easter(d.getUTCFullYear());return w===0||w===6||["01-01","02-16","03-11","05-01","06-24","07-06","08-15","11-01","11-02","12-24","12-25","12-26"].includes(m)||day===nextWorkDay(e);}
+const known=n=>Number.isSafeInteger(n)&&n>0;
+const unit=(fact,service)=>service==="laiptine"?fact?.stairs:fact?.territory;
+const serviceOf=(t,s)=>t===s||t==="abu";
+const byName=(a,b)=>a.localeCompare(b,"lt");
+export function makeTabelis(source,month,today,service,filters={}){
+ const days=monthDays(month),from=days[0],to=days.at(-1),inMonth=d=>typeof d==="string"&&d>=from&&d<=to;
+ if(!["laiptine","teritorija"].includes(service)||!Array.isArray(source?.jobs)||!Array.isArray(source?.people)||!Array.isArray(source?.addresses)||!Array.isArray(source?.schedules))throw Error("TABELIS_SOURCE_INVALID");
+ const people=new Map(source.people.map(p=>[p.id,p])),addresses=new Map(source.addresses.map(a=>[a.id,a])),allPeople=new Map(),allAddresses=new Map(),rowMap=new Map(),planKeys=new Set(),occupied=new Set();
+ const personKey=(id,name)=>id||("unresolved:"+(name||"Nepriskirta"));
+ const personInfo=(id,name)=>({id:personKey(id,name),name:people.get(id)?.name||name||"Nepriskirta",archived:id?(!people.has(id)||people.get(id).status==="nebedirba"||!!people.get(id).deletedAt):false,unresolved:!id});
+ for(const p of people.values())if(p.role==="darbuotojas"&&!p.deletedAt&&["aktyvus","atostogos"].includes(p.status))allPeople.set(p.id,personInfo(p.id,p.name));
+ function rowFor(id,name,addressId,addressName){
+  const p=personInfo(id,name),a=addresses.get(addressId),label=addressName||a?.name||"Nežinomas adresas";
+  allPeople.set(p.id,p);allAddresses.set(addressId,label);
+  if(filters.person&&p.id!==filters.person||filters.address&&addressId!==filters.address)return null;
+  const key=JSON.stringify([p.id,addressId]);if(!rowMap.has(key))rowMap.set(key,{key,person:p,addressId,address:label,cells:{},done:0,planned:0,unknown:0});
+  return rowMap.get(key);
+ }
+ const entries=[],warnings=new Set();
+ function add(j,day,status,fact,person,qty,extra={}){
+  if(!inMonth(day))return;
+  const row=rowFor(person.id,person.name,j.addressId,fact?.addressName||addresses.get(j.addressId)?.name||j.addressName);
+  if(!row)return;
+  const amount=known(qty)?qty:null;
+  const event={id:j.id,day,status,qty:amount,personId:row.person.id,personName:row.person.name,addressId:j.addressId,address:row.address,originalDate:j.date,actualDate:j.completedAt?workDay(j.completedAt):null,revision:j.updatedAt??null,...extra};
+  (row.cells[day]??=[]).push(event);entries.push(event);
+  if(status==="done"&&amount!==null)row.done+=amount;
+  if(extra.planned&&amount!==null)row.planned+=amount;
+  if(amount===null&&["done","missed","pending","covered"].includes(status)){row.unknown++;warnings.add("Nežinomas istorinis laiptinių kiekis");}
+  if(row.person.unresolved)warnings.add("Yra darbų be patikimai susieto darbuotojo ID");
+  if(extra.projected)warnings.add("Dalis būsimų darbų prognozuojama pagal aktyvius grafikus");
+ }
+ for(const j of source.jobs){
+  if(!cleaningType(j.type)||!serviceOf(j.type,service)||typeof j.date!=="string")continue;
+  if(j.scheduleId)planKeys.add(JSON.stringify([j.scheduleId,j.date,service]));
+  if(!j.deletedAt&&!j.archivedAt)occupied.add(JSON.stringify([j.addressId,j.date,service]));
+  const plan=j.tabelisPlan?.version===1?j.tabelisPlan:null,completion=j.tabelisCompletion?.version===1?j.tabelisCompletion:null;
+  const history=j.history??[],misses=activeMisses(j);
+  const completed=j.status==="atlikta"&&j.completedAt?workDay(j.completedAt):null;
+  const completionEvent=history.filter(h=>h.workAction==="completed").at(-1);
+  const transfer=history.find(h=>h.workAction==="transfer"),firstMiss=misses.find(h=>h.workDay===j.date);
+  const original={id:plan?.personId??transfer?.fromPersonId??firstMiss?.personId??j.assignedPersonId??j.retainedPersonId??null,name:plan?.personName||transfer?.fromPersonName||firstMiss?.personName||j.worker||""};
+  const actual={id:completion?.personId??completionEvent?.personId??j.assignedPersonId??j.retainedPersonId??null,name:completion?.personName||completionEvent?.personName||j.worker||""};
+  const cancelled=history.some(h=>h.workAction==="cancelled"),retained=!!j.removed;
+  const archived=!!(j.archivedAt||j.deletedAt);
+  const archivedBefore=archived&&!completed&&!misses.length&&!cancelled&&(!j.archivedAt||workDay(j.archivedAt)<=j.date);
+  if(archivedBefore)continue;
+  let planQty=service==="teritorija"?1:unit(plan,service);
+  // Only an open future plan can use the current address quantity, explicitly as a projection.
+  const projectedPlan=!plan&&j.status==="laukia"&&j.date>=today&&!archived;
+  if(projectedPlan)planQty=quantityOf(addresses.get(j.addressId),service);
+  const actualQty=service==="teritorija"?1:unit(completion,service);
+  const samePerson=personKey(original.id,original.name)===personKey(actual.id,actual.name);
+  const completedOnPlan=completed===j.date;
+  if(completedOnPlan&&samePerson){
+   add(j,j.date,"done",completion||plan,actual,actualQty,{planned:true,planQty:known(planQty)?planQty:known(actualQty)?actualQty:null,legacy:!completion});
+  }else{
+   const status=completedOnPlan?"covered":j.date<today||misses.some(h=>h.workDay===j.date)||cancelled?"missed":"pending";
+   add(j,j.date,status,plan,original,planQty,{planned:true,planQty:known(planQty)?planQty:null,legacy:!plan&&!projectedPlan,projected:projectedPlan});
+   if(completed)add(j,completed,"done",completion||plan,actual,actualQty,{planned:false,legacy:!completion,substitution:!samePerson});
+  }
+  // An occurrence contributes one original planned quantity; later missed days are evidence, not extra planned work.
+  for(const h of misses)if(h.workDay!==j.date&&h.workDay!==completed)add(j,h.workDay,"missed",plan,{id:h.personId??original.id,name:h.personName||original.name},planQty,{planned:false,carryover:true});
+  if(j.status==="atlikta"&&!completed&&inMonth(j.date))warnings.add("Yra atliktų darbų be faktinės atlikimo datos");
+  if(retained&&inMonth(j.date)&&!original.id)warnings.add("Anksčiau pašalinto objekto priskyrimas neišlikęs");
+ }
+ // Only forecast not-yet-materialized future occurrences; never invent past work.
+ for(const r of source.schedules){
+  if(!r.active||!r.serviceTypes?.includes(service))continue;
+  const a=addresses.get(r.addressId),p=people.get(r.personId);
+  if(!a||a.archivedAt||a.deletedAt||["sustabdytas","nebeaptarnaujamas"].includes(a.status)||!p||p.status!=="aktyvus")continue;
+  const start=from>today?from:today;if(start>to)continue;
+  let dates=[];
+  try{dates=r.recurrence==="once"?(r.singleDate>=start&&r.singleDate<=to?[r.singleDate]:[]):cadenceDates(r.recurrence==="monthly"?{kind:"monthly",anchorDate:r.startDate,monthDay:Number(r.startDate.slice(-2))}:{kind:r.recurrence,anchorDate:r.startDate,weekdays:service==="laiptine"?r.stairDays:r.yardDays},start,to);}catch{warnings.add("Nepavyko apskaičiuoti vieno grafiko");continue;}
+  for(const date of dates){
+   if(a.serviceEndedAt&&date>a.serviceEndedAt||planKeys.has(JSON.stringify([r.id,date,service]))||occupied.has(JSON.stringify([r.addressId,date,service])))continue;
+   occupied.add(JSON.stringify([r.addressId,date,service]));
+   const qty=quantityOf(a,service);
+   add({id:"forecast:"+r.id+":"+date+":"+service,date,addressId:r.addressId},""+date,"pending",null,{id:p.id,name:p.name},qty,{planned:true,planQty:qty,projected:true});
+  }
+ }
+ // Include assigned addresses without work in the chosen month for active staff, but not fabricated work.
+ if(to>=today)for(const a of addresses.values())if(!a.archivedAt&&!a.deletedAt&&serviceOf(a.type,service))for(const id of a.assignedPersonIds??[]){const p=people.get(id);if(p?.status==="aktyvus")rowFor(id,p.name,a.id,a.name);}
+ const rows=[...rowMap.values()].sort((a,b)=>byName(a.person.name,b.person.name)||byName(a.address,b.address));
+ const stats={planned:0,done:0,missed:0,pending:0,fulfilled:0,unknown:0,days:0};
+ const worked=new Set(),dayTotals=Object.fromEntries(days.map(d=>[d,0]));
+ for(const e of entries){
+  if(e.planned){if(known(e.planQty)){stats.planned+=e.planQty;if(e.status==="done"||e.status==="covered")stats.fulfilled+=e.planQty;}else stats.unknown++;}
+  if(e.status==="done"){if(known(e.qty)){stats.done+=e.qty;dayTotals[e.day]+=e.qty;}else stats.unknown++;worked.add(e.personId+"|"+e.day);}
+  if(e.planned&&e.status==="missed")stats.missed+=e.planQty??0;
+  if(e.planned&&e.status==="pending")stats.pending+=e.planQty??0;
+ }
+ stats.days=worked.size;stats.percent=stats.planned?Math.round(stats.fulfilled*100/stats.planned):null;
+ const options=[...allPeople.values()].sort((a,b)=>Number(a.archived)-Number(b.archived)||byName(a.name,b.name));
+ return {month,service,days,weeks:monthWeeks(days),rows,entries,stats,dayTotals,people:options,addresses:[...allAddresses].map(([id,name])=>({id,name})).sort((a,b)=>byName(a.name,b.name)),warnings:[...warnings]};
+}
+export function cellSummary(events=[]){const done=events.filter(e=>e.status==="done"),missed=events.filter(e=>e.status==="missed"),pending=events.filter(e=>e.status==="pending"),covered=events.filter(e=>e.status==="covered");const sum=a=>a.some(e=>e.qty===null)?"?":String(a.reduce((n,e)=>n+e.qty,0));return {parts:[...[[done,"done"],[missed,"missed"],[pending,"pending"]].filter(([a])=>a.length).map(([a,status])=>({status,text:sum(a)})),...(covered.length?[{status:"done",text:"Pav."}]:[])],count:events.length};}
