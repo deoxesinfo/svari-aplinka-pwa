@@ -26,3 +26,9 @@ Production baseline: 7346c43921a042cafc0fb2a8f6dd187161dd9604; deployment 34b6c3
 - Remaining administrator-only or separately granted routes (e.g. inventory, archive, settings, account administration) are not unlocked by this candidate. Independent child ACL currently supports Tabelis only. Do not silently widen access or create an admin impersonation path.
 - Validate personnel modal completeness, responsive date controls, eye restore behavior in browser after save/reopen and all session/rollback cases.
 - Complete final release version and canonical change log only after scope is complete. Preserve LIVE accounts, Connections, OAuth, TEST/LIVE isolation and rollback. STOP BEFORE LIVE.
+
+## Shared jobs and hierarchical permissions follow-up
+- Administrator JobRow, scoped staff job cards and administrator dashboard now share job title and worker presentation; staff and dashboard also share status/date rendering. Existing mutation guards unchanged.
+- Permission editor and account menu preview share NAV_PERMISSION_TREE, covering every existing route exactly once, with nested Adresai/Tabelis, Inventorius, Nustatymai and Archyvas groups. Restricted routes remain locked; private inventory retains separate authorization. Only Tabelis has independent child ACL in this candidate.
+- Targeted exact-source tree and presentation checks: 22/22 PASS, no full build or browser validation. Regression test sources updated.
+- Remaining: full role-specific feature parity, independently supported submenus beyond Tabelis, scoped overview job-list projection, persistent eye restoration across page reload if required, full compile/build/repository test suite and isolated TEST. Local git ls-remote still fails DNS resolution for github.com. No deployment, migration or LIVE data writes.
