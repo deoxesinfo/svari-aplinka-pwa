@@ -55,7 +55,7 @@ export function makeTabelis(source,month,today,service,filters={}){
   const transfer=history.find(h=>h.workAction==="transfer"),firstMiss=misses.find(h=>h.workDay===j.date);
   const original={id:plan?plan.personId:transfer?.fromPersonId??firstMiss?.personId??j.assignedPersonId??j.retainedPersonId??null,name:plan?.personName||transfer?.fromPersonName||firstMiss?.personName||j.worker||""};
   const actual={id:completion?completion.personId:completionEvent?.personId??j.assignedPersonId??j.retainedPersonId??null,name:completion?.personName||completionEvent?.personName||j.worker||""};
-  if(!legacy&&transfer){original.id=transfer.fromPersonId??null;original.name=transfer.fromPersonName||original.name;}
+  if(!legacy&&transfer){original.id=transfer.fromPersonId??plan?.personId??null;original.name=transfer.fromPersonName||original.name;}
   if(!legacy&&!completed){actual.id=j.assignedPersonId??j.retainedPersonId??null;actual.name=j.worker||"";}
   if(!legacy)for(const [target,identity] of [["plan",original],["completion",actual]]){const linked=history.filter(h=>h.workAction==="tabelisLinked"&&h.target===target).at(-1);if(linked&&!identity.id&&(target==="plan"||completed)){identity.id=linked.personId;identity.name=linked.personName;}}
   const cancelled=history.some(h=>h.workAction==="cancelled"),retained=!!j.removed;

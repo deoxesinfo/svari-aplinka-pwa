@@ -970,6 +970,6 @@ check("temporary worker is created atomically by the existing authenticated tran
  const duplicate=await req({...cmd,id:"sub-j2"});assert.equal(duplicate.status,409);assert.equal(f.db.prepare("SELECT count(*) n FROM sa_people WHERE json_extract(data_json,'$.temporaryWorker')=1").get().n,1);assert.equal(f.db.prepare("SELECT person_id FROM sa_job_account_assignments WHERE job_id='sub-j2'").get().person_id,"sub-p");
  const reused=await req({action:"transfer",id:"sub-j2",expectedUpdatedAt:stamp,personId:id});assert.equal(reused.status,200);assert.equal((await reused.json()).item.assignedPersonId,id);
  const get=await tabelisHandler({request:new Request(origin+"/api/workspace/tabelis?month=2026-12",{headers:{cookie}}),env});assert.equal(get.status,200);const r=await get.json();assert.ok(r.source.people.some(p=>p.id===id&&p.temporaryWorker));assert.ok(!JSON.stringify(r.source).includes(temporary.email));
- const stale=await req({...cmd,temporary:{...temporary,firstName:"Stale",phone:"",email:""}});assert.equal(stale.status,400===stale.status?400:409);assert.equal(f.db.prepare("SELECT count(*) n FROM sa_people WHERE json_extract(data_json,'$.temporaryWorker')=1").get().n,1);
+ const stale=await req({...cmd,temporary:{...temporary,firstName:"Stale",phone:"",email:""}});assert.equal(stale.status,409);assert.equal(f.db.prepare("SELECT count(*) n FROM sa_people WHERE json_extract(data_json,'$.temporaryWorker')=1").get().n,1);
  f.db.exec("UPDATE sa_memberships SET role='worker'");assert.equal((await req(cmd)).status,403);
 });
