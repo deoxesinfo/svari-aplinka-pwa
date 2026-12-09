@@ -5,7 +5,8 @@ export function buildWriteBatch(plan,context,accessSQL){
  const {org,actor,sessionHash,auditId,state}=context,{record:r,entity,action,expectedUpdatedAt}=plan;
  const table=tableMap[entity];if(!table||!r||!r.id||!["create","update","archive","restore","delete","restoreDeleted","status","comment","inspection","missed","transfer","cancelOverdue","undoOutcome"].includes(action))throw Error("CORE_PLAN_INVALID");
  const creating=action==="create",transfer=entity==="jobs"&&action==="transfer",assignment=entity==="jobs"&&["create","update","transfer"].includes(action);
- const principal=context.principal;
+ const principal=context.principal,newPerson=context.newPerson??null;
+ if(newPerson&&(!transfer||principal?.role!=="admin"||newPerson.id!==r.assignedPersonId||newPerson.data?.temporaryWorker!==true))throw Error("CORE_PLAN_INVALID");
  const manager=principal?.role==="manager";
  if(manager&&(entity!=="jobs"||!["comment","inspection","cancelOverdue"].includes(action)||principal.user.id!==actor||principal.organization.id!==org))throw Error("CORE_ACCESS_DENIED");
  const scoped=manager?managerReviewGuard(principal,action,r.id,sessionHash,accessSQL):null;
@@ -33,10 +34,11 @@ export function buildWriteBatch(plan,context,accessSQL){
  if(assignment){
   for(const id of [r.assignedPersonId,...(transfer?[]:[r.managerId])].filter(Boolean)){
    const p=state.people.find(x=>x.id===id);if(!p)throw Error("CORE_PLAN_PERSON_MISSING");
+   if(newPerson&&id===newPerson.id){guard.push("NOT EXISTS(SELECT 1 FROM sa_people WHERE id=? OR organization_id=? AND (json_extract(data_json,'$.normalizedName')=? OR lower(trim(json_extract(data_json,'$.name')))=lower(?) OR (?<>'' AND json_extract(data_json,'$.phone')=?)))");args.push(id,org,newPerson.data.normalizedName,newPerson.data.name,newPerson.data.phone,newPerson.data.phone);continue;}
    guard.push("EXISTS(SELECT 1 FROM sa_people WHERE organization_id=? AND id=? AND updated_at=? AND deleted_at IS NULL"+(transfer?" AND status=\x27aktyvus\x27 AND json_extract(data_json,\x27$.role\x27)=\x27darbuotojas\x27":"")+")");args.push(org,p.id,p.updatedAt);
   }
  }
- const statements=[{kind:"audit",sql:"INSERT INTO sa_activity_log(id,organization_id,actor_id,action,subject_type,subject_id,details_json) SELECT ?,?,?,?,?,?,'{}' WHERE "+guard.join(" AND "),args:[auditId,org,actor,subject+"."+action,subject,r.id,...args]}];
+ const statements=[{kind:"audit",sql:"INSERT INTO sa_activity_log(id,organization_id,actor_id,action,subject_type,subject_id,details_json) SELECT ?,?,?,?,?,?,? WHERE "+guard.join(" AND "),args:[auditId,org,actor,subject+"."+action,subject,r.id,JSON.stringify(newPerson?{temporaryPersonId:newPerson.id}:{}),...args]}];
  const {id,updatedAt,status,archivedAt,deletedAt,addressId,date,assignedPersonId,assignedPersonIds,scheduleId,scheduleService,occurrenceDate,...data}=r;
  const payload=JSON.stringify(data);
  if(entity==="addresses"){
@@ -52,14 +54,15 @@ export function buildWriteBatch(plan,context,accessSQL){
   if(action==="cancelOverdue"){
    statements.push({kind:"write",sql:"UPDATE sa_jobs SET data_json=json_set(data_json,'$.history',json(?)),archived_at=?,updated_at=? WHERE organization_id=? AND id=? AND updated_at=? AND "+auditExists,args:[JSON.stringify(r.history),archivedAt,updatedAt,org,id,expectedUpdatedAt,...auditArgs]});
   }else if(transfer||action==="missed"){
-   const patch=transfer?"json_set(data_json,\x27$.worker\x27,?,\x27$.history\x27,json(?))":"json_set(data_json,\x27$.history\x27,json(?))";
-   statements.push({kind:"write",sql:"UPDATE sa_jobs SET data_json="+patch+",updated_at=? WHERE organization_id=? AND id=? AND updated_at=? AND "+auditExists,args:[...(transfer?[r.worker]:[]),JSON.stringify(r.history),updatedAt,org,id,expectedUpdatedAt,...auditArgs]});
+   const patch=transfer?"json_set(data_json,\x27$.worker\x27,?,\x27$.tabelisPlan\x27,json(?),\x27$.history\x27,json(?))":"json_set(data_json,\x27$.history\x27,json(?))";
+   statements.push({kind:"write",sql:"UPDATE sa_jobs SET data_json="+patch+",updated_at=? WHERE organization_id=? AND id=? AND updated_at=? AND "+auditExists,args:[...(transfer?[r.worker,JSON.stringify(r.tabelisPlan??null)]:[]),JSON.stringify(r.history),updatedAt,org,id,expectedUpdatedAt,...auditArgs]});
   }else if(action==="comment"||action==="inspection"){
    const patch=action==="comment"?"json_set(data_json,'$.comments',json(?))":"json_set(data_json,'$.inspection',?,'$.history',json(?))";
    const values=action==="comment"?[JSON.stringify(r.comments)]:[r.inspection,JSON.stringify(r.history)];
    statements.push({kind:"write",sql:"UPDATE sa_jobs SET data_json="+patch+",updated_at=? WHERE organization_id=? AND id=? AND updated_at=? AND "+auditExists,args:[...values,updatedAt,org,id,expectedUpdatedAt,...auditArgs]});
   }else statements.push(creating?{kind:"write",sql:"INSERT INTO sa_jobs(id,organization_id,address_id,data_json,status,scheduled_date,updated_at,archived_at,deleted_at) SELECT ?,?,?,?,?,?,?,?,? WHERE "+auditExists,args:[id,org,addressId,payload,status,date,updatedAt,archivedAt??null,deletedAt??null,...auditArgs]}:{kind:"write",sql:"UPDATE sa_jobs SET address_id=?,data_json=?,status=?,scheduled_date=?,updated_at=?,archived_at=?,deleted_at=? WHERE organization_id=? AND id=? AND updated_at=? AND "+auditExists,args:[addressId,payload,status,date,updatedAt,archivedAt??null,deletedAt??null,org,id,expectedUpdatedAt,...auditArgs]});
   if(assignment){
+   if(newPerson)statements.push({kind:"temporaryPerson",sql:"INSERT INTO sa_people(id,organization_id,data_json,status,updated_at) SELECT ?,?,?,?,? WHERE "+auditExists,args:[newPerson.id,org,JSON.stringify(newPerson.data),newPerson.status,newPerson.updatedAt,...auditArgs]});
    const accountSQL=role=>"(SELECT pa.user_id FROM sa_person_accounts pa JOIN sa_memberships m ON m.organization_id=pa.organization_id AND m.user_id=pa.user_id JOIN sa_account_directory d ON d.organization_id=m.organization_id AND d.user_id=m.user_id JOIN sa_users u ON u.id=m.user_id WHERE pa.organization_id=? AND pa.person_id=? AND m.role='"+role+"' AND m.active=1 AND d.suspended_at IS NULL AND d.deleted_at IS NULL AND (d.activation_required=0 OR d.activation_completed_at IS NOT NULL) AND u.suspended_at IS NULL AND u.deleted_at IS NULL LIMIT 1)";
    if(transfer)statements.push({kind:"assignment",sql:"INSERT INTO sa_job_account_assignments(organization_id,job_id,person_id,user_id) SELECT ?,?,?,"+accountSQL("worker")+" WHERE "+auditExists+" ON CONFLICT(organization_id,job_id) DO UPDATE SET person_id=excluded.person_id,user_id=excluded.user_id",args:[org,id,assignedPersonId,org,assignedPersonId,...auditArgs]});
    else statements.push({kind:"assignment",sql:"INSERT INTO sa_job_account_assignments(organization_id,job_id,person_id,user_id,manager_user_id) SELECT ?,?,?,"+accountSQL("worker")+","+accountSQL("manager")+" WHERE "+auditExists+" ON CONFLICT(organization_id,job_id) DO UPDATE SET person_id=excluded.person_id,user_id=excluded.user_id,manager_user_id=excluded.manager_user_id",args:[org,id,assignedPersonId??null,org,assignedPersonId??null,org,r.managerId??null,...auditArgs]});
@@ -74,6 +77,7 @@ export function validateWriteResults(statements,results){
  const a=results[0].meta?.changes,w=results[1].meta?.changes;
  if(a===0&&w===0&&results.slice(2).every((r,i)=>statements[i+2].kind==="readback"?Array.isArray(r.results)&&r.results.length===0:r.meta?.changes===0))return {conflict:true};
  if(a!==1||w!==1)throw Error("CORE_WRITE_UNCONFIRMED");
+ const temporary=statements.findIndex(s=>s.kind==="temporaryPerson");if(temporary>=0&&results[temporary].meta?.changes!==1)throw Error("CORE_ASSIGNMENT_UNCONFIRMED");
  const idx=statements.findIndex(s=>s.kind==="assignment");
  if(idx>=0&&results[idx].meta?.changes!==1)throw Error("CORE_ASSIGNMENT_UNCONFIRMED");
  const c=statements.findIndex(s=>s.kind==="cascade"),affected=c<0?0:results[c].meta?.changes;

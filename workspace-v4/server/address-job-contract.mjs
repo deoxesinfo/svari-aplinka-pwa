@@ -156,7 +156,8 @@ export function prepareJob(cmd,state,id,now,author=null){
   }else if(cmd.action==="transfer"){
    const target=state.people.find(p=>p.id===cmd.personId&&p.role==="darbuotojas"&&p.status==="aktyvus");
    if(!author||!target||target.id===j.assignedPersonId||j.status!=="laukia"||!statusActive(address))throw Error("JOB_ASSIGNEE_INVALID");
-   j=history({...j,worker:target.name,assignedPersonId:target.id},updatedAt,"Darbas perleistas: "+(previous.worker||"Nepriskirta")+" → "+target.name,{workAction:"transfer",workDay:workDay(now),fromPersonId:previous.assignedPersonId??null,fromPersonName:previous.worker,personId:target.id,personName:target.name,actorId:author.id,originalDate:j.date});
+   const originalPlan=j.tabelisPlan??(j.date>=workDay(now)&&!hasWorkEvidence(j)?captureTabelis(j,address,updatedAt):null);
+   j=history({...j,tabelisPlan:originalPlan??undefined,worker:target.name,assignedPersonId:target.id},updatedAt,"Darbas perleistas: "+(previous.worker||"Nepriskirta")+" → "+target.name,{workAction:"transfer",workDay:workDay(now),fromPersonId:previous.assignedPersonId??null,fromPersonName:previous.worker,personId:target.id,personName:target.name,actorId:author.id,originalDate:j.date});
   }else if(cmd.action==="status"){
    const status=one(cmd.status,["laukia","atlikta"]);
    if(status===j.status)throw Error("JOB_STATE_INVALID");

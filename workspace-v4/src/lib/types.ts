@@ -38,6 +38,8 @@ export interface Person {
   positionTitle?: string;
   /** Company employee number (text so leading zeroes remain intact). */
   employeeCode?: string;
+  temporaryWorker?:boolean;
+  contactEmail?:string;
   status: PersonStatus;
   notes: string;
   phone?: string | undefined; // optional staff contact, available only to authorized personnel

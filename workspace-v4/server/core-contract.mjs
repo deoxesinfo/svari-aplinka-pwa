@@ -26,6 +26,8 @@ const fields={
     "createdAt",
     "startedAt",
     "endedAt",
+    "temporaryWorker",
+    "contactEmail",
     "employmentPeriods"
   ],
   "addresses": [

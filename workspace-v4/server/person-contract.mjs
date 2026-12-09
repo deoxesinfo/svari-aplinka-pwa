@@ -64,7 +64,7 @@ export function preparePerson(command,people,id,now){
  if(typeof recordId!=="string"||!recordId)throw Error("PERSON_ID_INVALID");
  if(creating&&people.some(p=>p.id===recordId))throw Error("PERSON_ID_INVALID");
  const updatedAt=new Date(Math.max(Date.parse(now),previous?Date.parse(previous.updatedAt)+1:0)).toISOString();
- const data={...draft,createdAt:previous?.createdAt??now,employmentPeriods:derivePeriods(previous,draft),normalizedName};
+ const data={...draft,createdAt:previous?.createdAt??now,employmentPeriods:derivePeriods(previous,draft),normalizedName,...(previous?.temporaryWorker===true?{temporaryWorker:true,contactEmail:previous.contactEmail??""}:{})};
  return {id:recordId,status:draft.status,updatedAt,expectedUpdatedAt:previous?.updatedAt??null,data,action:command.action};
 }
 

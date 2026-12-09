@@ -3,6 +3,7 @@ import {json,cookieValue,sha256} from "../../server/sa-v3-access.ts";
 import {CURRENT_ACCESS_SQL} from "../../server/sa-v3-current-access.ts";
 import {configuredAuthOrigin,sameOriginPost} from "../../server/security/request-origin.ts";
 import {rowOf} from "./core-contract.mjs";
+import {temporaryWorker} from "./temporary-worker.mjs";
 import {loadMutationState} from "./core-target.mjs";
 import {overviewDate} from "./overview-contract.mjs";
 import {prepareAddress,prepareJob} from "./address-job-contract.mjs";
@@ -44,7 +45,14 @@ export async function writeCore(ctx,entity){
   const sessionHash=await sha256(token);
   if(command?.action==="purge"){if(!admin)return json(403,{ok:false,code:"CORE_ACCESS_DENIED"});const media=resolveMediaContext(request,env),today=overviewDate(new Date());if(entity==="jobs"){const owned=await purgeOwnedJobMedia({db,command,org,actor,sessionHash,accessSQL:CURRENT_ACCESS_SQL,media,env,today});if(!owned.ok)return json(409,{ok:false,code:owned.code});}const result=await purgeCoreRecord({db,entity,command,org,actor,sessionHash,accessSQL:CURRENT_ACCESS_SQL,media,auditId:crypto.randomUUID(),today,allowArchive:true});if(entity==="addresses"&&result.status===409&&["CORE_PURGE_LINKED","CORE_PURGE_PLAN_LINKED"].includes(result.body.code)){const retained=await removeAddressRetainingPhotos({db,command,org,actor,sessionHash,accessSQL:CURRENT_ACCESS_SQL,media,auditId:crypto.randomUUID()});return json(retained.status,retained.body);}return json(result.status,result.body);}
   if(manager){const q=managerReviewGuard(principal,command.action,command.id,sessionHash,CURRENT_ACCESS_SQL);if(!await db.prepare(q.sql).bind(...q.args).first())return json(404,{ok:false,code:"NOT_FOUND"});}
-  const state=await loadMutationState(db,org,entity,command),now=new Date().toISOString();
+  const now=new Date().toISOString();let newPerson=null;
+  if(entity==="jobs"&&command?.action==="transfer"&&Object.hasOwn(command,"temporary")){
+   if(!admin||Object.keys(command).sort().join(",")!=="action,expectedUpdatedAt,id,temporary")return json(400,{ok:false,code:"JOB_TEMPORARY_INVALID"});
+   try{newPerson=temporaryWorker(command.temporary,crypto.randomUUID(),now);}catch{return json(400,{ok:false,code:"JOB_TEMPORARY_INVALID"});}
+   command={action:"transfer",id:command.id,expectedUpdatedAt:command.expectedUpdatedAt,personId:newPerson.id};
+  }
+  const state=await loadMutationState(db,org,entity,command);
+  if(newPerson)state.people.push({...newPerson.data,id:newPerson.id,status:newPerson.status,updatedAt:newPerson.updatedAt});
   let plan;
   try{plan=entity==="addresses"?prepareAddress(command,state.addresses,crypto.randomUUID(),now,overviewDate(new Date(now))):prepareJob(command,state,crypto.randomUUID(),now,{id:actor,displayName:principal.user.displayName,role:principal.role});}
   catch(e){const code=e instanceof Error?e.message:"CORE_COMMAND_INVALID";return json(code==="CORE_CONFLICT"?409:400,{ok:false,code:/^(CORE_|JOB_|ADDRESS_)[A-Z_]+$/.test(code)?code:"CORE_COMMAND_INVALID"});}
@@ -57,7 +65,7 @@ export async function writeCore(ctx,entity){
     if(result.success!==true||result.results.length!==added.length)return json(400,{ok:false,code:"ADDRESS_PLAN_PHOTOS_INVALID"});
    }
   }
-  const batch=buildWriteBatch(plan,{org,actor,sessionHash,auditId:crypto.randomUUID(),state,principal},CURRENT_ACCESS_SQL);
+  const batch=buildWriteBatch(plan,{org,actor,sessionHash,auditId:crypto.randomUUID(),state,principal,newPerson},CURRENT_ACCESS_SQL);
   const results=await db.batch(batch.map(s=>db.prepare(s.sql).bind(...s.args)));
   const confirmed=validateWriteResults(batch,results);
   if(confirmed.conflict)return json(409,{ok:false,code:"CORE_CONFLICT"});
