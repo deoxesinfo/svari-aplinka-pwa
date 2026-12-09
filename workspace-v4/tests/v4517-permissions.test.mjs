@@ -31,6 +31,6 @@ test("UI preserves archive identity, hides deleted accounts, and uses error-only
  const read=p=>readFileSync(new URL(p,import.meta.url),"utf8");
  const account=read("../src/components/app/AccountManagementCandidate.tsx"),staff=read("../src/routes/staff-candidate.tsx"),shell=read("../src/components/app/AppShell.tsx");
  assert.ok(account.includes('visibleAccounts=accounts.filter(a=>a.state!=="deleted")'));assert.ok(account.includes('legacyReserved=accounts.filter(a=>a.state==="deleted"&&Boolean(a.email))'));assert.ok(account.includes("visibleAccounts.map(a=>"));
- assert.ok(staff.includes("Bandyti dar kartą"));assert.ok(!staff.includes(">Atnaujinti</Button>"));assert.ok(staff.includes("pendingPhotos()||updateHeld()"));assert.ok(staff.includes('["diena","savaite","menuo"]'));
+ assert.ok(staff.includes("Bandyti dar kartą"));assert.ok(!staff.includes(">Atnaujinti</Button>"));assert.ok(staff.includes("pendingPhotos()||updateHeld()"));assert.ok(staff.includes("<CalendarModeSwitch mode={mode}"));
  assert.ok(!shell.includes("Tik peržiūra –"));
 });
