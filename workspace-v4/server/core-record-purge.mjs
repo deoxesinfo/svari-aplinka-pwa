@@ -10,7 +10,8 @@ export function corePurgeGuard(entity,today=null,allowOwnedMedia=false){
  if(today!==null&&(typeof today!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(today)))throw Error("CORE_PURGE_INVALID");
  if(!Object.hasOwn(types,entity))throw Error("CORE_PURGE_INVALID");
  const t=types[entity];
- return t.refs.filter(([table])=>!(entity==="jobs"&&allowOwnedMedia&&["sa_photo_metadata","sa_v4_media_uploads"].includes(table))).map(([table,col])=>"NOT EXISTS(SELECT 1 FROM "+table+" x WHERE x.organization_id=p.organization_id AND x."+col+"=p.id"+(entity==="jobs"&&table==="sa_schedule_occurrences"&&today!==null?" AND x.work_date>=\'"+today+"\'":"")+")").concat(entity==="jobs"?["NOT EXISTS(SELECT 1 FROM sa_jobs x WHERE x.organization_id=p.organization_id AND x.id<>p.id AND json_extract(x.data_json,'$.parentJobId')=p.id)"]:[]).join(" AND ");
+ const accounting=entity==="jobs"&&today!==null?["NOT (json_extract(p.data_json,'$.type') IN('laiptine','teritorija','abu') AND (p.status='atlikta' OR json_extract(p.data_json,'$.completedAt') IS NOT NULL OR p.scheduled_date<'"+today+"' OR EXISTS(SELECT 1 FROM json_each(p.data_json,'$.history') h WHERE json_extract(h.value,'$.workAction') IN('missed','completed','reopened','cancelled','undoMissed'))))"]:[];
+ return t.refs.filter(([table])=>!(entity==="jobs"&&allowOwnedMedia&&["sa_photo_metadata","sa_v4_media_uploads"].includes(table))).map(([table,col])=>"NOT EXISTS(SELECT 1 FROM "+table+" x WHERE x.organization_id=p.organization_id AND x."+col+"=p.id"+(entity==="jobs"&&table==="sa_schedule_occurrences"&&today!==null?" AND x.work_date>=\'"+today+"\'":"")+")").concat(entity==="jobs"?["NOT EXISTS(SELECT 1 FROM sa_jobs x WHERE x.organization_id=p.organization_id AND x.id<>p.id AND json_extract(x.data_json,'$.parentJobId')=p.id)"]:[]).concat(accounting).join(" AND ");
 }
 export async function planPayloadsAbsent(media,org,id){
  if(!media||!mediaId(org)||!mediaId(id)||typeof media.bucket?.list!=="function")return false;

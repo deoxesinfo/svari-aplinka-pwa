@@ -1,3 +1,4 @@
+import {captureTabelis,hasWorkEvidence} from "../src/lib/tabelis-snapshot.mjs";
 import {normalizeEntranceDetails,normalizePlanPhotoIds,normalizeTerritoryInfo,preserveEntranceInfo} from "../src/lib/address-extensions.mjs";
 import {workDay,dayOutcome,canActOnDay,undoTarget} from "../src/lib/job-day-outcomes.mjs";
 // V4.1 address/job commands. Candidate, never accepts tenant or authentication data from the caller.
@@ -119,6 +120,7 @@ export function prepareJob(cmd,state,id,now,author=null){
  let j;
  if(create||cmd.action==="update"){
   const draft=jobDraft(cmd.data,previous,state.addresses,state.people);
+  if(previous&&(previous.tabelisPlan||previous.tabelisCompletion)&&hasWorkEvidence(previous)&&["addressId","date","type","assignedPersonId"].some(k=>previous[k]!==draft[k]))throw Error("JOB_TABELIS_HISTORY_PROTECTED");
   if(create)j=history({...draft,id,createdAt:now,inspection:null,comments:[],history:[],completedAt:draft.status==="atlikta"?updatedAt:undefined},updatedAt,"Darbas sukurtas");
   else{
    j={...previous,...draft};
@@ -171,6 +173,12 @@ export function prepareJob(cmd,state,id,now,author=null){
    const signed=author===null?{}:commentAuthor(author);
    j={...j,comments:[...j.comments,{id,at:updatedAt,text,...signed}]};
   }
+ }
+ const accountAddress=state.addresses.find(a=>a.id===j.addressId);
+ if(create||cmd.action==="update"&&previous&&!hasWorkEvidence(previous)&&previous.date>=workDay(now)&&["addressId","date","type","assignedPersonId"].some(k=>previous[k]!==j[k]))j.tabelisPlan=captureTabelis(j,accountAddress,updatedAt)??undefined;
+ if(j.status==="atlikta"&&(!previous||previous.status!=="atlikta")){
+  j.tabelisCompletion=captureTabelis(j,accountAddress,updatedAt,j.tabelisPlan)??undefined;
+  if(j.tabelisCompletion&&j.history?.length)j.history=j.history.map((h,i)=>i===j.history.length-1?{...h,workAction:"completed",workDay:workDay(updatedAt),personId:j.assignedPersonId??null,personName:j.worker,originalDate:j.date,tabelis:j.tabelisCompletion}:h);
  }
  if(typeof j.id!=="string"||!j.id||create&&state.jobs.some(x=>x.id===j.id))throw Error("CORE_ID_INVALID");
  // Proof fields can only come from the future dedicated GPS API, not this client command.

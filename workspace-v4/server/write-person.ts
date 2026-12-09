@@ -26,10 +26,17 @@ const workGuard=workRelations.map(x=>x.sql).join(" AND ");
 const accountGuard="NOT EXISTS(SELECT 1 FROM sa_person_accounts rel WHERE rel.organization_id=p.organization_id AND rel.person_id=p.id)";
 const linkedGuard=accountGuard+" AND "+workGuard;
 const personPurgeGuard=workGuard+" AND "+lifecycleGuard+" AND NOT EXISTS(SELECT 1 FROM sa_inventory_assignments i WHERE i.organization_id=p.organization_id AND i.person_id=p.id)";
-const departureGuard="EXISTS(SELECT 1 FROM sa_people p WHERE p.organization_id=? AND p.id=? AND p.updated_at=? AND p.deleted_at IS NULL AND p.status=? AND "+workGuard+" AND "+lifecycleGuard+")";
+const activeWorkRelations=[
+ {code:"PERSON_LINKED_ADDRESSES",sql:"NOT EXISTS(SELECT 1 FROM sa_address_assignments rel JOIN sa_addresses d ON d.organization_id=rel.organization_id AND d.id=rel.address_id WHERE rel.organization_id=p.organization_id AND rel.person_id=p.id AND d.archived_at IS NULL AND d.deleted_at IS NULL AND d.status NOT IN('sustabdytas','nebeaptarnaujamas'))"},
+ {code:"PERSON_LINKED_JOBS",sql:"NOT EXISTS(SELECT 1 FROM sa_job_account_assignments rel JOIN sa_jobs j ON j.organization_id=rel.organization_id AND j.id=rel.job_id WHERE rel.organization_id=p.organization_id AND rel.person_id=p.id AND j.status='laukia' AND j.archived_at IS NULL AND j.deleted_at IS NULL)"},
+ {code:"PERSON_LINKED_RULES",sql:"NOT EXISTS(SELECT 1 FROM sa_schedule_rules rel WHERE rel.organization_id=p.organization_id AND rel.person_id=p.id AND rel.active=1)"},
+ {code:"PERSON_LINKED_MANAGER_JOBS",sql:"NOT EXISTS(SELECT 1 FROM sa_jobs j WHERE j.organization_id=p.organization_id AND json_extract(j.data_json,'$.managerId')=p.id AND j.status='laukia' AND j.archived_at IS NULL AND j.deleted_at IS NULL)"},
+ ...workRelations.filter(r=>r.code==="PERSON_LINKED_ACCOUNT_ADDRESSES")
+];
+const departureGuard="EXISTS(SELECT 1 FROM sa_people p WHERE p.organization_id=? AND p.id=? AND p.updated_at=? AND p.deleted_at IS NULL AND p.status=? AND "+activeWorkRelations.map(x=>x.sql).join(" AND ")+" AND "+lifecycleGuard+")";
 async function conflictReason(db,org,person,departure){
  if(!person)return "PERSON_CONFLICT";
- const checks=[...workRelations,{code:"PERSON_ACCOUNT_LINK_INVALID",sql:lifecycleGuard},...(!departure?[{code:"PERSON_LINKED_ACCOUNT",sql:accountGuard}]:[])];
+ const checks=[...(departure?activeWorkRelations:workRelations),{code:"PERSON_ACCOUNT_LINK_INVALID",sql:lifecycleGuard},...(!departure?[{code:"PERSON_LINKED_ACCOUNT",sql:accountGuard}]:[])];
  const row=await db.prepare("SELECT p.updated_at,"+checks.map((x,i)=>"(NOT ("+x.sql+")) AS b"+i).join(",")+" FROM sa_people p WHERE p.organization_id=? AND p.id=? AND p.deleted_at IS NULL").bind(org,person.id).first();
  if(!row||row.updated_at!==person.updatedAt)return "PERSON_CONFLICT";
  return checks.find((x,i)=>row["b"+i]===1)?.code||"PERSON_CONFLICT";

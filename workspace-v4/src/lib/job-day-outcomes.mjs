@@ -1,3 +1,4 @@
+import {captureTabelis} from "./tabelis-snapshot.mjs";
 // Same occurrence ID; the scheduled date is never moved by an outcome.
 export function workDay(value=new Date()){
  const parts=Object.fromEntries(new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Vilnius",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date(value)).map(p=>[p.type,p.value]));
@@ -44,7 +45,7 @@ export function predictJobOutcome(job,command,now){
  const today=workDay(now),history=job.history??[],at=new Date(Math.max(Date.parse(now),Date.parse(job.updatedAt)+1)).toISOString();
  const entry=(workAction,workDay,extra={})=>[...history,{at,text:"Saugoma…",workAction,workDay,...extra}];
  if(command.action==="missed"&&canActOnDay(job,command.day,today))return {...job,history:entry("missed",command.day)};
- if(command.action==="status"&&command.status==="atlikta"&&job.status==="laukia"&&!job.archivedAt&&!job.deletedAt)return {...job,status:"atlikta",completedAt:at,history:entry("completed",today)};
+ if(command.action==="status"&&command.status==="atlikta"&&job.status==="laukia"&&!job.archivedAt&&!job.deletedAt)return {...job,status:"atlikta",completedAt:at,tabelisCompletion:job.tabelisPlan?captureTabelis(job,null,at,job.tabelisPlan):undefined,history:entry("completed",today)};
  if(command.action==="cancelOverdue"&&canActOnDay(job,command.day??today,today)&&dayOutcome(job,command.day??today,today)==="overdue")return {...job,archivedAt:at,history:entry("cancelled",today)};
  if(command.action==="undoOutcome"){
   const target=undoTarget(job,command.day,today);

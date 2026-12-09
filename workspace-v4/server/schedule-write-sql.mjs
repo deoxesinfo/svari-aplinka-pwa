@@ -1,10 +1,11 @@
+import {captureTabelis} from "../src/lib/tabelis-snapshot.mjs";
 // V4.1 candidate schedule transactions. Fixed SQL, bounded JSON batches, never deletes occurrence tombstones.
 export function scheduleBatch(plan,ctx,accessSQL){
  const {org,actor,sessionHash,auditId,state}=ctx,{rule:r,creating,occurrences,now,addressAssignmentId}=plan;
  if(!r?.id||!Array.isArray(occurrences)||occurrences.length>56||!now)throw Error("SCHEDULE_PLAN_INVALID");
  const a=state.addresses.find(x=>x.id===r.address_id),p=state.people.find(x=>x.id===r.person_id);
  if(!a||!p||!a.updatedAt||!p.updatedAt)throw Error("SCHEDULE_PLAN_INVALID");
- const candidates=occurrences.map(o=>({id:o.id,date:o.work_date,service:o.service,data:{type:o.service,worker:p.name,priority:"vidutine",instructions:o.instructions,notes:o.notes,startTime:o.startTime,createdAt:now,inspection:null,comments:[],history:[{at:now,text:"Darbas sukurtas pagal grafiką"}]}}));
+ const candidates=occurrences.map(o=>({id:o.id,date:o.work_date,service:o.service,data:{type:o.service,worker:p.name,priority:"vidutine",instructions:o.instructions,notes:o.notes,startTime:o.startTime,createdAt:now,inspection:null,tabelisPlan:captureTabelis({type:o.service,addressId:a.id,assignedPersonId:p.id,worker:p.name},a,now),comments:[],history:[{at:now,text:"Darbas sukurtas pagal grafiką"}]}}));
  if(candidates.some(x=>typeof x.id!=="string"||!x.id||!["laiptine","teritorija"].includes(x.service))||new Set(candidates.map(x=>x.id)).size!==candidates.length)throw Error("SCHEDULE_PLAN_INVALID");
  const payload=JSON.stringify(candidates),services=JSON.stringify([...r.service_types].sort()),stair=JSON.stringify(r.stair_days),yard=JSON.stringify(r.yard_days);
  const guard=["EXISTS(SELECT 1 FROM ("+accessSQL+") actor WHERE actor.userId=? AND actor.organizationId=? AND actor.role='admin')","EXISTS(SELECT 1 FROM sa_addresses WHERE organization_id=? AND id=? AND updated_at=? AND archived_at IS NULL AND deleted_at IS NULL AND status NOT IN('sustabdytas','nebeaptarnaujamas'))","EXISTS(SELECT 1 FROM sa_people WHERE organization_id=? AND id=? AND updated_at=? AND deleted_at IS NULL AND status='aktyvus' AND json_extract(data_json,'$.role')='darbuotojas')","NOT EXISTS(SELECT 1 FROM json_each(?) x JOIN sa_jobs j ON j.id=json_extract(x.value,'$.id'))"];

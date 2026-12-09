@@ -101,6 +101,7 @@ export interface HistoryEntry {
   text: string;
   workAction?: "missed"|"transfer"|"completed"|"reopened"|"cancelled"|"undoMissed";
   undoOf?:string;
+  tabelis?:TabelisFact;
   workDay?:string;
   originalDate?:string;
   personId?:string|null;
@@ -119,7 +120,10 @@ export interface Comment {
   authorRole?: "admin" | "manager" | "worker";
 }
 
+export type TabelisFact={version:1;addressId:string;addressName:string;type:JobType;personId:string|null;personName:string;stairs:number|null;territory:number|null;capturedAt:string};
 export interface Job {
+  tabelisPlan?:TabelisFact;
+  tabelisCompletion?:TabelisFact;
   id: string;
   gpsRequired?: boolean;
   gpsRadiusMeters?: GpsRadius;

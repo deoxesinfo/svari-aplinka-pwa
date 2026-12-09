@@ -72,7 +72,9 @@ const fields={
     "archivedByAddressAt",
     "gpsRequired",
     "gpsRadiusMeters",
-    "startTime"
+    "startTime",
+    "tabelisPlan",
+    "tabelisCompletion"
   ],
   "recruitmentLinks": [
     "title",
