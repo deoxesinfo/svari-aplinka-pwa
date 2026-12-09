@@ -1,4 +1,5 @@
 import type { Job, Person } from "./types";
+import {isCancelledJob} from "./job-day-outcomes.mjs";
 import { addDays, parseISO, startOfWeek } from "./dates";
 
 export type CalendarMode="diena"|"savaite"|"menuo";
@@ -16,11 +17,11 @@ export function calendarRange(day:string,mode:CalendarMode):DateRange{
 }
 
 /** IDs are authoritative. Name fallback exists only for legacy jobs without a person ID. */
-export function employeeJobs(jobs:Job[],person:Person|undefined,allPeople:Person[]=[]):Job[]{
-  if(!person)return jobs.filter(j=>!j.archivedAt&&!j.deletedAt);
+export function employeeJobs(jobs:Job[],person:Person|undefined,allPeople:Person[]=[],includeCancelled=false):Job[]{
+  if(!person)return jobs.filter(j=>!j.deletedAt&&(!j.archivedAt||includeCancelled&&isCancelledJob(j)));
   const sameNameCount=allPeople.filter(p=>p.role==="darbuotojas"&&p.name===person.name).length;
   return jobs.filter(job=>{
-    if(job.archivedAt||job.deletedAt)return false;
+    if(job.deletedAt||job.archivedAt&&!(includeCancelled&&isCancelledJob(job)))return false;
     const assigned=(job as Job & {assignedPersonId?:string}).assignedPersonId;
     if(assigned)return assigned===person.id;
     // Legacy assignments use names; don't guess when workers have identical names.

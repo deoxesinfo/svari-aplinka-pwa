@@ -12,7 +12,7 @@ import { PageHeader, Pill, ServiceTypePill, SERVICE_COLORS } from "@/components/
 import { addDays,diffDays,fmtLong,fmtMonth,fmtShort,parseISO,startOfWeek } from "@/lib/dates";
 import { sortJobs } from "@/lib/scheduling";
 import {CompactSettingsCard} from "@/components/app/CompactSettingsCard";
-import {workDay,outcomeJobs,outcomeCounts,dayOutcome} from "@/lib/job-day-outcomes.mjs";
+import {workDay,outcomeJobs,outcomeCounts,dayOutcome,isCancelledJob} from "@/lib/job-day-outcomes.mjs";
 import {JOB_TYPE_LABEL,type JobType} from "@/lib/types";
 import {calendarCounts,assignedStartTime} from "@/lib/calendar-presentation.mjs";
 
@@ -23,15 +23,15 @@ const SHORT:Record<JobType,string>={laiptine:"Laiptinės",teritorija:"Teritorija
 const WEEKDAYS=["Pr","An","Tr","Kt","Pn","Št","Sk"];
 type Counts=ReturnType<typeof calendarCounts>;
 function typeColor(t:JobType){return SERVICE_COLORS[t]?.color??"#64748b";}
-function TypeStrip({counts}:{counts:Counts["counts"]}){
- return <span aria-hidden="true" className="flex h-1.5 w-full gap-0.5 overflow-hidden rounded-full">{TYPES.filter(t=>counts[t]>0).map(t=><span key={t} className="min-w-[3px] rounded-full" style={{backgroundColor:typeColor(t),flex:counts[t]}}/>)}</span>;
+function TypeStrip({counts,overdue=0}:{counts:Counts["counts"];overdue?:number}){
+ return <span aria-hidden="true" className="flex h-1.5 w-full gap-0.5 overflow-hidden rounded-full">{TYPES.filter(t=>counts[t]>0).map(t=><span key={t} className="min-w-[3px] rounded-full" style={{backgroundColor:typeColor(t),flex:counts[t]}}/>)}{overdue>0&&<span className="min-w-[4px] rounded-full bg-[#e68b30]" style={{flex:overdue}}/>}</span>;
 }
 function TypeTotals({counts}:{counts:Counts["counts"]}){
  return <div className="flex flex-wrap gap-1.5">{TYPES.filter(t=>t!=="patikrinimas"||counts[t]>0).map(t=><ServiceTypePill key={t} type={t} label={SHORT[t]+": "+counts[t]}/>)}</div>;
 }
 function SummaryStat({label,value,kind}:{label:string;value:number;kind:"all"|"done"|"overdue"|"days"}){
  const Icon=kind==="all"?ClipboardList:kind==="done"?CheckCircle2:kind==="overdue"?AlertCircle:CalendarDays;
- return <div className={"min-w-0 rounded-lg p-2 text-center sm:p-3 "+(kind==="overdue"&&value>0?"bg-danger-soft text-destructive":"bg-muted/70 text-primary")}><div className="flex items-center justify-center gap-1"><Icon className="size-4 shrink-0"/><strong className="text-lg tabular-nums sm:text-xl">{value}</strong></div><div className="break-words text-[11px] leading-tight sm:text-xs">{label}</div></div>;
+ return <div className={"min-w-0 rounded-lg p-2 text-center sm:p-3 "+(kind==="overdue"&&value>0?"bg-[#ffead4] text-[#9a4108]":"bg-muted/70 text-primary")}><div className="flex items-center justify-center gap-1"><Icon className="size-4 shrink-0"/><strong className="text-lg tabular-nums sm:text-xl">{value}</strong></div><div className="break-words text-[11px] leading-tight sm:text-xs">{label}</div></div>;
 }
 export function CalendarCandidate(){return <CoreDataGate><CalendarView/></CoreDataGate>;}
 function CalendarView(){
@@ -41,7 +41,7 @@ function CalendarView(){
  const [day,setDay]=useState(today);
  const [mode,setMode]=useState<CalendarMode>("savaite");
  const [create,setCreate]=useState(false);
- const [outcome,setOutcome]=useState<"pending"|"done"|"missed">("pending");
+ const [outcome,setOutcome]=useState<"pending"|"done"|"missed"|"overdue">("pending");
  const [personId,setPersonId]=useState("");
  const [printing,setPrinting]=useState(false),[preparing,setPreparing]=useState(false);
 
@@ -50,18 +50,19 @@ function CalendarView(){
  const filteredJobs=useMemo(()=>{
    if(!personId)return jobs;
    if(!chosen)return [];
-   return employeeJobs(jobs,chosen,people) as CoreJob[];
+   return employeeJobs(jobs,chosen,people,true) as CoreJob[];
  },[jobs,chosen,personId,people]);
  const range=calendarRange(day,mode);
  const first=mode==="menuo"?startOfWeek(range.from):range.from;
  const count=mode==="diena"?1:mode==="savaite"?7:Math.ceil((diffDays(range.to,first)+1)/7)*7;
  const cells=Array.from({length:count},(_,i)=>addDays(first,i));
- const selected=sortJobs(outcomeJobs(filteredJobs,day,today),today) as CoreJob[];
+ const dayJobs=outcomeJobs(filteredJobs,day,today) as CoreJob[];
+ const selected=[...sortJobs(dayJobs,today),...dayJobs.filter(isCancelledJob)];
  const categories=outcomeCounts(selected,day,today);
  const scheduled=jobsWithinRange(filteredJobs,range);
- const selectedStats=calendarCounts(selected,today);
+ const selectedStats={...calendarCounts(selected,today),total:selected.length,overdue:categories.overdue};
  const periodStats=calendarCounts(scheduled,today);
- const cellStats=useMemo(()=>new Map(cells.map(d=>[d,calendarCounts(outcomeJobs(filteredJobs,d,today),today)])),[filteredJobs,first,count,today]);
+ const cellStats=useMemo(()=>new Map(cells.map(d=>{const list=outcomeJobs(filteredJobs,d,today);const counts=calendarCounts(list,today);for(const j of list.filter(isCancelledJob))if(TYPES.includes(j.type))counts.counts[j.type]++;return [d,{...counts,total:list.length,overdue:outcomeCounts(list,d,today).overdue}]})),[filteredJobs,first,count,today]);
  const periodTitle=mode==="menuo"?fmtMonth(day):mode==="savaite"?fmtShort(range.from)+" – "+fmtShort(range.to)+", "+range.to.slice(0,4):fmtLong(day)+", "+day.slice(0,4);
  const shift=(n:number)=>{
    if(mode==="diena")setDay(addDays(day,n));
@@ -132,7 +133,7 @@ function CalendarView(){
              aria-label={d+": "+stats.total+" darbai"+(desc?", "+desc:"")+(stats.overdue?", vėluoja "+stats.overdue:"")}
              className={"flex min-h-[3.6rem] min-w-0 flex-col items-center justify-between gap-1 rounded-lg border px-0.5 py-1.5 text-center transition-colors sm:min-h-[4.3rem] sm:px-1.5 "+(active?"border-primary bg-primary text-primary-foreground":outside?"border-border/50 bg-muted/20 text-muted-foreground":"border-border bg-card hover:border-primary/40")}>
              <span className={"text-xs font-bold sm:text-sm "+(d===today&&!active?"underline decoration-primary decoration-2 underline-offset-2":"")}>{parseISO(d).getDate()}</span>
-             {stats.total>0?<><span className={"rounded px-1 text-[11px] font-semibold tabular-nums sm:text-xs "+(active?"bg-white/20 text-white":stats.overdue>0?"bg-danger-soft text-destructive":"bg-primary/10 text-primary")}>{stats.total}</span><TypeStrip counts={stats.counts}/></>:<span className="h-1.5"/>}
+             {stats.total>0?<><span className={"rounded px-1 text-[11px] font-semibold tabular-nums sm:text-xs "+(stats.overdue>0?"bg-[#ffead4] text-[#9a4108]":active?"bg-white/20 text-white":"bg-primary/10 text-primary")}>{stats.total}</span><TypeStrip counts={stats.counts} overdue={stats.overdue}/></>:<span className="h-1.5"/>}
            </button>;
          })}
        </div>
@@ -143,7 +144,7 @@ function CalendarView(){
          </div>
 
        </div>}
-       <div className="flex flex-wrap gap-1.5" aria-label="Valymo tipų spalvos">{TYPES.map(t=><ServiceTypePill key={t} type={t} label={SHORT[t]}/>)}</div>
+       <div className="flex flex-wrap gap-1.5" aria-label="Valymo tipų spalvos">{TYPES.map(t=><ServiceTypePill key={t} type={t} label={SHORT[t]}/>)}<span className="rounded-full bg-[#ffead4] px-2 py-1 text-xs font-semibold text-[#9a4108]">Vėluojantys</span></div>
        <p className="text-[11px] text-muted-foreground">Laikotarpio suvestinė pagal pirmines datas. Šiandienos langelyje matomi ir ankstesni neatlikti darbai.</p>
      </>}
    </section>
@@ -152,7 +153,7 @@ function CalendarView(){
      <p className="w-full text-sm text-muted-foreground first-letter:uppercase">{fmtLong(day)}</p>
      {day===today&&selectedStats.overdue>0&&<Pill tone="warning">Vėluojantys perkelti į šiandieną</Pill>}
    </div>
-   <div className="mb-3 grid grid-cols-3 gap-2">{([["pending","Laukia"],["done","Atlikti"],["missed","Neatlikti"]] as const).map(([v,label])=><button type="button" key={v} aria-pressed={outcome===v} onClick={()=>setOutcome(v)} className={"rounded-xl border p-2 text-left "+(outcome===v?"border-primary ":"border-transparent ")+(v==="done"?"bg-[#d0efde] text-[#155b3c]":v==="missed"?"bg-[#fbe4e9] text-[#a73b50]":"bg-muted text-foreground")}><span className="block text-xs">{label}</span><strong className="text-xl tabular-nums">{categories[v]}</strong></button>)}</div>
+   <div className="mb-3 grid grid-cols-4 gap-1.5 sm:gap-2">{([["pending","Laukia"],["done","Atlikti"],["missed","Neatlikti"],["overdue","Vėluojantys"]] as const).map(([v,label])=><button type="button" key={v} aria-pressed={outcome===v} onClick={()=>setOutcome(v)} className={"min-w-0 rounded-xl border px-1.5 py-2 text-left sm:p-2 "+(outcome===v?(v==="overdue"?"border-[#e68b30] ":"border-primary "):"border-transparent ")+(v==="done"?"bg-[#d0efde] text-[#155b3c]":v==="missed"?"bg-[#fbe4e9] text-[#a73b50]":v==="overdue"?"bg-[#ffead4] text-[#9a4108]":"bg-muted text-foreground")}><span className="block break-words text-[11px] leading-tight sm:text-xs">{label}</span><strong className="text-xl tabular-nums">{categories[v]}</strong></button>)}</div>
    <div className="space-y-3" data-testid="calendar-selected-jobs">{categories[outcome]?TYPES.map(t=>{
      const list=selected.filter(j=>j.type===t&&dayOutcome(j,day,today)===outcome);if(!list.length)return null;
      return <details key={day+":"+t} open className="space-y-2">

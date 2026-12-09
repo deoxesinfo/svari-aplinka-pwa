@@ -75,7 +75,7 @@ function StaffReader({plan}:{plan:any}){
  const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Vilnius"}).format(new Date());
  const calendar=plan.module==="calendar";
  const allItems:any[]=Array.isArray(state?.items)?state.items:[];
- const forDay=(d:string)=>allItems.filter(j=>j.date===d||d===today&&j.status==="laukia"&&j.date<today);
+ const forDay=(d:string)=>allItems.filter(j=>d===today&&j.todayOutcome!==undefined?j.todayOutcome!==null:j.date===d||d===today&&j.status==="laukia"&&j.date<today);
  const first=mode==="diena"?day:mode==="savaite"?startOfWeek(day):startOfWeek(day.slice(0,7)+"-01");
  const cells=Array.from({length:mode==="diena"?1:mode==="savaite"?7:42},(_,i)=>addDays(first,i));
  const shift=(n:number)=>setDay(d=>mode==="menuo"?shiftCalendarMonth(d,n):addDays(d,n*(mode==="savaite"?7:1)));
@@ -89,6 +89,8 @@ function StaffReader({plan}:{plan:any}){
  {item.date&&<p className="text-sm">{item.date}{item.startTime?" · "+item.startTime:""}</p>}
  <p className="text-sm text-muted-foreground">{({laukia:"Laukia",atlikta:"Atlikta",aktyvus:"Aktyvus",atostogos:"Atostogos",naujas:"Naujas"} as Record<string,string>)[item.status]||item.status}</p>
  {item.instructions&&<p className="whitespace-pre-wrap text-sm">{item.instructions}</p>}
+ {calendar&&day===today&&item.todayOutcome==="overdue"&&<span className="inline-block rounded-full bg-[#ffead4] px-2 py-1 text-xs font-semibold text-[#9a4108]">Vėluojantis</span>}
+ {calendar&&day===today&&session.role==="manager"&&item.canCancelOverdue===true&&<ManagerCancelOverdue key={item.id+":"+item.updatedAt} item={item} refresh={()=>setRetry(x=>x+1)}/>}
  {plan.kind==="people"&&item.phone&&<p className="text-sm">{item.phone}</p>}
  {session.permissions[plan.module]==="edit"&&["jobs","calendar","addresses","people"].includes(plan.module)&&(plan.kind!=="jobs"||item.status==="laukia")&&<ScopedEditor key={item.id+":"+item.updatedAt} item={item} module={plan.module} refresh={()=>setRetry(x=>x+1)}/>}
  {plan.module==="photos"&&item.addressId&&<><Button size="sm" variant="outline" onClick={()=>setPhotoJob(old=>old===item.id?null:item.id)}>{photoJob===item.id?"Uždaryti nuotraukas":"Peržiūrėti nuotraukas"}</Button>{photoJob===item.id&&<JobPhotoGallery jobId={item.id} addressId={item.addressId}/>}</>}
@@ -146,4 +148,10 @@ function ManagerReview({item,refresh}:{item:any;refresh:()=>void}){
   {session.permissions.inspections!=="none"&&<><h3 className="font-semibold">Patikrinimas</h3><div className="flex flex-wrap gap-2"><Button size="sm" variant={item.inspection==="patikrinta"?"default":"outline"} disabled={busy||pending>0||uncertain||!canInspect||item.inspection==="patikrinta"} onClick={()=>save("inspection","patikrinta")}>Patikrinta</Button><Button size="sm" variant={item.inspection==="taisyti"?"destructive":"outline"} disabled={busy||pending>0||uncertain||!canInspect||item.inspection==="taisyti"} onClick={()=>save("inspection","taisyti")}>Reikia taisyti</Button></div></>}
   {uncertain&&<Button size="sm" variant="outline" onClick={refresh}>Atnaujinti darbą</Button>}
  </div>;
+}
+
+function ManagerCancelOverdue({item,refresh}:{item:any;refresh:()=>void}){
+ const [busy,setBusy]=useState(false),[uncertain,setUncertain]=useState(false);const pending=usePendingPhotos(),toast=useRouteToast();const lock=useRef(false);
+ const cancel=async()=>{if(lock.current||pendingPhotos()||uncertain||!window.confirm("Atšaukti vėluojantį darbą? Istorija ir nuolatinis grafikas išliks."))return;lock.current=true;setBusy(true);const release=holdUpdate(),c=new AbortController(),timer=setTimeout(()=>c.abort(),20000);try{const r=await fetch("/api/workspace/jobs",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"cancelOverdue",id:item.id,expectedUpdatedAt:item.updatedAt}),signal:c.signal,credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer"});if(r.status===401){location.replace("/");return;}const v=await r.json();if(!r.ok||v?.ok!==true||v.item?.id!==item.id||v.item?.updatedAt===item.updatedAt)throw Error("CANCEL_UNCONFIRMED");setUncertain(true);toast.success("Vėluojantis darbas atšauktas");refresh();}catch{setUncertain(true);toast.error("Atšaukimas nepatvirtintas. Patikrinkite naujausius duomenis.");refresh();}finally{clearTimeout(timer);release();lock.current=false;setBusy(false);}};
+ return <Button variant="outline" className="bg-[#edf0ef] text-[#485753]" disabled={busy||uncertain||pending>0} onClick={()=>void cancel()}>{busy?"Saugoma…":"Atšaukti"}</Button>;
 }

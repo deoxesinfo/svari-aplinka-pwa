@@ -1,3 +1,8 @@
+## V4.5.58 – 2026-12-09 – TEST kandidatas
+
+- Tikslus adreso ID rankinio planavimo formoje. Ketvirtas oranžinis vėluojančių darbų filtras, kalendoriaus legenda, dienų žymėjimas ir kortelės. Atšaukiant archyvuojamas tik konkretus darbas, istorija ir grafikas lieka. Priskirto vadybininko atšaukimas tik su darbų ir kalendoriaus edit teisėmis. Be migracijų.
+- Rollback V4.5.57: 2ed5796f-646f-4234-b81d-25f8cbd232bf / d8ace373272f5b9c9a70cb2e2fb254320ea01c3e. Senesnė UI atšauktus darbus rodys kaip archyvuotus. STOP BEFORE LIVE.
+
 ## V4.5.57 – 2026-12-09 – TEST kandidatas
 
 - Patvirtintas kalendoriaus UX: suskleistas darbuotojo grafikas su A4; savaitės suvestinė be savaitės plano dublikato; keturios ikonos, švelnios būsenų spalvos.

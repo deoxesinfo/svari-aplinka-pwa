@@ -110,7 +110,7 @@ export function prepareAddress(cmd,addresses,id,now,today){
  return {entity:"addresses",action:cmd.action,expectedUpdatedAt:previous?.updatedAt??null,record:{...a,updatedAt},cascade};
 }
 export function prepareJob(cmd,state,id,now,author=null){
- assertCommand(cmd,["create","update","archive","restore","delete","restoreDeleted","status","comment","inspection","missed","transfer"]);
+ assertCommand(cmd,["create","update","archive","restore","delete","restoreDeleted","status","comment","inspection","missed","transfer","cancelOverdue"]);
  if(!obj(state)||!Array.isArray(state.jobs)||!Array.isArray(state.addresses)||!Array.isArray(state.people))throw Error("CORE_STATE_INVALID");
  const create=cmd.action==="create",previous=create?null:state.jobs.find(j=>j.id===cmd.id);
  if(!create)checkRevision(previous,cmd);
@@ -140,8 +140,11 @@ export function prepareJob(cmd,state,id,now,author=null){
    if(!j.deletedAt||!available(address))throw Error("JOB_ADDRESS_UNAVAILABLE");
    j=history({...j,deletedAt:undefined},updatedAt,"Administratoriaus sprendimu darbas atkurtas iš pašalintų");
   }else if(cmd.action==="missed"){
-   if(!author||!day(cmd.day)||cmd.day!==workDay(now)||dayOutcome(j,cmd.day,cmd.day)!=="pending"||!statusActive(address))throw Error("JOB_STATE_INVALID");
+   if(!author||!day(cmd.day)||cmd.day!==workDay(now)||!["pending","overdue"].includes(dayOutcome(j,cmd.day,cmd.day))||!statusActive(address))throw Error("JOB_STATE_INVALID");
    j=history(j,updatedAt,"Darbas neatliktas; perkeliamas į kitą dieną",{workAction:"missed",workDay:cmd.day,personId:j.assignedPersonId??null,personName:j.worker,actorId:author.id,originalDate:j.date});
+  }else if(cmd.action==="cancelOverdue"){
+   if(!author||!["admin","manager"].includes(author.role)||dayOutcome(j,workDay(now),workDay(now))!=="overdue"||!statusActive(address))throw Error("JOB_STATE_INVALID");
+   j=history({...j,archivedAt:updatedAt,archivedByAddressAt:undefined},updatedAt,"Vėluojantis darbas atšauktas",{workAction:"cancelled",workDay:workDay(now),personId:j.assignedPersonId??null,personName:j.worker,actorId:author.id,originalDate:j.date});
   }else if(cmd.action==="transfer"){
    const target=state.people.find(p=>p.id===cmd.personId&&p.role==="darbuotojas"&&p.status==="aktyvus");
    if(!author||!target||target.id===j.assignedPersonId||j.status!=="laukia"||!statusActive(address))throw Error("JOB_ASSIGNEE_INVALID");

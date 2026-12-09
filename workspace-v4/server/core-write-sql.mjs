@@ -3,11 +3,11 @@ import {managerReviewGuard} from "./job-review-contract.mjs";
 const tableMap={"addresses":"sa_addresses","jobs":"sa_jobs"};
 export function buildWriteBatch(plan,context,accessSQL){
  const {org,actor,sessionHash,auditId,state}=context,{record:r,entity,action,expectedUpdatedAt}=plan;
- const table=tableMap[entity];if(!table||!r||!r.id||!["create","update","archive","restore","delete","restoreDeleted","status","comment","inspection","missed","transfer"].includes(action))throw Error("CORE_PLAN_INVALID");
+ const table=tableMap[entity];if(!table||!r||!r.id||!["create","update","archive","restore","delete","restoreDeleted","status","comment","inspection","missed","transfer","cancelOverdue"].includes(action))throw Error("CORE_PLAN_INVALID");
  const creating=action==="create",transfer=entity==="jobs"&&action==="transfer",assignment=entity==="jobs"&&["create","update","transfer"].includes(action);
  const principal=context.principal;
  const manager=principal?.role==="manager";
- if(manager&&(entity!=="jobs"||!["comment","inspection"].includes(action)||principal.user.id!==actor||principal.organization.id!==org))throw Error("CORE_ACCESS_DENIED");
+ if(manager&&(entity!=="jobs"||!["comment","inspection","cancelOverdue"].includes(action)||principal.user.id!==actor||principal.organization.id!==org))throw Error("CORE_ACCESS_DENIED");
  const scoped=manager?managerReviewGuard(principal,action,r.id,sessionHash,accessSQL):null;
  const guard=[scoped?"EXISTS("+scoped.sql+")":"EXISTS(SELECT 1 FROM ("+accessSQL+") actor WHERE actor.userId=? AND actor.organizationId=? AND actor.role='admin')"],args=scoped?[...scoped.args]:[sessionHash,actor,org];
  if(creating){guard.push("NOT EXISTS(SELECT 1 FROM "+table+" WHERE id=?)");args.push(r.id);}
@@ -25,7 +25,7 @@ export function buildWriteBatch(plan,context,accessSQL){
   else throw Error("CORE_CASCADE_INVALID");
   guard.push("NOT EXISTS(SELECT 1 FROM sa_jobs WHERE "+cascadeWhere+" AND ((json_type(data_json,'$.history') IS NOT NULL AND json_type(data_json,'$.history')<>'array') OR json_array_length(data_json,'$.history')>=2000))");args.push(...cascadeArgs);
  }
- if(entity==="jobs"&&(assignment||["restore","restoreDeleted","inspection","missed"].includes(action)||action==="status"&&r.status==="atlikta")){
+ if(entity==="jobs"&&(assignment||["restore","restoreDeleted","inspection","missed","cancelOverdue"].includes(action)||action==="status"&&r.status==="atlikta")){
   const a=state.addresses.find(x=>x.id===r.addressId);
   if(!a)throw Error("CORE_PLAN_ADDRESS_MISSING");
   guard.push("EXISTS(SELECT 1 FROM sa_addresses WHERE organization_id=? AND id=? AND updated_at=? AND archived_at IS NULL AND deleted_at IS NULL)");args.push(org,a.id,a.updatedAt);
@@ -49,7 +49,9 @@ export function buildWriteBatch(plan,context,accessSQL){
   }
   statements.push({kind:"readback",sql:"SELECT id,data_json,status,updated_at,archived_at,deleted_at FROM sa_addresses WHERE organization_id=? AND id=? AND updated_at=? AND "+auditExists,args:[org,id,updatedAt,...auditArgs]});
  }else{
-  if(transfer||action==="missed"){
+  if(action==="cancelOverdue"){
+   statements.push({kind:"write",sql:"UPDATE sa_jobs SET data_json=json_set(data_json,'$.history',json(?)),archived_at=?,updated_at=? WHERE organization_id=? AND id=? AND updated_at=? AND "+auditExists,args:[JSON.stringify(r.history),archivedAt,updatedAt,org,id,expectedUpdatedAt,...auditArgs]});
+  }else if(transfer||action==="missed"){
    const patch=transfer?"json_set(data_json,\x27$.worker\x27,?,\x27$.history\x27,json(?))":"json_set(data_json,\x27$.history\x27,json(?))";
    statements.push({kind:"write",sql:"UPDATE sa_jobs SET data_json="+patch+",updated_at=? WHERE organization_id=? AND id=? AND updated_at=? AND "+auditExists,args:[...(transfer?[r.worker]:[]),JSON.stringify(r.history),updatedAt,org,id,expectedUpdatedAt,...auditArgs]});
   }else if(action==="comment"||action==="inspection"){

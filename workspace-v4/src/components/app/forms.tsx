@@ -152,7 +152,7 @@ export function JobFormDialog({
   const workerChoices=people.filter(p=>p.role==="darbuotojas" && (p.status==="aktyvus"||!inspectionSource&&(p.status==="atostogos"||p.id===job?.assignedPersonId))&&(!inspectionSource||(inspectionSource.assignedPersonId?p.id!==inspectionSource.assignedPersonId:p.name!==inspectionSource.worker)));
   const managers=people.filter(p=>p.role==="vadybininkas" && p.status!=="nebedirba");
   const blank = (): JobInput => ({
-    addressId: manualSelection?"":selectDefaultJobAddressId(addresses, defaultAddressId),
+    addressId: manualSelection?(availableAddresses.some(a=>a.id===defaultAddressId)?defaultAddressId!:""):selectDefaultJobAddressId(addresses, defaultAddressId),
     type: defaultType ?? "laiptine",
     worker: inspectionSource||manualSelection?"":workerChoices[0]?.name ?? "",
     assignedPersonId:inspectionSource||manualSelection?undefined:workerChoices[0]?.id,

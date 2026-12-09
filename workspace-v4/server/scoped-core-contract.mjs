@@ -1,3 +1,4 @@
+import {dayOutcome} from "../src/lib/job-day-outcomes.mjs";
 import {reviewProjection} from "./job-review-contract.mjs";
 // P8 candidate: non-admin read isolation, never activated by this module alone.
 const policies={"jobs":["jobs","calendar","photos","inspections"],"addresses":["addresses"],"people":["people"],"schedules":["calendar"],"overview":["overview"]};
@@ -26,7 +27,8 @@ export function scopedQuery(principal,input,sessionHash,accessSQL,today,required
  let query,alias;
  if(kind==="jobs"||kind==="overview"){
   alias="j";
-  query="SELECT j.id,j.address_id,j.data_json,j.status,j.scheduled_date,j.updated_at,j.archived_at,j.deleted_at,a.person_id AS assigned_person_id FROM actor JOIN sa_jobs j ON j.organization_id=actor.org JOIN sa_addresses d ON d.organization_id=j.organization_id AND d.id=j.address_id LEFT JOIN sa_job_account_assignments a ON a.organization_id=j.organization_id AND a.job_id=j.id WHERE j.deleted_at IS NULL AND j.archived_at IS NULL AND "+liveAddress("d");
+  const cancelProjection=role==="manager"&&module==="calendar"&&principal.permissions.jobs==="edit"&&principal.permissions.calendar==="edit"?",CASE WHEN json_extract(j.data_json,'$.managerId')=actor.person_id AND (a.manager_user_id IS NULL OR a.manager_user_id=actor.user_id) AND a.job_id IS NOT NULL THEN 1 ELSE 0 END AS cancel_scope":"";
+  query="SELECT j.id,j.address_id,j.data_json,j.status,j.scheduled_date,j.updated_at,j.archived_at,j.deleted_at,a.person_id AS assigned_person_id"+cancelProjection+" FROM actor JOIN sa_jobs j ON j.organization_id=actor.org JOIN sa_addresses d ON d.organization_id=j.organization_id AND d.id=j.address_id LEFT JOIN sa_job_account_assignments a ON a.organization_id=j.organization_id AND a.job_id=j.id WHERE j.deleted_at IS NULL AND j.archived_at IS NULL AND "+liveAddress("d");
   if(module==="inspections")query+=" AND (json_extract(j.data_json,'$.type')='patikrinimas' OR j.status='atlikta')";
   if(kind==="overview"){
    if(typeof today!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(today))throw Error("SCOPE_QUERY_INVALID");
@@ -60,7 +62,7 @@ export function scopePage(input,result,parseRow,today,principal=null){
   const done=jobs.filter(j=>j.status==="atlikta").length;
   return {ok:true,date:today,summary:{all:jobs.length,done,pending:jobs.length-done,overdue:jobs.filter(j=>j.status==="laukia"&&j.date<today).length}};
  }
- const items=result.results.slice(0,100).map(r=>{const parsed=parseRow(kind,r),item=projectScoped(kind,parsed);if(kind==="people"&&principal?.permissions?.people==="edit")item.phone=parsed.phone??"";if(input.module==="inspections")item.inspection=parsed.inspection??null;return kind==="jobs"&&moduleIsJobDetail(input)&&principal?.role==="manager"?{...item,...reviewProjection(parsed,["view","edit"].includes(principal.permissions?.inspections))}:item;});
+ const items=result.results.slice(0,100).map(r=>{const parsed=parseRow(kind,r),item=projectScoped(kind,parsed);if(kind==="people"&&principal?.permissions?.people==="edit")item.phone=parsed.phone??"";if(input.module==="inspections")item.inspection=parsed.inspection??null;if(kind==="jobs"&&input.module==="calendar"){item.todayOutcome=dayOutcome(parsed,today,today);if(principal?.role==="manager"&&principal.permissions.jobs==="edit"&&principal.permissions.calendar==="edit")item.canCancelOverdue=r.cancel_scope===1&&item.todayOutcome==="overdue";}return kind==="jobs"&&moduleIsJobDetail(input)&&principal?.role==="manager"?{...item,...reviewProjection(parsed,["view","edit"].includes(principal.permissions?.inspections))}:item;});
  return {ok:true,collection:kind,items,next:result.results.length===101?items.at(-1).id:null};
 }
 

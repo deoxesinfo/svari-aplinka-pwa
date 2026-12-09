@@ -4,9 +4,11 @@ export function workDay(value=new Date()){
  return parts.year+"-"+parts.month+"-"+parts.day;
 }
 export function nextWorkDay(day){const d=new Date(day+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+1);return d.toISOString().slice(0,10);}
+export function isCancelledJob(job){return !!job.archivedAt&&!job.deletedAt&&(job.history??[]).some(h=>h.workAction==="cancelled"&&h.at===job.archivedAt);}
 export function dayOutcome(job,day,today){
- if(job.archivedAt||job.deletedAt)return null;
+ if(job.deletedAt||job.archivedAt&&!isCancelledJob(job))return null;
  const history=job.history??[],missed=history.filter(h=>h.workAction==="missed"&&typeof h.workDay==="string");
+ if(isCancelledJob(job))return missed.some(h=>h.workDay===day)?"missed":null;
  const lastMissed=missed.reduce((last,h)=>h.workDay>last?h.workDay:last,"");
  if(job.status==="atlikta"){
   const completed=job.completedAt?workDay(job.completedAt):job.date;
@@ -16,7 +18,7 @@ export function dayOutcome(job,day,today){
  }
  if(missed.some(h=>h.workDay===day))return "missed";
  const effective=lastMissed?nextWorkDay(lastMissed):job.date;
- return day===effective||day===today&&effective<today?"pending":null;
+ return day===effective||day===today&&effective<today?(job.date<day?"overdue":"pending"):null;
 }
 export function outcomeJobs(jobs,day,today){return jobs.filter(j=>dayOutcome(j,day,today)!==null);}
-export function outcomeCounts(jobs,day,today){const counts={pending:0,done:0,missed:0};for(const job of jobs){const outcome=dayOutcome(job,day,today);if(outcome)counts[outcome]++;}return counts;}
+export function outcomeCounts(jobs,day,today){const counts={pending:0,done:0,missed:0,overdue:0};for(const job of jobs){const outcome=dayOutcome(job,day,today);if(outcome)counts[outcome]++;}return counts;}

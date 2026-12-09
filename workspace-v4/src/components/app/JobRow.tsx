@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { JobDetailDialog } from "./JobDetailDialog";
 import { JobFormDialog } from "./forms";
 import { Confirm,Pill,ServiceTypePill } from "./ui-bits";
-import { Check, Camera, MessageSquare, User, AlertTriangle, ChevronRight, Star, MoreHorizontal, Pencil, Archive, ArchiveRestore, Trash2, ClipboardCheck,ArrowLeftRight,RotateCw } from "lucide-react";
+import { Check, Camera, MessageSquare, User, AlertTriangle, ChevronRight, Star, MoreHorizontal, Pencil, Archive, ArchiveRestore, Trash2, ClipboardCheck,ArrowLeftRight,RotateCw,X,Clock3 } from "lucide-react";
 import {useCoreData,type CoreJob} from "@/lib/core-data";
 import { isOverdue } from "@/lib/scheduling";
 import { fmtShort, overdueLabel, todayISO } from "@/lib/dates";
@@ -16,7 +16,7 @@ import { hasConfirmedPin } from "@/lib/address-gps";
 import {useAppConfirm} from "./AppConfirmProvider";
 import {usePhotoCount} from "@/lib/photo-counts";
 
-export function JobRow({ job, showDate, inspectionDate,calendarOutcome,calendarToday }: { job: CoreJob; showDate?: boolean; inspectionDate?: string; calendarOutcome?:"pending"|"done"|"missed"; calendarToday?:string }) {
+export function JobRow({ job, showDate, inspectionDate,calendarOutcome,calendarToday }: { job: CoreJob; showDate?: boolean; inspectionDate?: string; calendarOutcome?:"pending"|"done"|"missed"|"overdue"; calendarToday?:string }) {
   const {data:{addresses,people},busy,foregroundBusy,mutate}=useCoreData();
   const ask=useAppConfirm();
   const [transferOpen,setTransferOpen]=useState(false),[target,setTarget]=useState("");
@@ -31,9 +31,11 @@ export function JobRow({ job, showDate, inspectionDate,calendarOutcome,calendarT
   const today=todayISO();
   const address=addresses.find(a=>a.id===job.addressId);
   const done=calendarOutcome?calendarOutcome==="done":job.status==="atlikta";
-  const actionable=calendarOutcome==="pending"&&inspectionDate===calendarToday&&job.status==="laukia"&&!job.archivedAt&&!job.deletedAt;
-  const transferAllowed=calendarOutcome==="pending"&&job.status==="laukia"&&!job.archivedAt&&!job.deletedAt;
+  const overdueCard=calendarOutcome==="overdue";
+  const actionable=(calendarOutcome==="pending"||overdueCard)&&inspectionDate===calendarToday&&job.status==="laukia"&&!job.archivedAt&&!job.deletedAt;
+  const transferAllowed=(calendarOutcome==="pending"||overdueCard)&&job.status==="laukia"&&!job.archivedAt&&!job.deletedAt;
   async function markOutcome(missed:boolean){if(busy||!actionable)return;if(!await ask({title:missed?"Pažymėti neatliktu?":"Užbaigti darbą?",text:missed?"Tas pats darbas bus matomas kitą dieną. Pirminė data ir istorija išliks.":"Bus užfiksuota faktinė atlikimo data.",confirmLabel:missed?"Neatlikta":"Atlikta"}))return;try{await mutate("jobs",missed?{action:"missed",id:job.id,expectedUpdatedAt:job.updatedAt,day:inspectionDate}:{action:"status",id:job.id,expectedUpdatedAt:job.updatedAt,status:"atlikta"});toast.success(missed?"Darbas perkeltas į kitą dieną":"Darbas užbaigtas");}catch{toast.error("Darbo būsena nepatvirtinta.");}}
+  async function cancelOverdue(){if(busy||!actionable||!overdueCard)return;if(!await ask({title:"Atšaukti vėluojantį darbą?",text:"Darbas nebebus perkeliamas. Istorija ir nuolatinis grafikas išliks. Jei darbas atliktas, rinkitės „Atlikta“.",confirmLabel:"Atšaukti darbą",confirmVariant:"destructive"}))return;try{await mutate("jobs",{action:"cancelOverdue",id:job.id,expectedUpdatedAt:job.updatedAt});toast.success("Vėluojantis darbas atšauktas");}catch{toast.error("Atšaukimas nepatvirtintas.");}}
   async function transfer(){if(busy||!target||!transferAllowed)return;try{await mutate("jobs",{action:"transfer",id:job.id,expectedUpdatedAt:job.updatedAt,personId:target});setTransferOpen(false);toast.success("Darbas perleistas");}catch{toast.error("Perleidimas nepatvirtintas.");}}
   const overdue=isOverdue(job,today);
 
@@ -79,9 +81,9 @@ export function JobRow({ job, showDate, inspectionDate,calendarOutcome,calendarT
           <Trash2 className="size-5"/>Ištrinti
         </button>
       </div>}
-      <div className="card-surface relative min-w-0 overflow-hidden bg-card transition-transform duration-200 ease-out"
+      <div className={cn("card-surface relative min-w-0 overflow-hidden bg-card transition-transform duration-200 ease-out",overdueCard&&"border-[#f2a04b] bg-[#fffbf5] ring-1 ring-inset ring-[#f2a04b]")}
         style={{transform:!employee&&actionsOpen?"translateX(-186px)":"translateX(0)"}}>
-        {overdue&&<span data-testid="job-overdue-stripe" aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 z-10 w-1 bg-warning"/>}
+        {overdue&&!overdueCard&&<span data-testid="job-overdue-stripe" aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 z-10 w-1 bg-warning"/>}
         <button type="button" onClick={()=>{
           if(justSwiped.current){justSwiped.current=false;return}
           if(actionsOpen){setActionsOpen(false);return}
@@ -102,8 +104,8 @@ export function JobRow({ job, showDate, inspectionDate,calendarOutcome,calendarT
             </div>
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
               <ServiceTypePill type={job.type}/>
-              {overdue&&<Pill tone="warning"><AlertTriangle className="size-3"/>{overdueLabel(job.date,today)} · {fmtShort(job.date)}</Pill>}
-              {showDate&&!overdue&&<Pill>{fmtShort(job.date)}</Pill>}
+              {overdue&&!calendarOutcome&&<Pill tone="warning"><AlertTriangle className="size-3"/>{overdueLabel(job.date,today)} · {fmtShort(job.date)}</Pill>}
+              {overdueCard?<span className="inline-flex items-center gap-1 rounded-full bg-[#ffead4] px-2 py-1 text-xs font-semibold text-[#9a4108]"><Clock3 className="size-3"/>Vėluojantis (nuo {fmtShort(job.date)})</span>:showDate&&(!overdue||calendarOutcome)&&<Pill>{fmtShort(job.date)}</Pill>}
               {address?.isPriority&&<Pill tone="warning"><Star className="size-3"/>Prioritetinis objektas</Pill>}
               {job.priority==="auksta"&&!done&&<Pill tone="danger">Skubu</Pill>}
               {job.inspection==="patikrinta"&&<Pill tone="success">Patikrinta</Pill>}
@@ -121,7 +123,7 @@ export function JobRow({ job, showDate, inspectionDate,calendarOutcome,calendarT
           </div>
           <ChevronRight aria-hidden="true" className="mt-2 size-5 shrink-0 text-muted-foreground"/>
         </button>
-        {address&&calendarOutcome&&<div className="border-t border-border/70 px-3 py-2.5 space-y-2" data-testid="calendar-job-actions"><div className="flex items-center justify-center gap-2"><Button type="button" variant="outline" className="size-10 p-0 text-primary" title="Planuoti patikrą" aria-label="Planuoti patikrą" disabled={foregroundBusy||job.type==="patikrinimas"||!inspectionDate||address.status==="sustabdytas"||address.status==="nebeaptarnaujamas"||Boolean(address.archivedAt||address.deletedAt)} onClick={()=>setInspectionOpen(true)}><ClipboardCheck className="size-4"/></Button><Button type="button" variant="outline" className="size-10 p-0 text-primary" title="Perleisti darbą" aria-label="Perleisti darbą kitam darbuotojui" disabled={busy||!transferAllowed} onClick={()=>{setTarget("");setTransferOpen(true)}}><ArrowLeftRight className="size-4"/></Button><MapPinLink street={address.street} city={address.city} latitude={address.latitude} longitude={address.longitude} confirmed={hasConfirmedPin(address)}/><MapsLink street={address.street} city={address.city} latitude={address.latitude} longitude={address.longitude} confirmed={hasConfirmedPin(address)} iconOnly/></div>{calendarOutcome==="pending"&&<div className="grid grid-cols-2 gap-2"><Button type="button" className="min-h-11 justify-center bg-[#d0efde] text-[#155b3c] hover:bg-[#bfe6d1]" disabled={busy||!actionable||address.gpsProtectionEnabled===true} title={address.gpsProtectionEnabled?"GPS patikra būtina":"Atlikta"} onClick={()=>void markOutcome(false)}><Check/>Atlikta</Button><Button type="button" className="min-h-11 justify-center bg-[#fbe4e9] text-[#a73b50] hover:bg-[#f5d6df]" disabled={busy||!actionable} onClick={()=>void markOutcome(true)}><RotateCw/>Neatlikta</Button></div>}</div>}
+        {address&&calendarOutcome&&<div className="border-t border-border/70 px-3 py-2.5 space-y-2" data-testid="calendar-job-actions"><div className="flex items-center justify-center gap-2"><Button type="button" variant="outline" className="size-10 p-0 text-primary" title="Planuoti patikrą" aria-label="Planuoti patikrą" disabled={foregroundBusy||job.type==="patikrinimas"||!inspectionDate||address.status==="sustabdytas"||address.status==="nebeaptarnaujamas"||Boolean(address.archivedAt||address.deletedAt)} onClick={()=>setInspectionOpen(true)}><ClipboardCheck className="size-4"/></Button><Button type="button" variant="outline" className="size-10 p-0 text-primary" title="Perleisti darbą" aria-label="Perleisti darbą kitam darbuotojui" disabled={busy||!transferAllowed} onClick={()=>{setTarget("");setTransferOpen(true)}}><ArrowLeftRight className="size-4"/></Button><MapPinLink street={address.street} city={address.city} latitude={address.latitude} longitude={address.longitude} confirmed={hasConfirmedPin(address)}/><MapsLink street={address.street} city={address.city} latitude={address.latitude} longitude={address.longitude} confirmed={hasConfirmedPin(address)} iconOnly/></div>{(calendarOutcome==="pending"||overdueCard)&&<div className={cn("grid gap-2",overdueCard?"grid-cols-3":"grid-cols-2")}><Button type="button" className={cn("min-h-11 justify-center bg-[#d0efde] text-[#155b3c] hover:bg-[#bfe6d1]",overdueCard&&"gap-1 px-1 text-xs sm:text-sm")} disabled={busy||!actionable||address.gpsProtectionEnabled===true} title={address.gpsProtectionEnabled?"GPS patikra būtina":"Atlikta"} onClick={()=>void markOutcome(false)}><Check/>Atlikta</Button><Button type="button" className={cn("min-h-11 justify-center bg-[#fbe4e9] text-[#a73b50] hover:bg-[#f5d6df]",overdueCard&&"gap-1 px-1 text-xs sm:text-sm")} disabled={busy||!actionable} onClick={()=>void markOutcome(true)}><RotateCw/>Neatlikta</Button>{overdueCard&&<Button type="button" variant="outline" className="min-h-11 justify-center gap-1 px-1 text-xs bg-[#edf0ef] text-[#485753] sm:text-sm" disabled={busy||!actionable} onClick={()=>void cancelOverdue()}><X className="size-4"/>Atšaukti</Button>}</div>}</div>}
         {address&&!calendarOutcome&&<div className="relative flex items-center justify-end gap-2 border-t border-border/70 px-3 py-2.5 sm:px-4" data-testid="job-card-footer">
           <MapPinLink street={address.street} city={address.city} latitude={address.latitude} longitude={address.longitude} confirmed={hasConfirmedPin(address)}/>
           {inspectionDate&&job.type!=="patikrinimas"&&!job.archivedAt&&<Button type="button" variant="outline" className="min-h-10 shrink-0 gap-1.5 whitespace-nowrap px-2 text-xs font-semibold text-primary hover:bg-primary/10 hover:text-primary sm:px-3" disabled={foregroundBusy||address.status==="sustabdytas"||address.status==="nebeaptarnaujamas"||Boolean(address.archivedAt||address.deletedAt)} onClick={()=>setInspectionOpen(true)}><ClipboardCheck className="size-4 shrink-0"/>Planuoti patikrą</Button>}
@@ -138,7 +140,7 @@ export function JobRow({ job, showDate, inspectionDate,calendarOutcome,calendarT
     {transferOpen&&<Dialog open={transferOpen} onOpenChange={v=>{if(!busy)setTransferOpen(v)}}><DialogContent className="max-w-sm"><DialogHeader><DialogTitle>Perleisti šį darbą</DialogTitle><DialogDescription>Dabar: {job.worker||"Nepriskirta"}. Nuolatinis grafikas nesikeis.</DialogDescription></DialogHeader><label className="block text-sm">Naujas darbuotojas<select className="mt-1 w-full rounded border bg-background p-3" value={target} onChange={e=>setTarget(e.target.value)}><option value="">Pasirinkite darbuotoją</option>{people.filter(p=>p.role==="darbuotojas"&&p.status==="aktyvus"&&p.id!==job.assignedPersonId).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label><div className="grid grid-cols-2 gap-2"><Button variant="outline" disabled={busy} onClick={()=>setTransferOpen(false)}>Atšaukti</Button><Button disabled={busy||!target} onClick={()=>void transfer()}>Perleisti</Button></div></DialogContent></Dialog>}
     {detailsOpen&&<JobDetailDialog jobId={job.id} open={detailsOpen} onOpenChange={setDetailsOpen}/>}
     {!employee&&editing&&<JobFormDialog job={job} open={editing} onOpenChange={setEditing}/>}
-    {inspectionOpen&&inspectionDate&&address&&<JobFormDialog open={inspectionOpen} onOpenChange={setInspectionOpen} defaultDate={inspectionDate<today?today:inspectionDate} manualSelection/> }
+    {inspectionOpen&&inspectionDate&&address&&<JobFormDialog open={inspectionOpen} onOpenChange={setInspectionOpen} defaultAddressId={address.id} defaultDate={inspectionDate<today?today:inspectionDate} manualSelection/> }
     {!employee&&<Confirm open={deleteOpen} onOpenChange={o=>{if(!busy)setDeleteOpen(o);}} title={job.archivedAt?"Ištrinti darbą visam laikui?":"Archyvuoti darbą?"}
       text={job.archivedAt?"Darbas bus galutinai pašalintas, jeigu nėra saugomų priklausomybių.":"Darbas ir istorija bus perkelti į archyvą."}
       busy={busy} onConfirm={()=>void confirmDelete()}/>}

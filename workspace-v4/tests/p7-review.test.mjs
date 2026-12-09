@@ -11,3 +11,5 @@ test("inspection only for completed active job; records history without reopenin
 test("manager response excludes author IDs and private job fields",()=>{const r=reviewProjection({...job,notes:"secret",comments:[{id:"c",at:now,text:"note",authorId:"u",authorName:"Test",authorRole:"manager"}]});assert.equal(r.comments[0].authorName,"Test");assert.equal("authorId" in r.comments[0],false);assert.equal("notes" in r,false);});
 
 test("inspection data is omitted when manager lacks inspection view",()=>{assert.equal("inspection" in reviewProjection(job,false),false);});
+
+test("cancel only assigned manager with jobs and calendar edit",()=>{const p={...principal,permissions:{...principal.permissions,calendar:"edit"}};assert.equal(managerReviewAllowed(p,"cancelOverdue"),true);assert.equal(managerReviewAllowed(principal,"cancelOverdue"),false);assert.equal(managerReviewAllowed({...p,role:"worker"},"cancelOverdue"),false);assert.match(managerReviewGuard(p,"cancelOverdue","j","hash","SELECT ?").sql,/calendar.*edit.*managerId/);});
