@@ -1,6 +1,7 @@
 import test from "node:test";import assert from "node:assert/strict";import {readFileSync} from "node:fs";
 import {staffReadPlan} from "../src/lib/staff-scope.mjs";
 import {routeAudience} from "../src/lib/staff-release-contract.mjs";
+import {isAdminNav} from "../src/lib/navigation-groups.mjs";
 import {canScopedRead,scopedQuery} from "../server/scoped-core-contract.mjs";
 import {scopedEditCommand,scopedEditBatch} from "../server/scoped-edit-contract.mjs";
 const routes={overview:"/",calendar:"/kalendorius",jobs:"/darbai",addresses:"/adresai",people:"/darbuotojai",messages:"/pranesimai",analytics:"/analitika",photos:"/nuotraukos",storage:"/saugykla",inspections:"/patikrinimai",changes:"/pakeitimai",history:"/istorija",account:"/paskyra",settings:"/nustatymai"};
@@ -8,7 +9,7 @@ const kinds={overview:"overview",calendar:"jobs",jobs:"jobs",addresses:"addresse
 test("every module has a deliberate staff boundary across three roles and three levels",()=>{
  for(const [module,path] of Object.entries(routes))for(const role of ["admin","manager","worker"])for(const level of ["none","view","edit"]){
   const permissions={jobs:"view",[module]:level};const session={ok:true,user:{id:"u"},organization:{id:"org"},role,permissions};
-  assert.equal(routeAudience(session,path),module==="account"?"account":role==="admin"?"admin":"staff");
+  assert.equal(routeAudience(session,path),module==="account"?"account":role==="admin"?"admin":isAdminNav(path)?"denied":"staff");
   const plan=staffReadPlan(session,path);
   const supported=role!=="admin"&&Object.hasOwn(kinds,module)&&level!=="none";
   assert.equal(Boolean(plan),supported,role+":"+module+":"+level);
