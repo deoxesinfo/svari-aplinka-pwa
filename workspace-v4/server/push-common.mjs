@@ -6,3 +6,9 @@ export const DEVICE_OWNER="p.revoked_at IS NULL AND EXISTS(SELECT 1 FROM sa_sess
 // Legacy subscriptions keep their original expiry until the same authenticated browser renews opt-in.
 export const ACTIVE_PUSH=DEVICE_OWNER.replace("(p.id='sa-device:'||s.id OR p.id='sa-device:durable:'||s.id)","((p.id='sa-device:'||s.id AND s.expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')) OR p.id='sa-device:durable:'||s.id)");
 export const ADMIN_PUSH=ACTIVE_PUSH+" AND EXISTS(SELECT 1 FROM sa_memberships a WHERE a.organization_id=p.organization_id AND a.user_id=p.user_id AND a.role='admin' AND a.active=1)";
+
+// Inventory opt-in does not grant message delivery rights.
+const messageGrant="EXISTS(SELECT 1 FROM sa_user_permissions perm WHERE perm.organization_id=m.organization_id AND perm.user_id=m.user_id AND perm.module='messages' AND perm.access IN ('view','edit'))";
+const privateGrant="EXISTS(SELECT 1 FROM sa_private_vehicle_grants vg WHERE vg.organization_id=m.organization_id AND vg.user_id=m.user_id AND vg.allowed=1)";
+export const PRIVATE_DEVICE_OWNER=DEVICE_OWNER.replace(messageGrant,"("+messageGrant+" OR "+privateGrant+")");
+export const PRIVATE_ACTIVE_PUSH=ACTIVE_PUSH.replace(messageGrant,"("+messageGrant+" OR "+privateGrant+")");

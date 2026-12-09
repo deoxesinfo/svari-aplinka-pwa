@@ -1,3 +1,11 @@
+## V4.5.48 – 2026-12-09 – TEST kandidatas
+
+- Patikros mygtukas kalendoriaus dienos darbų kortelėse; naujas darbas tik patvirtinus formą.
+- Privatūs automobiliai: paskyros leidimas, savininko jungiklis, atskirtos lentelės ir prieigos kontrolė, savininko priminimai. 0020 schema tik papildanti; be automatinių leidimų ar esamų automobilių perkėlimo. Senesnė versija nemato izoliuotų įrašų (įskaitant savininko paskelbtus automobilius), todėl po kodo atkūrimo jie laikinai nepasiekiami iki suderinamos versijos.
+- PUSH nuorodos nukreipiamos į atitinkamą esamos PWA langą, saugant redaguojamus įrašus.
+- LIVE bazė / rollback: V4.5.47, 6087ab8e-7388-4ff2-99c5-282aff3ee4fd, 25fed156c22db484335bac39073afcfc1b651a94.
+- TEST migracijos PLAN atmestas `d1_test_database_not_authorized`; DB ir LIVE nepakeisti. Reikalinga autorizuota 0020 TEST migracija ir integracinė validacija.
+
 ## V4.5.47 · 2026-12-09 · TEST kandidatas, STOP BEFORE LIVE
 
 - Patvirtintas kalendoriaus UI: Kompaktiškas dienos, savaitės ir mėnesio pasirinkimas, navigacija ir faktinės suvestinės. Žalios, melsvos, violetinės ir neutralios darbų tipų žymos. Savaitės planas pagal dienas, mėnesio spalviniai indikatoriai ir pasirinktos dienos darbai po kalendoriumi. Darbai grupuojami pagal tipus; rodomas tik faktiškai priskirtas pradžios laikas. Išlaikytas darbuotojų filtras, spausdinimas, darbo kortelės ir ankstesnių neatliktų darbų rodymas šiandien. Darbai, grafikai, adresai ir kodai nekeičiami.
