@@ -40,3 +40,13 @@ test("shared dashboard components and Tabelis read-only action guards",()=>{
  assert.ok(ui.includes("async function clearHistory(){if(!isAdmin||blocked"));
  assert.match(read("server/tabelis-handler.ts"),/r\.method==="POST"&&level!=="edit"/);
 });
+
+test("app shell and router share the route audience; existing private inventory is not admin impersonation",()=>{
+ for(const role of ["worker","manager"])for(const privateVehicles of [false,true])for(const path of ["/inventorius/automobiliai","/inventorius/kuras","/inventorius/priemones","/inventorius/irankiai"]){
+  const expected=privateVehicles&&["/inventorius/automobiliai","/inventorius/kuras"].includes(path)?"shared":"denied";
+  assert.equal(routeAudience({role,privateVehicles,permissions:{}},path),expected);
+ }
+ const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+ assert.ok(read("src/components/app/AppShell.tsx").includes('const blocked=routeAudience(session,path)==="denied"'));
+ assert.ok(read("src/main.tsx").includes("const audience=routeAudience(session,path);"));
+});
