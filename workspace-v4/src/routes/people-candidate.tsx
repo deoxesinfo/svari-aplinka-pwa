@@ -15,6 +15,7 @@ type PersonInput = Omit<Person,"id"|"createdAt"|"employmentPeriods"|"avatarPhoto
 import { todayISO } from "@/lib/dates";
 import {holdUpdate} from "@/lib/pwa-update-contract.mjs";
 import { PersonAvatar, PersonAvatarEditor,savePersonAvatar,type AvatarDraft } from "@/components/app/PersonAvatar";
+import {PersonnelIdentity} from "@/components/app/SharedRecordPresentation";
 import { PersonnelDateField } from "@/components/app/PersonnelDateField";
 import {parsePeopleImport} from "@/lib/people-import.mjs";
 
@@ -220,23 +221,15 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
         const permanent=workAssignments.filter(x=>x.person_id===p.id);
         return <article className="card-surface p-4" key={p.id}>
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><label className="flex items-center gap-2 text-xs"><input type="checkbox" className="size-5 accent-primary" aria-label={"Pažymėti darbuotoją "+p.name} checked={shareIds.includes(p.id)} disabled={busy} onChange={()=>setShareIds(v=>v.includes(p.id)?v.filter(x=>x!==p.id):[...v,p.id])}/> Pažymėti kortelę</label><Button type="button" variant="outline" size="sm" className="min-h-10 gap-1.5" aria-label={"Peržiūrėti "+p.name} onClick={()=>setViewPersonId(p.id)}><Eye className="size-4"/> Peržiūrėti</Button></div>
-          <div className="grid grid-cols-[3rem_minmax(0,1fr)] items-start gap-3 sm:grid-cols-[3rem_minmax(0,1fr)_auto]">
-            <PersonAvatar key={p.id} person={p} revision={avatarRevision[p.id]||0}/>
-            <div className="min-w-0 space-y-1">
-              <p className="break-words text-base font-semibold leading-snug">{p.name}</p>
-              {p.employeeCode&&<p className="text-xs text-muted-foreground">Darbuotojo kodas: {p.employeeCode}</p>}
-              <div className="flex flex-wrap gap-1.5">
-                {personPositionLabel(p)&&<Pill>{personPositionLabel(p)}</Pill>}
-                {personGroupLabel(p)&&<Pill>{personGroupLabel(p)}</Pill>}
-                <Pill tone={p.status==="aktyvus"?"success":p.status==="nebedirba"?"danger":"neutral"}>{STATUSES[p.status]}</Pill>
-              </div>
+          <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+            <PersonnelIdentity person={p} avatar={<PersonAvatar key={p.id} person={p} revision={avatarRevision[p.id]||0}/>}>
               <p className="text-xs leading-relaxed text-muted-foreground">{p.role==="darbuotojas"?assigned.filter(j=>j.scheduleId).length:assigned.length} darbai {p.role==="darbuotojas"?"pagal grafikus":"(visi)"} · {buildingCount} objektai · {p.role==="darbuotojas"?summary.ruleCount:permanent.filter(r=>r.active).length} aktyvūs grafikai</p>
               {p.phone&&<a href={"tel:"+p.phone.replace(/[^+\d]/g,"")} className="inline-flex items-center gap-1 text-sm font-semibold text-primary underline"><Phone className="size-4"/> {p.phone}</a>}{p.temporaryWorker&&<p className="text-xs text-muted-foreground">Laikinas darbuotojas{p.contactEmail?" · "+p.contactEmail:""}</p>}
               {p.role!=="kandidatas"&&<div className="flex items-center gap-1 min-w-0 text-sm text-muted-foreground"><Mail className="size-4 shrink-0"/><span className="break-all">{registeredEmail(p)}</span></div>}
               {(p.homeAddress||p.homeCity)&&<p className="flex items-start gap-1 text-sm text-muted-foreground"><House className="mt-0.5 size-4 shrink-0"/><span className="break-words min-w-0">{[p.homeAddress,p.homeCity==="Kitas"?p.homeCityOther:p.homeCity].filter(Boolean).join(", ")}</span></p>}
               <p className="text-xs leading-relaxed text-muted-foreground">Dirba nuo: {p.startedAt||"Nežinoma"}{p.endedAt&&p.status==="nebedirba"?" · Baigė: "+p.endedAt:""}</p>
-            </div>
-            <div className="col-span-2 grid grid-cols-2 gap-2 pt-1 sm:col-span-1 sm:flex sm:items-start sm:justify-end sm:pt-0">
+            </PersonnelIdentity>
+            <div className="grid grid-cols-2 gap-2 pt-1 sm:flex sm:items-start sm:justify-end sm:pt-0">
               {tab==="archyvas"?<Button variant="outline" size="sm" className="min-h-10 w-full gap-1.5 sm:w-auto" onClick={()=>startRehire(p)}><RotateCcw className="size-4"/> Grįžo</Button>
                 :<Button variant="outline" size="sm" className="min-h-10 w-full gap-1.5 sm:w-auto" onClick={()=>{setArchiving(p);setArchiveDate(todayISO())}}><Archive className="size-4"/> Į archyvą</Button>}
               {tab==="archyvas"&&<Button variant="destructive" size="sm" disabled={busy} onClick={()=>setPurging(p)}><Trash2 className="size-4"/> Pašalinti</Button>}
@@ -260,7 +253,7 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
       <DialogContent className="sa-person-dialog sm:max-w-lg">
         <DialogHeader><DialogTitle>Darbuotojo kortelė – peržiūra</DialogTitle><DialogDescription>Tik peržiūra. Duomenų pakeisti negalima.</DialogDescription></DialogHeader>
         {viewedPerson&&<div className="sa-person-body space-y-3">
-          <div className="flex items-start gap-3"><PersonAvatar person={viewedPerson} revision={avatarRevision[viewedPerson.id]||0}/><div className="min-w-0"><p className="break-words font-semibold">{viewedPerson.name}</p><p className="text-sm text-muted-foreground">Darbuotojo kodas: {viewedPerson.employeeCode||"Neįvesta"}</p><div className="mt-1 flex flex-wrap gap-1">{personPositionLabel(viewedPerson)&&<Pill>{personPositionLabel(viewedPerson)}</Pill>}{personGroupLabel(viewedPerson)&&<Pill>{personGroupLabel(viewedPerson)}</Pill>}<Pill tone={viewedPerson.status==="aktyvus"?"success":"neutral"}>{STATUSES[viewedPerson.status]}</Pill></div></div></div>
+          <PersonnelIdentity person={viewedPerson} avatar={<PersonAvatar person={viewedPerson} revision={avatarRevision[viewedPerson.id]||0}/>}/>
           <dl className="divide-y rounded-lg border px-3 text-sm">{[["Telefonas",viewedPerson.phone],["Kontaktinis el. paštas",viewedPerson.contactEmail],["Paskyra / el. paštas",viewedPerson.role==="kandidatas"?"Netaikoma":registeredEmail(viewedPerson)],["Paskyros būsena",accountState(viewedPerson)],["Paskyros rolė",accountRole(viewedPerson)],["Personalo grupė",personGroupLabel(viewedPerson)],["Pareigos",personPositionLabel(viewedPerson)],["Įrašo sukūrimo data",viewedPerson.createdAt?.slice(0,10)],["Gyvenamoji vieta",[viewedPerson.homeAddress,viewedPerson.homeCity==="Kitas"?viewedPerson.homeCityOther:viewedPerson.homeCity].filter(Boolean).join(", ")],["Darbo pradžia",viewedPerson.startedAt],["Darbo pabaiga",viewedPerson.endedAt],["Laikinas darbuotojas",viewedPerson.temporaryWorker?"Taip":"Ne"]].map(([label,value])=><div key={label} className="grid gap-1 py-2 sm:grid-cols-2"><dt className="text-muted-foreground">{label}</dt><dd className="break-words font-medium">{value||"Neįvesta"}</dd></div>)}</dl>
           {viewedPerson.role!=="kandidatas"&&<DriverDocumentsCard key={viewedPerson.id} personId={viewedPerson.id} name={viewedPerson.name} readOnly/>}
           {viewedPerson.role==="darbuotojas"&&<EmployeeAssignments person={viewedPerson} rules={workAssignments} addresses={addresses} jobs={jobs} canEdit={false}/>}
