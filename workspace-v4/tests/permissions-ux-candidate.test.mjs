@@ -21,7 +21,7 @@ test("personnel preview uses read-only document and assignment views",()=>{
 });
 test("permission UI reuses menu definitions and retains server scope fences",()=>{
  const s=read("src/components/app/AccountManagementCandidate.tsx");
- assert.ok(s.includes("NAV_GROUPS"));
+ assert.ok(s.includes("NAV_PERMISSION_TREE"));
  assert.ok(s.includes('visible?<Eye className="size-4"/>:<EyeOff className="size-4"/>'));
  assert.ok(s.includes('onChange(value==="none"?remember.get(rememberKey)??"view":"none")'));assert.ok(s.includes('scope={a.userId}'));assert.ok(s.includes("resetRemembered(a.userId)"));
  assert.ok(s.includes('value={value} onChange='));
