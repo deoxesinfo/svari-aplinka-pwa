@@ -33,7 +33,8 @@ export function buildAccountBatch(p,sessionHash,accessSQL){
   b.push({kind:"tokens",sql:"UPDATE sa_account_tokens SET used_at=? WHERE organization_id=? AND user_id=? AND used_at IS NULL AND "+audit,args:[now,org,user,...aa]});
  }
  if(remove)b.push({kind:"push",sql:"UPDATE sa_push_subscriptions SET revoked_at=? WHERE organization_id=? AND user_id=? AND revoked_at IS NULL AND "+audit,args:[now,org,user,...aa]});
- b.push({kind:"lifecycle",sql:"INSERT INTO sa_account_lifecycle_events(id,organization_id,subject_user_id,actor_user_id,event_type,details_json) SELECT ?,?,?,?,?,json_object('personId',(SELECT person_id FROM sa_person_accounts WHERE organization_id=? AND user_id=?)) WHERE "+audit,args:[event,org,user,actor,"account_"+action,org,user,...aa]});
+ const permissionSnapshot=action==="permissions"&&p.previousPermissions&&p.permissions;
+ b.push({kind:"lifecycle",sql:"INSERT INTO sa_account_lifecycle_events(id,organization_id,subject_user_id,actor_user_id,event_type,details_json) SELECT ?,?,?,?,?,json_object('personId',(SELECT person_id FROM sa_person_accounts WHERE organization_id=? AND user_id=?)"+(permissionSnapshot?",'previousPermissions',json(?),'permissions',json(?)":"")+") WHERE "+audit,args:[event,org,user,actor,"account_"+action,org,user,...(permissionSnapshot?[JSON.stringify(p.previousPermissions),JSON.stringify(p.permissions)]:[]),...aa]});
  if(remove)b.push({kind:"detach",sql:"DELETE FROM sa_person_accounts WHERE organization_id=? AND user_id=? AND "+audit,args:[org,user,...aa]});
  b.push({kind:"readback",sql:ACCOUNT_SELECT+" AND m.user_id=? AND "+audit,args:[org,user,...aa]});
  if(b.length>10||b.some(s=>s.args.some(v=>v===undefined)||s.args.length>100||(s.sql.match(/\?/g)||[]).length!==s.args.length))throw Error("ACCOUNT_BATCH_INVALID");
