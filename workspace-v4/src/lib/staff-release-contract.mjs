@@ -2,7 +2,7 @@ export function staffReleaseEnabled(previewAllowed,flag){return previewAllowed==
 export function routeAudience(session,path){
  if(!session||!["admin","worker","manager"].includes(session.role)||typeof path!=="string")return "denied";
  if(path==="/paskyra")return "account";
- if(["/skelbimai","/paskyru-valdymas","/nustatymai/gpt","/archyvas"].includes(path))return session.role==="admin"?"admin":"denied";
+ if(["/tabelis","/skelbimai","/paskyru-valdymas","/nustatymai/gpt","/archyvas"].includes(path))return session.role==="admin"?"admin":"denied";
  return session.role==="admin"?"admin":"staff";
 }
 export function activationReadiness(account,person){

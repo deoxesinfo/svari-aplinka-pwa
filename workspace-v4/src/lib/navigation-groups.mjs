@@ -1,7 +1,7 @@
 // Existing routes retained; new admin routes reuse existing components.
 export const NAV_GROUPS=Object.freeze({
  main:Object.freeze(["/","/kalendorius","/darbai","/adresai","/nuotraukos"]),
- team:Object.freeze(["/darbuotojai","/pranesimai","/skelbimai"]),
+ team:Object.freeze(["/darbuotojai","/tabelis","/pranesimai","/skelbimai"]),
  inventory:Object.freeze(["/inventorius/automobiliai","/inventorius/kuras","/inventorius/priemones","/inventorius/irankiai"]),
  management:Object.freeze(["/patikrinimai","/analitika"]),
  administration:Object.freeze(["/paskyru-valdymas"]),
@@ -9,5 +9,5 @@ export const NAV_GROUPS=Object.freeze({
  archive:Object.freeze(["/archyvas","/siuksliadeze"]),
  personal:Object.freeze(["/paskyra"])
 });
-export const ADMIN_ONLY_NAV=Object.freeze(["/skelbimai","/paskyru-valdymas","/nustatymai/gpt","/archyvas","/istorija","/nustatymai","/saugykla","/pakeitimai","/siuksliadeze"]);
+export const ADMIN_ONLY_NAV=Object.freeze(["/tabelis","/skelbimai","/paskyru-valdymas","/nustatymai/gpt","/archyvas","/istorija","/nustatymai","/saugykla","/pakeitimai","/siuksliadeze"]);
 export const isAdminNav=path=>ADMIN_ONLY_NAV.includes(path);
