@@ -49,10 +49,11 @@ function StaffReader({plan}:{plan:any}){
  const [day,setDay]=useState(()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Vilnius"}).format(new Date())),[mode,setMode]=useState<"diena"|"savaite"|"menuo">("savaite");
  const loading=useRef(false),lastLoad=useRef(0);
  useEffect(()=>{
+  if(plan.module==="photos")return; // Gallery refreshes its own bounded photo pages; no extra polling of job picker.
   const wake=()=>{if(document.visibilityState!=="visible"||loading.current||pendingPhotos()||updateHeld()||document.querySelector('[role="dialog"],[aria-modal="true"],[data-sa-editing="true"]')||document.activeElement?.matches("input,textarea,select,[contenteditable=true]")||Date.now()-lastLoad.current<15000)return;setRetry(n=>n+1);};
   const timer=window.setInterval(wake,30000);window.addEventListener("focus",wake);document.addEventListener("visibilitychange",wake);
   return()=>{clearInterval(timer);window.removeEventListener("focus",wake);document.removeEventListener("visibilitychange",wake);};
- },[]);
+ },[plan.module]);
  useEffect(()=>{
   let alive=true;const c=new AbortController();loading.current=true;setError("");
   void(async()=>{
@@ -85,9 +86,10 @@ function StaffReader({plan}:{plan:any}){
  const first=mode==="menuo"?startOfWeek(range.from):range.from;
  const count=mode==="diena"?1:mode==="savaite"?7:Math.ceil((diffDays(range.to,first)+1)/7)*7;
  const cells=Array.from({length:count},(_,i)=>addDays(first,i));
- const cellStats=new Map(cells.map(d=>[d,calendarCounts(forDay(d),today)]));
+ const scopedDayStats=(d:string)=>{const list=forDay(d);return {...calendarCounts(list,today),overdue:d===today?list.filter(j=>j.todayOutcome==="overdue").length:0};};
+ const cellStats=new Map(cells.map(d=>[d,scopedDayStats(d)]));
  const periodStats=calendarCounts(allItems.filter(j=>j.date>=range.from&&j.date<=range.to),today);
- const selectedStats=calendarCounts(forDay(day),today);
+ const selectedStats=scopedDayStats(day);
  const periodTitle=mode==="menuo"?fmtMonth(day):mode==="savaite"?fmtShort(range.from)+" – "+fmtShort(range.to)+", "+range.to.slice(0,4):fmtLong(day)+", "+day.slice(0,4);
  const shift=(n:number)=>setDay(d=>mode==="menuo"?shiftCalendarMonth(d,n):addDays(d,n*(mode==="savaite"?7:1)));
  const items=(calendar?forDay(day):allItems).filter(j=>(status==="all"||j.status===status)&&(!search||[j.name,j.street,j.city,j.instructions,j.type,j.date].some(v=>String(v??"").toLocaleLowerCase("lt").includes(search.toLocaleLowerCase("lt")))));
