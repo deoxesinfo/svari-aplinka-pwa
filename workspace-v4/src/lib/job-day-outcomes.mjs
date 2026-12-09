@@ -12,7 +12,7 @@ export function dayOutcome(job,day,today){
   const completed=job.completedAt?workDay(job.completedAt):job.date;
   if(day===completed)return "done";
   if(missed.some(h=>h.workDay===day))return "missed";
-  return day===job.date&&!lastMissed?"done":null;
+  return null;
  }
  if(missed.some(h=>h.workDay===day))return "missed";
  const effective=lastMissed?nextWorkDay(lastMissed):job.date;

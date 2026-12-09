@@ -9,7 +9,7 @@ import { JobFormDialog } from "@/components/app/forms";
 import { JobRow } from "@/components/app/JobRow";
 import { EmployeeSchedulePrint } from "@/components/app/EmployeeSchedulePrint";
 import { PageHeader, Pill, ServiceTypePill, SERVICE_COLORS } from "@/components/app/ui-bits";
-import { addDays,diffDays,fmtLong,fmtMonth,fmtShort,parseISO,startOfWeek,todayISO } from "@/lib/dates";
+import { addDays,diffDays,fmtLong,fmtMonth,fmtShort,parseISO,startOfWeek } from "@/lib/dates";
 import { sortJobs } from "@/lib/scheduling";
 import {CompactSettingsCard} from "@/components/app/CompactSettingsCard";
 import {workDay,outcomeJobs,outcomeCounts,dayOutcome} from "@/lib/job-day-outcomes.mjs";
@@ -114,7 +114,7 @@ function CalendarView(){
      <div className="flex justify-end"><Button type="button" variant="outline" size="sm" onClick={()=>setDay(today)}>Šiandien</Button></div>
      {mode==="diena"?<div className="grid grid-cols-3 gap-2" data-testid="calendar-day-summary">
        <SummaryStat kind="all" label="Darbai" value={selectedStats.total}/>
-       <SummaryStat kind="done" label="Atlikta" value={selectedStats.done}/>
+       <SummaryStat kind="done" label="Atlikta" value={categories.done}/>
        <SummaryStat kind="overdue" label="Vėluoja" value={selectedStats.overdue}/>
      </div>:<>
        {mode==="menuo"&&<div className="grid grid-cols-3 gap-2" data-testid="calendar-month-summary">

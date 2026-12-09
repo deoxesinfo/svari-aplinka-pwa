@@ -314,6 +314,34 @@ check('staged schedule creates atomic rule, jobs and occurrence relations; repea
  f.db.exec("UPDATE sa_sessions SET revoked_at='2026-12-01T00:00:00Z'");assert.equal((await sch(cookie,command)).status,401);
 });
 
+check('calendar single occurrence transfer and missed outcome preserve recurrence, original date, history and tenant scope',async f=>{
+ const login=await attempt(f);assert.equal(login.status,200);const cookie=login.headers.get('set-cookie').split(';')[0];
+ const req=(handler,entity,data,c=cookie)=>handler({request:new Request(origin+'/api/workspace/'+entity,{method:'POST',headers:{origin,'content-type':'application/json',...(c?{cookie:c}:{})},body:JSON.stringify(data)}),env:{...f.env,...envCfg}},entity);
+ const worker=async name=>{const r=await req(writePerson,'people',{action:'create',data:{name,role:'darbuotojas',status:'aktyvus',startedAt:'2026-01-01'}});assert.equal(r.status,201);return (await r.json()).person};
+ const aWorker=await worker('First worker'),bWorker=await worker('Second worker');
+ const addr=await req(writeCore,'addresses',{action:'create',data:{street:'Calendar lifecycle',city:'Kaunas',type:'abu',status:'aktyvus',entrances:1,instructions:'Test'}});assert.equal(addr.status,201);const a=(await addr.json()).item;
+ const today=overviewDate(),draft={address_id:a.id,person_id:aWorker.id,recurrence:'once',service_types:['laiptine','teritorija'],stair_days:[],yard_days:[],single_date:today,start_date:today,start_time:'08:00',travel_mode:'self',company_pass:false,pass_valid_until:null,notes:''};
+ const sch=await req(writeSchedule,'schedules',{action:'create',data:draft});assert.equal(sch.status,201);
+ const original=f.db.prepare('SELECT * FROM sa_jobs ORDER BY id').all(),job=original[0],other=original[1];
+ const beforeRules=f.db.prepare('SELECT * FROM sa_schedule_rules').all(),beforeOccurrences=f.db.prepare('SELECT * FROM sa_schedule_occurrences ORDER BY job_id').all();
+ const jobReq=data=>req(writeCore,'jobs',data);
+ const transfer={action:'transfer',id:job.id,expectedUpdatedAt:job.updated_at,personId:bWorker.id};
+ assert.equal((await req(writeCore,'jobs',transfer,'')).status,401);
+ assert.equal((await jobReq({...transfer,personId:'foreign'})).status,400);
+ const tr=await jobReq(transfer);assert.equal(tr.status,200);const moved=(await tr.json()).item;
+ assert.equal(moved.assignedPersonId,bWorker.id);assert.equal(moved.date,today);assert.equal(moved.history.at(-1).fromPersonId,aWorker.id);
+ assert.equal((await jobReq(transfer)).status,409);
+ const mr=await jobReq({action:'missed',id:job.id,expectedUpdatedAt:moved.updatedAt,day:today});assert.equal(mr.status,200);const missed=(await mr.json()).item;
+ assert.equal(missed.status,'laukia');assert.equal(missed.history.at(-1).workAction,'missed');assert.equal(missed.history.at(-1).personId,bWorker.id);
+ assert.equal((await jobReq({action:'missed',id:job.id,expectedUpdatedAt:missed.updatedAt,day:today})).status,400);
+ assert.deepEqual(f.db.prepare('SELECT * FROM sa_schedule_rules').all(),beforeRules);
+ assert.deepEqual(f.db.prepare('SELECT * FROM sa_schedule_occurrences ORDER BY job_id').all(),beforeOccurrences);
+ assert.deepEqual(f.db.prepare('SELECT * FROM sa_jobs WHERE id=?').get(other.id),other);assert.equal(count(f,'sa_jobs'),2);
+ const done=await jobReq({action:'status',id:job.id,expectedUpdatedAt:missed.updatedAt,status:'atlikta'});assert.equal(done.status,200);const completed=(await done.json()).item;
+ assert.equal(completed.history.at(-1).personId,bWorker.id);assert.ok(completed.completedAt);assert.equal(completed.date,today);
+ f.db.exec("UPDATE sa_memberships SET role='worker'");assert.equal((await jobReq({...transfer,expectedUpdatedAt:completed.updatedAt})).status,403);
+});
+
 check('keyset collections and targeted writes work beyond 1000 jobs without reading foreign tenant',async f=>{
  const login=await attempt(f);assert.equal(login.status,200);const cookie=login.headers.get('set-cookie').split(';')[0];
  const org=f.db.prepare('select id from sa_organizations').get().id;

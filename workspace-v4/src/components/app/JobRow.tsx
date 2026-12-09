@@ -11,6 +11,7 @@ import type { Job } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { MapsLink,MapPinLink } from "./MapsLink";
 import { Button } from "@/components/ui/button";
+import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription} from "@/components/ui/dialog";
 import { hasConfirmedPin } from "@/lib/address-gps";
 import {useAppConfirm} from "./AppConfirmProvider";
 import {usePhotoCount} from "@/lib/photo-counts";
@@ -134,7 +135,7 @@ export function JobRow({ job, showDate, inspectionDate,calendarOutcome,calendarT
           onClick={()=>setActionsOpen(v=>!v)}><MoreHorizontal className="size-5"/></button>}
       </div>
     </div>
-    {transferOpen&&<div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="Perleisti darbą"><div className="card-surface w-full max-w-sm space-y-3 p-4"><h2 className="font-semibold">Perleisti šį darbą</h2><p className="text-sm text-muted-foreground">Dabar: {job.worker||"Nepriskirta"}. Nuolatinis grafikas nesikeis.</p><label className="block text-sm">Naujas darbuotojas<select className="mt-1 w-full rounded border bg-background p-3" value={target} onChange={e=>setTarget(e.target.value)}><option value="">Pasirinkite darbuotoją</option>{people.filter(p=>p.role==="darbuotojas"&&p.status==="aktyvus"&&p.id!==job.assignedPersonId).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label><div className="grid grid-cols-2 gap-2"><Button variant="outline" disabled={busy} onClick={()=>setTransferOpen(false)}>Atšaukti</Button><Button disabled={busy||!target} onClick={()=>void transfer()}>Perleisti</Button></div></div></div>}
+    {transferOpen&&<Dialog open={transferOpen} onOpenChange={v=>{if(!busy)setTransferOpen(v)}}><DialogContent className="max-w-sm"><DialogHeader><DialogTitle>Perleisti šį darbą</DialogTitle><DialogDescription>Dabar: {job.worker||"Nepriskirta"}. Nuolatinis grafikas nesikeis.</DialogDescription></DialogHeader><label className="block text-sm">Naujas darbuotojas<select className="mt-1 w-full rounded border bg-background p-3" value={target} onChange={e=>setTarget(e.target.value)}><option value="">Pasirinkite darbuotoją</option>{people.filter(p=>p.role==="darbuotojas"&&p.status==="aktyvus"&&p.id!==job.assignedPersonId).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label><div className="grid grid-cols-2 gap-2"><Button variant="outline" disabled={busy} onClick={()=>setTransferOpen(false)}>Atšaukti</Button><Button disabled={busy||!target} onClick={()=>void transfer()}>Perleisti</Button></div></DialogContent></Dialog>}
     {detailsOpen&&<JobDetailDialog jobId={job.id} open={detailsOpen} onOpenChange={setDetailsOpen}/>}
     {!employee&&editing&&<JobFormDialog job={job} open={editing} onOpenChange={setEditing}/>}
     {inspectionOpen&&inspectionDate&&address&&<JobFormDialog open={inspectionOpen} onOpenChange={setInspectionOpen} defaultDate={inspectionDate<today?today:inspectionDate} manualSelection/> }
