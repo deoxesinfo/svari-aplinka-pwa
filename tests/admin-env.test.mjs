@@ -478,7 +478,7 @@ check('staged account management creates linked pending identity, minimal access
  f.db.exec("UPDATE sa_memberships SET role='worker' WHERE role='admin'");assert.equal((await req(undefined)).status,403);
 });
 
-check('staged non-admin scoped reads enforce current session, module, assignment and field isolation',async f=>{
+check('company module reads enforce current session, permission, tenant and field isolation',async f=>{
  const login=await attempt(f);assert.equal(login.status,200);
  const org=f.db.prepare('select id from sa_organizations').get().id;
  const stamp='2026-12-01T10:00:00.000Z',today=overviewDate();
@@ -527,16 +527,16 @@ check('staged non-admin scoped reads enforce current session, module, assignment
  const ids=async(query,c)=>{const r=await read(query,c);assert.equal(r.status,200);return (await r.json()).items.map(x=>x.id)};
  assert.equal((await read('collection=jobs&module=jobs','')).status,401);
  assert.equal((await read('collection=jobs&module=jobs',w.cookie,'https://foreign.invalid')).status,403);
- assert.deepEqual(await ids('collection=jobs&module=jobs'),['j-own']);
- assert.deepEqual(await ids('collection=jobs&module=jobs',manager.cookie),['j-own']);
- assert.equal((await read('collection=jobs&module=jobs&id=j-other')).status,404);
+ assert.deepEqual(await ids('collection=jobs&module=jobs'),['j-other','j-own','j-stale']);
+ assert.deepEqual(await ids('collection=jobs&module=jobs',manager.cookie),['j-other','j-own','j-stale']);
+ assert.equal((await read('collection=jobs&module=jobs&id=j-other')).status,200);
  assert.equal((await read('collection=jobs&module=jobs&id=foreign-j')).status,404);
  assert.equal((await read('collection=jobs&module=jobs&organization=foreign')).status,400);
  const one=await (await read('collection=jobs&module=jobs&id=j-own')).json();
- for(const k of ['notes','comments','history','worker','managerId'])assert.equal(Object.hasOwn(one.items[0],k),false);
- assert.deepEqual(await ids('collection=addresses&module=addresses'),['own-a']);
+ for(const k of ['notes','comments','history'])assert.equal(Object.hasOwn(one.items[0],k),false);
+ assert.deepEqual(await ids('collection=addresses&module=addresses'),['other-a','own-a']);
  const adr=await (await read('collection=addresses&module=addresses')).json();assert.equal(Object.hasOwn(adr.items[0],'accessCode'),false);
- assert.deepEqual(await ids('collection=people&module=people'),[people[0].id]);
+ assert.deepEqual(await ids('collection=people&module=people'),people.map(p=>p.id));
  const own=await (await read('collection=people&module=people')).json();assert.equal(Object.hasOwn(own.items[0],'phone'),false);
  // Actual guarded D1-style write transactions, not only a visible edit button.
  const patch=(body,c=w.cookie)=>staffPreviewOnly(writeScopedCore)({request:new Request(CORE_PREVIEW_ORIGIN+"/api/workspace/scoped",{method:"POST",headers:{cookie:c,origin:CORE_PREVIEW_ORIGIN,"content-type":"application/json"},body:JSON.stringify(body)}),env:{...f.env,...envCfg,SA_V4_ORIGIN:CORE_PREVIEW_ORIGIN,SA_V4_STAFF_PREVIEW_ENABLED:"true"}});
@@ -544,7 +544,7 @@ check('staged non-admin scoped reads enforce current session, module, assignment
  const cmd={module:"jobs",field:"instructions",id:"j-own",expectedUpdatedAt:revision("j-own"),value:"Updated fixture"};
  assert.equal((await patch(cmd)).status,403);
  f.db.prepare("UPDATE sa_user_permissions SET access='edit' WHERE organization_id=? AND user_id=? AND module='jobs'").run(org,w.u);
- assert.equal((await patch({...cmd,id:"j-other",expectedUpdatedAt:revision("j-other")})).status,409);
+ assert.equal((await patch({...cmd,id:"j-other",expectedUpdatedAt:revision("j-other")})).status,200);
  assert.equal((await patch({...cmd,field:"managerId"})).status,400);
  assert.equal((await patch({...cmd,organizationId:"foreign"})).status,400);
  const write=await patch(cmd);assert.equal(write.status,200);assert.equal((await write.json()).item.instructions,"Updated fixture");
@@ -560,18 +560,20 @@ check('staged non-admin scoped reads enforce current session, module, assignment
  const pRev=f.db.prepare("SELECT updated_at FROM sa_people WHERE id=?").get(people[0].id).updated_at;
  const ownPhone=await patch({module:"people",field:"phone",id:people[0].id,expectedUpdatedAt:pRev,value:"+370 600 00000"});assert.equal(ownPhone.status,200);assert.equal((await ownPhone.json()).item.phone,"+370 600 00000");
  f.db.prepare("UPDATE sa_user_permissions SET access='edit' WHERE organization_id=? AND user_id=? AND module='jobs'").run(org,manager.u);
- assert.equal((await patch({...cmd,id:"j-other",expectedUpdatedAt:revision("j-other")},manager.cookie)).status,409);
+ assert.equal((await patch({...cmd,id:"j-other",expectedUpdatedAt:revision("j-other"),value:"Manager other fixture"},manager.cookie)).status,200);
  assert.equal((await patch({...cmd,expectedUpdatedAt:revision("j-own"),value:"Manager fixture"},manager.cookie)).status,200);
  assert.equal((await patch({...cmd,id:"foreign-j",expectedUpdatedAt:revision("foreign-j")})).status,409);
  for(const m of ['photos','inspections'])f.db.prepare("INSERT INTO sa_user_permissions(organization_id,user_id,module,access) VALUES(?,?,?,'view')").run(org,manager.u,m);
- assert.deepEqual(await ids('collection=jobs&module=photos',manager.cookie),['j-own']);
+ assert.deepEqual(await ids('collection=jobs&module=photos',manager.cookie),['j-other','j-own','j-stale']);
  assert.deepEqual(await ids('collection=jobs&module=inspections',manager.cookie),[]);
  assert.equal((await read('collection=jobs&module=photos',w.cookie)).status,403);
- const ov=await (await read('collection=overview&module=overview')).json();assert.equal(ov.summary.all,1);assert.equal(Object.hasOwn(ov,'jobs'),false);
+ f.db.prepare("INSERT INTO sa_user_permissions(organization_id,user_id,module,access) VALUES(?,?,?,'view')").run(org,w.u,'photos');
+ const ov=await (await read('collection=overview&module=overview')).json();assert.equal(ov.summary.all,3);assert.equal(Object.hasOwn(ov,'jobs'),false);
  f.db.prepare("UPDATE sa_user_permissions SET access='none' WHERE organization_id=? AND user_id=? AND module='jobs'").run(org,w.u);
  assert.equal((await read('collection=jobs&module=jobs')).status,403);
- assert.deepEqual(await ids('collection=jobs&module=calendar'),['j-own']);
- assert.equal((await read('collection=schedules&module=calendar',manager.cookie)).status,403);
+ assert.deepEqual(await ids('collection=jobs&module=photos'),['j-other','j-own','j-stale']);
+ assert.deepEqual(await ids('collection=jobs&module=calendar'),['j-other','j-own','j-stale']);
+ assert.deepEqual(await ids('collection=schedules&module=calendar',manager.cookie),[]);
  f.db.prepare("UPDATE sa_people SET status='nebedirba' WHERE id=?").run(people[0].id);
  assert.equal((await staffRequest(w.cookie,'true')).status,403);
  assert.deepEqual(await ids('collection=jobs&module=calendar'),[]);
