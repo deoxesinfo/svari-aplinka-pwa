@@ -5,6 +5,7 @@ export function staffReleaseEnabled(previewAllowed,flag){return previewAllowed==
 export function routeAudience(session,path){
  if(!session||!["admin","worker","manager"].includes(session.role)||typeof path!=="string")return "denied";
  if(path==="/paskyra")return "account";
+ if(path.startsWith("/inventorius/"))return session.role==="admin"?"admin":session.privateVehicles===true&&["/inventorius/automobiliai","/inventorius/kuras"].includes(path)?"shared":"denied";
  if(path==="/tabelis")return session.role==="admin"?"admin":effectiveRouteAccess(session,"tabelis")==="none"?"denied":"shared";
  if(isAdminNav(path))return session.role==="admin"?"admin":"denied";
  if(session.role==="admin")return "admin";
