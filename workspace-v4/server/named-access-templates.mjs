@@ -1,4 +1,5 @@
 import {accessTemplate} from "./account-contract.mjs";
+import {normalizeRoutePermissions} from "../src/lib/route-permissions.mjs";
 const uuid=x=>typeof x==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(x);
 const exact=(obj,keys)=>obj&&typeof obj==="object"&&!Array.isArray(obj)&&Object.keys(obj).sort().join(",")===[...keys].sort().join(",");
 export const NAMED_TEMPLATE_LIMIT=200;
@@ -7,16 +8,16 @@ export function namedTemplateCommand(cmd){
   if(!exact(cmd,["action","id","revision"])||!uuid(cmd.id)||!uuid(cmd.revision))throw Error("NAMED_TEMPLATE_INVALID");
   return {action:cmd.action,id:cmd.id,revision:cmd.revision};
  }
- if(cmd?.action!=="save_named_template"||!exact(cmd,["action","id","revision","name","role","permissions"])||!(cmd.id===null&&cmd.revision===null||uuid(cmd.id)&&uuid(cmd.revision))||typeof cmd.name!=="string")throw Error("NAMED_TEMPLATE_INVALID");
+ if(cmd?.action!=="save_named_template"||!exact(cmd,["action","id","revision","name","role","permissions",...(Object.hasOwn(cmd,"routePermissions")?["routePermissions"]:[])])||!(cmd.id===null&&cmd.revision===null||uuid(cmd.id)&&uuid(cmd.revision))||typeof cmd.name!=="string")throw Error("NAMED_TEMPLATE_INVALID");
  const name=cmd.name.trim().normalize("NFC"),nameKey=name.toLocaleLowerCase("lt");
  if(!name||name.length>80||nameKey.length>160||/[\u0000-\u001f\u007f]/.test(name))throw Error("NAMED_TEMPLATE_INVALID");
  const base=accessTemplate({action:"save_template",role:cmd.role,permissions:cmd.permissions});
- return {...base,action:cmd.action,id:cmd.id,revision:cmd.revision,name,nameKey};
+ return {...base,routePermissions:normalizeRoutePermissions(cmd.routePermissions??{}),action:cmd.action,id:cmd.id,revision:cmd.revision,name,nameKey};
 }
 export function readNamedTemplate(row){
- const cmd=namedTemplateCommand({action:"save_named_template",id:row.id,revision:row.revision,name:row.name,role:row.role,permissions:JSON.parse(row.permissions_json)});
+ const cmd=namedTemplateCommand({action:"save_named_template",id:row.id,revision:row.revision,name:row.name,role:row.role,permissions:JSON.parse(row.permissions_json),routePermissions:JSON.parse(row.route_permissions_json??"{}")});
  if(typeof row.updated_at!=="string"||!Number.isFinite(Date.parse(row.updated_at)))throw Error("NAMED_TEMPLATE_INVALID");
- return {id:cmd.id,revision:cmd.revision,name:cmd.name,role:cmd.role,permissions:cmd.permissions,updatedAt:row.updated_at};
+ return {id:cmd.id,revision:cmd.revision,name:cmd.name,role:cmd.role,permissions:cmd.permissions,routePermissions:cmd.routePermissions,updatedAt:row.updated_at};
 }
 export async function namedTemplatesReady(db){
  const row=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='sa_named_access_templates'").first();
