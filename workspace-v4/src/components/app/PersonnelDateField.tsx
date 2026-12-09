@@ -17,7 +17,7 @@ export function PersonnelDateField({label,value,onChange,disabled=false,clearabl
         onChange={e=>onChange(e.target.value||undefined)}
         className="sa-personnel-date-input block h-full min-w-0 w-full max-w-full flex-1 border-0 bg-transparent px-2 text-left text-base outline-none disabled:cursor-not-allowed disabled:opacity-60"
       />
-      {clearable&&<button type="button" aria-label="Išvalyti darbo pabaigos datą"
+      {clearable&&<button type="button" aria-label={"Išvalyti datą: "+label}
         title="Išvalyti datą"
         onClick={()=>onChange(undefined)} disabled={!value||disabled}
         className="grid size-9 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-35"
