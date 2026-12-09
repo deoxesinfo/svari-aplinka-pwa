@@ -8,6 +8,7 @@ import {reserveLoginBudget} from "../../server/security/login-throttle.ts";
 import {issueManualAccountToken} from "../../server/sa-v3-account-tokens.ts";
 import {targetRow} from "./core-target.mjs";
 import {prepareAccount,readAccount,accessTemplate} from "./account-contract.mjs";
+import {namedTemplatesReady,listNamedTemplates,namedTemplateCommand,writeNamedTemplate} from "./named-access-templates.mjs";
 import {ACCOUNT_SELECT,buildAccountBatch,confirmAccountBatch} from "./account-write-sql.mjs";
 async function body(r){
  if(r.headers.get("content-type")?.split(";")[0].trim().toLowerCase()!=="application/json"||!r.body)throw Error("ACCOUNT_COMMAND_INVALID");
@@ -34,7 +35,9 @@ export async function accountAdmin(ctx){
    const templates=await db.prepare("SELECT role,permissions_json FROM sa_account_access_templates WHERE organization_id=? AND "+templateAuth).bind(org,await sha256(token),org,actor).all();
    if(templates.success!==true||!Array.isArray(templates.results)||templates.results.length>2)throw Error("ACCOUNT_TEMPLATE_LIST_UNCONFIRMED");
    const map=Object.fromEntries(templates.results.map(t=>{const v=accessTemplate({action:"save_template",role:t.role,permissions:JSON.parse(t.permissions_json)});return [v.role,v.permissions];}));
-   return json(200,{ok:true,templates:map,accounts:out.results.map(readAccount),deliveryEnabled:false,manualLinksEnabled:e.SA_ACCOUNT_TOKEN_ISSUE_ENABLED==="true",livePermissionsEnabled:e.SA_ACCOUNT_LIVE_PERMISSIONS_ENABLED==="true"});
+   const namedReady=await namedTemplatesReady(db);
+   const namedTemplates=namedReady?await listNamedTemplates(db,org,templateAuth,[await sha256(token),org,actor]):[];
+   return json(200,{ok:true,templates:map,namedReady,namedTemplates,accounts:out.results.map(readAccount),deliveryEnabled:false,manualLinksEnabled:e.SA_ACCOUNT_TOKEN_ISSUE_ENABLED==="true",livePermissionsEnabled:e.SA_ACCOUNT_LIVE_PERMISSIONS_ENABLED==="true"});
   }
   let cmd;
   try{cmd=await body(r);if(!cmd||typeof cmd!=="object"||Array.isArray(cmd))throw Error("ACCOUNT_COMMAND_INVALID");}catch{return json(400,{ok:false,code:"ACCOUNT_COMMAND_INVALID"});}
@@ -49,6 +52,13 @@ export async function accountAdmin(ctx){
    const start=Date.now();
    try{const pass=await verifyPassword("SA runtime KDF synthetic only",algorithm,salt+":"+expected);return json(200,{ok:true,probe:{algorithm,pass,elapsedMs:Date.now()-start,code:pass?"PASS":"VECTOR_MISMATCH"},deliveryEnabled:false});}
    catch(error){return json(200,{ok:true,probe:{algorithm,pass:false,elapsedMs:Date.now()-start,code:error instanceof Error&&(/iteration counts above|not supported/i.test(error.message))?"KDF_RUNTIME_UNSUPPORTED":"KDF_RUNTIME_FAILED"},deliveryEnabled:false});}
+  }
+  if(["save_named_template","delete_named_template"].includes(cmd.action)){
+   try{namedTemplateCommand(cmd);}catch{return json(400,{ok:false,code:"NAMED_TEMPLATE_INVALID"});}
+   if(!await namedTemplatesReady(db))return json(409,{ok:false,code:"NAMED_TEMPLATE_SCHEMA_REQUIRED"});
+   const result=await writeNamedTemplate(db,cmd,org,actor,templateAuth,[await sha256(token),org,actor],{id:crypto.randomUUID(),revision:crypto.randomUUID()},new Date().toISOString());
+   if(result.conflict)return json(409,{ok:false,code:"NAMED_TEMPLATE_CONFLICT"});
+   return json(200,{ok:true,...result,deliveryEnabled:false});
   }
   if(cmd.action==="save_template"){
    let template;try{template=accessTemplate(cmd);}catch{return json(400,{ok:false,code:"ACCOUNT_TEMPLATE_INVALID"});}
