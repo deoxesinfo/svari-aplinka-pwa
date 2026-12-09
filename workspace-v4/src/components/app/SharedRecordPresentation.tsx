@@ -8,7 +8,7 @@ export function CalendarModeSwitch({mode,onChange}:{mode:CalendarDisplayMode;onC
 }
 type PersonnelIdentity={name:string;employeeCode?:string;role?:PersonRole;position?:PersonPosition;positionTitle?:string;showPersonnelGroup?:boolean;status?:string};
 export function PersonnelIdentity({person:p,avatar,children}:{person:PersonnelIdentity;avatar?:ReactNode;children?:ReactNode}){
- const position=p.position==="valytojas_kiemsargis"?PERSON_POSITION_LABEL.valytojas_kiemsargis:p.positionTitle?.trim()||(p.position?PERSON_POSITION_LABEL[p.position]:undefined);
+ const position=p.position==="valytojas_kiemsargis"?PERSON_POSITION_LABEL.valytojas_kiemsargis:p.positionTitle?.trim()||(p.position===""?"":PERSON_POSITION_LABEL[p.position||(p.role==="vadybininkas"?"vadybininkas":"kita")]);
  const group=p.showPersonnelGroup!==false&&p.role?PERSON_ROLE_LABEL[p.role]:undefined;
  const status=p.status?({aktyvus:"Aktyvus",atostogos:"Atostogauja",nebedirba:"Nebedirba",kandidatas:"Kandidatas"} as Record<string,string>)[p.status]:undefined;
  return <div className="flex min-w-0 items-start gap-3">{avatar??<span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full border bg-primary/10 text-primary"><UserRound className="size-5"/></span>}<div className="min-w-0 flex-1 space-y-1"><p className="break-words text-base font-semibold leading-snug">{p.name}</p>{p.employeeCode&&<p className="text-xs text-muted-foreground">Darbuotojo kodas: {p.employeeCode}</p>}<div className="flex flex-wrap gap-1.5">{position&&<Pill>{position}</Pill>}{group&&<Pill>{group}</Pill>}{status&&<Pill tone={p.status==="aktyvus"?"success":p.status==="nebedirba"?"danger":"neutral"}>{status}</Pill>}</div>{children}</div></div>;
