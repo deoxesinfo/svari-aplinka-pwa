@@ -4,7 +4,7 @@ import {CURRENT_ACCESS_SQL} from "../../server/sa-v3-current-access.ts";
 import {sameOriginPost,configuredAuthOrigin} from "../../server/security/request-origin.ts";
 import {monthDays} from "../src/lib/tabelis-report.mjs";
 import {workDay} from "../src/lib/job-day-outcomes.mjs";
-import {tabelisSourceQuery,parseTabelisSource,closeAllowed,closeTabelisStatement,closedQuery,closedVersionsQuery,quantityVerification,quantityVerificationBatch,sourceFromRows} from "./tabelis-source.mjs";
+import {tabelisSourceQuery,parseTabelisSource,closeAllowed,closeTabelisStatement,closedQuery,closedVersionsQuery,quantityVerification,quantityVerificationBatch,tabelisReadQueries,sourceFromCollections} from "./tabelis-source.mjs";
 const fail=(s:number,code:string)=>json(s,{ok:false,code});
 async function body(r:Request){if(r.headers.get("content-type")?.split(";")[0]!=="application/json"||!r.body)throw Error("INVALID");const rd=r.body.getReader(),buf=new Uint8Array(4096);let n=0;try{for(;;){const {done,value}=await rd.read();if(done)break;if(n+value.length>buf.length){await rd.cancel();throw Error("INVALID");}buf.set(value,n);n+=value.length;}}finally{rd.releaseLock();}return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(buf.subarray(0,n)));}
 export async function tabelisHandler(ctx:any){
@@ -16,14 +16,17 @@ export async function tabelisHandler(ctx:any){
  const org=p.organization.id,actor=p.user.id,sessionHash=await sha256(token),db=ctx.env.SA_DB,today=workDay();
  let phase="READ";
  try{
-  const q=tabelisSourceQuery(month,org,actor,sessionHash,CURRENT_ACCESS_SQL,today),read=tabelisSourceQuery(month,org,actor,sessionHash,CURRENT_ACCESS_SQL,today,true),cq=closedQuery(org,month,actor,sessionHash,CURRENT_ACCESS_SQL),vq=closedVersionsQuery(org,month,actor,sessionHash,CURRENT_ACCESS_SQL),sq=version?closedQuery(org,month,actor,sessionHash,CURRENT_ACCESS_SQL,version):cq;
-  const queries=[read,cq,vq,...(version?[sq]:[])];
-  const [a,b,versions,chosenResult]=await db.batch(queries.map(x=>db.prepare(x.sql).bind(...x.args))),selected=version?chosenResult:b;
-  if(![a,b,versions,selected].every(x=>x?.success===true))return fail(503,"TABELIS_READ_UNCONFIRMED");
-  if(a.results?.[0]?.kind!==0)return fail(403,"TABELIS_DENIED");
+  const {guard,parts}=tabelisReadQueries(month,org,actor,sessionHash,CURRENT_ACCESS_SQL,today);
+  const read=async(q:any,stage:string)=>{phase=stage;const result=await db.prepare(q.sql).bind(...q.args).all();if(result?.success!==true||!Array.isArray(result.results))throw Error("TABELIS_UNCONFIRMED");return result;};
+  const allowed=async()=>{const r=await read(guard,"ACCESS");return r.results.length===1&&r.results[0]?.allowed===1;};
+  if(!await allowed())return fail(403,"TABELIS_DENIED");
+  const collections=[];
+  for(const part of parts)collections.push(await read(part,"READ_"+part.kind.toUpperCase()));
+  const b=await read(closedQuery(org,month,actor,sessionHash,CURRENT_ACCESS_SQL),"READ_CLOSED"),versions=await read(closedVersionsQuery(org,month,actor,sessionHash,CURRENT_ACCESS_SQL),"READ_VERSIONS"),selected=version?await read(closedQuery(org,month,actor,sessionHash,CURRENT_ACCESS_SQL,version),"READ_VERSION"):b;
+  if(!await allowed())return fail(403,"TABELIS_DENIED");
   if(versions.results?.length>100)return fail(413,"TABELIS_LIMIT");
   if(version&&selected.results?.length!==1)return fail(404,"TABELIS_VERSION_NOT_FOUND");
-  phase="SOURCE";const raw=sourceFromRows(a),source=parseTabelisSource(raw),digest=await sha256(raw),prior=b.results?.[0]??null;
+  phase="SOURCE";const raw=sourceFromCollections(collections),source=parseTabelisSource(raw),digest=await sha256(raw),prior=b.results?.[0]??null;
   phase="REPORT";
   const old=prior?JSON.parse(prior.details_json):null;
   const eligible=closeAllowed(source,month,today);
@@ -36,8 +39,8 @@ export async function tabelisHandler(ctx:any){
    return json(200,{ok:true,id:c.id,updatedAt:plan.stamp});
   }
   if(!eligible||c.digest!==digest||c.previousId!==(prior?.id??null)||old?.digest===digest)return fail(409,"TABELIS_CONFIRM_CONFLICT");
-  const id=crypto.randomUUID(),now=new Date(Math.max(Date.now(),prior?Date.parse(prior.created_at)+1:0)).toISOString(),write=closeTabelisStatement(q,{id,org,actor,month,source:raw,digest,now,previousId:prior?.id??null});
+  const q=tabelisSourceQuery(month,org,actor,sessionHash,CURRENT_ACCESS_SQL,today),id=crypto.randomUUID(),now=new Date(Math.max(Date.now(),prior?Date.parse(prior.created_at)+1:0)).toISOString(),write=closeTabelisStatement(q,{id,org,actor,month,source:raw,digest,now,previousId:prior?.id??null});
   const result=await db.prepare(write.sql).bind(...write.args).all();if(result.success!==true||result.results?.[0]?.id!==id)return fail(409,"TABELIS_CONFIRM_CONFLICT");
   return json(200,{ok:true,id,confirmedAt:now});
- }catch(e){if(e instanceof Error&&e.message==="TABELIS_LIMIT")return fail(413,"TABELIS_LIMIT");return fail(503,"TABELIS_"+phase+"_UNCONFIRMED");}
+ }catch(e){if(e instanceof Error&&e.message==="TABELIS_LIMIT")return fail(413,"TABELIS_LIMIT");return fail(phase==="ACCESS"?403:503,phase==="ACCESS"?"TABELIS_DENIED":"TABELIS_"+phase+"_UNCONFIRMED");}
 }

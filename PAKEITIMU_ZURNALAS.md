@@ -1,3 +1,9 @@
+## V4.5.62 – SMART TABELIS paprastas nuskaitymas – TEST kandidatas
+
+- V4.5.61 LIVE naudotojo ekrane TABELIS_READ_UNCONFIRMED; autorizacija pasiekta, tikslus D1 atmetimo pranešimas nepasiekiamas. Pakeista tik tabelio nuskaitymo dalis, ne darbai, grafikai ar dizainas.
+- Paprasti atskiri SELECT, vieno organizacijos ID apribojimas ir aktyvios administratoriaus sesijos patikra kiekvienoje užklausoje, papildoma prieigos patikra prieš ir po skaitymo. Minimalūs darbuotojų/adresų apskaitos laukai įtraukiant archyvą. GET nebenaudoja db.batch ar kompleksinės CTE/UNION. Kiekvienas skaitymo etapas turi atskirą saugų klaidos kodą.
+- Skaitymai nėra vienos transakcijos momentinė kopija; patvirtinant mėnesį išlieka atominis viso šaltinio ir ankstesnės versijos palyginimas. Patvirtintos ankstesnės suvestinės nekeistos. Nesusiję darbuotojų/adresų metaduomenų pakeitimai gali pakeisti einamosios ataskaitos digest. Be migracijų, naujų paslaugų ir duomenų rašymų. Rollback V4.5.61 0727b0d4-f686-4e24-acaa-865cd874e829.
+
 ## V4.5.61 – SMART TABELIS nuskaitymo pataisa – TEST kandidatas
 
 - V4.5.60 LIVE naudotojas pranešė apie nesėkmingą tabelio GET ir užstrigusią krovimo būseną. LIVE schema bei darbų suvestinė patikrintos read-only: 423 laukiančių valymų gruodį; tikslus seno GET atsakymo kodas nežinomas.
