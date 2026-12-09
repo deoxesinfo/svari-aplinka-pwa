@@ -64,7 +64,8 @@ export function makeTabelis(source,month,today,service,filters={}){
   const removedAt=j.archivedAt||j.deletedAt;
   const archivedBefore=archived&&!completed&&!misses.length&&!cancelled&&removedAt&&workDay(removedAt)<=j.date;
   if(modern)for(const h of history){const action=h.workAction??h.auditAction;if(!action||!h.at||!Number.isFinite(Date.parse(h.at)))continue;const d=h.workDay??workDay(h.at);if(!inMonth(d)&&!inMonth(j.date)&&!inMonth(completed))continue;const identity=action==="created"?original:actual,p=personInfo(h.personId??identity.id,h.personName||identity.name),a=plan?.addressName||addresses.get(j.addressId)?.name||"Nežinomas adresas";allPeople.set(p.id,p);allAddresses.set(j.addressId,a);if(h.fromPersonId){const f=personInfo(h.fromPersonId,h.fromPersonName);allPeople.set(f.id,f);}historyRows.push({id:j.id,at:h.at,day:d,action,personId:p.id,personName:p.name,fromPersonId:h.fromPersonId??null,fromPersonName:h.fromPersonName||"",address:a,addressId:j.addressId,actorId:h.actorId??null,actorName:h.actorName??null,previousStatus:h.previousStatus??null,newStatus:h.newStatus??null,quantity:service==="laiptine"?(h.quantity??h.tabelis?.stairs??null):null,type:j.type});}
-  if(archivedBefore||modern&&archived&&!completed&&!misses.length&&!cancelled)continue;
+  // Removing a future or same-day unworked assignment removes its plan; later removal cannot erase a missed historical obligation.
+  if(archivedBefore)continue;
   let planQty=service==="teritorija"?1:unit(plan,service);
   // Only an open future plan can use the current address quantity, explicitly as a projection.
   const projectedPlan=!plan&&j.status==="laukia"&&j.date>=today&&!archived;
