@@ -1,3 +1,11 @@
+## V4.5.64 – SMART WORK MANAGEMENT & PROFESSIONAL UX – įgyvendinama (2026-12-09)
+
+- TEST šakoje: individualūs darbo laiptinių numeriai, validacija pagal adresą, pasirinktas tabelio plano kiekis, saugus priskirto darbo laiptinių informacijos nuskaitymas. Durų kodai imami iš aktualaus adreso; jų nekopijuojame į tabelio faktus ar naujus audito laukus.
+- Bendras modalų fonas, desktop slinkimo užraktas, inventoriaus formos perkėlimas į bendrą dialogą, darbų archyvavimo optimistinė peržiūra ir ankstyvas patvirtinimo dialogo uždarymas. Visų modalų ir navigacijos praktinė validacija dar neatlikta.
+- Tabelio šiandienos stulpelis (Vilnius), suskleidžiamos sumos (eksportai išlaikyti). Archyvuotų darbų pakeitimai renkami atskirai nuo aktyvių sumų; history-only kortelės; archyvuotų darbuotojų istorija pagal nutylėjimą nerodoma. Naujų patvirtinimų reportVersion 3; senos 1–2 versijos lieka atskiros.
+- Esami job JSON ir activity log; jokių automatinių negrįžtamų trynimų. Naujų migracijų, Connections, DNS ar mokamų paslaugų nekurta.
+- Likę: individualaus atlikimo ir dalinio kiekio apskaita, pasikartojančių grafikų laiptinių pasirinkimo saugojimo schema, visų kūrimo/archyvavimo/atkūrimo kelių audito ir pranešimų regresijos, pilnas build ir integraciniai testai. Neužbaigtas 60 punktų paketas; TEST/LIVE nediegta. LIVE rollback bazė V4.5.63 / 0e6b21b0fc1767398ac9e64e0bacfda3894adcfa / 1b0c2cfc-71ec-4d61-a775-7c903b999568.
+
 ## V4.5.63 – SMART TABELIS PROFESSIONAL UX & SUBSTITUTION MANAGER – TEST kandidatas (2026-12-09)
 
 - Vienkartinis perleidimas esamam arba laikinam darbuotojui; laikino profilio sukūrimas ir darbo priskyrimas vienoje esamoje D1 audit/write transakcijoje. Nėra prisijungimo teisių, naujų nuolatinių grafikų ar adresų priskyrimų. Dublikatų vardų/kontaktų patikra; esamas profilis pasirenkamas aiškiai. Kontaktai tik administratoriui. GPS reikalavimai nepakeisti.

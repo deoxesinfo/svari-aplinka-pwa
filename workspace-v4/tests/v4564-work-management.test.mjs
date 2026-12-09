@@ -1,0 +1,18 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {entranceNumbersFor,normalizeJobEntrances,selectedEntranceInfo} from "../src/lib/job-entrances.mjs";
+import {captureTabelis} from "../src/lib/tabelis-snapshot.mjs";
+import {makeTabelis} from "../src/lib/tabelis-report.mjs";
+const now="2026-12-09T12:00:00Z",today="2026-12-09";
+const address={id:"a",street:"Test",city:"Test",name:"Test",type:"laiptine",status:"aktyvus",entranceDetails:[{number:2,code:"TEST-ONLY"},{number:5,code:"TEST-ONLY-2"}]};
+const person={id:"p",name:"Test worker",role:"darbuotojas",status:"aktyvus"};
+const job={id:"j",addressId:"a",assignedPersonId:"p",worker:person.name,type:"laiptine",date:today,status:"laukia",entranceNumbers:[5],history:[]};
+test("use actual numbered entrances instead of invented consecutive numbers",()=>assert.deepEqual(entranceNumbersFor(address),[2,5]));
+test("reject unavailable and duplicate entrances",()=>{assert.throws(()=>normalizeJobEntrances([3],address,"laiptine"));assert.throws(()=>normalizeJobEntrances([5,5],address,"laiptine"));});
+test("no door code in historical snapshot",()=>assert.ok(!JSON.stringify(captureTabelis(job,address,now)).includes("TEST-ONLY")));
+test("selected quantity survives subsequent address edits",()=>{const fact=captureTabelis(job,address,now);assert.equal(fact.stairs,1);assert.equal(captureTabelis(job,{...address,entranceDetails:[]},now,fact).stairs,1);});
+test("only selected current entrance code returned by selection helper",()=>{const selected=selectedEntranceInfo(address,[5]);assert.equal(selected.length,1);assert.equal(selected[0].code,"TEST-ONLY-2");});
+const archived={...job,tabelisPlan:captureTabelis(job,address,now),archivedAt:now,history:[{at:now,auditAction:"archived",personId:"p",personName:person.name,actorId:"admin",quantity:1}]};
+const source={jobs:[archived],people:[person],addresses:[address],schedules:[]};
+test("archive history independent of active totals",()=>{const r=makeTabelis(source,"2026-12",today,"laiptine");assert.equal(r.stats.planned,0);assert.equal(r.rows.length,0);assert.equal(r.history.length,1);assert.equal(r.history[0].actorId,"admin");});
+test("legacy report behavior remains versioned",()=>assert.equal(makeTabelis(source,"2026-12",today,"laiptine",{reportVersion:2}).history.length,0));
