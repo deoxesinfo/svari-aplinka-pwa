@@ -22,9 +22,12 @@ test("personnel preview uses read-only document and assignment views",()=>{
 test("permission UI reuses menu definitions and retains server scope fences",()=>{
  const s=read("src/components/app/AccountManagementCandidate.tsx");
  assert.ok(s.includes("NAV_GROUPS"));
- assert.ok(s.includes('level.value==="none"?EyeOff:level.value==="view"?Eye:Pencil'));
+ assert.ok(s.includes('visible?<Eye className="size-4"/>:<EyeOff className="size-4"/>'));
+ assert.ok(s.includes('onChange(value==="none"?last.current:"none")'));
+ assert.ok(s.includes('value={value} onChange='));
  assert.ok(s.includes("!isAdminNav(path)&&supported(mod.key)"));
- assert.ok(isAdminNav("/tabelis"));
+ assert.ok(isAdminNav("/tabelis")); // explicit fine-grained exception only in scoped route policy
+ assert.ok(s.includes('masked={!rights.addresses||rights.addresses==="none"}'));
  assert.ok(s.includes("Pritaikyti prieigos šabloną"));
  assert.ok(s.includes("Šablonas pakeičia tik redaguojamą juodraštį"));
  assert.ok(s.includes("onClick={()=>void save(a)}"));
