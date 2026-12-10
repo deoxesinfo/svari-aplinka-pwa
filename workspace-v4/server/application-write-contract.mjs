@@ -6,7 +6,7 @@ export function applicationWriteAllowed(p,entity,action){
 export function applicationWriteGuard(p,entity,action,id,sessionHash,accessSQL){
  if(!applicationWriteAllowed(p,entity,action)||p.role==="admin"||typeof sessionHash!=="string"||!sessionHash||!accessSQL||action!=="create"&&(typeof id!=="string"||!id||id.length>128))throw Error("CORE_ACCESS_DENIED");
  const grants=new Map();
- if(entity==="addresses"){grants.set("addresses","edit");grants.set("jobs","edit");grants.set("calendar","edit");}
+ if(entity==="addresses"){grants.set("addresses","edit");if(["archive","restore"].includes(action)){grants.set("jobs","edit");grants.set("calendar","edit");}}
  else{
   grants.set("jobs","edit");
   if(companyWorkEdit(p)||!["comment","inspection"].includes(action))grants.set("calendar","edit");

@@ -14,7 +14,7 @@ export function applicationReadPlan(s){
 // The explicit combination of job and calendar edit grants is the management capability,
 // not the technical role label. Existing admin-only irreversible actions remain protected.
 export const companyWorkEdit=s=>applicationEdit(s,"jobs")&&applicationEdit(s,"calendar");
-export const fullAddressEdit=s=>applicationEdit(s,"addresses")&&companyWorkEdit(s);
+export const fullAddressEdit=s=>applicationEdit(s,"addresses");
 export function applicationJobAction(s,action){
  if(s?.role==="admin")return true;
  if(!applicationEdit(s,"jobs"))return false;
@@ -29,7 +29,7 @@ export function applicationJobAction(s,action){
 }
 export const applicationScheduleEdit=s=>applicationEdit(s,"addresses")&&applicationView(s,"people")&&companyWorkEdit(s);
 export function applicationPersonnelAction(s,action){return s?.role==="admin"||applicationEdit(s,"people")&&["create","createBatch","update"].includes(action);}
-export function applicationAddressAction(s,action){return s?.role==="admin"||fullAddressEdit(s)&&["create","update","archive","restore"].includes(action);}
+export function applicationAddressAction(s,action){return s?.role==="admin"||fullAddressEdit(s)&&(["create","update"].includes(action)||companyWorkEdit(s)&&["archive","restore"].includes(action));}
 export function applicationCanPrint(s){return applicationView(s,"calendar")&&applicationView(s,"people")&&applicationView(s,"addresses");}
 export function applicationBackgroundReadAllowed({hasSnapshot,writeBusy,readBusy,held,editing,pending}){return !writeBusy&&!readBusy&&!held&&!editing&&!pending;}
 

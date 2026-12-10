@@ -87,7 +87,7 @@ export async function writePerson(ctx){
   if(command?.action==="createBatch"){
    if(Object.keys(command).sort().join(",")!=="action,rows"||!Array.isArray(command.rows)||!command.rows.length||command.rows.length>100)return json(400,{ok:false,code:"PERSON_COMMAND_INVALID"});
    let plans;
-   try{const now=new Date().toISOString();plans=command.rows.map(data=>preparePerson({action:"create",data},[],crypto.randomUUID(),now));if(new Set(plans.map(p=>p.data.normalizedName)).size!==plans.length)throw Error("PERSON_DUPLICATE_NAME");const codes=plans.map(p=>p.data.employeeCode).filter(Boolean);if(new Set(codes).size!==codes.length)throw Error("PERSON_DUPLICATE_CODE");}
+   try{const now=new Date().toISOString();plans=command.rows.map(data=>preparePerson({action:"create",data:privateAdmin?data:{...data,notes:"",homeAddress:"",homeCity:"",homeCityOther:""}},[],crypto.randomUUID(),now));if(new Set(plans.map(p=>p.data.normalizedName)).size!==plans.length)throw Error("PERSON_DUPLICATE_NAME");const codes=plans.map(p=>p.data.employeeCode).filter(Boolean);if(new Set(codes).size!==codes.length)throw Error("PERSON_DUPLICATE_CODE");}
    catch(e){const code=e instanceof Error?e.message:"PERSON_COMMAND_INVALID";return json(400,{ok:false,code:code.startsWith("PERSON_")?code:"PERSON_COMMAND_INVALID"});}
    const packed=JSON.stringify(plans.map(p=>({...p,auditId:crypto.randomUUID()}))),auth=[await sha256(token),actor,org];
    // One D1 transaction. All candidates must be absent in this tenant, including recoverable trash.

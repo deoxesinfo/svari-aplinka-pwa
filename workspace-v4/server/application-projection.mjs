@@ -1,7 +1,7 @@
 import {applicationView,fullAddressEdit,companyWorkEdit} from "../src/lib/application-access.mjs";
 import {selectedEntranceInfo,isStairJob,territoryAccessInfo} from "../src/lib/job-entrances.mjs";
 const pick=(v,keys)=>Object.fromEntries(keys.filter(k=>Object.hasOwn(v??{},k)).map(k=>[k,v[k]]));
-const jobKeys=["id","addressId","type","priority","status","date","startTime","instructions","gpsRequired","gpsRadiusMeters","completedAt","updatedAt","assignedPersonId","worker","managerId","createdAt","archivedAt","deletedAt","entranceNumbers","scheduleId","scheduleService","occurrenceDate","parentJobId"];
+const jobKeys=["id","addressId","type","priority","status","date","startTime","instructions","gpsRequired","gpsRadiusMeters","completedAt","updatedAt","assignedPersonId","worker","managerId","createdAt","archivedAt","deletedAt","entranceNumbers","scheduleId","scheduleService","occurrenceDate","parentJobId","archivedByAddressAt"];
 const addressKeys=["id","street","city","type","entrances","status","instructions","latitude","longitude","gpsReference","gpsLocationConfirmed","gpsProtectionEnabled","isPriority","stairwellVisitsPerWeek","territoryVisitsPerWeek","updatedAt","createdAt","archivedAt","serviceStartedAt","serviceEndedAt","assignedPersonIds","territoryAreaM2","territoryInstructions","territoryToolsLocation","waterLocation","toolLocation","notes"];
 const personKeys=["id","name","role","status","position","positionTitle","employeeCode","updatedAt","createdAt","startedAt","endedAt","employmentPeriods","temporaryWorker","showPersonnelGroup"];
 const factKeys=["version","addressId","addressName","type","personId","personName","stairs","territory","entranceNumbers","partialEntrances","partialTerritory","capturedAt","verifiedAt"];
@@ -13,7 +13,7 @@ export function applicationProjection(kind,item,principal,module,row={}){
   out.instructions=operational?item.instructions??"":"";
   out.notes=operational?item.notes??"":"";
   out.comments=operational?(item.comments??[]).map(c=>pick(c,["id","at","text","authorName","authorRole"])):[];
-  out.history=operational?(item.history??[]).map(h=>pick(h,["at","text","workAction","workDay","undoOf","originalDate","personId","personName","fromPersonId","fromPersonName"])):[];
+  out.history=operational?(item.history??[]).map(h=>({...pick(h,["at","text","workAction","workDay","undoOf","originalDate","personId","personName","fromPersonId","fromPersonName","target"]),...(h.tabelis?{tabelis:pick(h.tabelis,factKeys)}:{})})):[];
   out.inspection=applicationView(principal,"inspections")?item.inspection??null:null;
   if(operational){for(const k of ["tabelisPlan","tabelisCompletion"])if(item[k])out[k]=pick(item[k],factKeys);}
   if(Object.hasOwn(row,"available_address"))out.availableAddress=row.available_address===1;

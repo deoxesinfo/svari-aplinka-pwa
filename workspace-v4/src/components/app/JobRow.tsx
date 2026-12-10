@@ -92,7 +92,7 @@ export function JobRow({ job, showDate, inspectionDate,calendarOutcome,calendarT
           <Pencil className="size-5"/>Redaguoti
         </button>}
         {removeAllowed&&<button type="button" className="flex w-[61px] flex-col items-center justify-center gap-1 rounded-lg bg-destructive/10 px-1 text-[11px] font-semibold text-destructive"
-          tabIndex={actionsOpen?0:-1} onClick={()=>{setDeleteOpen(true);setActionsOpen(false)}} aria-label="Ištrinti darbą (administratoriui)">
+          tabIndex={actionsOpen?0:-1} onClick={()=>{setDeleteOpen(true);setActionsOpen(false)}} aria-label={job.archivedAt?"Ištrinti darbą":"Perkelti darbą į archyvą"}>
           <Trash2 className="size-5"/>Ištrinti
         </button>}
       </div>}
