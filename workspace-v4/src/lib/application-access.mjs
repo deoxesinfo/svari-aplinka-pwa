@@ -32,3 +32,6 @@ export function applicationPersonnelAction(s,action){return s?.role==="admin"||a
 export function applicationAddressAction(s,action){return s?.role==="admin"||fullAddressEdit(s)&&["create","update","archive","restore"].includes(action);}
 export function applicationCanPrint(s){return applicationView(s,"calendar")&&applicationView(s,"people")&&applicationView(s,"addresses");}
 export function applicationBackgroundReadAllowed({hasSnapshot,writeBusy,readBusy,held,editing,pending}){return !writeBusy&&!readBusy&&!held&&!editing&&!pending;}
+
+// Background reads and generation are not user-facing busy states. An actual write, pending proof or row mutation is.
+export function applicationActionBusy({foregroundBusy,fastBusy,rowPending}){return rowPending===true||foregroundBusy===true&&fastBusy!==true;}

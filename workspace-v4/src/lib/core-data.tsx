@@ -98,7 +98,7 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
    if(c.signal.aborted||current!==epoch.current)throw Error("CORE_SESSION_CHANGED");
    const result=confirmMutation("jobs",command,await api("/api/workspace/jobs",c.signal,command));
    if(typeof result.item.updatedAt!=="string"||result.item.updatedAt===confirmed.updatedAt)throw Error("CORE_RESPONSE_INVALID");
-   if(current===epoch.current&&!c.signal.aborted)setData(d=>d?{...d,jobs:d.jobs.map(old=>old.id===job.id?{...result.item,scheduleId:old.scheduleId,scheduleService:old.scheduleService,occurrenceDate:old.occurrenceDate}:old)}:d);
+   if(current===epoch.current&&!c.signal.aborted)setData(d=>d?{...d,jobs:d.jobs.map(old=>old.id===job.id?{...old,...result.item,...(result.item.status!=="laukia"?{canCompleteOwn:false,assignedEntrances:undefined,assignedTerritoryAccess:undefined,assignedWaterLocation:undefined,assignedToolLocation:undefined}:{}),scheduleId:old.scheduleId,scheduleService:old.scheduleService,occurrenceDate:old.occurrenceDate}:old)}:d);
    return result;
   });
   const settled=task.catch(e=>{fastFailed.current=true;throw e;}).finally(async()=>{
