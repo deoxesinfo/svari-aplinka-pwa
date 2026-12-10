@@ -1,0 +1,12 @@
+# V4.5.71 – consolidated work checkpoint (not release-ready)
+Baseline: V4.5.70 7d7d1ce1de3546ca96f63cb19d097086f0866c70, Cloudflare production 09c75c25-a5e6-4d57-b2a2-118fcbc782a4.
+
+1. Staircase selector 1–10; retain existing higher values; no validation/storage migration. Source candidate.
+2. Address import UI hidden; keep underlying imports and every existing export. Source candidate.
+3. Universal management UX across all modules: pending, separate admin and scoped APIs require a safe shared presentation + authorized scoped action parity; cannot simply route staff to admin.
+4. Automatic update: pending; current PwaUpdate marks dirty indefinitely on clicks; preserve actual edit/upload/write holds.
+5. Push: source diagnostic improvement only; real browser permission/subscription/endpoint failure and delivery not yet verified.
+6. Role: pending; LIVE director profile has title Direktorė but personnel group darbuotojas and account worker. Existing permissions and identity must be preserved through reviewed coordinated correction; no production role writes yet.
+7. Modal: source candidate reserves fixed desktop sidebar geometry and removes release drawer tint; all-dialog browser acceptance pending. Suspected sticky/scroll-lock interaction, not yet reproduced.
+
+No deployment, migration, role change, permission expansion or data write. All seven must be completed and reviewed before MASTER TEST; no partial deployment.

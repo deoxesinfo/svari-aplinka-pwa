@@ -64,3 +64,11 @@ Tikslas: po metų aiškiai atkurti, kas, kada ir kodėl buvo pakeista.
 - Nutrūkus ChatGPT atsakymo srautui, prieš tęsiant patikrinti faktinį GitHub šakos HEAD ir paskutinį pakeitimų žurnalą. Nekartoti jau sėkmingai įrašytų komitų, diegimų ar duomenų operacijų. Nepatvirtintą rašymo rezultatą pirmiausia suderinti su tiekėjo būsena.
 - Naudoti tik reikiamų failų ir eilučių skaitymą, trumpas įrankių išvestis ir logiškus išsaugomus kodo komitus. Tai techniniai atkūrimo taškai, ne MICRO BATCH, ne papildomi diegimai ar savininko patvirtinimai.
 - Ilgo darbo metu pateikti trumpą faktinę pažangą; neišgalvoti PASS, nevykdyti automatinio LIVE, išlaikyti STOP BEFORE LIVE. Ši taisyklė mažina nutrūkimo pasekmes, tačiau nekeičia ChatGPT platformos ryšio infrastruktūros.
+
+## UNIVERSAL APPLICATION & UPDATE POLICY V1.0 (V4.5.71 work in progress)
+- One management presentation across owner/admin, director and managers, with server-checked module and action permissions. Never grant admin endpoints/data to staff as a visual shortcut. Worker UX remains separate; role, personnel classification and explicitly assigned permissions must not silently conflict.
+- Every release must test authorized view/edit and denied access across roles. Every shared presentation change must propagate to all applicable audiences; no role-specific stale copies. Verify actual scoped write and readback before declaring parity.
+- Preserve sidebar, background, layout, scroll, route and focus when opening/closing all modal surfaces. No background interaction while modal is active; verify desktop, tablet and phone, nested dialogs, release bell and settings.
+- Automatic updates must never interrupt unsaved changes, active writes, uploads or dialogs. Resume when safe; normal navigation is not a permanent update hold.
+- PUSH errors must distinguish browser permission, unsupported device, subscription and server failure; no claims of delivery without actual evidence.
+- Keep one consolidated TEST and LIVE approval for supported exact package; report status separately for all seven items, no partial candidate release.

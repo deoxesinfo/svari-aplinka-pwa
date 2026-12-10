@@ -2,7 +2,7 @@ import {useAppConfirm} from "./AppConfirmProvider";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import {CalendarDays,Plus,Trash2,LoaderCircle,CheckCircle2,AlertCircle,ChevronDown,ChevronUp} from "lucide-react";
-import {MAX_ENTRANCE_ROWS,nextEntranceNumber,initialAddressEntranceRows,entranceDraftForSave,normalizeEntranceDetails} from "@/lib/address-extensions.mjs";
+import {initialAddressEntranceRows,entranceDraftForSave,normalizeEntranceDetails} from "@/lib/address-extensions.mjs";
 import {useRouteToast} from "@/lib/route-toast";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -87,7 +87,7 @@ export function AddressFormDialog({
               {address&&address.entranceDetails===undefined&&address.entrances>0&&!rowsEdited&&<p className="text-xs text-muted-foreground">Ankstesnis laiptinių skaičius: {address.entrances}. Pridėkite konkrečias laiptines; išsaugojus sąrašą skaičius bus atnaujintas.</p>}
               {rows.map((row,i)=><div className="space-y-2 rounded-md border p-1.5" key={row.number}><div className="sa-address-entrance-row sa-compact-entrance-row">
                 <select aria-label={`Laiptinė ${i+1}`} className={inputCls} value={row.number} onChange={e=>{setRowsEdited(true);const number=Number(e.target.value);setExpanded(old=>old.map(n=>n===row.number?number:n));setRows(old=>old.map((x,j)=>j===i?{...x,number}:x));}}>
-                  {Array.from(new Set([...Array.from({length:100},(_,j)=>j+1),row.number])).sort((a,b)=>a-b).map(n=><option key={n} value={n} disabled={n!==row.number&&rows.some(x=>x.number===n)}>{n} laiptinė</option>)}
+                  {Array.from(new Set([...Array.from({length:10},(_,j)=>j+1),row.number])).sort((a,b)=>a-b).map(n=><option key={n} value={n} disabled={n!==row.number&&rows.some(x=>x.number===n)}>{n} laiptinė</option>)}
                 </select>
                 <AddressManualInput label={`Laiptinės kodas ${row.number}`} name={`sa-object-entry-${row.number}`} value={row.code} maxLength={250} placeholder="Kodas" masked={!showCodes} onChange={code=>{setRowsEdited(true);setRows(old=>old.map((x,j)=>j===i?{...x,code}:x));}}/>
                 <button type="button" className="flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted" aria-expanded={expanded.includes(row.number)} aria-label={`Papildoma ${row.number} laiptinės informacija`} onClick={()=>setExpanded(old=>old.includes(row.number)?old.filter(n=>n!==row.number):[...old,row.number])}>{expanded.includes(row.number)?<ChevronUp className="size-4"/>:<ChevronDown className="size-4"/>}</button>
@@ -100,7 +100,7 @@ export function AddressFormDialog({
                 <Field label="Laiptinės pastabos"><textarea className={textareaCls} rows={2} maxLength={2000} value={row.notes??""} onChange={e=>{setRowsEdited(true);const value=e.target.value;setRows(old=>old.map((x,j)=>j===i?{...x,notes:value}:x));}}/></Field>
                 </div>}
               </div>)}
-              <Button type="button" variant="outline" className="w-full text-primary" disabled={rows.length>=MAX_ENTRANCE_ROWS} onClick={()=>{setRowsEdited(true);setRows(old=>[...old,{number:nextEntranceNumber(old),code:""}]);}}><Plus className="size-4"/> Pridėti laiptinę</Button>
+              <Button type="button" variant="outline" className="w-full text-primary" disabled={Array.from({length:10},(_,j)=>j+1).every(n=>rows.some(r=>r.number===n))} onClick={()=>{setRowsEdited(true);setRows(old=>{const number=Array.from({length:10},(_,j)=>j+1).find(n=>!old.some(r=>r.number===n));return number===undefined?old:[...old,{number,code:""}];});}}><Plus className="size-4"/> Pridėti laiptinę</Button>
             </div>}
             {address?.accessCode&&<Field label="Ankstesnis bendras durų kodas"><AddressManualInput label="Ankstesnis bendras durų kodas" name="sa-object-legacy-access" value={v.accessCode??""} maxLength={250} masked={!showCodes} onChange={value=>up("accessCode",value)}/></Field>}
           </div>

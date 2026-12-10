@@ -151,10 +151,11 @@ function AccountShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-screen w-full min-w-0 max-w-full">
-      {/* Desktop sidebar */}
+      {/* Reserve the desktop sidebar width independently of modal/body scroll locks. */}
+      <div className={cn("hidden shrink-0 lg:block",collapsed?"w-[72px]":"w-64")} aria-hidden="true"/>
       <aside
         className={cn(
-          "sticky top-0 hidden h-dvh shrink-0 flex-col overflow-hidden border-r border-sidebar-border bg-sidebar p-3 transition-[width] lg:flex",
+          "fixed inset-y-0 left-0 z-30 hidden h-dvh shrink-0 flex-col overflow-hidden border-r border-sidebar-border bg-sidebar p-3 lg:flex",
           collapsed ? "w-[72px]" : "w-64",
         )}
       >
