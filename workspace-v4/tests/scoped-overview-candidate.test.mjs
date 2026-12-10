@@ -20,5 +20,5 @@ test("overview SQL checks current independent grants and remains bounded",()=>{
 });
 test("staff and admin share overview work list without an extra polling request",()=>{
  const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8"),staff=read("src/routes/staff-candidate.tsx"),admin=read("src/components/app/Dashboard.tsx");
- assert.ok(staff.includes("<DashboardJobList jobs={state.jobs}"));assert.ok(admin.includes("<DashboardJobList jobs={data.jobs}"));assert.ok(staff.includes('["view","edit"].includes(session.permissions.jobs??"none")&&Array.isArray(state.jobs)'));
+ assert.ok(staff.includes("<DashboardJobList jobs={state.jobs}"));assert.ok(admin.includes("<DashboardJobList jobs={overview.jobs}"));assert.ok(admin.includes('applicationView(session,"jobs")&&Array.isArray(overview.jobs)'));const core=read("src/lib/core-data.tsx"),main=read("src/main.tsx");assert.ok(core.includes("/api/workspace/scoped?collection=overview&module=overview"));assert.ok(core.includes("result.overview=value"));assert.doesNotMatch(admin,/setInterval\(|useEffect\(/);assert.doesNotMatch(main,/StaffRoute|staff-candidate/);
 });
