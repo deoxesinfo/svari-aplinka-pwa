@@ -3,7 +3,7 @@ import {dispatch} from "../../server/sa-v4-auth.ts";
 import {json,cookieValue,sha256} from "../../server/sa-v3-access.ts";
 import {CURRENT_ACCESS_SQL} from "../../server/sa-v3-current-access.ts";
 import {sameOriginPost} from "../../server/security/request-origin.ts";
-import {staffPreviewEnabled,staffEligibility} from "./staff-preview-guard.ts";
+import {staffPreviewEnabled,staffEligibilityFromAccess} from "./staff-preview-guard.ts";
 import {queueMessagePush,queueThreadPush,dispatchQuickAnswerPush} from "./message-push.mjs";
 import {messagePushFields,THREAD_PUSH_JOIN,THREAD_PUSH_STATUS} from "./message-push-status.mjs";
 import {pushFailureCode} from "./web-push.mjs";
@@ -44,9 +44,9 @@ export async function messages(ctx:any){
  const access=await dispatch({...ctx,request:new Request(request.url,{method:"GET",headers:{cookie:request.headers.get("cookie")||""}})},"access");if(access.status!==200)return access;
  const p=await access.json(),admin=p.role==="admin",canEdit=admin||p.permissions?.messages==="edit";
  if(p?.ok!==true||!["admin","worker","manager"].includes(p.role)||!["view","edit"].includes(p.permissions?.messages)||!admin&&!staffPreviewEnabled(ctx))return fail(403,"MESSAGE_ACCESS_DENIED");
- if(!admin){const staff=await staffEligibility({...ctx,request:new Request(new URL("/api/workspace/staff-access",request.url),{headers:{cookie:request.headers.get("cookie")||""}})});if(staff.status!==200)return staff;}
+ if(!admin){const staff=await staffEligibilityFromAccess({...ctx,request:new Request(new URL("/api/workspace/staff-access",request.url),{headers:{cookie:request.headers.get("cookie")||""}})},p);if(staff.status!==200)return staff;}
  const org=p.organization.id,hash=await sha256(token),db=ctx.env.SA_DB;
- const quick=await quickReplyReady(db),mcols=messageColumns(quick);
+
  const ok=(v:any)=>json(200,{ok:true,organizationId:org,...v});
  const stmt=(sql:string,args:any[]=[])=>db.prepare(sql).bind(hash,...args);
  const rows=async(sql:string,args:any[]=[],cap=1000)=>{const r=await stmt(sql,args).all();if(r.success!==true||!Array.isArray(r.results)||r.results.length>cap)throw Error("MESSAGE_READ_UNCONFIRMED");return r.results;};
@@ -60,14 +60,20 @@ export async function messages(ctx:any){
   }
   return map;
  };
+ let q:ReturnType<typeof messageReadQuery>|undefined;
  if(request.method==="GET"){
   stage="read";
-  let q;try{q=messageReadQuery([...new URL(request.url).searchParams.entries()]);}catch{return fail(400,"MESSAGE_QUERY_INVALID");}
+  try{q=messageReadQuery([...new URL(request.url).searchParams.entries()]);}catch{return fail(400,"MESSAGE_QUERY_INVALID");}
   if(q.action==="unread_count"){
    const found=await rows(unreadMessageCountSql(actor,view,edit,due,senderHidden),[],1);
    const {count,incoming,sent}=found[0]??{};if([count,incoming,sent].some(n=>!Number.isSafeInteger(n)||n<0)||count!==incoming+sent)return fail(503,"MESSAGE_COUNT_UNCONFIRMED");
    return ok({count,incoming,sent});
   }
+ }
+ // Counting unread receipts does not consume response_mode or quick-answer triggers.
+ // All other reads and every mutation keep the original strict schema check.
+ const quick=await quickReplyReady(db),mcols=messageColumns(quick);
+ if(q){
   if(q.action==="recipients"){
    if(!canEdit)return fail(403,"MESSAGE_EDIT_DENIED");
    stage="recipients";

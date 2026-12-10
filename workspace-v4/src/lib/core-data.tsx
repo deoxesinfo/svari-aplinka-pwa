@@ -6,6 +6,7 @@ import {scheduleFillKey,runAllFill} from "./schedule-auto-contract.mjs";
 import {Button} from "@/components/ui/button";
 import {LoadingIndicator} from "@/components/app/LoadingIndicator";
 import {shouldRefreshCore} from "./ux-contract.mjs";
+import {mutationReadScope} from "./d1-read-budget.mjs";
 import {useWorkspace} from "./workspace";
 import {COLLECTIONS,collectPages,confirmMutation} from "./core-client-contract.mjs";
 import {applicationReadPlan,applicationSessionKey,applicationBackgroundReadAllowed,applicationView} from "./application-access.mjs";
@@ -36,20 +37,20 @@ async function api(path:string,signal:AbortSignal,command?:Command){
  return value;
  }finally{clearTimeout(timer);signal.removeEventListener("abort",abort);}
 }
-async function readAll(signal:AbortSignal,session:ReturnType<typeof useWorkspace>["session"]):Promise<Data>{
+async function readAll(signal:AbortSignal,session:ReturnType<typeof useWorkspace>["session"],previous?:Data,only?:readonly string[]):Promise<Data>{
  // Sequential collection scans keep concurrency and provider load bounded. A partial result is never published.
- const result:Record<string,unknown>=Object.fromEntries(COLLECTIONS.map(k=>[k,[]]));
- for(const {kind,module} of applicationReadPlan(session))result[kind]=await collectPages(kind,(k,after)=>{
+ const result:Record<string,unknown>=previous&&only?{...previous}:Object.fromEntries(COLLECTIONS.map(k=>[k,[]]));
+ for(const {kind,module} of applicationReadPlan(session))if(!only||only.includes(kind))result[kind]=await collectPages(kind,(k,after)=>{
   const p=new URLSearchParams({collection:k});if(after!==null)p.set("after",after);
   if(module){p.set("module",module);p.set("presentation","shared");}
   return api((module?"/api/workspace/scoped?":"/api/workspace/collection?")+p.toString(),signal);
  });
- if(applicationView(session,"overview")){
+ if((!only||only.includes("overview"))&&applicationView(session,"overview")){
   const value=await api(session.role==="admin"?"/api/workspace/overview":"/api/workspace/scoped?collection=overview&module=overview",signal);
   if(typeof value.date!=="string"||!value.summary||!["all","done","pending","overdue"].every(k=>Number.isSafeInteger(value.summary[k])&&value.summary[k]>=0)||value.jobs!==undefined&&!Array.isArray(value.jobs))throw Error("OVERVIEW_DATA_INVALID");
   result.overview=value;
  }
- if(session.role!=="admin"&&applicationView(session,"analytics")){
+ if((!only||only.includes("analytics"))&&session.role!=="admin"&&applicationView(session,"analytics")){
   try{const source:Record<string,unknown>={};for(const kind of ["addresses","jobs","people"])source[kind]=await collectPages(kind,(k,after)=>api("/api/workspace/scoped?"+new URLSearchParams({collection:k,module:"analytics",...(after?{after}:{})}).toString(),signal));result.analytics=source;}catch(e){if(signal.aborted||e instanceof ApiError&&e.status===401)throw e;result.analyticsError=true;}
  }
  return result as Data;
@@ -126,7 +127,7 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
   const release=holdUpdate();let acknowledged=false;
   try{
    const result=confirmMutation(kind,command,await api("/api/workspace/"+writePath[kind],c.signal,command));acknowledged=true;
-   try{const updated=await readAll(c.signal,session);if(current===epoch.current&&!c.signal.aborted){loadedAt.current=Date.now();setData(updated);}}
+   try{const scope=mutationReadScope(kind,command.action);const updated=await readAll(c.signal,session,data,scope??undefined);if(current===epoch.current&&!c.signal.aborted){if(!scope)loadedAt.current=Date.now();setData(updated);}}
    catch{if(current===epoch.current&&!c.signal.aborted){setData(null);setError("Pakeitimas išsaugotas, bet naujausių D1 duomenų patvirtinti nepavyko. Atnaujinkite. Nekartokite įrašymo.");}}
    return result;
   }catch(e){
