@@ -3,7 +3,9 @@ const read=p=>readFileSync(new URL("../src/"+p,import.meta.url),"utf8");
 test("approved palette shared by work and address views without replacing status colors",()=>{
  const ui=read("components/app/ui-bits.tsx");
  for(const color of ["#D5F3DF","#155E38","#D5EAF6","#124A68","#EADDF5","#602B80"])assert.ok(ui.includes(color));
- for(const p of ["components/app/JobRow.tsx","components/app/AddressCard.tsx","components/app/Dashboard.tsx","components/app/AssignedSchedules.tsx","components/app/EmployeeAssignments.tsx","components/app/JobDetailDialog.tsx","routes/staff-candidate.tsx","routes/address-detail-candidate.tsx"])assert.match(read(p),/<ServiceTypePill /);
+ for(const p of ["components/app/JobRow.tsx","components/app/Dashboard.tsx","components/app/AssignedSchedules.tsx","components/app/EmployeeAssignments.tsx","components/app/JobDetailDialog.tsx","routes/staff-candidate.tsx","routes/address-detail-candidate.tsx"])assert.match(read(p),/<ServiceTypePill /);
+ assert.match(read("components/app/AddressCard.tsx"),/<AddressService type=\{a.type\}/);
+ assert.match(read("components/app/SharedRecordPresentation.tsx"),/function AddressService[\s\S]*?<ServiceTypePill type=\{type\} label=\{ADDRESS_TYPE_LABEL/);
 });
 test("job management uses scroll content instead of sticky footer and retains guarded actions",()=>{
  const s=read("components/app/JobDetailDialog.tsx"),start=s.indexOf('aria-label="Darbo valdymas"'),end=s.indexOf("<JobFormDialog open={editOpen}",start),card=s.slice(start,end);
