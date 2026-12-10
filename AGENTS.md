@@ -72,3 +72,9 @@ Tikslas: po metų aiškiai atkurti, kas, kada ir kodėl buvo pakeista.
 - Automatic updates must never interrupt unsaved changes, active writes, uploads or dialogs. Resume when safe; normal navigation is not a permanent update hold.
 - PUSH errors must distinguish browser permission, unsupported device, subscription and server failure; no claims of delivery without actual evidence.
 - Keep one consolidated TEST and LIVE approval for supported exact package; report status separately for all seven items, no partial candidate release.
+
+## V4.5.72 UNIVERSAL APPLICATION ARCHITECTURE — mandatory, every future release
+- Update the application, never individual accounts. One route component tree, one persistent session-scoped data provider, one card/dialog/style/navigation implementation for each module. Account role is not a visual selector. All granted accounts must use the original canonical UI. Never claim parity merely because headers or styling are shared.
+- View and edit grants must resolve the same module presentation. Gate actual write actions and data scope server-side; never emulate parity by granting admin endpoints or exposing protected data. Preserve explicit identity, tenant isolation, assigned-worker completion proof, privileged irreversible actions, and existing credentials/connection protections.
+- Background reads are not foreground writes: retain last verified snapshot across route changes, abort stale reads before writes, invalidate on session/grant change. No full-screen navigation reload or arbitrary action disable from background refresh. Actual writes/uncertain results retain their guards.
+- Release acceptance requires direct cross-account comparison of real authenticated TEST screens, exact enabled/denied actions, navigation and background behavior; static assertions and provider build alone do not prove parity. No partial release under this package.

@@ -1,0 +1,30 @@
+// One application: presentation is chosen by route, not by account role.
+export const SHARED_CORE_ROUTES=Object.freeze(["/kalendorius","/darbai","/adresai"]);
+export function applicationPermission(session,module){if(!session||!["admin","worker","manager"].includes(session.role))return "none";if(session.role==="admin")return "edit";return ["view","edit"].includes(session.permissions?.[module])?session.permissions[module]:"none";}
+export const applicationView=(s,m)=>applicationPermission(s,m)!=="none";
+export const applicationEdit=(s,m)=>applicationPermission(s,m)==="edit";
+export function useCanonicalRoute(path,audience){return audience!=="denied"&&SHARED_CORE_ROUTES.includes(path);}
+export function applicationSessionKey(s){return JSON.stringify([s.organization.id,s.user.id,s.role,s.permissions,s.routePermissions??{},s.privateVehicles===true]);}
+export function applicationReadPlan(s){
+ if(s.role==="admin")return ["people","addresses","jobs","recruitmentLinks","schedules"].map(kind=>({kind,module:null}));
+ const first=(...keys)=>keys.find(k=>applicationView(s,k));
+ return [{kind:"people",module:first("people")},{kind:"addresses",module:first("addresses")},{kind:"jobs",module:first("jobs","calendar","photos","inspections")},{kind:"schedules",module:first("calendar")}].filter(p=>p.module);
+}
+// A worker's existing assigned completion proof is distinct from company-wide management.
+// The explicit combination of job and calendar edit grants is the management capability,
+// not the technical role label. Existing admin-only irreversible actions remain protected.
+export const companyWorkEdit=s=>applicationEdit(s,"jobs")&&applicationEdit(s,"calendar");
+export const fullAddressEdit=s=>applicationEdit(s,"addresses")&&companyWorkEdit(s);
+export function applicationJobAction(s,action){
+ if(s?.role==="admin")return true;
+ if(!companyWorkEdit(s))return false;
+ if(["status","missed","undoOutcome","cancelOverdue","comment","archive","restore"].includes(action))return true;
+ if(action==="inspection")return applicationEdit(s,"inspections");
+ if(action==="transfer")return applicationView(s,"people");
+ if(action==="temporaryTransfer")return applicationEdit(s,"people");
+ if(["create","update"].includes(action))return applicationView(s,"people")&&applicationView(s,"addresses");
+ return false;
+}
+export function applicationAddressAction(s,action){return s?.role==="admin"||fullAddressEdit(s)&&["create","update","archive","restore"].includes(action);}
+export function applicationCanPrint(s){return applicationView(s,"calendar")&&applicationView(s,"people")&&applicationView(s,"addresses");}
+export function applicationBackgroundReadAllowed({hasSnapshot,writeBusy,readBusy,held,editing,pending}){return !writeBusy&&!readBusy&&!held&&!editing&&!pending;}

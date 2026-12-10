@@ -1,0 +1,34 @@
+import {applicationView,fullAddressEdit,companyWorkEdit} from "../src/lib/application-access.mjs";
+const pick=(v,keys)=>Object.fromEntries(keys.filter(k=>Object.hasOwn(v??{},k)).map(k=>[k,v[k]]));
+const jobKeys=["id","addressId","type","priority","status","date","startTime","instructions","gpsRequired","gpsRadiusMeters","completedAt","updatedAt","assignedPersonId","worker","managerId","createdAt","archivedAt","deletedAt","entranceNumbers","scheduleId","scheduleService","occurrenceDate","parentJobId"];
+const addressKeys=["id","street","city","type","entrances","status","instructions","latitude","longitude","gpsReference","gpsLocationConfirmed","gpsProtectionEnabled","isPriority","stairwellVisitsPerWeek","territoryVisitsPerWeek","updatedAt","createdAt","archivedAt","serviceStartedAt","serviceEndedAt","assignedPersonIds","territoryAreaM2","territoryInstructions","territoryToolsLocation","waterLocation","toolLocation","notes"];
+const personKeys=["id","name","role","status","position","positionTitle","employeeCode","updatedAt","createdAt","startedAt","endedAt","employmentPeriods","temporaryWorker","showPersonnelGroup"];
+const factKeys=["version","addressId","addressName","type","personId","personName","stairs","territory","entranceNumbers","partialEntrances","partialTerritory","capturedAt","verifiedAt"];
+export function applicationProjection(kind,item,principal,module,row={}){
+ if(kind==="jobs"){
+  const operational=applicationView(principal,"jobs")||applicationView(principal,"calendar");
+  const out=pick(item,operational?jobKeys:["id","addressId","type","status","date","updatedAt","createdAt","archivedAt","deletedAt"]);
+  out.worker=operational?item.worker??"":"";
+  out.instructions=operational?item.instructions??"":"";
+  out.notes=operational?item.notes??"":"";
+  out.comments=operational?(item.comments??[]).map(c=>pick(c,["id","at","text","authorName","authorRole"])):[];
+  out.history=operational?(item.history??[]).map(h=>pick(h,["at","text","workAction","workDay","undoOf","originalDate","personId","personName","fromPersonId","fromPersonName"])):[];
+  out.inspection=applicationView(principal,"inspections")?item.inspection??null:null;
+  if(operational){for(const k of ["tabelisPlan","tabelisCompletion"])if(item[k])out[k]=pick(item[k],factKeys);}
+  out.canCompleteOwn=row.own_completion_scope===1;
+  return out;
+ }
+ if(kind==="addresses"){
+  const out=pick(item,addressKeys);out.instructions=item.instructions??"";out.notes=item.notes??"";
+  // Door codes are not silently exposed by the historical default worker view grant.
+  // Explicit company-wide address editing receives the complete editable address, avoiding destructive redacted-form writes.
+  const codes=fullAddressEdit(principal);
+  out.accessCode=codes?item.accessCode??"":"";
+  if(Array.isArray(item.entranceDetails))out.entranceDetails=item.entranceDetails.map(r=>({...pick(r,["number","floorCount","notes","waterLocation","toolLocation"]),code:codes?r.code??"":""}));
+  if(codes)Object.assign(out,pick(item,["territoryAccessCode","planPhotoIds"]));
+  return out;
+ }
+ if(kind==="people"){const out=pick(item,personKeys);out.notes="";if(applicationView(principal,"people")&&principal.permissions?.people==="edit")out.phone=item.phone??"";return out;}
+ if(kind==="schedules")return pick(item,["id","address_id","person_id","recurrence","service_types","stair_days","yard_days","stair_entrance_numbers","single_date","start_date","start_time","travel_mode","company_pass","pass_valid_until","notes","active","updated_at","created_at"]);
+ throw Error("APPLICATION_PROJECTION_INVALID");
+}

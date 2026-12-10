@@ -8,6 +8,7 @@ import {LoadingIndicator} from "@/components/app/LoadingIndicator";
 import {shouldRefreshCore} from "./ux-contract.mjs";
 import {useWorkspace} from "./workspace";
 import {COLLECTIONS,collectPages,confirmMutation} from "./core-client-contract.mjs";
+import {applicationReadPlan,applicationSessionKey,applicationBackgroundReadAllowed} from "./application-access.mjs";
 import type {Person,Address,Job,RecruitmentLink} from "./types";
 import {fillPlan,runFill} from "./schedule-fill-contract.mjs";
 export type Revisioned<T>=T&{updatedAt:string};
@@ -34,33 +35,36 @@ async function api(path:string,signal:AbortSignal,command?:Command){
  return value;
  }finally{clearTimeout(timer);signal.removeEventListener("abort",abort);}
 }
-async function readAll(signal:AbortSignal):Promise<Data>{
+async function readAll(signal:AbortSignal,session:ReturnType<typeof useWorkspace>["session"]):Promise<Data>{
  // Sequential collection scans keep concurrency and provider load bounded. A partial result is never published.
- const result:Record<string,unknown>={};
- for(const kind of COLLECTIONS)result[kind]=await collectPages(kind,(k,after)=>{
+ const result:Record<string,unknown>=Object.fromEntries(COLLECTIONS.map(k=>[k,[]]));
+ for(const {kind,module} of applicationReadPlan(session))result[kind]=await collectPages(kind,(k,after)=>{
   const p=new URLSearchParams({collection:k});if(after!==null)p.set("after",after);
-  return api("/api/workspace/collection?"+p.toString(),signal);
+  if(module){p.set("module",module);p.set("presentation","shared");}
+  return api((module?"/api/workspace/scoped?":"/api/workspace/collection?")+p.toString(),signal);
  });
  return result as Data;
 }
 const writePath:Record<string,string>={people:"people",addresses:"addresses",jobs:"jobs",recruitmentLinks:"recruitment",schedules:"schedules"};
 export function CoreDataGate({children}:{children:ReactNode}){
  const {session}=useWorkspace(),ctx=useContext(Ctx);
- // Keep one verified in-memory admin snapshot across routes, not across sessions.
+ // Keep one verified in-memory application snapshot across routes, never across sessions or grants.
  useEffect(()=>{ctx?.refreshIfStale();},[]);
- if(session.role!=="admin"||!ctx)return <section className="card-surface p-5" role="alert">Administratoriaus duomenys neprieinami.</section>;
+ if(!ctx)return <section className="card-surface p-5" role="alert">Programėlės duomenys neprieinami.</section>;
  if(!ctx.data)return ctx.error?<section className="card-surface p-5 space-y-3"><p role="alert">{ctx.error}</p><Button variant="outline" onClick={ctx.retry}>Bandyti dar kartą</Button></section>:<LoadingIndicator/>;
- return <>{children}</>;
+ return <>{ctx.error&&<p role="status" className="mb-2 text-xs text-muted-foreground">{ctx.error} <button type="button" className="underline" onClick={ctx.retry}>Atnaujinti</button></p>}{children}</>;
 }
 export function CoreDataProvider({children}:{children:ReactNode}){
  const {session}=useWorkspace();
- if(session.role!=="admin")return <>{children}</>;
- return <AdminCoreDataProvider key={session.organization.id+":"+session.user.id}>{children}</AdminCoreDataProvider>;
+ return <ApplicationCoreDataProvider key={applicationSessionKey(session)}>{children}</ApplicationCoreDataProvider>;
 }
-function AdminCoreDataProvider({children}:{children:ReactNode}){
+function ApplicationCoreDataProvider({children}:{children:ReactNode}){
  const {session}=useWorkspace();
- const [data,setData]=useState<Data|null>(null),[busy,setBusy]=useState(false),[foregroundBusy,setForegroundBusy]=useState(false),[error,setError]=useState(""),[retry,setRetry]=useState(0);
+ const [data,setData]=useState<Data|null>(null),[busy,setBusy]=useState(false),[foregroundBusy,setForegroundBusy]=useState(false),[error,setError]=useState("");
  const epoch=useRef(0),lock=useRef(false),controller=useRef<AbortController|null>(null),loadedAt=useRef(0);
+ const reader=useRef<AbortController|null>(null),readSequence=useRef(0),backgroundFill=useRef<Promise<unknown>|null>(null);
+ const cancelRead=()=>{++readSequence.current;reader.current?.abort();reader.current=null;};
+ const waitForBackgroundFill=async()=>{if(backgroundFill.current){lastInteraction.current=Date.now();await backgroundFill.current;}};
  const fastQueue=useRef<Promise<void>>(Promise.resolve()),fastIds=useRef(new Set<string>()),fastController=useRef<AbortController|null>(null),fastRelease=useRef<(()=>void)|null>(null),fastFailed=useRef(false);
  const [optimistic,setOptimistic]=useState<Map<string,CoreJob>>(new Map()),[fastBusy,setFastBusy]=useState(false);
  const autoKey=useRef(""),autoRunning=useRef(false),lastWake=useRef(0),[tick,setTick]=useState(0);
@@ -68,18 +72,20 @@ function AdminCoreDataProvider({children}:{children:ReactNode}){
  const editing=()=>Boolean(document.querySelector('[role="dialog"],[role="alertdialog"],[aria-modal="true"],[data-sa-editing="true"]'))||Boolean(document.activeElement?.matches("input,textarea,select,[contenteditable=true]"));
  const pauseAuto=()=>document.visibilityState!=="visible"||editing()||Date.now()-lastInteraction.current<15000||pendingPhotos()>0;
  useEffect(()=>{const mark=()=>{lastInteraction.current=Date.now();};document.addEventListener("pointerdown",mark,true);document.addEventListener("keydown",mark,true);document.addEventListener("input",mark,true);return()=>{document.removeEventListener("pointerdown",mark,true);document.removeEventListener("keydown",mark,true);document.removeEventListener("input",mark,true);};},[]);
- useEffect(()=>{
-  const current=++epoch.current,c=new AbortController();controller.current=c;lock.current=true;setBusy(true);setError("");
-  void readAll(c.signal).then(d=>{if(current===epoch.current&&!c.signal.aborted){loadedAt.current=Date.now();setData(d);}}).catch(()=>{if(current===epoch.current&&!c.signal.aborted){setData(null);setError("Nepavyko įkelti duomenų. Atnaujinkite.");}}).finally(()=>{if(current===epoch.current){lock.current=false;setBusy(false);}});
-  return()=>{++epoch.current;c.abort();controller.current?.abort();fastController.current?.abort();fastRelease.current?.();fastRelease.current=null;fastController.current=null;fastIds.current.clear();lock.current=false;};
- },[session.organization.id,session.user.id,retry]);
+ const readSnapshot=()=>{
+  if(lock.current||reader.current)return;
+  const current=epoch.current,seq=++readSequence.current,c=new AbortController();reader.current=c;setError("");
+  void readAll(c.signal,session).then(d=>{if(current===epoch.current&&seq===readSequence.current&&!c.signal.aborted){loadedAt.current=Date.now();setData(d);}}).catch(()=>{if(current===epoch.current&&seq===readSequence.current&&!c.signal.aborted){setError(loadedAt.current?"Naujausių duomenų patvirtinti nepavyko. Rodomi paskutiniai patvirtinti duomenys.":"Nepavyko įkelti duomenų. Atnaujinkite.");}}).finally(()=>{if(reader.current===c)reader.current=null;});
+ };
+ useEffect(()=>{++epoch.current;readSnapshot();return()=>{++epoch.current;cancelRead();controller.current?.abort();fastController.current?.abort();fastRelease.current?.();fastRelease.current=null;fastController.current=null;fastIds.current.clear();lock.current=false;};},[]);
  async function mutateJobOutcome(job:CoreJob,command:Command){
+  await waitForBackgroundFill();
   if(!data||pendingPhotos()||fastFailed.current&&!!fastController.current||fastIds.current.has(job.id)||lock.current&&!fastController.current||command.id!==job.id||command.expectedUpdatedAt!==job.updatedAt)throw Error("CORE_BUSY");
   const confirmed=data.jobs.find(j=>j.id===job.id);
   if(!confirmed||confirmed.updatedAt!==job.updatedAt)throw Error("CORE_CONFLICT");
   const preview=predictJobOutcome(confirmed,command,new Date().toISOString()) as CoreJob;
   const current=epoch.current;
-  if(!fastController.current){fastController.current=new AbortController();fastRelease.current=holdUpdate();fastFailed.current=false;lock.current=true;setBusy(true);setFastBusy(true);setForegroundBusy(true);}
+  if(!fastController.current){cancelRead();fastController.current=new AbortController();fastRelease.current=holdUpdate();fastFailed.current=false;lock.current=true;setBusy(true);setFastBusy(true);setForegroundBusy(true);}
   const c=fastController.current;fastIds.current.add(job.id);
   setOptimistic(old=>new Map(old).set(job.id,preview));
   const task=fastQueue.current.then(async()=>{
@@ -95,7 +101,7 @@ function AdminCoreDataProvider({children}:{children:ReactNode}){
    if(fastIds.current.size===0){
     // No full collection read after successful writes. Reconcile only an uncertain/conflicting batch.
     if(fastFailed.current){
-     try{const updated=await readAll(c.signal);if(current===epoch.current&&!c.signal.aborted){loadedAt.current=Date.now();setData(updated);}}
+     try{const updated=await readAll(c.signal,session);if(current===epoch.current&&!c.signal.aborted){loadedAt.current=Date.now();setData(updated);}}
      catch{if(current===epoch.current&&!c.signal.aborted){setData(null);setError("Darbo būsenos nepatvirtintos. Atnaujinkite duomenis prieš kartodami veiksmus.");}}
     }
     if(current===epoch.current&&!c.signal.aborted&&fastIds.current.size===0){fastController.current=null;fastRelease.current?.();fastRelease.current=null;lock.current=false;setBusy(false);setFastBusy(false);setForegroundBusy(false);}
@@ -105,12 +111,13 @@ function AdminCoreDataProvider({children}:{children:ReactNode}){
   return settled;
  }
  async function mutate(kind:string,command:Command){
+  await waitForBackgroundFill();
   if(lock.current||pendingPhotos()||!data||!Object.hasOwn(writePath,kind))throw Error("CORE_BUSY");
-  const current=epoch.current,c=new AbortController();controller.current=c;lock.current=true;setBusy(true);setForegroundBusy(true);
+  cancelRead();const current=epoch.current,c=new AbortController();controller.current=c;lock.current=true;setBusy(true);setForegroundBusy(true);
   const release=holdUpdate();let acknowledged=false;
   try{
    const result=confirmMutation(kind,command,await api("/api/workspace/"+writePath[kind],c.signal,command));acknowledged=true;
-   try{const updated=await readAll(c.signal);if(current===epoch.current&&!c.signal.aborted){loadedAt.current=Date.now();setData(updated);}}
+   try{const updated=await readAll(c.signal,session);if(current===epoch.current&&!c.signal.aborted){loadedAt.current=Date.now();setData(updated);}}
    catch{if(current===epoch.current&&!c.signal.aborted){setData(null);setError("Pakeitimas išsaugotas, bet naujausių D1 duomenų patvirtinti nepavyko. Atnaujinkite. Nekartokite įrašymo.");}}
    return result;
   }catch(e){
@@ -123,20 +130,20 @@ function AdminCoreDataProvider({children}:{children:ReactNode}){
   const allCommands=fillPlan(data.schedules,data.addresses,data.people,today);if(autoDay.current!==today){autoDone.current.clear();autoDay.current=today;}
   const keyOf=(c:{id:string;expectedUpdatedAt:string})=>JSON.stringify([c.id,c.expectedUpdatedAt]);
   const commands=automatic?allCommands.filter(c=>!autoDone.current.has(keyOf(c))):allCommands;const release=holdUpdate();
-  const current=epoch.current,c=new AbortController();controller.current=c;lock.current=true;setBusy(true);if(!automatic)setForegroundBusy(true);
+  cancelRead();const current=epoch.current,c=new AbortController();controller.current=c;lock.current=true;if(!automatic){setBusy(true);setForegroundBusy(true);}
   try{
    const result=await runAllFill(commands.slice(offset),command=>api("/api/workspace/schedules",c.signal,command),c.signal,runFill,automatic?pauseAuto:undefined);
    if(automatic)for(const command of commands.slice(offset,offset+result.processed))autoDone.current.add(keyOf(command));
-   const updated=result.generated>0||!automatic?await readAll(c.signal):data;
+   const updated=result.generated>0||!automatic?await readAll(c.signal,session):data;
    if(current===epoch.current&&!c.signal.aborted){if(result.generated>0||!automatic){loadedAt.current=Date.now();setData(updated);}if(!result.remaining)autoKey.current=scheduleFillKey(today,automatic?allCommands:fillPlan(updated.schedules,updated.addresses,updated.people,today));}
    return {...result,nextOffset:result.remaining?offset+result.processed:null};
   }catch(e){if(current===epoch.current&&!c.signal.aborted){setData(null);autoKey.current="";setError("Grafikų papildymas nevisiškai patvirtintas. Dalis darbų galėjo būti sukurta. Atnaujinkite duomenis; pakartojus esami darbai nedubliuojami.");}throw e;}
   finally{release();if(current===epoch.current){lock.current=false;setBusy(false);setForegroundBusy(false);}}
  }
- const retryLoad=()=>{if(!lock.current&&!pendingPhotos()&&!updateHeld()){lock.current=true;setRetry(n=>n+1);}};
+ const retryLoad=()=>{if(applicationBackgroundReadAllowed({hasSnapshot:!!data,writeBusy:lock.current,readBusy:!!reader.current,held:updateHeld(),editing:editing(),pending:pendingPhotos()>0}))readSnapshot();};
  // A foreground admin session maintains rolling schedules; no new background services.
  useEffect(()=>{const wake=()=>{if(document.visibilityState!=="visible")return;if(Date.now()-lastWake.current>=60000&&!lock.current&&!updateHeld()&&!pendingPhotos()&&!document.querySelector('[role="dialog"],[aria-modal="true"],[data-sa-editing="true"]')&&!document.activeElement?.matches("input,textarea,select,[contenteditable=true]")){lastWake.current=Date.now();if(!loadedAt.current||Date.now()-loadedAt.current>=15000)retryLoad();}setTick(n=>n+1);};const timer=setInterval(()=>{if(document.visibilityState==="visible"){if(!loadedAt.current)wake();else setTick(n=>n+1);}},30000);window.addEventListener("focus",wake);document.addEventListener("visibilitychange",wake);return()=>{clearInterval(timer);window.removeEventListener("focus",wake);document.removeEventListener("visibilitychange",wake);};},[]);
- useEffect(()=>{if(!data||busy||lock.current||autoRunning.current||updateHeld()||pauseAuto())return;const today=todayISO(),commands=fillPlan(data.schedules,data.addresses,data.people,today),key=scheduleFillKey(today,commands);if(autoKey.current===key)return;if(!commands.length){autoKey.current=key;return;}autoRunning.current=true;void fillSchedules(today,0,true).catch(()=>{/* CoreDataGate reports an unconfirmed result, not a false success. */}).finally(()=>{autoRunning.current=false;});},[data,busy,tick]);
+ useEffect(()=>{if(session.role!=="admin"||!data||busy||lock.current||autoRunning.current||updateHeld()||pauseAuto())return;const today=todayISO(),commands=fillPlan(data.schedules,data.addresses,data.people,today),key=scheduleFillKey(today,commands);if(autoKey.current===key)return;if(!commands.length){autoKey.current=key;return;}autoRunning.current=true;const task=fillSchedules(today,0,true);backgroundFill.current=task;void task.catch(()=>{/* CoreDataGate reports an unconfirmed result, not a false success. */}).finally(()=>{autoRunning.current=false;if(backgroundFill.current===task)backgroundFill.current=null;});},[data,busy,tick]);
  const refreshIfStale=()=>{if(!updateHeld()&&shouldRefreshCore(loadedAt.current,Date.now(),lock.current,!!data))retryLoad();};
  const presented=data&&optimistic.size?{...data,jobs:data.jobs.map(j=>optimistic.get(j.id)??j)}:data;
  return <Ctx.Provider value={{data:presented,busy,fastBusy,jobPending:id=>optimistic.has(id),mutateJobOutcome,foregroundBusy,refresh:retryLoad,mutate,fillSchedules,error,retry:retryLoad,refreshIfStale}}>{children}</Ctx.Provider>;
