@@ -1,7 +1,7 @@
 import {createContext,useContext,useEffect,useState,useRef,type ReactNode} from "react";
 import {clearSAAccess,setSAAccess,type SAPermissionMap} from "@/lib/sa-access";
 import {parseSession,workspaceAllowed} from "./session-contract.mjs";
-import {createReadCadence,ACCESS_POLL_MS} from "./d1-read-budget.mjs";
+import {createReadCadence,ACCESS_POLL_MS,READ_TRIGGER_DEDUP_MS} from "./d1-read-budget.mjs";
 import {rebindExistingPush,disconnectLocalPush} from "./push-session";
 import {LoadingIndicator} from "@/components/app/LoadingIndicator";
 type Session=NonNullable<ReturnType<typeof parseSession>>&{director?:boolean};
@@ -45,7 +45,7 @@ export function WorkspaceGate({children}:{children:ReactNode}){
  // Backend guards remain authoritative on every read/write. Changes remount the protected workspace.
  useEffect(()=>{
   if(!session||session.role==="admin")return;
-  let alive=true,busy=false;const current=epoch.current,cadence=createReadCadence(ACCESS_POLL_MS);cadence.start(Date.now());
+  let alive=true,busy=false;const current=epoch.current,cadence=createReadCadence(READ_TRIGGER_DEDUP_MS);cadence.start(Date.now());
   const check=async()=>{
    if(!alive||busy||document.visibilityState!=="visible"||!cadence.start(Date.now()))return;busy=true;
    try{

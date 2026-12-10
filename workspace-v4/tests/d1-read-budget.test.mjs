@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
-import {createReadCadence,UNREAD_POLL_MS,ACCESS_POLL_MS,mutationReadScope} from "../src/lib/d1-read-budget.mjs";
+import {createReadCadence,UNREAD_POLL_MS,ACCESS_POLL_MS,READ_TRIGGER_DEDUP_MS,mutationReadScope} from "../src/lib/d1-read-budget.mjs";
 const read=p=>readFileSync(new URL(p,import.meta.url),"utf8");
 test("coalesce periodic and focus reads without extending freshness interval",()=>{
  for(const period of [UNREAD_POLL_MS,ACCESS_POLL_MS]){
@@ -28,4 +28,10 @@ test("unread count skips quick reply schema scan; every other message path retai
 });
 test("existing permission and notification cadence, no persistent data cache",()=>{
  const s=read("../src/lib/workspace.tsx"),u=read("../src/components/app/UnreadMessages.tsx");assert.equal(ACCESS_POLL_MS,30000);assert.equal(UNREAD_POLL_MS,15000);assert.match(s,/ACCESS_POLL_MS/);assert.match(u,/sa-message-updated/);assert.match(u,/sa-notification-open/);assert.doesNotMatch(s+u,/localStorage|indexedDB|sessionStorage/);
+});
+test("focus coalescing never shifts the normal polling deadlines by a full period",()=>{
+ for(const period of [UNREAD_POLL_MS,ACCESS_POLL_MS]){
+  const c=createReadCadence(READ_TRIGGER_DEDUP_MS);
+  assert.equal(c.start(0),true);assert.equal(c.start(period-2000),true);assert.equal(c.start(period-1999),false);assert.equal(c.start(period),true);assert.equal(c.start(period*2),true);
+ }
 });

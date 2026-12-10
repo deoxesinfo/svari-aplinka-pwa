@@ -1007,3 +1007,30 @@ check("temporary worker is created atomically by the existing authenticated tran
  const stale=await req({...cmd,temporary:{...temporary,firstName:"Stale",phone:"",email:""}});assert.equal(stale.status,409);assert.equal(f.db.prepare("SELECT count(*) n FROM sa_people WHERE json_extract(data_json,'$.temporaryWorker')=1").get().n,1);
  f.db.exec("UPDATE sa_memberships SET role='worker'");assert.equal((await req(cmd)).status,403);
 });
+
+check('D1 budget: route grants remain exact, missing table fails closed, no sqlite_master probe per session',async f=>{
+ const login=await attempt(f);assert.equal(login.status,200);const cookie=login.headers.get('set-cookie').split(';')[0];
+ const actor=f.db.prepare('select organization_id,user_id from sa_memberships').get();
+ f.db.prepare("INSERT INTO sa_user_route_permissions(organization_id,user_id,route_key,access,updated_at) VALUES(?,?,'tabelis','view',?)").run(actor.organization_id,actor.user_id,new Date().toISOString());
+ const seen=[],original=f.env.SA_DB.prepare.bind(f.env.SA_DB);
+ f.env.SA_DB.prepare=sql=>{seen.push(sql);return original(sql);};
+ const access=async()=>await f.call('access',undefined,{cookie},envCfg,'GET');
+ let res=await access();assert.equal(res.status,200);assert.equal((await res.json()).routePermissions.tabelis,'view');
+ assert.ok(seen.some(s=>s.includes('SELECT route_key,access FROM sa_user_route_permissions')));
+ assert.ok(!seen.some(s=>s.includes("sqlite_master WHERE type='table' AND name='sa_user_route_permissions'")));
+ f.db.prepare("UPDATE sa_user_route_permissions SET access='none' WHERE organization_id=? AND user_id=?").run(actor.organization_id,actor.user_id);
+ res=await access();assert.equal((await res.json()).routePermissions.tabelis,'none');
+ f.db.exec('DROP TABLE sa_user_route_permissions');res=await access();assert.equal(res.status,200);assert.equal((await res.json()).routePermissions.tabelis,'none');
+ await f.call('logout',undefined,{cookie},envCfg);assert.equal((await access()).status,401);
+});
+check('D1 budget: unread counts avoid quick-reply schema scan, other reads retain the drift guard',async f=>{
+ const login=await attempt(f);assert.equal(login.status,200);const cookie=login.headers.get('set-cookie').split(';')[0];
+ const seen=[],original=f.env.SA_DB.prepare.bind(f.env.SA_DB);f.env.SA_DB.prepare=sql=>{seen.push(sql);return original(sql);};
+ const read=action=>messages({request:new Request(origin+'/api/workspace/messages?action='+action,{headers:{cookie}}),env:{...f.env,...envCfg}});
+ let res=await read('unread_count');assert.equal(res.status,200);let v=await res.json();assert.deepEqual([v.count,v.incoming,v.sent],[0,0,0]);
+ assert.ok(!seen.some(s=>s.includes("pragma_table_info('sa_staff_messages')")));
+ f.db.exec('DROP TRIGGER sa_quick_answer_sender_gc');seen.length=0;res=await read('unread_count');assert.equal(res.status,200);
+ assert.ok(!seen.some(s=>s.includes("pragma_table_info('sa_staff_messages')")));
+ res=await read('recipients');assert.equal(res.status,503);assert.ok(seen.some(s=>s.includes("pragma_table_info('sa_staff_messages')")));
+ await f.call('logout',undefined,{cookie},envCfg);assert.equal((await read('unread_count')).status,401);
+});

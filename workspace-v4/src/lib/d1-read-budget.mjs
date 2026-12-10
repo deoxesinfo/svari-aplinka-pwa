@@ -1,6 +1,8 @@
 // Session-local timing only. Never cache or trust authorization decisions.
 export const UNREAD_POLL_MS=15000;
 export const ACCESS_POLL_MS=30000;
+// Short wake coalescing, separate from fixed poll frequency. Do not shift the polling deadline.
+export const READ_TRIGGER_DEDUP_MS=1000;
 export function createReadCadence(interval){
  if(!Number.isFinite(interval)||interval<=0)throw Error("READ_CADENCE_INVALID");
  let last=null;
