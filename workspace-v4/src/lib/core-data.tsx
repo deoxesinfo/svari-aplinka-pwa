@@ -49,10 +49,14 @@ async function readAll(signal:AbortSignal,session:ReturnType<typeof useWorkspace
   if(typeof value.date!=="string"||!value.summary||!["all","done","pending","overdue"].every(k=>Number.isSafeInteger(value.summary[k])&&value.summary[k]>=0)||value.jobs!==undefined&&!Array.isArray(value.jobs))throw Error("OVERVIEW_DATA_INVALID");
   result.overview=value;
  }
- if(session.role!=="admin"&&applicationView(session,"analytics")){
-  try{const source:Record<string,unknown>={};for(const kind of ["addresses","jobs","people"])source[kind]=await collectPages(kind,(k,after)=>api("/api/workspace/scoped?"+new URLSearchParams({collection:k,module:"analytics",...(after?{after}:{})}).toString(),signal));result.analytics=source;}catch(e){if(signal.aborted||e instanceof ApiError&&e.status===401)throw e;result.analyticsError=true;}
- }
  return result as Data;
+}
+// Restricted analytics has its own existing minimized projection and is needed only on its route.
+export async function readScopedAnalytics(signal:AbortSignal,session:ReturnType<typeof useWorkspace>["session"]):Promise<NonNullable<Data["analytics"]>>{
+ if(session.role==="admin"||!applicationView(session,"analytics"))throw Error("ANALYTICS_DENIED");
+ const source:Record<string,unknown>={};
+ for(const kind of ["addresses","jobs","people"])source[kind]=await collectPages(kind,(k,after)=>api("/api/workspace/scoped?"+new URLSearchParams({collection:k,module:"analytics",...(after?{after}:{})}).toString(),signal));
+ return source as NonNullable<Data["analytics"]>;
 }
 const writePath:Record<string,string>={people:"people",addresses:"addresses",jobs:"jobs",recruitmentLinks:"recruitment",schedules:"schedules"};
 export function CoreDataGate({children}:{children:ReactNode}){

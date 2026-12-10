@@ -1,12 +1,15 @@
-import {createContext,useContext,useEffect,useRef,useState,type ReactNode} from "react";import {useWorkspace} from "./workspace";import {mediaCountsPath,parseMediaCounts} from "./media-client-contract.mjs";import {applicationView,applicationSessionKey} from "./application-access.mjs";
+import {createContext,useCallback,useContext,useEffect,useRef,useState,type ReactNode} from "react";import {useWorkspace} from "./workspace";import {mediaCountsPath,parseMediaCounts} from "./media-client-contract.mjs";import {applicationView,applicationSessionKey} from "./application-access.mjs";
 type Counts={jobs:Map<string,number>;addresses:Map<string,number>};
-const Ctx=createContext<Counts|null>(null);
-export function usePhotoCount(kind:"jobs"|"addresses",id:string){const c=useContext(Ctx);return c?c[kind].get(id)??0:null;}
+type CountContext={counts:Counts|null;subscribe:()=>()=>void};
+const Ctx=createContext<CountContext|null>(null);
+export function usePhotoCount(kind:"jobs"|"addresses",id:string){const c=useContext(Ctx),subscribe=c?.subscribe;useEffect(()=>subscribe?.(),[subscribe]);return c?.counts?c.counts[kind].get(id)??0:null;}
 export function PhotoCountsProvider({children}:{children:ReactNode}){const {session}=useWorkspace();return applicationView(session,"photos")?<ApplicationCounts key={applicationSessionKey(session)}>{children}</ApplicationCounts>:<>{children}</>;}
-function ApplicationCounts({children}:{children:ReactNode}){const [counts,setCounts]=useState<Counts|null>(null),[revision,setRevision]=useState(0);const last=useRef(0);
- useEffect(()=>{const c=new AbortController();let alive=true;last.current=Date.now();const timeout=setTimeout(()=>c.abort(),45000);
+function ApplicationCounts({children}:{children:ReactNode}){const [counts,setCounts]=useState<Counts|null>(null),[revision,setRevision]=useState(0);const last=useRef(0),[demand,setDemand]=useState(0),active=demand>0;
+ // A single subscription per mounted consumer; no reads on unrelated routes.
+ const subscribe=useCallback(()=>{setDemand(n=>n+1);let subscribed=true;return()=>{if(subscribed){subscribed=false;setDemand(n=>Math.max(0,n-1));}};},[]);
+ useEffect(()=>{if(!active){setCounts(null);return;}const c=new AbortController();let alive=true;last.current=Date.now();const timeout=setTimeout(()=>c.abort(),45000);
  void(async()=>{try{const jobs=new Map<string,number>(),addresses=new Map<string,number>(),seen=new Set<string>();let cursor=null;for(let page=0;page<100;page++){const r=await fetch(mediaCountsPath(cursor),{signal:c.signal,credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer"});if(!r.ok)throw Error("MEDIA_COUNTS_FAILED");const p=parseMediaCounts(await r.json());for(const x of p.rows){const key=x.jobId+":"+x.addressId;if(seen.has(key))throw Error("MEDIA_COUNTS_INVALID");seen.add(key);jobs.set(x.jobId,(jobs.get(x.jobId)??0)+x.count);addresses.set(x.addressId,(addresses.get(x.addressId)??0)+x.count);}if(!p.next){if(alive&&!c.signal.aborted)setCounts({jobs,addresses});return;}cursor=p.next;}throw Error("MEDIA_COUNTS_LIMIT");}catch{if(alive)setCounts(null);}finally{clearTimeout(timeout);}})();
- return()=>{alive=false;c.abort();clearTimeout(timeout);};},[revision]);
- useEffect(()=>{let timer:ReturnType<typeof setTimeout>;const changed=()=>{clearTimeout(timer);timer=setTimeout(()=>setRevision(n=>n+1),500);};const wake=()=>{if(document.visibilityState==="visible"&&Date.now()-last.current>=30000)changed();};window.addEventListener("sa-photos-changed",changed);window.addEventListener("focus",wake);document.addEventListener("visibilitychange",wake);return()=>{clearTimeout(timer);window.removeEventListener("sa-photos-changed",changed);window.removeEventListener("focus",wake);document.removeEventListener("visibilitychange",wake);};},[]);
- return <Ctx.Provider value={counts}>{children}</Ctx.Provider>;
+ return()=>{alive=false;c.abort();clearTimeout(timeout);};},[active,revision]);
+ useEffect(()=>{if(!active)return;let timer:ReturnType<typeof setTimeout>;const changed=()=>{clearTimeout(timer);timer=setTimeout(()=>setRevision(n=>n+1),500);};const wake=()=>{if(document.visibilityState==="visible"&&Date.now()-last.current>=30000)changed();};window.addEventListener("sa-photos-changed",changed);window.addEventListener("focus",wake);document.addEventListener("visibilitychange",wake);return()=>{clearTimeout(timer);window.removeEventListener("sa-photos-changed",changed);window.removeEventListener("focus",wake);document.removeEventListener("visibilitychange",wake);};},[active]);
+ return <Ctx.Provider value={{counts:active?counts:null,subscribe}}>{children}</Ctx.Provider>;
 }

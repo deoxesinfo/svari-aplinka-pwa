@@ -1,10 +1,12 @@
-import { useMemo, useState } from "react";
+import { useEffect,useMemo,useRef,useState } from "react";
+import {applicationSessionKey,applicationView} from "@/lib/application-access.mjs";
+import {LoadingIndicator} from "@/components/app/LoadingIndicator";
 import {useWorkspace} from "@/lib/workspace";
 import {Button} from "@/components/ui/button";
 import { BarChart3, Building2, CalendarDays, ClipboardCheck, ClockAlert, GitCompareArrows, TrendingDown, TrendingUp, Users } from "lucide-react";
 import { AnalyticsSvg } from "@/components/app/AnalyticsSvg";
 import { PageHeader } from "@/components/app/ui-bits";
-import { CoreDataGate,useCoreData } from "@/lib/core-data";
+import { CoreDataGate,useCoreData,readScopedAnalytics } from "@/lib/core-data";
 import { todayISO,toISO } from "@/lib/dates";
 import { activeObject } from "@/lib/analytics";
 import { compareBuckets, periodBuckets, periodSummary, todayMinusDays, validPeriod, type Period, type PeriodSummary } from "@/lib/analytics-periods";
@@ -79,8 +81,16 @@ function PeriodChart({mode,source,today}:{mode:Metric,source:ChartData,today:str
     </>}
  </section>;
 }
-export function AnalyticsCandidate(){return <CoreDataGate><AnalyticsData/></CoreDataGate>;}
-function AnalyticsData(){const {session}=useWorkspace(),{data,refresh}=useCoreData();const source=session.role==="admin"?{addresses:data.addresses,jobs:data.jobs,people:data.people}:data.analytics;return source?<AnalyticsPage source={source}/>:<><PageHeader title="Analitika" subtitle="Veiklos ir rezultatų apžvalga"/><p role="alert" className="card-surface p-4">Nepavyko patvirtinti analitikos duomenų. <Button variant="outline" onClick={refresh}>Bandyti dar kartą</Button></p></>;}
+export function AnalyticsCandidate(){const {session}=useWorkspace();return session.role==="admin"?<CoreDataGate><AnalyticsData/></CoreDataGate>:applicationView(session,"analytics")?<ScopedAnalyticsData key={applicationSessionKey(session)}/>:<p role="alert">Prieiga nesuteikta.</p>;}
+function AnalyticsData(){const {data}=useCoreData();return <AnalyticsPage source={{addresses:data.addresses,jobs:data.jobs,people:data.people}}/>;}
+function ScopedAnalyticsData(){
+ const {session}=useWorkspace(),[source,setSource]=useState<ChartData|null>(null),[error,setError]=useState(false),[revision,setRevision]=useState(0);const last=useRef(0),reading=useRef(false);
+ useEffect(()=>{const c=new AbortController();let alive=true;reading.current=true;setError(false);
+ void readScopedAnalytics(c.signal,session).then(s=>{if(alive&&!c.signal.aborted){last.current=Date.now();setSource(s);}}).catch(()=>{if(alive&&!c.signal.aborted){setSource(null);setError(true);}}).finally(()=>{if(alive)reading.current=false;});
+ return()=>{alive=false;c.abort();reading.current=false;};},[revision]);
+ useEffect(()=>{const wake=()=>{if(document.visibilityState==="visible"&&!reading.current&&Date.now()-last.current>=15000)setRevision(n=>n+1);};window.addEventListener("focus",wake);document.addEventListener("visibilitychange",wake);return()=>{window.removeEventListener("focus",wake);document.removeEventListener("visibilitychange",wake);};},[]);
+ return source?<AnalyticsPage source={source}/>:error?<><PageHeader title="Analitika" subtitle="Veiklos ir rezultatų apžvalga"/><p role="alert" className="card-surface p-4">Nepavyko patvirtinti analitikos duomenų. <Button variant="outline" onClick={()=>setRevision(n=>n+1)}>Bandyti dar kartą</Button></p></>:<LoadingIndicator/>;
+}
 function AnalyticsPage({source:{addresses,jobs,people}}:{source:ChartData}){
  const today=todayISO();
  const [period,setPeriod]=useState<Period>({start:todayMinusDays(today,29),end:today});
