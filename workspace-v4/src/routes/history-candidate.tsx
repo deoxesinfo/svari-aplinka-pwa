@@ -22,8 +22,8 @@ const entityNames:Record<string,string>={
 };
 const pad=(x:number)=>String(x).padStart(2,"0");
 const localDate=(d:Date)=>[d.getFullYear(),pad(d.getMonth()+1),pad(d.getDate())].join("-");
-export function HistoryCandidate(){const {session}=useWorkspace();return session.role==="admin"?<CoreDataGate><AdminHistory/></CoreDataGate>:["view","edit"].includes(session.permissions.history??"none")?<HistoryPage jobs={[]} addresses={[]}/>:<p role="alert">Prieiga nesuteikta.</p>;}
-function AdminHistory(){const {data:{jobs,addresses}}=useCoreData();return <HistoryPage jobs={jobs} addresses={addresses}/>;}
+export function HistoryCandidate(){return <CoreDataGate><HistoryData/></CoreDataGate>;}
+function HistoryData(){const {data:{jobs,addresses}}=useCoreData();return <HistoryPage jobs={jobs} addresses={addresses}/>;}
 function HistoryPage({jobs,addresses}:{jobs:Job[];addresses:Address[]}){
  const today=localDate(new Date());
  const [from,setFrom]=useState(""),[to,setTo]=useState(today);

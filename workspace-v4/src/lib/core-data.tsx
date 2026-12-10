@@ -17,7 +17,7 @@ export type CoreAddress=Revisioned<Address>&{assignedPersonIds?:string[]};
 export type CoreJob=Revisioned<Job>&{assignedPersonId?:string;startTime?:string;scheduleId?:string;scheduleService?:"laiptine"|"teritorija";occurrenceDate?:string;canCompleteOwn?:boolean;availableAddress?:boolean;street?:string;city?:string;assignedEntrances?:ReturnType<typeof import("./job-entrances.mjs").selectedEntranceInfo>;assignedTerritoryAccess?:ReturnType<typeof import("./job-entrances.mjs").territoryAccessInfo>;assignedWaterLocation?:string;assignedToolLocation?:string};
 export type CoreSchedule={id:string;address_id:string;person_id:string;recurrence:"once"|"weekly"|"biweekly"|"monthly";service_types:("laiptine"|"teritorija")[];stair_days:number[];yard_days:number[];stair_entrance_numbers?:number[];single_date:string|null;start_date:string;start_time:string|null;travel_mode:"self"|"public"|"company";company_pass:boolean;pass_valid_until:string|null;notes:string;active:boolean;updated_at:string;created_at:string};
 export type CoreOverview={ok:true;date:string;jobs?:{id:string;date:string;type:string;status:"laukia"|"atlikta";priority?:string;street?:string;city?:string;worker?:string}[];summary:{all:number;done:number;pending:number;overdue:number}};
-type Data={people:CorePerson[];addresses:CoreAddress[];jobs:CoreJob[];recruitmentLinks:RecruitmentLink[];schedules:CoreSchedule[];overview?:CoreOverview};
+type Data={people:CorePerson[];addresses:CoreAddress[];jobs:CoreJob[];recruitmentLinks:RecruitmentLink[];schedules:CoreSchedule[];overview?:CoreOverview;analytics?:{addresses:CoreAddress[];jobs:CoreJob[];people:CorePerson[]};analyticsError?:boolean};
 type Command={action:string;id?:string;expectedUpdatedAt?:string;data?:unknown;[key:string]:unknown};
 type State={data:Data;fastBusy:boolean;jobPending:(id:string)=>boolean;mutateJobOutcome:(job:CoreJob,command:Command)=>Promise<any>;busy:boolean;foregroundBusy:boolean;refresh:()=>void;mutate:(kind:string,command:Command)=>Promise<any>;fillSchedules:(today:string,offset?:number)=>Promise<{processed:number;generated:number;remaining:number;nextOffset:number|null}>};
 type ProviderState=Omit<State,"data">&{data:Data|null;error:string;retry:()=>void;refreshIfStale:()=>void};
@@ -48,6 +48,9 @@ async function readAll(signal:AbortSignal,session:ReturnType<typeof useWorkspace
   const value=await api(session.role==="admin"?"/api/workspace/overview":"/api/workspace/scoped?collection=overview&module=overview",signal);
   if(typeof value.date!=="string"||!value.summary||!["all","done","pending","overdue"].every(k=>Number.isSafeInteger(value.summary[k])&&value.summary[k]>=0)||value.jobs!==undefined&&!Array.isArray(value.jobs))throw Error("OVERVIEW_DATA_INVALID");
   result.overview=value;
+ }
+ if(session.role!=="admin"&&applicationView(session,"analytics")){
+  try{const source:Record<string,unknown>={};for(const kind of ["addresses","jobs","people"])source[kind]=await collectPages(kind,(k,after)=>api("/api/workspace/scoped?"+new URLSearchParams({collection:k,module:"analytics",...(after?{after}:{})}).toString(),signal));result.analytics=source;}catch(e){if(signal.aborted||e instanceof ApiError&&e.status===401)throw e;result.analyticsError=true;}
  }
  return result as Data;
 }
