@@ -59,7 +59,6 @@ export async function readScopedAnalytics(signal:AbortSignal,session:ReturnType<
  for(const kind of ["addresses","jobs","people"])source[kind]=await collectPages(kind,(k,after)=>api("/api/workspace/scoped?"+new URLSearchParams({collection:k,module:"analytics",...(after?{after}:{})}).toString(),signal));
  return source as NonNullable<Data["analytics"]>;
 }
-}
 const writePath:Record<string,string>={people:"people",addresses:"addresses",jobs:"jobs",recruitmentLinks:"recruitment",schedules:"schedules"};
 export function CoreDataGate({children}:{children:ReactNode}){
  const {session}=useWorkspace(),ctx=useContext(Ctx);
