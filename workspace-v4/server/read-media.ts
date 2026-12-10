@@ -123,7 +123,7 @@ export async function countMedia(ctx:any){
  if(ctx.request.method!=="GET")return fail(405,"METHOD_NOT_ALLOWED");const p=new URL(ctx.request.url).searchParams,k=[...p.keys()].sort().join(",");
  if(k!==""&&k!=="afterAddress,afterJob")return fail(400,"MEDIA_QUERY_INVALID");
  const cursor=k?{jobId:p.get("afterJob"),addressId:p.get("afterAddress")}:null;if(cursor&&(!mediaId(cursor.jobId)||!mediaId(cursor.addressId)))return fail(400,"MEDIA_QUERY_INVALID");
- try{const a=await authorized(ctx,true);if(a instanceof Response)return a;const q=mediaCountsQuery(a.scope,CURRENT_ACCESS_SQL,cursor),r=await a.media.db.prepare(q.sql).bind(...q.args).all();
+ try{const a=await authorized(ctx);if(a instanceof Response)return a;const q=mediaCountsQuery(a.scope,CURRENT_ACCESS_SQL,cursor),r=await a.media.db.prepare(q.sql).bind(...q.args).all();
  if(r.success!==true||!Array.isArray(r.results)||r.results.length>201)return fail(503,"MEDIA_READ_UNCONFIRMED");
  const rows=r.results.slice(0,200),last=rows.at(-1);return json(200,{ok:true,rows,next:r.results.length===201?{jobId:last.jobId,addressId:last.addressId}:null});
  }catch{return fail(503,"MEDIA_READ_UNCONFIRMED");}

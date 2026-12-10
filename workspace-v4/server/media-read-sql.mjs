@@ -56,7 +56,7 @@ export function allMediaQuery(ctx,accessSQL,cursor=null){
 
 // Aggregate only committed, active and tenant-key-matching records. Page by job/address to avoid one request per card.
 export function mediaCountsQuery(ctx,accessSQL,cursor=null){
- if(ctx.role!=="admin")throw Error("MEDIA_ACCESS_DENIED");const a=actor(ctx,accessSQL),p=mediaPrefix(ctx.mediaMode);
+ const a=photoActor(ctx,accessSQL),p=mediaPrefix(ctx.mediaMode);
  if(cursor!==null&&(!mediaId(cursor.jobId)||!mediaId(cursor.addressId)))throw Error("MEDIA_QUERY_INVALID");
  return {sql:"SELECT m.job_id AS jobId,m.address_id AS addressId,count(*) AS count FROM ("+a.sql+") a JOIN sa_photo_metadata m ON m.organization_id=a.organizationId"+join+" WHERE m.trashed_at IS NULL AND m.purged_at IS NULL AND m.object_key=?||m.organization_id||'/'||m.id||'/full' AND m.thumbnail_key=?||m.organization_id||'/'||m.id||'/thumb'"+(cursor?" AND (m.job_id>? OR (m.job_id=? AND m.address_id>?))":"")+" GROUP BY m.job_id,m.address_id ORDER BY m.job_id,m.address_id LIMIT 201",args:[...a.args,p,p,...(cursor?[cursor.jobId,cursor.jobId,cursor.addressId]:[])]};
 }
