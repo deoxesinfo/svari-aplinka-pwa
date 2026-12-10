@@ -112,7 +112,7 @@ export function MessagesCandidate({trashOnly=false}:{trashOnly?:boolean}={}){
   if(scheduled){
    try{sendAt=vilniusInstant(schedule);if(Date.parse(sendAt)<=Date.now())throw Error("Pasirinkite būsimą siuntimo datą ir laiką");}catch(e){setError(e instanceof Error?e.message:"Netinkamas laikas");return;}
   }
-  setSending(true);setError("");setSuccess("");
+  const release=holdUpdate();setSending(true);setError("");setSuccess("");
   try{
    const input={title,body,kind,recipients:selected,...(sendAt?{sendAt}:{})};
    const key=JSON.stringify(input);if(pendingSend.current?.key!==key)pendingSend.current={key,id:crypto.randomUUID()};
@@ -123,10 +123,10 @@ export function MessagesCandidate({trashOnly=false}:{trashOnly?:boolean}={}){
    await refresh();
    setSentView("sent");setTab("issiusti");
   }catch(e){setError(e instanceof Error?e.message:"Pranešimo išsiųsti nepavyko")}
-  finally{setSending(false)}
+  finally{release();setSending(false)}
  };
  if(!org)return <div className="p-4">Pranešimai prieinami tik prisijungus prie įmonės paskyros.</div>;
- return <div className="space-y-6">
+ return <div className="space-y-6" data-sa-editing={sending||Boolean(title.trim()||body.trim()||selected.length||scheduled)}>
   {!trashOnly&&<PageHeader title={tab==="trash"&&canSend?"Šiukšliadėžė":"Pranešimai"} subtitle={tab==="trash"&&canSend?"Ištrintos žinutės":canSend?"Asmeninės žinutės, planavimas ir gavėjų būsenos":"Gauti įmonės pranešimai"}/>}
   {canSend&&<>
    {tab==="trash"?<>

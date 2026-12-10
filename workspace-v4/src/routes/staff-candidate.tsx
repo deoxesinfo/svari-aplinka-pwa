@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from "react";
-import {Link,useRouterState} from "@tanstack/react-router";
+import {Link,useRouterState,useNavigate} from "@tanstack/react-router";
 import {useWorkspace} from "@/lib/workspace";
 import {staffReadPlan,staffReadQuery} from "@/lib/staff-scope.mjs";
 import {collectPages} from "@/lib/core-client-contract.mjs";
@@ -46,7 +46,7 @@ export function StaffRoute(){
  return <StaffReader key={session.user.id+":"+session.organization.id+":"+path} plan={plan}/>;
 }
 function StaffReader({plan}:{plan:any}){
- const {session}=useWorkspace();
+ const {session}=useWorkspace(),navigate=useNavigate();
  const [state,setState]=useState<any>(null),[error,setError]=useState(""),[retry,setRetry]=useState(0);const pending=usePendingPhotos();
  const [search,setSearch]=useState(""),[status,setStatus]=useState("all");
  const [day,setDay]=useState(()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Vilnius"}).format(new Date())),[mode,setMode]=useState<"diena"|"savaite"|"menuo">("savaite");
@@ -110,7 +110,7 @@ function StaffReader({plan}:{plan:any}){
  {calendar&&day===today&&item.todayOutcome==="overdue"&&<span className="inline-block rounded-full bg-[#ffead4] px-2 py-1 text-xs font-semibold text-[#9a4108]">Vėluojantis</span>}
  {plan.kind==="jobs"&&item.street&&item.city&&<div className="flex items-center justify-center gap-2 border-t border-border/70 px-3 py-2.5"><MapPinLink street={item.street} city={item.city} latitude={item.latitude} longitude={item.longitude} confirmed={item.gpsLocationConfirmed===true}/><MapsLink street={item.street} city={item.city} latitude={item.latitude} longitude={item.longitude} confirmed={item.gpsLocationConfirmed===true} iconOnly/></div>}
  {calendar&&day===today&&session.role==="manager"&&item.canManageOutcome===true&&<ManagerCalendarOutcome key={item.id+":"+item.updatedAt} item={item} refresh={()=>setRetry(x=>x+1)}/>}
- {calendar&&day===today&&session.role==="worker"&&session.permissions.jobs==="edit"&&session.permissions.photos==="edit"&&["pending","overdue"].includes(outcome)&&<Link className="text-primary text-sm underline" to="/darbai/$jobId" params={{jobId:item.id}}>Atlikta – atidaryti darbo patikrą</Link>}
+ {calendar&&day===today&&session.role==="worker"&&item.canCompleteOwn===true&&session.permissions.jobs==="edit"&&session.permissions.photos==="edit"&&["pending","overdue"].includes(outcome)&&<CalendarOutcomeButtons overdueCard={outcome==="overdue"} disabled={pending>0} complete={()=>{if(!pendingPhotos())void navigate({to:"/darbai/$jobId",params:{jobId:item.id}});}} completeTitle="Atidaryti darbo atlikimo patikrą"/>}
  {plan.kind==="people"&&item.phone&&<a href={"tel:"+item.phone.replace(/[^+\d]/g,"")} className="inline-flex items-center gap-1 text-sm font-semibold text-primary underline"><Phone className="size-4"/>{item.phone}</a>}
  {session.permissions[plan.module]==="edit"&&["jobs","calendar","addresses","people"].includes(plan.module)&&(plan.kind!=="jobs"||item.status==="laukia")&&<ScopedEditor key={item.id+":"+item.updatedAt} item={item} module={plan.module} refresh={()=>setRetry(x=>x+1)}/>}
  {plan.module==="photos"&&item.addressId&&<><Button size="sm" variant="outline" onClick={()=>setPhotoJob(old=>old===item.id?null:item.id)}>{photoJob===item.id?"Uždaryti nuotraukas":"Peržiūrėti nuotraukas"}</Button>{photoJob===item.id&&<JobPhotoGallery jobId={item.id} addressId={item.addressId}/>}</>}
@@ -118,7 +118,7 @@ function StaffReader({plan}:{plan:any}){
  {plan.kind==="jobs"&&plan.id&&plan.module==="jobs"&&session.role==="manager"&&<ManagerReview key={item.id+":"+item.updatedAt} item={item} refresh={()=>{if(!pendingPhotos())setRetry(x=>x+1);}}/>}
  {plan.module==="inspections"&&<p className="text-sm">{item.inspection==="patikrinta"?"Patikrinta":item.inspection==="taisyti"?"Reikia taisyti":"Neįvertinta"}</p>}
  {plan.kind==="jobs"&&plan.id&&item.addressId&&["view","edit"].includes(session.permissions.photos)&&<JobPhotoGallery jobId={item.id} addressId={item.addressId}/>}
- {plan.kind==="jobs"&&plan.id&&plan.module==="jobs"&&session.role==="worker"&&session.permissions.jobs==="edit"&&session.permissions.photos==="edit"&&<WorkerCompletion key={item.id+":"+item.updatedAt} item={item} refresh={()=>{if(!pendingPhotos())setRetry(x=>x+1);}}/>}
+ {plan.kind==="jobs"&&plan.id&&plan.module==="jobs"&&session.role==="worker"&&item.canCompleteOwn===true&&session.permissions.jobs==="edit"&&session.permissions.photos==="edit"&&<WorkerCompletion key={item.id+":"+item.updatedAt} item={item} refresh={()=>{if(!pendingPhotos())setRetry(x=>x+1);}}/>}
  {plan.kind==="jobs"&&sessionAllowsAddress(plan,item)&&<Link className="text-primary text-sm underline" to="/adresai/$addressId" params={{addressId:item.addressId}} onClick={e=>{if(pendingPhotos())e.preventDefault();}}>Objekto informacija</Link>}
  </section>;
  return <><PageHeader title={title} subtitle={calendar?"Dienos, savaitės ir mėnesio valymo grafikas":undefined}/><p className="mb-4 text-sm text-muted-foreground">Rodomi įmonės įrašai pagal suteiktas modulio teises.</p>{error&&<div role="alert" className="mb-3 rounded-lg border p-3 text-sm text-destructive">{error} <Button variant="outline" size="sm" disabled={pending>0} onClick={()=>setRetry(x=>x+1)}>Bandyti dar kartą</Button></div>}

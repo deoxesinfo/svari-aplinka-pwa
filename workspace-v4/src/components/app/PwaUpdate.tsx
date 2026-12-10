@@ -27,7 +27,7 @@ export function PwaUpdate(){
   const saved=(event:Event)=>{if(event.target instanceof HTMLElement)drafts.clear(event.target);};
   const safety=()=>{dirty.current=drafts.dirty();return {current,remote:state.remote,visible:document.visibilityState==="visible",held:updateHeld(),dirty:dirty.current,dialog:Boolean(document.querySelector('[role="dialog"],[role="alertdialog"],[aria-modal="true"],[data-sa-editing="true"]')),busy:Boolean(document.querySelector('[aria-busy="true"]'))};};
   const performReload=()=>{if(!reloadStarted){reloadStarted=true;location.reload();}};
-  const auto=()=>{if(!reloadStarted&&Date.now()-lastInteraction>=1500&&mayAutoReload(safety()))performReload();};
+  const auto=()=>{if(!reloadStarted&&state.phase!=="error"&&state.checkedAt!==null&&Date.now()-state.checkedAt<120000&&Date.now()-lastInteraction>=1500&&mayAutoReload(safety()))performReload();};
   const reload=(confirmed=false)=>{const decision=reloadDecision({...safety(),confirmed});if(decision==="reload"){performReload();return;}if(decision==="wait"||decision==="confirm")publish({phase:decision});};
   // Keep the existing clean/idle automatic guard. Explicit reload still checks holds,
   // active dialogs and busy state, and requires a separate dirty-form confirmation.

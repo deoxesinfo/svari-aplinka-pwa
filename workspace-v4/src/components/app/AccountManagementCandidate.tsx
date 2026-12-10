@@ -194,7 +194,9 @@ export function AccountManagementCandidate(){
    return()=>{window.removeEventListener("focus",wake);document.removeEventListener("visibilitychange",wake);};
   },[loading,busy,expanded,link,deleteTarget,personId,email,newName,initialRights,reload]);
   const stateLabel={pending:"Laukia aktyvavimo",active:"Aktyvi",suspended:"Sustabdyta",deleted:"Pašalinta"};
-  return <div className="space-y-5">
+  const sameRights=(a:Record<string,unknown>,b:Record<string,unknown>)=>[...new Set([...Object.keys(a),...Object.keys(b)])].every(k=>(a[k]??"none")===(b[k]??"none"));
+  const unsavedRights=accounts.some(a=>!sameRights(drafts[a.userId]??a.permissions,a.permissions)||!sameRights(routeDrafts[a.userId]??a.routePermissions??{},a.routePermissions??{}));
+  return <div className="space-y-5" data-sa-editing={busy||unsavedRights||Boolean(email&&!selectedAccount||newName||personId&&!selectedAccount)}>
     {location.hostname==="feat-sa-v4-photo-ui.svari-aplinka-pwa.pages.dev"&&<section className="card-surface space-y-2 p-4"><h2 className="font-semibold">Preview · slaptažodžio KDF runtime patikra</h2><p className="text-xs text-muted-foreground">Tik fiksuotas sintetinis žinomo atsakymo testas; tikrų paskyrų duomenų nekeičia.</p><div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy} onClick={()=>void runProbe("legacy")}>PBKDF2 600k</Button><Button variant="outline" disabled={busy} onClick={()=>void runProbe("candidate")}>scrypt</Button></div>{probe&&<p role="status" className="text-sm break-all">{probe}</p>}</section>}
 
     <section className="card-surface space-y-4 p-5">

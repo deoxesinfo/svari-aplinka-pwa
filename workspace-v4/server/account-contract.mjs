@@ -1,6 +1,6 @@
 // V4.1 account administration contract. No credentials, tokens or email delivery.
 import {normalizeRoutePermissions} from "../src/lib/route-permissions.mjs";
-import {personnelRoleForPreset,technicalStaffRole,isDirectorPosition} from "../src/lib/account-role-presets.mjs";
+import {personnelRoleForPreset,technicalStaffRole,isDirectorPosition,presetForPerson} from "../src/lib/account-role-presets.mjs";
 export const MODULES=Object.freeze(["overview","calendar","jobs","addresses","people","messages","analytics","photos","storage","inspections","changes","history","settings"]);
 function obj(x){return x!==null&&typeof x==="object"&&!Array.isArray(x);}
 function uuid(x){return typeof x==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(x);}
@@ -31,7 +31,7 @@ export function prepareAccount(command,actor,target,person,ids,now){
   strictKeys(command,[...(initialPermissions?["action","personId","email","permissions"]:["action","personId","email"]),...(route?["routePermissions"]:[]),...(explicitRole?["staffRole"]:[])]);
   if(!uuid(command.personId)||!uuid(ids.user)||ids.user===actor.id||!person||person.id!==command.personId||!["darbuotojas","vadybininkas"].includes(person.role)||!["aktyvus","atostogos"].includes(person.status)||typeof person.updatedAt!=="string"||typeof person.name!=="string"||!person.name.trim())throw Error("ACCOUNT_PERSON_INVALID");
   if(explicitRole&&(personnelRoleForPreset(command.staffRole)!==person.role||command.staffRole==="director"&&!isDirectorPosition(person.positionTitle)||command.staffRole==="manager"&&isDirectorPosition(person.positionTitle)))throw Error("ACCOUNT_ROLE_MISMATCH");
-  if(isDirectorPosition(person.positionTitle)&&person.role!=="vadybininkas")throw Error("ACCOUNT_ROLE_MISMATCH");
+  if(personnelRoleForPreset(presetForPerson(person))!==person.role)throw Error("ACCOUNT_ROLE_MISMATCH");
   return {action:"prepare",org:actor.org,actor:actor.id,user:ids.user,event:ids.event,now,personId:person.id,personRevision:person.updatedAt,personRole:person.role,personStatus:person.status,email:normalizeEmail(command.email),name:person.name,role:person.role==="darbuotojas"?"worker":"manager",permissions:permissions(initialPermissions?command.permissions:{}),initialPermissions,...(route?{routePermissions:normalizeRoutePermissions(command.routePermissions)}:{})};
  }
  if(command.action==="role_change"){
@@ -39,7 +39,7 @@ export function prepareAccount(command,actor,target,person,ids,now){
   const personRole=personnelRoleForPreset(command.staffRole),role=technicalStaffRole(command.staffRole);
   if(!personRole||!uuid(command.userId)||command.userId===actor.id||!target||target.userId!==command.userId||!["worker","manager"].includes(target.role)||target.revision!==command.revision||target.state==="deleted"||!person||person.id!==target.personId||person.updatedAt!==command.personRevision||!["aktyvus","atostogos"].includes(person.status)||!["darbuotojas","vadybininkas"].includes(person.role))throw Error("ACCOUNT_CONFLICT");
   const position=personRole==="vadybininkas"?"vadybininkas":person.role==="darbuotojas"&&person.position!=="vadybininkas"?person.position??"kita":"kita";
-  const positionTitle=command.staffRole==="director"?"Direktorė":command.staffRole==="manager"?"Vadybininkas":person.role==="darbuotojas"&&!isDirectorPosition(person.positionTitle)?person.positionTitle??"":"";
+  const positionTitle=command.staffRole==="director"?(isDirectorPosition(person.positionTitle)?person.positionTitle.trim():"Direktorė"):command.staffRole==="manager"?"Vadybininkas":person.role==="darbuotojas"&&!isDirectorPosition(person.positionTitle)?person.positionTitle??"":"";
   return {action:"role_change",org:actor.org,actor:actor.id,user:target.userId,event:ids.event,now,expectedRevision:target.revision,expectedState:target.state,role:target.role,nextRole:role,personId:person.id,personRevision:person.updatedAt,previousPersonRole:person.role,personRole,position,positionTitle,previousPermissions:permissions(Object.fromEntries(Object.entries(target.permissions??{}).filter(([key])=>key!=="account")))};
  }
  if(!["permissions","suspend","restore","delete"].includes(command.action))throw Error("ACCOUNT_COMMAND_INVALID");
