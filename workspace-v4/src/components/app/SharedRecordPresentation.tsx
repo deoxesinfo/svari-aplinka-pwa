@@ -30,7 +30,7 @@ export function JobStatusPill({status,overdue=false}:{status:string;overdue?:boo
 export function JobDateLine({date,startTime}:{date?:string;startTime?:string}){return date?<span className="inline-flex items-center gap-1"><Clock3 className="size-3.5"/>{date}{startTime?" · "+startTime:""}</span>:null;}
 
 // Original job-card heading, rendered by every authorized data adapter.
-export function JobCardHeading({job,street,city,done,overdue,overdueCard,calendarOutcome,showDate,today,priorityObject,managerName,photoCount=null,commentCount,pending=false}:{job:any;street?:string;city?:string;done:boolean;overdue:boolean;overdueCard:boolean;calendarOutcome?:string;showDate?:boolean;today:string;priorityObject?:boolean;managerName?:string;photoCount?:number|null;commentCount?:number;pending?:boolean}){return <>
+export function JobCardHeading({job,street,city,done,overdue,overdueCard,calendarOutcome,showDate,today,priorityObject,managerName,photoCount=null,commentCount,pending=false,serviceBadge}:{job:any;serviceBadge:ReactNode;street?:string;city?:string;done:boolean;overdue:boolean;overdueCard:boolean;calendarOutcome?:string;showDate?:boolean;today:string;priorityObject?:boolean;managerName?:string;photoCount?:number|null;commentCount?:number;pending?:boolean}){return <>
           <span aria-hidden="true" className={cn("mt-0.5 grid size-8 shrink-0 place-items-center rounded-full border-2",
             done?"border-primary bg-primary text-primary-foreground":"border-input text-transparent")}>
             <Check className="size-4"/>
@@ -40,7 +40,7 @@ export function JobCardHeading({job,street,city,done,overdue,overdueCard,calenda
               <JobIdentity street={street} city={city} done={done}/>
             </div>
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-              <ServiceTypePill type={job.type}/>
+              {serviceBadge}
               {overdue&&!calendarOutcome&&<Pill tone="warning"><AlertTriangle className="size-3"/>{overdueLabel(job.date,today)} · {fmtShort(job.date)}</Pill>}
               {overdueCard?<span className="inline-flex items-center gap-1 rounded-full bg-[#ffead4] px-2 py-1 text-xs font-semibold text-[#9a4108]"><Clock3 className="size-3"/>Vėluojantis (nuo {fmtShort(job.date)})</span>:showDate&&(!overdue||calendarOutcome)&&<Pill>{fmtShort(job.date)}</Pill>}
               {priorityObject&&<Pill tone="warning"><Star className="size-3"/>Prioritetinis objektas</Pill>}
