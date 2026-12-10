@@ -9,7 +9,7 @@ export const NAV_GROUPS=Object.freeze({
  archive:Object.freeze(["/archyvas","/siuksliadeze"]),
  personal:Object.freeze(["/paskyra"])
 });
-export const ADMIN_ONLY_NAV=Object.freeze(["/tabelis","/skelbimai","/paskyru-valdymas","/nustatymai/gpt","/archyvas","/saugykla","/siuksliadeze"]);
+export const ADMIN_ONLY_NAV=Object.freeze(["/tabelis","/skelbimai","/paskyru-valdymas","/nustatymai/gpt","/archyvas","/siuksliadeze"]);
 export const isAdminNav=path=>ADMIN_ONLY_NAV.includes(path);
 
 // Presentation tree mirrors the expanded sidebar. Group nodes are not permission grants.

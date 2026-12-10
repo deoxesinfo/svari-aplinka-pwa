@@ -1,4 +1,8 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState,useEffect } from "react";
+import {useWorkspace} from "@/lib/workspace";
+import {collectPages} from "@/lib/core-client-contract.mjs";
+import {LoadingIndicator} from "@/components/app/LoadingIndicator";
+import {Button} from "@/components/ui/button";
 import { BarChart3, Building2, CalendarDays, ClipboardCheck, ClockAlert, GitCompareArrows, TrendingDown, TrendingUp, Users } from "lucide-react";
 import { AnalyticsSvg } from "@/components/app/AnalyticsSvg";
 import { PageHeader } from "@/components/app/ui-bits";
@@ -77,9 +81,16 @@ function PeriodChart({mode,source,today}:{mode:Metric,source:ChartData,today:str
     </>}
  </section>;
 }
-export function AnalyticsCandidate(){return <CoreDataGate><AnalyticsPage/></CoreDataGate>;}
-function AnalyticsPage(){
- const {data:{addresses,jobs,people}}=useCoreData();
+export function AnalyticsCandidate(){const {session}=useWorkspace();return session.role==="admin"?<CoreDataGate><AdminAnalytics/></CoreDataGate>:["view","edit"].includes(session.permissions.analytics??"none")?<ScopedAnalytics key={session.user.id+":"+session.organization.id}/>:<p role="alert">Prieiga nesuteikta.</p>;}
+function AdminAnalytics(){const {data:{addresses,jobs,people}}=useCoreData();return <AnalyticsPage source={{addresses,jobs,people}}/>;}
+function ScopedAnalytics(){
+ const [source,setSource]=useState<ChartData|null>(null),[error,setError]=useState(""),[retry,setRetry]=useState(0);
+ useEffect(()=>{const c=new AbortController();let alive=true;const timer=setTimeout(()=>c.abort(),30000);setError("");setSource(null);
+ const read=(kind:string)=>collectPages(kind,async(_k,after)=>{const query=new URLSearchParams({collection:kind,module:"analytics",...(after?{after}:{})});const r=await fetch("/api/workspace/scoped?"+query,{signal:c.signal,credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer"});if(r.status===401){location.replace("/");throw Error("LOGIN_REQUIRED");}if(!r.ok)throw Error("ANALYTICS_SCOPE");return r.json();});
+ void Promise.all([read("addresses"),read("jobs"),read("people")]).then(([addresses,jobs,people])=>{if(alive&&!c.signal.aborted)setSource({addresses,jobs,people});}).catch(()=>{if(alive)setError("Nepavyko patvirtinti analitikos duomenų.");}).finally(()=>clearTimeout(timer));return()=>{alive=false;clearTimeout(timer);c.abort();};},[retry]);
+ return source?<AnalyticsPage source={source}/>:<><PageHeader title="Analitika" subtitle="Veiklos ir rezultatų apžvalga"/>{error?<p role="alert" className="card-surface p-4">{error} <Button variant="outline" onClick={()=>setRetry(x=>x+1)}>Bandyti dar kartą</Button></p>:<LoadingIndicator/>}</>;
+}
+function AnalyticsPage({source:{addresses,jobs,people}}:{source:ChartData}){
  const today=todayISO();
  const [period,setPeriod]=useState<Period>({start:todayMinusDays(today,29),end:today});
  const [kind,setKind]=useState<"visos"|"laiptine"|"teritorija"|"patikrinimas">("visos");

@@ -12,7 +12,7 @@ import {validPhotoArea} from "./media-r2.mjs";
 import {databaseSize,scopedR2Usage} from "./storage-usage.mjs";
 const fail=(status:number,code:string)=>json(status,{ok:false,code});
 const hashBytes=async(b:Uint8Array)=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",b))).map(n=>n.toString(16).padStart(2,"0")).join("");
-async function authorized(ctx:any,adminOnly=false){
+async function authorized(ctx:any,adminOnly=false,permission:"photos"|"storage"="photos"){
  const media=resolveMediaContext(ctx.request,ctx.env);
  if(!media)return fail(403,"MEDIA_DISABLED");
  const token=cookieValue(ctx.request);if(!token)return fail(401,"LOGIN_REQUIRED");
@@ -20,7 +20,7 @@ async function authorized(ctx:any,adminOnly=false){
  if(access.status!==200)return access;
  const p=await access.json();
  if(p.ok!==true||!mediaId(p.user?.id)||!mediaId(p.organization?.id)||!["admin","worker","manager"].includes(p.role)||
-    p.role!=="admin"&&(adminOnly||!media.staffEnabled||!["view","edit"].includes(p.permissions?.photos)))return fail(403,"MEDIA_ACCESS_DENIED");
+    p.role!=="admin"&&(adminOnly||!media.staffEnabled||!["view","edit"].includes(p.permissions?.[permission])))return fail(403,"MEDIA_ACCESS_DENIED");
  if(!await mediaSchemaReady(media.db))return fail(503,"MEDIA_SCHEMA_NOT_READY");
  return {media,scope:{mediaMode:media.mode,org:p.organization.id,userId:p.user.id,role:p.role,sessionHash:await sha256(token)}};
 }
@@ -51,7 +51,7 @@ export async function manageMediaStorage(ctx:any){
  if(!["GET","POST"].includes(request.method))return fail(405,"METHOD_NOT_ALLOWED");
  if(new URL(request.url).search||request.method==="POST"&&!sameOriginPost(request))return fail(403,"ORIGIN_DENIED");
  try{
-  const a=await authorized(ctx,true);if(a instanceof Response)return a;
+  const a=await authorized(ctx,request.method==="POST","storage");if(a instanceof Response)return a;
   const {media,scope}=a;
   if(request.method==="GET"){
    const q=mediaSummaryQuery(scope,CURRENT_ACCESS_SQL),result=await media.db.prepare(q.sql).bind(...q.args).all();
@@ -59,8 +59,8 @@ export async function manageMediaStorage(ctx:any){
    const row=result.results[0],prefix=(media.mode==="production"?"sa-v3-prod/":"sa-v3-test/")+scope.org+"/";
    const r2=await scopedR2Usage(media.bucket,prefix);
    // Historical deletions were not retained; only verified V4.4 audit events are counted.
-   let purgeStats=null;try{const p=await media.db.prepare("SELECT count(*) AS records,coalesce(sum(json_extract(l.details_json,'$.recordedFullBytes')+json_extract(l.details_json,'$.recordedThumbBytes')),0) AS bytes FROM ("+CURRENT_ACCESS_SQL+") a JOIN sa_activity_log l ON l.organization_id=a.organizationId WHERE a.role='admin' AND l.action='photo.purge' AND l.subject_type='photo' AND json_extract(l.details_json,'$.verifiedAbsent')=1").bind(scope.sessionHash).first();if(Number.isSafeInteger(p?.records)&&p.records>=0&&Number.isSafeInteger(p?.bytes)&&p.bytes>=0)purgeStats={records:p.records,recordedBytes:p.bytes};}catch{/* Unknown, not zero. */}
-   return json(200,{ok:true,summary:row,recordedBytesOnly:true,physicalDeletionEnabled:await irreversiblePurgeEnabled(media.db,ctx.env,media.bucket),usage:{d1Bytes:databaseSize(result.meta),r2OrganizationBytes:r2?.bytes??null,r2OrganizationObjects:r2?.objects??null,purgeStats,measuredAt:new Date().toISOString()}});
+   let purgeStats=null;try{if(scope.role==="admin"){const p=await media.db.prepare("SELECT count(*) AS records,coalesce(sum(json_extract(l.details_json,'$.recordedFullBytes')+json_extract(l.details_json,'$.recordedThumbBytes')),0) AS bytes FROM ("+CURRENT_ACCESS_SQL+") a JOIN sa_activity_log l ON l.organization_id=a.organizationId WHERE a.role='admin' AND l.action='photo.purge' AND l.subject_type='photo' AND json_extract(l.details_json,'$.verifiedAbsent')=1").bind(scope.sessionHash).first();if(Number.isSafeInteger(p?.records)&&p.records>=0&&Number.isSafeInteger(p?.bytes)&&p.bytes>=0)purgeStats={records:p.records,recordedBytes:p.bytes};}}catch{/* Unknown, not zero. */}
+   return json(200,{ok:true,summary:row,recordedBytesOnly:true,physicalDeletionEnabled:scope.role==="admin"&&await irreversiblePurgeEnabled(media.db,ctx.env,media.bucket),usage:{d1Bytes:databaseSize(result.meta),r2OrganizationBytes:r2?.bytes??null,r2OrganizationObjects:r2?.objects??null,purgeStats,measuredAt:new Date().toISOString()}});
   }
   let command;try{command=await readTrashCommand(request);}catch{return fail(400,"MEDIA_COMMAND_INVALID");}
   if(command.action==="purge"){

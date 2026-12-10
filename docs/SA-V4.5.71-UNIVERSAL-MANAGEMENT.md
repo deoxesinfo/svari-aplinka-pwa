@@ -16,3 +16,5 @@ Shared AddressCard, PersonnelCard, JobListControls and InspectionSummary reused 
 Shared employee schedule selector, centralized navigation authorization, and safer update draft boundaries. No confidential schedule printing for accounts without admin data access. Core view/edit parity is still bounded by current scoped APIs; reserved admin modules and temporary-person creation are not widened by a styling change.
 
 Settings, change log and history now share the original components with explicit assigned module access. Staff history is restricted to permitted job/address/person events, no actor IDs or account/security audit data. Admin export, GPT control, trash and privileged settings remain protected. No permission grants have been changed.
+
+Analytics and storage now reuse existing admin presentation components through explicit read-only scoped access; analytics projects only fields needed by existing reports, storage aggregate permission is rechecked in SQL and does not grant trash/purge. Defaults and existing grants are unchanged. Test source added for module denial and data minimization.
