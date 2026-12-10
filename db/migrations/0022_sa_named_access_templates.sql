@@ -25,4 +25,4 @@ CREATE TABLE sa_user_route_permissions (
  PRIMARY KEY(organization_id,user_id,route_key),
  FOREIGN KEY(organization_id,user_id) REFERENCES sa_memberships(organization_id,user_id)
 );
-INSERT INTO sa_schema_versions(version) VALUES('0022');
+-- Existing health/bootstrap schema markers deliberately unchanged (same pattern as migration 0020).
