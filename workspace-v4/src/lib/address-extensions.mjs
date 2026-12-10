@@ -1,5 +1,12 @@
 // Optional address JSON extension; legacy shared count/code stays unchanged until explicitly edited.
 export const MAX_ENTRANCE_ROWS=100;
+// New form defaults only; never infer or overwrite an existing address.
+export function initialAddressEntranceRows(address){return address?structuredClone(address.entranceDetails??[]):Array.from({length:4},(_,i)=>({number:i+1,code:""}));}
+export function entranceDraftForSave(type,rows,address,edited){
+ if(type==="teritorija")return {entranceDetails:address?.entranceDetails,entrances:address?.entrances??0};
+ const details=edited||!address||address.entranceDetails!==undefined?normalizeEntranceDetails(rows):undefined;
+ return {entranceDetails:details,entrances:details?.length??address?.entrances??0};
+}
 export function normalizeEntranceDetails(value){
  if(!Array.isArray(value)||value.length>MAX_ENTRANCE_ROWS)throw Error("ADDRESS_ENTRANCES_INVALID");
  const seen=new Set();
