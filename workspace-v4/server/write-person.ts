@@ -9,6 +9,10 @@ import {lifecycleGuard,personLifecycleStatements} from "./person-lifecycle-sql.m
 import {driverDocumentKey,purgeDriverDocument} from "./driver-document.mjs";
 import {avatarKey,avatarContext,writeAvatarObject} from "./person-avatar.mjs";
 import {corePreviewAllowed,coreProductionAllowed} from "./core-preview-guard.ts";
+import {staffPreviewEnabled} from "./staff-preview-guard.ts";
+import {applicationPersonnelAction} from "../src/lib/application-access.mjs";
+import {applicationPersonActorSQL} from "./application-write-contract.mjs";
+import {applicationProjection} from "./application-projection.mjs";
 // Staged only. No Pages route. Linked profiles are gated until assignment/account lifecycle is ready.
 const authGuard="EXISTS(SELECT 1 FROM ("+CURRENT_ACCESS_SQL+") actor WHERE actor.userId=? AND actor.organizationId=? AND actor.role='admin')";
 const duplicateGuard="NOT EXISTS(SELECT 1 FROM sa_people peer WHERE peer.organization_id=? AND peer.deleted_at IS NULL AND peer.id<>? AND (json_extract(peer.data_json,'$.normalizedName')=? OR lower(trim(json_extract(peer.data_json,'$.name')))=lower(?) OR (?<>'' AND json_extract(peer.data_json,'$.employeeCode')=?)))";
@@ -69,12 +73,15 @@ export async function writePerson(ctx){
  const access=await dispatch({...ctx,request:new Request(request.url,{method:"GET",headers:{cookie:request.headers.get("cookie")||""}})},"access");
  if(access.status!==200)return access;
  const principal=await access.json();
- if(principal.ok!==true||principal.role!=="admin"||principal.permissions?.people!=="edit"||typeof principal.organization?.id!=="string"||typeof principal.user?.id!=="string")return json(403,{ok:false,code:"PERSON_ACCESS_DENIED"});
+ if(principal.ok!==true||!applicationPersonnelAction(principal,"update")||principal.role!=="admin"&&!staffPreviewEnabled(ctx)||typeof principal.organization?.id!=="string"||typeof principal.user?.id!=="string")return json(403,{ok:false,code:"PERSON_ACCESS_DENIED"});
+ const privateAdmin=principal.role==="admin",operationalGuard=privateAdmin?authGuard:applicationPersonActorSQL(CURRENT_ACCESS_SQL),operationalSQL=s=>privateAdmin?s:s.replace(authGuard,operationalGuard);
  if(request.method==="GET"){
+  if(!privateAdmin)return json(403,{ok:false,code:"PERSON_ACCESS_DENIED"});
   try{const q=await env.SA_DB.prepare("SELECT id,json_extract(data_json,'$.name') AS title,updated_at AS updatedAt,deleted_at AS trashedAt,json_extract(data_json,'$._purgePending') AS purgePending FROM sa_people WHERE organization_id=? AND deleted_at IS NOT NULL AND json_type(data_json,'$._trashAt')='text' AND "+authGuard+" ORDER BY deleted_at DESC,id LIMIT 1001").bind(principal.organization.id,await sha256(token),principal.user.id,principal.organization.id).all();if(q.success!==true||!Array.isArray(q.results)||q.results.length>1000)throw Error("PERSON_READ_UNCONFIRMED");return json(200,{ok:true,organizationId:principal.organization.id,items:q.results});}catch{return json(503,{ok:false,code:"PERSON_READ_UNCONFIRMED"});}
  }
  let command;
  try{command=await readCommand(request);}catch{return json(400,{ok:false,code:"PERSON_COMMAND_INVALID"});}
+ if(!applicationPersonnelAction(principal,command?.action))return json(403,{ok:false,code:"PERSON_ACCESS_DENIED"});
  const org=principal.organization.id,actor=principal.user.id,db=env.SA_DB;
  try{
   if(command?.action==="createBatch"){
@@ -85,14 +92,14 @@ export async function writePerson(ctx){
    const packed=JSON.stringify(plans.map(p=>({...p,auditId:crypto.randomUUID()}))),auth=[await sha256(token),actor,org];
    // One D1 transaction. All candidates must be absent in this tenant, including recoverable trash.
    // No caller-supplied org, SQL, account, password or user IDs.
-   const audit=db.prepare("INSERT INTO sa_activity_log(id,organization_id,actor_id,action,subject_type,subject_id,details_json) SELECT json_extract(j.value,'$.auditId'),?,?,'person.create','person',json_extract(j.value,'$.id'),'{}' FROM json_each(?) j WHERE "+authGuard+" AND NOT EXISTS(SELECT 1 FROM sa_people p JOIN json_each(?) c ON (p.id=json_extract(c.value,'$.id') OR p.organization_id=? AND (json_extract(p.data_json,'$.normalizedName')=json_extract(c.value,'$.data.normalizedName') OR lower(trim(json_extract(p.data_json,'$.name')))=lower(trim(json_extract(c.value,'$.data.name'))) OR (json_extract(c.value,'$.data.employeeCode')<>'' AND json_extract(p.data_json,'$.employeeCode')=json_extract(c.value,'$.data.employeeCode')))))").bind(org,actor,packed,...auth,packed,org);
+   const audit=db.prepare("INSERT INTO sa_activity_log(id,organization_id,actor_id,action,subject_type,subject_id,details_json) SELECT json_extract(j.value,'$.auditId'),?,?,'person.create','person',json_extract(j.value,'$.id'),'{}' FROM json_each(?) j WHERE "+operationalGuard+" AND NOT EXISTS(SELECT 1 FROM sa_people p JOIN json_each(?) c ON (p.id=json_extract(c.value,'$.id') OR p.organization_id=? AND (json_extract(p.data_json,'$.normalizedName')=json_extract(c.value,'$.data.normalizedName') OR lower(trim(json_extract(p.data_json,'$.name')))=lower(trim(json_extract(c.value,'$.data.name'))) OR (json_extract(c.value,'$.data.employeeCode')<>'' AND json_extract(p.data_json,'$.employeeCode')=json_extract(c.value,'$.data.employeeCode')))))").bind(org,actor,packed,...auth,packed,org);
    const write=db.prepare("INSERT INTO sa_people(id,organization_id,data_json,status,updated_at) SELECT json_extract(j.value,'$.id'),?,json_extract(j.value,'$.data'),json_extract(j.value,'$.status'),json_extract(j.value,'$.updatedAt') FROM json_each(?) j WHERE EXISTS(SELECT 1 FROM sa_activity_log a WHERE a.id=json_extract(j.value,'$.auditId') AND a.organization_id=? AND a.actor_id=? AND a.subject_type='person' AND a.subject_id=json_extract(j.value,'$.id') AND a.action='person.create')").bind(org,packed,org,actor);
    const read=db.prepare("SELECT p.id,p.data_json,p.status,p.updated_at,p.deleted_at FROM sa_people p JOIN json_each(?) j ON p.id=json_extract(j.value,'$.id') AND p.updated_at=json_extract(j.value,'$.updatedAt') WHERE p.organization_id=? AND p.deleted_at IS NULL").bind(packed,org);
    const out=await db.batch([audit,write,read]);if(!Array.isArray(out)||out.length!==3||out.some(r=>r.success!==true))throw Error("PERSON_WRITE_UNCONFIRMED");
    if(out[0].meta?.changes===0&&out[1].meta?.changes===0)return json(409,{ok:false,code:"PERSON_DUPLICATE_OR_CONFLICT"});
    if(out[0].meta?.changes!==plans.length||out[1].meta?.changes!==plans.length||out[2].results?.length!==plans.length)throw Error("PERSON_WRITE_UNCONFIRMED");
    const saved=new Map(out[2].results.map(row=>[row.id,row]));if(plans.some(p=>!saved.has(p.id)))throw Error("PERSON_WRITE_UNCONFIRMED");
-   return json(201,{ok:true,people:plans.map(p=>rowOf("people",saved.get(p.id)))});
+   return json(201,{ok:true,people:plans.map(p=>{const row=rowOf("people",saved.get(p.id));return privateAdmin?row:applicationProjection("people",row,principal,"people");})});
   }
   if(["trash","restoreTrash"].includes(command?.action)){
    if(Object.keys(command).sort().join(",")!=="action,expectedUpdatedAt,id"||typeof command.id!=="string"||!command.id||command.id.length>128||!Number.isFinite(Date.parse(command.expectedUpdatedAt)))return json(400,{ok:false,code:"PERSON_COMMAND_INVALID"});
@@ -103,6 +110,11 @@ export async function writePerson(ctx){
   }
   // The transaction duplicate guard checks the entire tenant, not a capped client snapshot.
   const previous=command?.action==="purge"&&typeof command.id==="string"?(await (async()=>{const r=await db.prepare("SELECT id,data_json,status,updated_at,deleted_at FROM sa_people WHERE organization_id=? AND id=? AND status='nebedirba' AND (deleted_at IS NULL OR json_type(data_json,'$._trashAt')='text')").bind(org,command.id).first();return r?rowOf("people",r):null})()):command?.action!=="create"?await targetRow(db,"people",org,command?.id):null;
+  if(!privateAdmin&&command?.action==="update"&&previous){
+   if(!command.data||typeof command.data!=="object"||Array.isArray(command.data)||command.data.role!==previous.role||command.data.status!==previous.status)return json(403,{ok:false,code:"PERSON_LIFECYCLE_ADMIN_REQUIRED"});
+   // Preserve private fields the shared view deliberately did not deliver.
+   command={...command,data:{...command.data,notes:previous.notes??"",homeAddress:previous.homeAddress??"",homeCity:previous.homeCity??"",homeCityOther:previous.homeCityOther??""}};
+  }else if(!privateAdmin&&command?.action==="create"){if(!command.data||typeof command.data!=="object"||Array.isArray(command.data))return json(400,{ok:false,code:"PERSON_COMMAND_INVALID"});command={...command,data:{...command.data,notes:"",homeAddress:"",homeCity:"",homeCityOther:""}};}
   const people=previous?[previous]:[];
   let p;
   try{p=preparePerson(command,people,crypto.randomUUID(),new Date().toISOString());}
@@ -129,7 +141,7 @@ export async function writePerson(ctx){
   }
   const auditId=crypto.randomUUID(),creating=p.action==="create",departure=linkedDeparture(previous,p),rehire=linkedRehire(previous,p),serialized=JSON.stringify(p.data),auth=[await sha256(token),actor,org];
   const duplicate=[org,p.id,p.data.normalizedName,p.data.name,p.data.employeeCode,p.data.employeeCode],audit=[auditId,org,p.id];
-  const statement=departure||rehire?db.prepare(PERSON_SQL.departureAudit).bind(auditId,org,actor,departure?"person.lifecycle.archive":"person.lifecycle.rehire",p.id,...auth,org,p.id,p.expectedUpdatedAt,previous.status,...duplicate):db.prepare(creating?PERSON_SQL.createAudit:PERSON_SQL.updateAudit).bind(auditId,org,actor,"person."+p.action,p.id,...auth,...(creating?[p.id]:[org,p.id,p.expectedUpdatedAt,linkedProfileEditAllowed(previous,p)?1:0]),...duplicate);
+  const statement=departure||rehire?db.prepare(PERSON_SQL.departureAudit).bind(auditId,org,actor,departure?"person.lifecycle.archive":"person.lifecycle.rehire",p.id,...auth,org,p.id,p.expectedUpdatedAt,previous.status,...duplicate):db.prepare(operationalSQL(creating?PERSON_SQL.createAudit:PERSON_SQL.updateAudit)).bind(auditId,org,actor,"person."+p.action,p.id,...auth,...(creating?[p.id]:[org,p.id,p.expectedUpdatedAt,linkedProfileEditAllowed(previous,p)?1:0]),...duplicate);
   const write=creating?db.prepare(PERSON_SQL.create).bind(p.id,org,serialized,p.status,p.updatedAt,...audit):db.prepare(PERSON_SQL.update).bind(serialized,p.status,p.updatedAt,org,p.id,p.expectedUpdatedAt,...audit);
   const read=db.prepare(PERSON_SQL.readback).bind(org,p.id,p.updatedAt,...audit);
   // D1 batch is transactional. The audit guard must succeed before any profile row can change.
@@ -140,6 +152,6 @@ export async function writePerson(ctx){
   if(a===0&&w===0&&out.slice(2,-1).every(r=>r.meta?.changes===0))return json(409,{ok:false,code:await conflictReason(db,org,previous,departure||rehire)});
   const rows=out.at(-1).results;
   if(a!==1||w!==1||!Array.isArray(rows)||rows.length!==1)throw Error("PERSON_WRITE_UNCONFIRMED");
-  return json(creating?201:200,{ok:true,person:rowOf("people",rows[0])});
+  return json(creating?201:200,{ok:true,person:privateAdmin?rowOf("people",rows[0]):applicationProjection("people",rowOf("people",rows[0]),principal,"people")});
  }catch{return json(503,{ok:false,code:"PERSON_WRITE_UNCONFIRMED"});}
 }

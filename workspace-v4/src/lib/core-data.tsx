@@ -8,15 +8,16 @@ import {LoadingIndicator} from "@/components/app/LoadingIndicator";
 import {shouldRefreshCore} from "./ux-contract.mjs";
 import {useWorkspace} from "./workspace";
 import {COLLECTIONS,collectPages,confirmMutation} from "./core-client-contract.mjs";
-import {applicationReadPlan,applicationSessionKey,applicationBackgroundReadAllowed} from "./application-access.mjs";
+import {applicationReadPlan,applicationSessionKey,applicationBackgroundReadAllowed,applicationView} from "./application-access.mjs";
 import type {Person,Address,Job,RecruitmentLink} from "./types";
 import {fillPlan,runFill} from "./schedule-fill-contract.mjs";
 export type Revisioned<T>=T&{updatedAt:string};
 export type CorePerson=Revisioned<Person>;
 export type CoreAddress=Revisioned<Address>&{assignedPersonIds?:string[]};
-export type CoreJob=Revisioned<Job>&{assignedPersonId?:string;startTime?:string;scheduleId?:string;scheduleService?:"laiptine"|"teritorija";occurrenceDate?:string;canCompleteOwn?:boolean;assignedEntrances?:ReturnType<typeof import("./job-entrances.mjs").selectedEntranceInfo>;assignedTerritoryAccess?:ReturnType<typeof import("./job-entrances.mjs").territoryAccessInfo>;assignedWaterLocation?:string;assignedToolLocation?:string};
+export type CoreJob=Revisioned<Job>&{assignedPersonId?:string;startTime?:string;scheduleId?:string;scheduleService?:"laiptine"|"teritorija";occurrenceDate?:string;canCompleteOwn?:boolean;availableAddress?:boolean;street?:string;city?:string;assignedEntrances?:ReturnType<typeof import("./job-entrances.mjs").selectedEntranceInfo>;assignedTerritoryAccess?:ReturnType<typeof import("./job-entrances.mjs").territoryAccessInfo>;assignedWaterLocation?:string;assignedToolLocation?:string};
 export type CoreSchedule={id:string;address_id:string;person_id:string;recurrence:"once"|"weekly"|"biweekly"|"monthly";service_types:("laiptine"|"teritorija")[];stair_days:number[];yard_days:number[];stair_entrance_numbers?:number[];single_date:string|null;start_date:string;start_time:string|null;travel_mode:"self"|"public"|"company";company_pass:boolean;pass_valid_until:string|null;notes:string;active:boolean;updated_at:string;created_at:string};
-type Data={people:CorePerson[];addresses:CoreAddress[];jobs:CoreJob[];recruitmentLinks:RecruitmentLink[];schedules:CoreSchedule[]};
+export type CoreOverview={ok:true;date:string;jobs?:{id:string;date:string;type:string;status:"laukia"|"atlikta";priority?:string;street?:string;city?:string;worker?:string}[];summary:{all:number;done:number;pending:number;overdue:number}};
+type Data={people:CorePerson[];addresses:CoreAddress[];jobs:CoreJob[];recruitmentLinks:RecruitmentLink[];schedules:CoreSchedule[];overview?:CoreOverview};
 type Command={action:string;id?:string;expectedUpdatedAt?:string;data?:unknown;[key:string]:unknown};
 type State={data:Data;fastBusy:boolean;jobPending:(id:string)=>boolean;mutateJobOutcome:(job:CoreJob,command:Command)=>Promise<any>;busy:boolean;foregroundBusy:boolean;refresh:()=>void;mutate:(kind:string,command:Command)=>Promise<any>;fillSchedules:(today:string,offset?:number)=>Promise<{processed:number;generated:number;remaining:number;nextOffset:number|null}>};
 type ProviderState=Omit<State,"data">&{data:Data|null;error:string;retry:()=>void;refreshIfStale:()=>void};
@@ -43,6 +44,11 @@ async function readAll(signal:AbortSignal,session:ReturnType<typeof useWorkspace
   if(module){p.set("module",module);p.set("presentation","shared");}
   return api((module?"/api/workspace/scoped?":"/api/workspace/collection?")+p.toString(),signal);
  });
+ if(applicationView(session,"overview")){
+  const value=await api(session.role==="admin"?"/api/workspace/overview":"/api/workspace/scoped?collection=overview&module=overview",signal);
+  if(typeof value.date!=="string"||!value.summary||!["all","done","pending","overdue"].every(k=>Number.isSafeInteger(value.summary[k])&&value.summary[k]>=0)||value.jobs!==undefined&&!Array.isArray(value.jobs))throw Error("OVERVIEW_DATA_INVALID");
+  result.overview=value;
+ }
  return result as Data;
 }
 const writePath:Record<string,string>={people:"people",addresses:"addresses",jobs:"jobs",recruitmentLinks:"recruitment",schedules:"schedules"};

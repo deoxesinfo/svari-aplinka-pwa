@@ -1,3 +1,5 @@
+import {useWorkspace} from "@/lib/workspace";
+import {applicationPersonnelAction,applicationScheduleEdit} from "@/lib/application-access.mjs";
 import {DriverDocumentsCard} from "@/components/app/DriverDocumentsCard";
 import {LegacyArchivedRecords} from "@/components/app/RecordTrash";
 import {RecordShare} from "@/components/app/RecordShare";
@@ -37,16 +39,16 @@ const newPerson=():PersonInput=>({
   startedAt:undefined,endedAt:undefined,notes:"",phone:"",employeeCode:"",positionTitle:"",homeAddress:"",homeCity:"",homeCityOther:""
 });
 function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
- const toast=useRouteToast();
+ const toast=useRouteToast(),{session}=useWorkspace();const privateAdmin=session.role==="admin",canEdit=applicationPersonnelAction(session,"update"),canCreate=applicationPersonnelAction(session,"create"),canArchive=applicationPersonnelAction(session,"archive"),canAssign=applicationScheduleEdit(session);
   const {data:{people,jobs,addresses,recruitmentLinks,schedules:workAssignments},busy,foregroundBusy,mutate}=useCoreData();
   // This page is behind the admin-only CoreDataGate; the account API independently checks admin access.
   const [accountEmails,setAccountEmails]=useState<Record<string,string>|null>(null),[accountInfo,setAccountInfo]=useState<Record<string,{role:string;state:string;active:boolean}>|null>(null),[emailError,setEmailError]=useState(false);
-  useEffect(()=>{const c=new AbortController();let live=true;const load=async()=>{try{const r=await fetch("/api/workspace/accounts",{signal:c.signal,credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer"});const v=await r.json();if(!r.ok||v?.ok!==true||!Array.isArray(v.accounts))throw Error("ACCOUNT_EMAIL_UNCONFIRMED");if(live){setAccountEmails(Object.fromEntries(v.accounts.filter((a:any)=>a?.state!=="deleted"&&typeof a.personId==="string"&&typeof a.email==="string"&&a.email).map((a:any)=>[a.personId,a.email])));setAccountInfo(Object.fromEntries(v.accounts.filter((a:any)=>a?.state!=="deleted"&&typeof a.personId==="string"&&["admin","manager","worker"].includes(a.role)&&["active","pending","suspended"].includes(a.state)&&typeof a.active==="boolean").map((a:any)=>[a.personId,{role:a.role,state:a.state,active:a.active}])));setEmailError(false);}}catch{if(live){setAccountEmails(null);setAccountInfo(null);setEmailError(true);}}};void load();return()=>{live=false;c.abort();};},[]);
-  const accountState=(p:CorePerson)=>{const a=accountInfo?.[p.id];return p.role==="kandidatas"?"Netaikoma":a?({active:"Aktyvi",pending:"Laukia aktyvavimo",suspended:"Sustabdyta"} as Record<string,string>)[a.state]:emailError?"Patikra nepasiekiama":accountInfo===null?"Tikrinama…":"Paskyra nesukurta";};
+  useEffect(()=>{if(!privateAdmin){setAccountEmails({});setAccountInfo({});return;}const c=new AbortController();let live=true;const load=async()=>{try{const r=await fetch("/api/workspace/accounts",{signal:c.signal,credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer"});const v=await r.json();if(!r.ok||v?.ok!==true||!Array.isArray(v.accounts))throw Error("ACCOUNT_EMAIL_UNCONFIRMED");if(live){setAccountEmails(Object.fromEntries(v.accounts.filter((a:any)=>a?.state!=="deleted"&&typeof a.personId==="string"&&typeof a.email==="string"&&a.email).map((a:any)=>[a.personId,a.email])));setAccountInfo(Object.fromEntries(v.accounts.filter((a:any)=>a?.state!=="deleted"&&typeof a.personId==="string"&&["admin","manager","worker"].includes(a.role)&&["active","pending","suspended"].includes(a.state)&&typeof a.active==="boolean").map((a:any)=>[a.personId,{role:a.role,state:a.state,active:a.active}])));setEmailError(false);}}catch{if(live){setAccountEmails(null);setAccountInfo(null);setEmailError(true);}}};void load();return()=>{live=false;c.abort();};},[]);
+  const accountState=(p:CorePerson)=>{if(!privateAdmin)return "Prieiga nesuteikta";const a=accountInfo?.[p.id];return p.role==="kandidatas"?"Netaikoma":a?({active:"Aktyvi",pending:"Laukia aktyvavimo",suspended:"Sustabdyta"} as Record<string,string>)[a.state]:emailError?"Patikra nepasiekiama":accountInfo===null?"Tikrinama…":"Paskyra nesukurta";};
   const accountRole=(p:CorePerson)=>{const a=accountInfo?.[p.id];return a?({admin:"Administratorius",manager:"Vadybininkas / direktorė",worker:"Darbuotojas"} as Record<string,string>)[a.role]:"—";};
   const registeredEmail=(p:CorePerson)=>accountEmails?.[p.id]??(emailError?"El. pašto patikra nepasiekiama":accountEmails===null?"Tikrinama…":"Paskyra nesukurta");
-  const [tab,setTab]=useState<Tab>(()=>fixedTab??(location.hash.includes("skelbimai=1")?"skelbimai":"personalas"));
-  useEffect(()=>{if(fixedTab)return;const wake=()=>{const legacyAds=location.hash.includes("skelbimai=1");setTab(previous=>legacyAds?"skelbimai":previous==="skelbimai"?"personalas":previous)};window.addEventListener("hashchange",wake);window.addEventListener("sa-notification-open",wake);return()=>{window.removeEventListener("hashchange",wake);window.removeEventListener("sa-notification-open",wake)}},[fixedTab]);
+  const [tab,setTab]=useState<Tab>(()=>fixedTab??(privateAdmin&&location.hash.includes("skelbimai=1")?"skelbimai":"personalas"));
+  useEffect(()=>{if(fixedTab)return;const wake=()=>{const legacyAds=privateAdmin&&location.hash.includes("skelbimai=1");setTab(previous=>legacyAds?"skelbimai":previous==="skelbimai"?"personalas":previous)};window.addEventListener("hashchange",wake);window.addEventListener("sa-notification-open",wake);return()=>{window.removeEventListener("hashchange",wake);window.removeEventListener("sa-notification-open",wake)}},[fixedTab]);
   const [search,setSearch]=useState("");
   const [importOpen,setImportOpen]=useState(false),[importText,setImportText]=useState(""),[importError,setImportError]=useState(""),[importing,setImporting]=useState(false);
   const importPreview=useMemo(()=>{try{return {rows:parsePeopleImport(importText),error:""}}catch(e){return {rows:[],error:importText.trim()?(e instanceof Error?e.message:"Netinkamas sąrašas"):""}}},[importText]);
@@ -86,6 +88,7 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
   const active=people.filter(p=>p.status==="aktyvus").length;
   const totalHires=people.reduce((sum,p)=>sum+(p.employmentPeriods?.length ?? (p.startedAt?1:0)),0);
   const openForm=(p?:CorePerson)=>{
+    if(p?!canEdit:!canCreate)return;
     setEditing(p||null);setAvatarDraft(null);setAvatarPreparing(false);
     setDraft(p?{
       name:p.name,role:p.role,showPersonnelGroup:p.showPersonnelGroup!==false,position:p.position??(p.role==="vadybininkas"?"vadybininkas":"kita"),
@@ -110,6 +113,7 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
   };
   const submit=async(event:FormEvent)=>{
     event.preventDefault();
+    if(editing?!canEdit:!canCreate)return;
     const name=draft.name.trim();
     if(!name){toast.error("Įrašykite vardą");return}
     if(people.some(p=>p.id!==editing?.id&&p.name.toLocaleLowerCase("lt")===name.toLocaleLowerCase("lt"))){
@@ -142,7 +146,7 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
     if(busy||avatarPreparing||submitLock.current)return;
     submitLock.current=true;setAvatarSaving(true);const release=holdUpdate();
     try{const saved=await mutate("people",editing?{action:"update",id:editing.id,expectedUpdatedAt:editing.updatedAt,data:input}:{action:"create",data:input});
-      if(avatarDraft!==null){try{await savePersonAvatar(saved.person.id,avatarDraft);setAvatarRevision(v=>({...v,[saved.person.id]:(v[saved.person.id]||0)+1}));}catch{setAvatarRevision(v=>({...v,[saved.person.id]:(v[saved.person.id]||0)+1}));toast.error("Profilis išsaugotas, bet nuotraukos išsaugojimas nepatvirtintas. Atidarykite profilį ir patikrinkite nuotrauką.");setAvatarDraft(null);setOpened(false);return;}}
+      if(privateAdmin&&avatarDraft!==null){try{await savePersonAvatar(saved.person.id,avatarDraft);setAvatarRevision(v=>({...v,[saved.person.id]:(v[saved.person.id]||0)+1}));}catch{setAvatarRevision(v=>({...v,[saved.person.id]:(v[saved.person.id]||0)+1}));toast.error("Profilis išsaugotas, bet nuotraukos išsaugojimas nepatvirtintas. Atidarykite profilį ir patikrinkite nuotrauką.");setAvatarDraft(null);setOpened(false);return;}}
       toast.success(editing?"Darbuotojo istorija išsaugota":"Asmuo įtrauktas į registrą");setAvatarDraft(null);setOpened(false);
     }catch(error){toast.error(relationMessage(error,"Išsaugojimas nepatvirtintas. Patikrinkite duomenis."));}finally{release();submitLock.current=false;setAvatarSaving(false);}
   };
@@ -168,7 +172,7 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
 
   return <div>
     {tab==="skelbimai"?<PageHeader title="Skelbimai" subtitle="Darbo skelbimų nuorodos ir priminimai"/>:<><PageHeader title={fixedTab==="archyvas"?"Personalo archyvas":"Darbuotojai"} subtitle="Personalas, priskirti objektai ir darbo laikotarpių istorija"
-      actions={<div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy} onClick={()=>{setImportError("");setImportOpen(true)}}>Importuoti</Button><Button disabled={busy} onClick={()=>openForm()}><Plus/> Pridėti asmenį</Button></div>}/>
+      actions={canCreate?<div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy} onClick={()=>{setImportError("");setImportOpen(true)}}>Importuoti</Button><Button disabled={busy} onClick={()=>openForm()}><Plus/> Pridėti asmenį</Button></div>:undefined}/>
     <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
       {[
         ["Dirbantys",active],["Archyve",archived],["Vadybininkai",people.filter(p=>p.role==="vadybininkas"&&p.status!=="nebedirba").length],["Darbo laikotarpiai",totalHires]
@@ -225,12 +229,12 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
               {p.role!=="kandidatas"&&<div className="flex items-center gap-1 min-w-0 text-sm text-muted-foreground"><Mail className="size-4 shrink-0"/><span className="break-all">{registeredEmail(p)}</span></div>}
               {(p.homeAddress||p.homeCity)&&<p className="flex items-start gap-1 text-sm text-muted-foreground"><House className="mt-0.5 size-4 shrink-0"/><span className="break-words min-w-0">{[p.homeAddress,p.homeCity==="Kitas"?p.homeCityOther:p.homeCity].filter(Boolean).join(", ")}</span></p>}
               <p className="text-xs leading-relaxed text-muted-foreground">Dirba nuo: {p.startedAt||"Nežinoma"}{p.endedAt&&p.status==="nebedirba"?" · Baigė: "+p.endedAt:""}</p>
-            </PersonnelIdentity>} actions={<>{tab==="archyvas"?<Button variant="outline" size="sm" className="min-h-10 w-full gap-1.5 sm:w-auto" onClick={()=>startRehire(p)}><RotateCcw className="size-4"/> Grįžo</Button>
-                :<Button variant="outline" size="sm" className="min-h-10 w-full gap-1.5 sm:w-auto" onClick={()=>{setArchiving(p);setArchiveDate(todayISO())}}><Archive className="size-4"/> Į archyvą</Button>}
-              {tab==="archyvas"&&<Button variant="destructive" size="sm" disabled={busy} onClick={()=>setPurging(p)}><Trash2 className="size-4"/> Pašalinti</Button>}
-              <Button variant="outline" size="sm" className="min-h-10 w-full gap-1.5 sm:w-auto" onClick={()=>openForm(p)}><Pencil className="size-4"/> Redaguoti</Button>
-            </>}>{p.role!=="kandidatas"&&<DriverDocumentsCard key={p.id} personId={p.id} name={p.name}/>}
-          {p.role==="darbuotojas"&&<EmployeeAssignments person={p} rules={workAssignments} addresses={addresses} jobs={jobs} canEdit={p.status==="aktyvus"&&tab!=="archyvas"}/>}
+            </PersonnelIdentity>} actions={<>{canArchive&&(tab==="archyvas"?<Button variant="outline" size="sm" className="min-h-10 w-full gap-1.5 sm:w-auto" onClick={()=>startRehire(p)}><RotateCcw className="size-4"/> Grįžo</Button>
+                :<Button variant="outline" size="sm" className="min-h-10 w-full gap-1.5 sm:w-auto" onClick={()=>{setArchiving(p);setArchiveDate(todayISO())}}><Archive className="size-4"/> Į archyvą</Button>)}
+              {privateAdmin&&tab==="archyvas"&&<Button variant="destructive" size="sm" disabled={busy} onClick={()=>setPurging(p)}><Trash2 className="size-4"/> Pašalinti</Button>}
+              {canEdit&&<Button variant="outline" size="sm" className="min-h-10 w-full gap-1.5 sm:w-auto" onClick={()=>openForm(p)}><Pencil className="size-4"/> Redaguoti</Button>}
+            </>}>{privateAdmin&&p.role!=="kandidatas"&&<DriverDocumentsCard key={p.id} personId={p.id} name={p.name}/>}
+          {p.role==="darbuotojas"&&<EmployeeAssignments person={p} rules={workAssignments} addresses={addresses} jobs={jobs} canEdit={canAssign&&p.status==="aktyvus"&&tab!=="archyvas"}/>}
           {p.notes&&<p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">{p.notes}</p>}
           <details className="mt-3 rounded-lg border p-3">
             <summary className="cursor-pointer text-sm font-semibold"><History className="mr-2 inline size-4"/>Darbo laikotarpių istorija ({periods.length})</summary>
@@ -248,7 +252,7 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
         {viewedPerson&&<div className="sa-person-body space-y-3">
           <PersonnelIdentity person={viewedPerson} avatar={<PersonAvatar person={viewedPerson} revision={avatarRevision[viewedPerson.id]||0}/>}/>
           <dl className="divide-y rounded-lg border px-3 text-sm">{[["Telefonas",viewedPerson.phone],["Kontaktinis el. paštas",viewedPerson.contactEmail],["Paskyra / el. paštas",viewedPerson.role==="kandidatas"?"Netaikoma":registeredEmail(viewedPerson)],["Paskyros būsena",accountState(viewedPerson)],["Paskyros rolė",accountRole(viewedPerson)],["Personalo grupė",personGroupLabel(viewedPerson)],["Pareigos",personPositionLabel(viewedPerson)],["Įrašo sukūrimo data",viewedPerson.createdAt?.slice(0,10)],["Gyvenamoji vieta",[viewedPerson.homeAddress,viewedPerson.homeCity==="Kitas"?viewedPerson.homeCityOther:viewedPerson.homeCity].filter(Boolean).join(", ")],["Darbo pradžia",viewedPerson.startedAt],["Darbo pabaiga",viewedPerson.endedAt],["Laikinas darbuotojas",viewedPerson.temporaryWorker?"Taip":"Ne"]].map(([label,value])=><div key={label} className="grid gap-1 py-2 sm:grid-cols-2"><dt className="text-muted-foreground">{label}</dt><dd className="break-words font-medium">{value||"Neįvesta"}</dd></div>)}</dl>
-          {viewedPerson.role!=="kandidatas"&&<DriverDocumentsCard key={viewedPerson.id} personId={viewedPerson.id} name={viewedPerson.name} readOnly/>}
+          {privateAdmin&&viewedPerson.role!=="kandidatas"&&<DriverDocumentsCard key={viewedPerson.id} personId={viewedPerson.id} name={viewedPerson.name} readOnly/>}
           {viewedPerson.role==="darbuotojas"&&<EmployeeAssignments person={viewedPerson} rules={workAssignments} addresses={addresses} jobs={jobs} canEdit={false}/>}
           <details className="rounded-lg border p-3"><summary className="cursor-pointer font-semibold text-sm">Darbų statistika</summary>{(()=>{const items=jobs.filter(j=>!j.archivedAt&&!j.deletedAt&&(viewedPerson.role==="vadybininkas"?j.managerId===viewedPerson.id:j.assignedPersonId===viewedPerson.id));return <div className="mt-2 text-sm space-y-1"><p>Visi darbai: {items.length}</p><p>Atlikta: {items.filter(j=>j.status==="atlikta").length}</p><p>Laukia atlikimo: {items.filter(j=>j.status==="laukia").length}</p></div>})()}</details>
           <details className="rounded-lg border p-3"><summary className="cursor-pointer font-semibold text-sm">Darbo laikotarpių istorija ({viewedPerson.employmentPeriods?.length||0})</summary><div className="mt-2 space-y-1 text-sm">{(viewedPerson.employmentPeriods||[]).map((period,i)=><p key={i}>{period.startedAt||"Pradžia nežinoma"} → {period.endedAt||"Pabaiga nenurodyta"}</p>)}{!viewedPerson.employmentPeriods?.length&&<p className="text-muted-foreground">Istorijos nėra.</p>}</div></details>
@@ -263,12 +267,12 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
         <DialogHeader><DialogTitle>{editing?"Redaguoti personalo profilį":"Naujas personalo profilis"}</DialogTitle>
           <DialogDescription>Personalo įrašas nėra prisijungimo paskyra.</DialogDescription></DialogHeader>
         <div className="sa-person-body"><form id="sa-person-profile-form" onSubmit={submit} className="space-y-4">
-          <PersonAvatarEditor key={editing?.id||"new"} personId={editing?.id||""} draft={avatarDraft} onChange={setAvatarDraft} busy={busy||avatarSaving} onPreparing={setAvatarPreparing} revision={editing?avatarRevision[editing.id]||0:0}/>
+          {privateAdmin&&<PersonAvatarEditor key={editing?.id||"new"} personId={editing?.id||""} draft={avatarDraft} onChange={setAvatarDraft} busy={busy||avatarSaving} onPreparing={setAvatarPreparing} revision={editing?avatarRevision[editing.id]||0:0}/>}
           <Field label="Vardas ir pavardė"><input className={inputCls} value={draft.name} onChange={e=>setDraft(d=>({...d,name:e.target.value}))} placeholder="Vardas Pavardė"/></Field>
           <Field label="Darbuotojo kodas (neprivaloma)"><input className={inputCls} type="text" inputMode="numeric" maxLength={12} value={draft.employeeCode||""} onChange={e=>setDraft(d=>({...d,employeeCode:e.target.value}))} placeholder="Pvz., 005"/></Field>
           <Field label="Telefono numeris (neprivaloma)"><input type="tel" autoComplete="tel" inputMode="tel" maxLength={22} className={inputCls} value={draft.phone||""} onChange={e=>setDraft(d=>({...d,phone:e.target.value}))} placeholder="+370 6XX XXXXX"/></Field>
           <details open className="space-y-3 rounded-lg border p-3"><summary className="cursor-pointer font-semibold">Darbo informacija</summary><div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Personalo grupė"><select aria-label="Personalo grupė" className={inputCls} value={draft.showPersonnelGroup===false?"":draft.role}
+            <Field label="Personalo grupė"><select disabled={!privateAdmin&&!!editing} aria-label="Personalo grupė" className={inputCls} value={draft.showPersonnelGroup===false?"":draft.role}
               onChange={e=>e.target.value===""?setDraft(d=>({...d,showPersonnelGroup:false})):changeRole(e.target.value as PersonRole)}>
               <option value="">Nepasirinkta</option>
               {Object.entries(ROLES).map(([value,label])=><option key={value} value={value}>{label}</option>)}
@@ -279,7 +283,7 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
             </select></Field>
           </div>
           <Field label="Tikslus pareigų pavadinimas (neprivaloma)"><input className={inputCls} maxLength={100} value={draft.positionTitle||""} onChange={e=>setDraft(d=>({...d,positionTitle:e.target.value}))} placeholder="Pvz., Teritorijos tvarkytojas"/></Field>
-          <Field label="Būsena"><select className={inputCls} value={draft.status} onChange={e=>changeStatus(e.target.value as PersonStatus)}>
+          <Field label="Būsena"><select disabled={!privateAdmin&&!!editing} className={inputCls} value={draft.status} onChange={e=>changeStatus(e.target.value as PersonStatus)}>
             {Object.entries(STATUSES).map(([value,label])=><option key={value} value={value}>{label}</option>)}
           </select></Field>
           <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
@@ -291,20 +295,20 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
               onChange={date=>setDraft(d=>({...d,endedAt:date}))} clearable/>
           </div>
           </details>
-          {editing&&editing.role!=="kandidatas"&&<Field label="Registruotas el. paštas"><input readOnly className={inputCls} value={registeredEmail(editing)}/><p className="text-xs text-muted-foreground">El. pašto adresas valdomas paskyrų valdymo skiltyje.</p></Field>}
+          {privateAdmin&&editing&&editing.role!=="kandidatas"&&<Field label="Registruotas el. paštas"><input readOnly className={inputCls} value={registeredEmail(editing)}/><p className="text-xs text-muted-foreground">El. pašto adresas valdomas paskyrų valdymo skiltyje.</p></Field>}
           {editing&&<p className="text-xs text-muted-foreground">Profilis sukurtas: {editing.createdAt.slice(0,10)}. Šios datos keisti negalima. Ankstesni darbo laikotarpiai lieka istorijoje.</p>}
-          <details className="space-y-3 rounded-lg border p-3">
+          {privateAdmin&&<details className="space-y-3 rounded-lg border p-3">
             <summary className="cursor-pointer font-semibold"><House className="mr-2 inline size-5 text-primary"/> Gyvenamoji vieta</summary>
             <Field label="Adresas (neprivaloma)"><input className={inputCls} maxLength={240} autoComplete="off" value={draft.homeAddress||""} onChange={e=>setDraft(d=>({...d,homeAddress:e.target.value}))} placeholder="Gatvė, namo ir buto numeris"/></Field>
             <Field label="Miestas / rajonas"><select className={inputCls} value={draft.homeCity||""} onChange={e=>setDraft(d=>({...d,homeCity:e.target.value,homeCityOther:e.target.value==="Kitas"?d.homeCityOther:""}))}>{["","Kaunas","Vilnius","Kauno rajonas","Kitas"].map(city=><option key={city} value={city}>{city||"Pasirinkti"}</option>)}</select></Field>
             {draft.homeCity==="Kitas"&&<Field label="Miestas / gyvenvietė"><input className={inputCls} maxLength={100} value={draft.homeCityOther||""} onChange={e=>setDraft(d=>({...d,homeCityOther:e.target.value}))} placeholder="Įrašykite gyvenvietę"/></Field>}
-          </details>
-          <Field label="Pastabos"><textarea className={textareaCls} rows={3} value={draft.notes} onChange={e=>setDraft(d=>({...d,notes:e.target.value}))} placeholder="Personalo pastabos (be slaptažodžių)"/></Field>
+          </details>}
+          {privateAdmin&&<Field label="Pastabos"><textarea className={textareaCls} rows={3} value={draft.notes} onChange={e=>setDraft(d=>({...d,notes:e.target.value}))} placeholder="Personalo pastabos (be slaptažodžių)"/></Field>}
         </form></div>
           <DialogFooter><Button type="button" variant="outline" disabled={avatarSaving||avatarPreparing} onClick={()=>{setAvatarDraft(null);setOpened(false)}}>Atšaukti</Button><Button type="submit" form="sa-person-profile-form" disabled={busy||avatarSaving||avatarPreparing}>{avatarSaving?"Saugoma…":"Išsaugoti"}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
-    {tab==="archyvas"&&<LegacyArchivedRecords kind="people"/>}{tab==="skelbimai"&&<LegacyArchivedRecords kind="links"/>}
+    {privateAdmin&&tab==="archyvas"&&<LegacyArchivedRecords kind="people"/>}{tab==="skelbimai"&&<LegacyArchivedRecords kind="links"/>}
     <Confirm open={!!archiving} onOpenChange={o=>!foregroundBusy&&!o&&setArchiving(null)} title="Perkelti darbuotoją į archyvą?"
       text="Profilis nebus ištrintas. Išliks darbo laikotarpiai ir ankstesni darbai. Pabaigos data bus šiandienos. Susietos paskyros prisijungimas bus sustabdytas."
       confirmLabel="Archyvuoti" busy={busy} closeBusy={foregroundBusy} onConfirm={async()=>{
