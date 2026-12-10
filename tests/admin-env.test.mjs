@@ -797,10 +797,15 @@ check('V4.5.12 persisted templates are organization scoped and never elevate rol
  const login=await attempt(f);assert.equal(login.status,200);const cookie=login.headers.get('set-cookie').split(';')[0];
  const call=(body)=>previewOnly(accountAdmin)({request:new Request(CORE_PREVIEW_ORIGIN+'/api/workspace/accounts',{method:body?'POST':'GET',headers:{cookie,...(body?{origin:CORE_PREVIEW_ORIGIN,'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})}),env:{...f.env,...envCfg,SA_V4_ORIGIN:CORE_PREVIEW_ORIGIN}});
  assert.equal((await call({action:'save_template',role:'admin',permissions:{jobs:'edit'}})).status,400);
- assert.equal((await call({action:'save_template',role:'manager',permissions:{settings:'edit'}})).status,400);
+ // V4.5.71 explicitly allows shared settings; unrecognized or privileged account grants still fail closed.
+ assert.equal((await call({action:'save_template',role:'manager',permissions:{account:'edit'}})).status,400);
  assert.equal((await call({action:'save_template',role:'manager',permissions:{jobs:'edit'},organizationId:'foreign'})).status,400);
  const result=await call({action:'save_template',role:'manager',permissions:{jobs:'edit',messages:'view'}});assert.equal(result.status,200);
  const templates=(await (await call()).json()).templates;assert.equal(templates.manager.jobs,'edit');assert.equal(templates.manager.messages,'view');assert.equal(templates.manager.settings,'none');assert.equal(templates.worker,undefined);
+ // Explicit settings permission is allowed, but templates never change existing membership or grant omitted rights.
+ const withSettings=await call({action:'save_template',role:'manager',permissions:{jobs:'edit',messages:'view',settings:'edit'}});assert.equal(withSettings.status,200);
+ const updated=(await (await call()).json()).templates;assert.equal(updated.manager.settings,'edit');assert.equal(updated.manager.analytics,'none');assert.equal(updated.manager.storage,'none');assert.equal(updated.worker,undefined);
+ assert.equal(f.db.prepare("SELECT count(*) n FROM sa_memberships WHERE role='admin'").get().n,1);
  assert.equal(count(f,'sa_account_access_templates'),1);
 });
 
