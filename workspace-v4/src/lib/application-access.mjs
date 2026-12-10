@@ -17,14 +17,17 @@ export const companyWorkEdit=s=>applicationEdit(s,"jobs")&&applicationEdit(s,"ca
 export const fullAddressEdit=s=>applicationEdit(s,"addresses")&&companyWorkEdit(s);
 export function applicationJobAction(s,action){
  if(s?.role==="admin")return true;
+ if(!applicationEdit(s,"jobs"))return false;
+ if(action==="comment")return companyWorkEdit(s)||s.role==="manager";
+ if(action==="inspection")return applicationEdit(s,"inspections")&&(companyWorkEdit(s)||s.role==="manager");
  if(!companyWorkEdit(s))return false;
- if(["status","missed","undoOutcome","cancelOverdue","comment","archive","restore"].includes(action))return true;
- if(action==="inspection")return applicationEdit(s,"inspections");
+ if(["status","missed","undoOutcome","cancelOverdue","archive","restore"].includes(action))return true;
  if(action==="transfer")return applicationView(s,"people");
  if(action==="temporaryTransfer")return applicationEdit(s,"people");
  if(["create","update"].includes(action))return applicationView(s,"people")&&applicationView(s,"addresses");
  return false;
 }
+export const applicationScheduleEdit=s=>applicationEdit(s,"addresses")&&applicationEdit(s,"people")&&companyWorkEdit(s);
 export function applicationAddressAction(s,action){return s?.role==="admin"||fullAddressEdit(s)&&["create","update","archive","restore"].includes(action);}
 export function applicationCanPrint(s){return applicationView(s,"calendar")&&applicationView(s,"people")&&applicationView(s,"addresses");}
 export function applicationBackgroundReadAllowed({hasSnapshot,writeBusy,readBusy,held,editing,pending}){return !writeBusy&&!readBusy&&!held&&!editing&&!pending;}

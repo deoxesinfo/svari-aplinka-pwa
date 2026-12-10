@@ -8,7 +8,7 @@ import {currentLocation} from "@/lib/location-permission";
 import {useRouteToast} from "@/lib/route-toast";
 export function WorkerCompletion({item,refresh}:{item:any;refresh:()=>void}){
  const ask=useAppConfirm();
- const numbers:number[]=["laiptine","abu"].includes(item.type)&&Array.isArray(item.assignedEntrances)?item.assignedEntrances.map((r:any)=>r.number):[];
+ const numbers:number[]=["laiptine","abu"].includes(item.type)&&Array.isArray(item.assignedEntrances)?item.assignedEntrances.map((r:any)=>r.number):["laiptine","abu"].includes(item.type)&&Array.isArray(item.entranceNumbers)?item.entranceNumbers:[];
  const [completed,setCompleted]=useState<number[]>(()=>[...numbers]);
  const combined=item.type==="abu"&&numbers.length>0,[territory,setTerritory]=useState(true),partial=numbers.length>0&&(completed.length<numbers.length||combined&&!territory),noWork=numbers.length>0&&!completed.length&&(!combined||!territory);
  const [busy,setBusy]=useState(false),[gps,setGps]=useState(false),[uncertain,setUncertain]=useState(false),[error,setError]=useState("");const lock=useRef(false),controller=useRef<AbortController|null>(null),pending=usePendingPhotos(),toast=useRouteToast();

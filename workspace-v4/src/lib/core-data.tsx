@@ -14,7 +14,7 @@ import {fillPlan,runFill} from "./schedule-fill-contract.mjs";
 export type Revisioned<T>=T&{updatedAt:string};
 export type CorePerson=Revisioned<Person>;
 export type CoreAddress=Revisioned<Address>&{assignedPersonIds?:string[]};
-export type CoreJob=Revisioned<Job>&{assignedPersonId?:string;startTime?:string;scheduleId?:string;scheduleService?:"laiptine"|"teritorija";occurrenceDate?:string};
+export type CoreJob=Revisioned<Job>&{assignedPersonId?:string;startTime?:string;scheduleId?:string;scheduleService?:"laiptine"|"teritorija";occurrenceDate?:string;canCompleteOwn?:boolean};
 export type CoreSchedule={id:string;address_id:string;person_id:string;recurrence:"once"|"weekly"|"biweekly"|"monthly";service_types:("laiptine"|"teritorija")[];stair_days:number[];yard_days:number[];stair_entrance_numbers?:number[];single_date:string|null;start_date:string;start_time:string|null;travel_mode:"self"|"public"|"company";company_pass:boolean;pass_valid_until:string|null;notes:string;active:boolean;updated_at:string;created_at:string};
 type Data={people:CorePerson[];addresses:CoreAddress[];jobs:CoreJob[];recruitmentLinks:RecruitmentLink[];schedules:CoreSchedule[]};
 type Command={action:string;id?:string;expectedUpdatedAt?:string;data?:unknown;[key:string]:unknown};

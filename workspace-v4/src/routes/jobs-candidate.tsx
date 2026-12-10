@@ -1,5 +1,7 @@
 import {RemovedJobs} from "@/components/app/RecordTrash";
 import {CoreDataGate,useCoreData} from "@/lib/core-data";
+import {useWorkspace} from "@/lib/workspace";
+import {applicationJobAction} from "@/lib/application-access.mjs";
 import { useState } from "react";
 import { Plus, ClipboardList, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -31,7 +33,7 @@ export function finishedInRange(completedAt: string | undefined, range: DateRang
 function Jobs() {
  const toast=useRouteToast();
   const {data:{jobs,addresses},busy,mutate}=useCoreData();
-  const employee=false;
+  const {session}=useWorkspace();const employee=!applicationJobAction(session,"create"),canRestoreDeleted=applicationJobAction(session,"restoreDeleted");
   const [q, setQ] = useState("");
   const [type, setType] = useState("");
   const [view, setView] = useState<View>("today");
@@ -72,7 +74,7 @@ function Jobs() {
           <p className="font-semibold">{addresses.find(a=>a.id===j.addressId)?.street||"Nežinomas adresas"}</p>
           <p className="text-sm text-muted-foreground">{JOB_TYPE_LABEL[j.type]} · {j.date} · {j.worker||"Nepriskirta"}</p>
           <p className="text-xs text-muted-foreground">Pašalintas darbas. Adresas ir kiti darbai nebuvo ištrinti.</p>
-          <Button variant="outline" className="min-h-11" disabled={busy} onClick={async()=>{try{await mutate("jobs",{action:"restoreDeleted",id:j.id,expectedUpdatedAt:j.updatedAt});toast.success("Tas pats darbas atkurtas su visa istorija");}catch{toast.error("Darbo atkūrimas nepatvirtintas.");}}}><RotateCcw className="size-4"/> Atkurti šį darbą</Button>
+          {canRestoreDeleted&&<Button variant="outline" className="min-h-11" disabled={busy} onClick={async()=>{try{await mutate("jobs",{action:"restoreDeleted",id:j.id,expectedUpdatedAt:j.updatedAt});toast.success("Tas pats darbas atkurtas su visa istorija");}catch{toast.error("Darbo atkūrimas nepatvirtintas.");}}}><RotateCcw className="size-4"/> Atkurti šį darbą</Button>}
         </div>:<JobRow key={j.id} job={j} showDate/>)
        : <EmptyState icon={<ClipboardList className="size-8"/>}
            title={view==="today"?"Šiandien neatliktų darbų nėra":view==="done"?"Atliktų darbų pagal filtrą nėra":"Darbų nerasta"}/>}
@@ -83,7 +85,7 @@ function Jobs() {
       </button>
 
     </div>
-    {view==="archive"&&!employee&&jobs.some(j=>j.deletedAt)&&<RemovedJobs/>}
+    {view==="archive"&&canRestoreDeleted&&jobs.some(j=>j.deletedAt)&&<RemovedJobs/>}
     {!employee&&<JobFormDialog open={open} onOpenChange={setOpen}/>}
   </div>;
 }

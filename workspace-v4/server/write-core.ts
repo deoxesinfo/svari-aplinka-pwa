@@ -9,7 +9,9 @@ import {loadMutationState} from "./core-target.mjs";
 import {overviewDate} from "./overview-contract.mjs";
 import {dayOutcome,workDay} from "../src/lib/job-day-outcomes.mjs";
 import {prepareAddress,prepareJob} from "./address-job-contract.mjs";
-import {managerReviewAllowed,managerReviewGuard,reviewProjection} from "./job-review-contract.mjs";
+import {applicationWriteAllowed,applicationWriteGuard} from "./application-write-contract.mjs";
+import {applicationProjection} from "./application-projection.mjs";
+import {companyWorkEdit} from "../src/lib/application-access.mjs";
 import {staffPreviewEnabled} from "./staff-preview-guard.ts";
 import {buildWriteBatch,validateWriteResults} from "./core-write-sql.mjs";
 import {purgeCoreRecord} from "./core-record-purge.mjs";
@@ -40,25 +42,25 @@ export async function writeCore(ctx,entity){
  }
  let command;
  try{command=await readCommand(request);}catch{return json(400,{ok:false,code:"CORE_COMMAND_INVALID"});}
- const manager=principal.role==="manager",admin=principal.role==="admin"&&["people","addresses","jobs","calendar"].every(k=>principal.permissions?.[k]==="edit");
- if(!admin&&!(manager&&entity==="jobs"&&staffPreviewEnabled(ctx)&&managerReviewAllowed(principal,command?.action)))return json(403,{ok:false,code:"CORE_ACCESS_DENIED"});
+ const admin=principal.role==="admin"&&["people","addresses","jobs","calendar"].every(k=>principal.permissions?.[k]==="edit"),scoped=!admin&&["worker","manager"].includes(principal.role);
+ const capability=entity==="jobs"&&command?.action==="transfer"&&Object.hasOwn(command,"temporary")?"temporaryTransfer":command?.action;
+ if(!admin&&!(scoped&&staffPreviewEnabled(ctx)&&applicationWriteAllowed(principal,entity,capability)))return json(403,{ok:false,code:"CORE_ACCESS_DENIED"});
  const org=principal.organization.id,actor=principal.user.id,db=env.SA_DB;
  try{
   const sessionHash=await sha256(token);
   if(entity==="addresses"&&["reviewAccessImport","applyAccessImport"].includes(command?.action)){if(!admin)return json(403,{ok:false,code:"CORE_ACCESS_DENIED"});return runAccessImport(db,command,{org,actor,sessionHash,accessSQL:CURRENT_ACCESS_SQL});}
   if(command?.action==="purge"){if(!admin)return json(403,{ok:false,code:"CORE_ACCESS_DENIED"});const media=resolveMediaContext(request,env),today=overviewDate(new Date());if(entity==="jobs"){const owned=await purgeOwnedJobMedia({db,command,org,actor,sessionHash,accessSQL:CURRENT_ACCESS_SQL,media,env,today});if(!owned.ok)return json(409,{ok:false,code:owned.code});}const result=await purgeCoreRecord({db,entity,command,org,actor,sessionHash,accessSQL:CURRENT_ACCESS_SQL,media,auditId:crypto.randomUUID(),today,allowArchive:true});if(entity==="addresses"&&result.status===409&&["CORE_PURGE_LINKED","CORE_PURGE_PLAN_LINKED"].includes(result.body.code)){const retained=await removeAddressRetainingPhotos({db,command,org,actor,sessionHash,accessSQL:CURRENT_ACCESS_SQL,media,auditId:crypto.randomUUID()});return json(retained.status,retained.body);}return json(result.status,result.body);}
-  if(manager&&command.action==="status"&&command.status!=="atlikta")return json(403,{ok:false,code:"CORE_ACCESS_DENIED"});
-  if(manager){const q=managerReviewGuard(principal,command.action,command.id,sessionHash,CURRENT_ACCESS_SQL);if(!await db.prepare(q.sql).bind(...q.args).first())return json(404,{ok:false,code:"NOT_FOUND"});}
+  if(scoped){const q=applicationWriteGuard(principal,entity,capability,command.id,sessionHash,CURRENT_ACCESS_SQL);if(!await db.prepare(q.sql).bind(...q.args).first())return json(404,{ok:false,code:"NOT_FOUND"});}
   const now=new Date().toISOString();let newPerson=null;
   if(entity==="jobs"&&command?.action==="transfer"&&Object.hasOwn(command,"temporary")){
-   if(!admin||Object.keys(command).sort().join(",")!=="action,expectedUpdatedAt,id,temporary")return json(400,{ok:false,code:"JOB_TEMPORARY_INVALID"});
+   if((!admin&&!applicationWriteAllowed(principal,"jobs","temporaryTransfer"))||Object.keys(command).sort().join(",")!=="action,expectedUpdatedAt,id,temporary")return json(400,{ok:false,code:"JOB_TEMPORARY_INVALID"});
    try{newPerson=temporaryWorker(command.temporary,crypto.randomUUID(),now);}catch{return json(400,{ok:false,code:"JOB_TEMPORARY_INVALID"});}
    command={action:"transfer",id:command.id,expectedUpdatedAt:command.expectedUpdatedAt,personId:newPerson.id};
   }
   const state=await loadMutationState(db,org,entity,command);
   if(newPerson)state.people.push({...newPerson.data,id:newPerson.id,status:newPerson.status,updatedAt:newPerson.updatedAt});
   let plan;
-  try{plan=entity==="addresses"?prepareAddress(command,state.addresses,crypto.randomUUID(),now,overviewDate(new Date(now))):prepareJob(command,state,crypto.randomUUID(),now,{id:actor,displayName:principal.user.displayName,role:principal.role});}
+  try{plan=entity==="addresses"?prepareAddress(command,state.addresses,crypto.randomUUID(),now,overviewDate(new Date(now))):prepareJob(command,state,crypto.randomUUID(),now,{id:actor,displayName:principal.user.displayName,role:principal.role,management:scoped&&companyWorkEdit(principal)});}
   catch(e){const code=e instanceof Error?e.message:"CORE_COMMAND_INVALID";return json(code==="CORE_CONFLICT"?409:400,{ok:false,code:/^(CORE_|JOB_|ADDRESS_)[A-Z_]+$/.test(code)?code:"CORE_COMMAND_INVALID"});}
   if(entity==="addresses"&&["create","update"].includes(command.action)&&command.data.planPhotoIds!==undefined){
    const old=state.addresses.find(x=>x.id===plan.record.id)?.planPhotoIds??[];
@@ -74,6 +76,6 @@ export async function writeCore(ctx,entity){
   const confirmed=validateWriteResults(batch,results);
   if(confirmed.conflict)return json(409,{ok:false,code:"CORE_CONFLICT"});
   const saved=rowOf(entity,confirmed.row);
-  return json(command.action==="create"?201:200,{ok:true,item:manager?{...reviewProjection(saved,["view","edit"].includes(principal.permissions?.inspections)),...(command.action==="transfer"?{assignedPersonId:saved.assignedPersonId}:{}),...(["missed","undoOutcome","cancelOverdue","status"].includes(command.action)?{todayOutcome:dayOutcome(saved,workDay(now),workDay(now))}:{})}:saved,affectedJobs:confirmed.affectedJobs});
+  return json(command.action==="create"?201:200,{ok:true,item:scoped?applicationProjection(entity,saved,principal,entity):saved,affectedJobs:confirmed.affectedJobs});
  }catch{return json(503,{ok:false,code:"CORE_WRITE_UNCONFIRMED"});}
 }

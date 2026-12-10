@@ -1,4 +1,6 @@
 import {CoreDataGate,useCoreData,type CoreJob} from "@/lib/core-data";
+import {useWorkspace} from "@/lib/workspace";
+import {applicationJobAction,applicationCanPrint,fullAddressEdit} from "@/lib/application-access.mjs";
 import {parseSession,workspaceAllowed} from "@/lib/session-contract.mjs";
 import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, Plus, Printer, Users, ChevronDown, CalendarDays, Clock3, ClipboardList, CheckCircle2, AlertCircle } from "lucide-react";
@@ -22,7 +24,7 @@ import { calendarRange,employeeJobs,jobsWithinRange,shiftCalendarMonth,type Cale
 
 export function CalendarCandidate(){return <CoreDataGate><CalendarView/></CoreDataGate>;}
 function CalendarView(){
- const toast=useRouteToast();
+ const toast=useRouteToast(),{session}=useWorkspace();const canCreate=applicationJobAction(session,"create"),canPrint=applicationCanPrint(session);
  const {data:{jobs,people,addresses}}=useCoreData();
  const today=workDay();
  const [day,setDay]=useState(today);
@@ -57,22 +59,22 @@ function CalendarView(){
    else setDay(shiftCalendarMonth(day,n));
  };
  const print=async()=>{
-   if(!chosen||printing||preparing)return;
+   if(!canPrint||!chosen||printing||preparing)return;
    setPreparing(true);const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
    try{
      const response=await fetch("/api/auth/access",{signal:controller.signal,cache:"no-store",credentials:"same-origin",redirect:"error",referrerPolicy:"no-referrer"});
-     if(!response.ok||!workspaceAllowed(parseSession(await response.json())))throw Error("Spausdinimas prieinamas tik administratoriui");
+     if(!response.ok||!applicationCanPrint(parseSession(await response.json())))throw Error("Spausdinimas prieinamas tik administratoriui");
      setPrinting(true);
    }catch(e){toast.error("Nepavyko paruošti spausdinimo. Patikrinkite prisijungimą ir bandykite dar kartą.");}
    finally{clearTimeout(timer);setPreparing(false)}
  };
  return <div>
-   <PageHeader title="Kalendorius" subtitle="Dienos, savaitės ir mėnesio valymo grafikas" actions={<Button onClick={()=>setCreate(true)}><Plus/> Pridėti darbą</Button>}/>
+   <PageHeader title="Kalendorius" subtitle="Dienos, savaitės ir mėnesio valymo grafikas" actions={canCreate?<Button onClick={()=>setCreate(true)}><Plus/> Pridėti darbą</Button>:undefined}/>
 
-   <CalendarEmployeeFilter {...{workers,personId,setPersonId,printing,preparing}} scheduledCount={scheduled.length} onPrint={()=>void print()} printIncludesCodes/>
+   <CalendarEmployeeFilter {...{workers,personId,setPersonId,printing,preparing}} scheduledCount={scheduled.length} onPrint={canPrint?()=>void print():undefined} printIncludesCodes={fullAddressEdit(session)}/>
    <CalendarPanel {...{mode,setMode,day,today,setDay,shift,periodTitle,cells,cellStats,selectedStats,periodStats,categories,filteredJobs}}/>
    <CalendarOutcomeList {...{mode,day,today,selected,selectedStats,categories,outcome,setOutcome}} renderJob={j=><JobRow job={j} showDate inspectionDate={day} calendarOutcome={outcome} calendarToday={today}/>}/>
-   <JobFormDialog open={create} onOpenChange={setCreate} defaultDate={day} manualSelection/>
+   {canCreate&&<JobFormDialog open={create} onOpenChange={setCreate} defaultDate={day} manualSelection/>}
    {printing&&chosen&&<EmployeeSchedulePrint person={chosen} jobs={filteredJobs} addresses={addresses} day={day} initialMode={mode} onClose={()=>setPrinting(false)}/>}
  </div>;
 }

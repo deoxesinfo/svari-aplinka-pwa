@@ -1,4 +1,4 @@
-import {managerReviewGuard} from "./job-review-contract.mjs";
+import {applicationWriteAllowed,applicationWriteGuard} from "./application-write-contract.mjs";
 // Fixed SQL statements built only from validated server plans. No raw client SQL or tenant.
 const tableMap={"addresses":"sa_addresses","jobs":"sa_jobs"};
 export function buildWriteBatch(plan,context,accessSQL){
@@ -6,10 +6,11 @@ export function buildWriteBatch(plan,context,accessSQL){
  const table=tableMap[entity];if(!table||!r||!r.id||!["create","update","archive","restore","delete","restoreDeleted","status","comment","inspection","missed","transfer","cancelOverdue","undoOutcome"].includes(action))throw Error("CORE_PLAN_INVALID");
  const creating=action==="create",transfer=entity==="jobs"&&action==="transfer",assignment=entity==="jobs"&&["create","update","transfer"].includes(action);
  const principal=context.principal,newPerson=context.newPerson??null;
- if(newPerson&&(!transfer||principal?.role!=="admin"||newPerson.id!==r.assignedPersonId||newPerson.data?.temporaryWorker!==true))throw Error("CORE_PLAN_INVALID");
- const manager=principal?.role==="manager";
- if(manager&&(entity!=="jobs"||!["comment","inspection","cancelOverdue","missed","status","undoOutcome","transfer"].includes(action)||principal.user.id!==actor||principal.organization.id!==org))throw Error("CORE_ACCESS_DENIED");
- const scoped=manager?managerReviewGuard(principal,action,r.id,sessionHash,accessSQL):null;
+ const capability=newPerson?"temporaryTransfer":action;
+ if(newPerson&&(!transfer||!applicationWriteAllowed(principal,"jobs",capability)||newPerson.id!==r.assignedPersonId||newPerson.data?.temporaryWorker!==true))throw Error("CORE_PLAN_INVALID");
+ const restricted=principal&&principal.role!=="admin";
+ if(restricted&&(!applicationWriteAllowed(principal,entity,capability)||principal.user.id!==actor||principal.organization.id!==org))throw Error("CORE_ACCESS_DENIED");
+ const scoped=restricted?applicationWriteGuard(principal,entity,capability,r.id,sessionHash,accessSQL):null;
  const guard=[scoped?"EXISTS("+scoped.sql+")":"EXISTS(SELECT 1 FROM ("+accessSQL+") actor WHERE actor.userId=? AND actor.organizationId=? AND actor.role='admin')"],args=scoped?[...scoped.args]:[sessionHash,actor,org];
  if(creating){guard.push("NOT EXISTS(SELECT 1 FROM "+table+" WHERE id=?)");args.push(r.id);}
  else{guard.push("EXISTS(SELECT 1 FROM "+table+" WHERE organization_id=? AND id=? AND updated_at=?"+(entity==="jobs"?" AND json_extract(data_json,'$._jobPurgePending') IS NULL":"")+")");args.push(org,r.id,expectedUpdatedAt);}
