@@ -66,7 +66,7 @@ Tikslas: po metų aiškiai atkurti, kas, kada ir kodėl buvo pakeista.
 - Ilgo darbo metu pateikti trumpą faktinę pažangą; neišgalvoti PASS, nevykdyti automatinio LIVE, išlaikyti STOP BEFORE LIVE. Ši taisyklė mažina nutrūkimo pasekmes, tačiau nekeičia ChatGPT platformos ryšio infrastruktūros.
 
 ## UNIVERSAL APPLICATION & UPDATE POLICY V1.0 (V4.5.71 work in progress)
-- One management presentation across owner/admin, director and managers, with server-checked module and action permissions. Never grant admin endpoints/data to staff as a visual shortcut. Worker UX remains separate; role, personnel classification and explicitly assigned permissions must not silently conflict.
+- One application and one visual component system for EVERY account including owner/admin, director, managers AND workers. Role must not select a different visual design. Only data scope, explicit module/action permissions and required safety proofs determine available data/actions. Never grant admin endpoints/data to staff as a visual shortcut; role, personnel classification and assigned permissions must not silently conflict.
 - Every release must test authorized view/edit and denied access across roles. Every shared presentation change must propagate to all applicable audiences; no role-specific stale copies. Verify actual scoped write and readback before declaring parity.
 - Preserve sidebar, background, layout, scroll, route and focus when opening/closing all modal surfaces. No background interaction while modal is active; verify desktop, tablet and phone, nested dialogs, release bell and settings.
 - Automatic updates must never interrupt unsaved changes, active writes, uploads or dialogs. Resume when safe; normal navigation is not a permanent update hold.

@@ -17,7 +17,8 @@ import {Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle,DialogFo
 import {fmtDateTime,fmtLong,fmtMonth,fmtShort,diffDays,addDays,startOfWeek,parseISO} from "@/lib/dates";
 import {calendarRange,shiftCalendarMonth} from "@/lib/employee-calendar";
 import {calendarCounts} from "@/lib/calendar-presentation.mjs";
-import {CalendarDateGrid,SummaryStat,TypeTotals} from "@/components/app/SharedCalendarPresentation";
+import {CalendarPanel,CalendarOutcomeList,type CalendarOutcome} from "@/components/app/SharedCalendarPresentation";
+import {outcomeJobs,outcomeCounts,isCancelledJob,dayOutcome} from "@/lib/job-day-outcomes.mjs";
 import {ChevronLeft,ChevronRight,Search} from "lucide-react";
 import {useRouteToast} from "@/lib/route-toast";
 import {LoadingIndicator} from "@/components/app/LoadingIndicator";
@@ -47,6 +48,7 @@ function StaffReader({plan}:{plan:any}){
  const [state,setState]=useState<any>(null),[error,setError]=useState(""),[retry,setRetry]=useState(0);const pending=usePendingPhotos();
  const [search,setSearch]=useState(""),[status,setStatus]=useState("all");
  const [day,setDay]=useState(()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Vilnius"}).format(new Date())),[mode,setMode]=useState<"diena"|"savaite"|"menuo">("savaite");
+ const [outcome,setOutcome]=useState<CalendarOutcome>("pending");
  const loading=useRef(false),lastLoad=useRef(0);
  useEffect(()=>{
   if(plan.module==="photos")return; // Gallery refreshes its own bounded photo pages; no extra polling of job picker.
@@ -82,34 +84,20 @@ function StaffReader({plan}:{plan:any}){
  const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Vilnius"}).format(new Date());
  const calendar=plan.module==="calendar";
  const allItems:any[]=Array.isArray(state?.items)?state.items:[];
- const forDay=(d:string)=>allItems.filter(j=>d===today&&j.todayOutcome!==undefined?j.todayOutcome!==null:j.date===d||d===today&&j.status==="laukia"&&j.date<today);
+ const forDay=(d:string)=>outcomeJobs(allItems,d,today);
  const range=calendarRange(day,mode);
  const first=mode==="menuo"?startOfWeek(range.from):range.from;
  const count=mode==="diena"?1:mode==="savaite"?7:Math.ceil((diffDays(range.to,first)+1)/7)*7;
  const cells=Array.from({length:count},(_,i)=>addDays(first,i));
- const scopedDayStats=(d:string)=>{const list=forDay(d);return {...calendarCounts(list,today),overdue:d===today?list.filter(j=>j.todayOutcome==="overdue").length:0};};
+ const scopedDayStats=(d:string)=>{const list=forDay(d),counts=calendarCounts(list,today);for(const j of list.filter(isCancelledJob))if(Object.hasOwn(counts.counts,j.type))counts.counts[j.type]++;return {...counts,total:list.length,overdue:outcomeCounts(list,d,today).overdue};};
  const cellStats=new Map(cells.map(d=>[d,scopedDayStats(d)]));
  const periodStats=calendarCounts(allItems.filter(j=>j.date>=range.from&&j.date<=range.to),today);
- const selectedStats=scopedDayStats(day);
+ const selectedStats=scopedDayStats(day),categories=outcomeCounts(forDay(day),day,today);
  const periodTitle=mode==="menuo"?fmtMonth(day):mode==="savaite"?fmtShort(range.from)+" – "+fmtShort(range.to)+", "+range.to.slice(0,4):fmtLong(day)+", "+day.slice(0,4);
  const shift=(n:number)=>setDay(d=>mode==="menuo"?shiftCalendarMonth(d,n):addDays(d,n*(mode==="savaite"?7:1)));
  const items=(calendar?forDay(day):allItems).filter(j=>(status==="all"||j.status===status)&&(!search||[j.name,j.street,j.city,j.instructions,j.type,j.date].some(v=>String(v??"").toLocaleLowerCase("lt").includes(search.toLocaleLowerCase("lt")))));
  if(plan.module==="photos")return <div className="space-y-4"><PageHeader title="Nuotraukos"/>{error&&<p role="alert" className="text-sm text-destructive">{error} <Button size="sm" variant="outline" onClick={()=>setRetry(x=>x+1)}>Bandyti dar kartą</Button></p>}<PhotoJobSelection jobs={allItems} loading={!state} allowCapture={session.permissions.photos==="edit"&&session.permissions.jobs==="edit"}/></div>;
- return <><PageHeader title={title}/><p className="mb-4 text-sm text-muted-foreground">Rodomi įmonės įrašai pagal suteiktas modulio teises.</p>{error&&<div role="alert" className="mb-3 rounded-lg border p-3 text-sm text-destructive">{error} <Button variant="outline" size="sm" disabled={pending>0} onClick={()=>setRetry(x=>x+1)}>Bandyti dar kartą</Button></div>}
- {state&&calendar&&<section className="card-surface mb-4 min-w-0 space-y-3 p-3 sm:p-4" aria-label="Kalendoriaus valdymas">
- <CalendarModeSwitch mode={mode} onChange={setMode}/>
- <div className="flex min-w-0 items-center gap-2"><Button variant="outline" size="icon" className="shrink-0" aria-label="Ankstesnis laikotarpis" onClick={()=>shift(-1)}><ChevronLeft/></Button><div className="min-w-0 flex-1 text-center text-sm font-bold first-letter:uppercase sm:text-base">{periodTitle}</div><Button variant="outline" size="icon" className="shrink-0" aria-label="Kitas laikotarpis" onClick={()=>shift(1)}><ChevronRight/></Button></div>
- <div className="flex justify-end"><Button type="button" variant="outline" size="sm" onClick={()=>setDay(today)}>Šiandien</Button></div>
- {mode==="diena"?<div className="grid grid-cols-3 gap-2" data-testid="calendar-day-summary"><SummaryStat kind="all" label="Darbai" value={selectedStats.total}/><SummaryStat kind="done" label="Atlikta" value={selectedStats.done}/><SummaryStat kind="overdue" label="Vėluoja" value={selectedStats.overdue}/></div>:<>
- {mode==="menuo"&&<div className="grid grid-cols-3 gap-2" data-testid="calendar-month-summary"><SummaryStat kind="all" label="Suplanuota" value={periodStats.total}/><SummaryStat kind="days" label="Dienos su darbais" value={periodStats.days}/><SummaryStat kind="overdue" label="Vėluoja" value={periodStats.overdue}/></div>}
- <CalendarDateGrid cells={cells} cellStats={cellStats} day={day} today={today} mode={mode} setDay={setDay}/>
- {mode==="savaite"&&<div className="rounded-xl bg-muted/50 p-3" data-testid="calendar-week-summary"><div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="text-sm font-bold">Savaitės suvestinė</h2><Pill tone="primary">Suplanuota: {periodStats.total}</Pill></div><TypeTotals counts={periodStats.counts}/></div>}
- </>}
- <p className="text-xs text-muted-foreground">Suvestinė pagal paskyrai prieinamus darbus. Visa neatliktų darbų istorija čia nerodoma.</p>
- </section>}
- {state&&calendar&&<div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-bold">{mode==="diena"?"Dienos darbai":"Pasirinktos dienos darbai"}</h2><Pill tone="primary">{selectedStats.total} darb.</Pill><p className="w-full text-sm text-muted-foreground first-letter:uppercase">{fmtLong(day)}</p></div>}
- {state&&plan.kind!=="overview"&&!plan.id&&<div className="mb-4 flex flex-wrap items-center gap-2"><label className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border bg-card px-3"><Search className="size-4"/><input className="min-w-0 flex-1 bg-transparent py-2 text-sm" aria-label="Ieškoti" placeholder="Ieškoti" value={search} onChange={e=>setSearch(e.target.value)}/></label>{plan.kind==="jobs"&&<select className="rounded-lg border bg-card p-2 text-sm" aria-label="Darbo būsena" value={status} onChange={e=>setStatus(e.target.value)}><option value="all">Visi darbai</option><option value="laukia">Laukia</option><option value="atlikta">Atlikti</option></select>}</div>}
- {!state?error?null:<LoadingIndicator/>:state.notFound?<EmptyState title="Įrašas nepasiekiamas" text="Įrašas nerastas arba neturite prieigos."/>:plan.kind==="overview"?<><DashboardStats summary={state.summary}/><DashboardProgress summary={state.summary}/>{["view","edit"].includes(session.permissions.jobs??"none")&&Array.isArray(state.jobs)?<DashboardJobList jobs={state.jobs} date={state.date}/>:<p className="mt-4 text-sm text-muted-foreground">Darbų sąrašas rodomas tik turint darbų peržiūros teisę.</p>}</>:!items.length?<EmptyState title={calendar?"Šiai dienai darbų nėra":"Įrašų nėra"} text="Nėra leidžiamų įrašų."/>:<div className="space-y-3">{[...items].sort((a,b)=>String(a.date||"").localeCompare(String(b.date||""))).map(item=><section key={item.id} className="card-surface space-y-2 p-4">
+ const renderItem=(item:any)=><section key={item.id} className="card-surface space-y-2 p-4">
  {plan.kind==="people"?<><div className="flex justify-end"><Button type="button" size="sm" variant="outline" aria-label={"Peržiūrėti "+item.name} onClick={()=>setViewPerson(item.id)}><Eye className="size-4"/> Peržiūrėti</Button></div><PersonnelIdentity person={item}/></>:plan.kind==="addresses"?<><AddressIdentity street={item.street} city={item.city}/>{item.type&&<AddressService type={item.type}/>}</>:<div className="min-w-0 space-y-2"><JobIdentity street={item.street} city={item.city} done={item.status==="atlikta"}/><div className="flex flex-wrap gap-1.5"><ServiceTypePill type={item.type}/><JobStatusPill status={item.status} overdue={item.todayOutcome==="overdue"}/>{item.priority==="auksta"&&item.status!=="atlikta"&&<Pill tone="danger">Skubu</Pill>}</div></div>}
  {plan.kind==="jobs"&&<div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground"><JobWorker worker={item.worker}/><JobDateLine date={item.date} startTime={item.startTime}/></div>}
  {plan.kind!=="people"&&plan.kind!=="jobs"&&<div className="flex flex-wrap gap-1.5"><Pill tone={["atlikta","aktyvus"].includes(item.status)?"success":item.todayOutcome==="overdue"?"warning":"neutral"}>{({laukia:"Laukia",atlikta:"Atlikta",aktyvus:"Aktyvus",atostogos:"Atostogos",naujas:"Naujas"} as Record<string,string>)[item.status]||item.status}</Pill></div>}
@@ -128,7 +116,11 @@ function StaffReader({plan}:{plan:any}){
  {plan.kind==="jobs"&&plan.id&&item.addressId&&["view","edit"].includes(session.permissions.photos)&&<JobPhotoGallery jobId={item.id} addressId={item.addressId}/>}
  {plan.kind==="jobs"&&plan.id&&plan.module==="jobs"&&session.role==="worker"&&session.permissions.jobs==="edit"&&session.permissions.photos==="edit"&&<WorkerCompletion key={item.id+":"+item.updatedAt} item={item} refresh={()=>{if(!pendingPhotos())setRetry(x=>x+1);}}/>}
  {plan.kind==="jobs"&&sessionAllowsAddress(plan,item)&&<Link className="text-primary text-sm underline" to="/adresai/$addressId" params={{addressId:item.addressId}} onClick={e=>{if(pendingPhotos())e.preventDefault();}}>Objekto informacija</Link>}
- </section>)}</div>}
+ </section>;
+ return <><PageHeader title={title} subtitle={calendar?"Dienos, savaitės ir mėnesio valymo grafikas":undefined}/><p className="mb-4 text-sm text-muted-foreground">Rodomi įmonės įrašai pagal suteiktas modulio teises.</p>{error&&<div role="alert" className="mb-3 rounded-lg border p-3 text-sm text-destructive">{error} <Button variant="outline" size="sm" disabled={pending>0} onClick={()=>setRetry(x=>x+1)}>Bandyti dar kartą</Button></div>}
+ {state&&calendar&&<CalendarPanel {...{mode,setMode,day,today,setDay,shift,periodTitle,cells,cellStats,selectedStats,periodStats,categories}} filteredJobs={allItems}/>}
+ {state&&!calendar&&plan.kind!=="overview"&&!plan.id&&<div className="mb-4 flex flex-wrap items-center gap-2"><label className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border bg-card px-3"><Search className="size-4"/><input className="min-w-0 flex-1 bg-transparent py-2 text-sm" aria-label="Ieškoti" placeholder="Ieškoti" value={search} onChange={e=>setSearch(e.target.value)}/></label>{plan.kind==="jobs"&&<select className="rounded-lg border bg-card p-2 text-sm" aria-label="Darbo būsena" value={status} onChange={e=>setStatus(e.target.value)}><option value="all">Visi darbai</option><option value="laukia">Laukia</option><option value="atlikta">Atlikti</option></select>}</div>}
+ {!state?error?null:<LoadingIndicator/>:state.notFound?<EmptyState title="Įrašas nepasiekiamas" text="Įrašas nerastas arba neturite prieigos."/>:plan.kind==="overview"?<><DashboardStats summary={state.summary}/><DashboardProgress summary={state.summary}/>{["view","edit"].includes(session.permissions.jobs??"none")&&Array.isArray(state.jobs)?<DashboardJobList jobs={state.jobs} date={state.date}/>:<p className="mt-4 text-sm text-muted-foreground">Darbų sąrašas rodomas tik turint darbų peržiūros teisę.</p>}</>:calendar?<CalendarOutcomeList {...{mode,day,today,selectedStats,categories,outcome,setOutcome}} selected={forDay(day)} renderJob={renderItem}/>:!items.length?<EmptyState title={calendar?"Šiai dienai darbų nėra":"Įrašų nėra"} text="Nėra leidžiamų įrašų."/>:<div className="space-y-3">{[...items].sort((a,b)=>String(a.date||"").localeCompare(String(b.date||""))).map(item=>renderItem(item))}</div>}
  <Dialog open={Boolean(viewed)} onOpenChange={open=>{if(!open)setViewPerson(null)}}><DialogContent className="sa-person-dialog sm:max-w-lg"><DialogHeader><DialogTitle>Darbuotojo kortelė – peržiūra</DialogTitle><DialogDescription>Tik informacija, prieinama pagal jūsų paskyros teises.</DialogDescription></DialogHeader>{viewed&&<div className="sa-person-body space-y-3"><PersonnelIdentity person={viewed}/>{viewed.phone&&<p className="text-sm">Telefonas: {viewed.phone}</p>}</div>}<DialogFooter><Button type="button" variant="outline" onClick={()=>setViewPerson(null)}>Uždaryti</Button></DialogFooter></DialogContent></Dialog></>;
  function sessionAllowsAddress(_plan:any,item:any){return Boolean(item.addressId)&&["view","edit"].includes(session.permissions.addresses); }
 }
