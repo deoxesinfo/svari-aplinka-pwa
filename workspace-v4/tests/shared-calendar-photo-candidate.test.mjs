@@ -3,7 +3,7 @@ const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 test("admin and staff share calendar grid and statistics, with scoped outcomes",()=>{
  const a=read("src/routes/calendar-candidate.tsx"),s=read("src/routes/staff-candidate.tsx"),g=read("src/components/app/SharedCalendarPresentation.tsx");
  for(const source of [a,s])for(const marker of ["<CalendarPanel","<CalendarOutcomeList","calendarRange(day,mode)"])assert.ok(source.includes(marker),marker);for(const marker of ["<CalendarDateGrid","<SummaryStat","<TypeTotals","calendar-selected-jobs"])assert.ok(g.includes(marker),marker);
- assert.ok(g.includes("<TypeStrip"));assert.ok(g.includes("aria-current="));assert.ok(s.includes("outcomeJobs(allItems,d,today)"));assert.ok(s.includes("outcomeCounts(forDay(day),day,today)"));
+ assert.ok(g.includes("<TypeStrip"));assert.ok(g.includes("aria-current="));assert.ok(s.includes("outcomeJobs(filteredJobs,d,today)"));assert.ok(s.includes("outcomeCounts(forDay(day),day,today)"));
  assert.ok(a.includes("outcomeJobs(filteredJobs,day,today)"));
 });
 test("shared photo selector preserves admin storage and requires edit grants for scoped capture",()=>{

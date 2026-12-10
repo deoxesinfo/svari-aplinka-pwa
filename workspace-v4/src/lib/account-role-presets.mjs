@@ -14,6 +14,6 @@ export function defaultStaffPermissions(role,templates={}){
  if(!Object.hasOwn(defaults,role))throw Error("STAFF_PRESET_INVALID");
  // Preserve previously saved custom templates for existing roles. Director remains independent.
  const saved=role!=="director"&&templates[role]&&typeof templates[role]==="object"?templates[role]:null;
- const result={};for(const key of Object.keys(defaults[role])){const v=saved?saved[key]??"none":defaults[role][key];result[key]=["none","view","edit"].includes(v)?v:"none";}
+ const result={};for(const key of [...new Set([...Object.keys(defaults[role]),...["analytics","storage","changes","history","settings"].filter(k=>saved&&Object.hasOwn(saved,k))])]){const v=saved?saved[key]??"none":defaults[role][key];result[key]=["none","view","edit"].includes(v)?v:"none";}
  return result;
 }

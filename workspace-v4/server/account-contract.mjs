@@ -52,7 +52,7 @@ export function prepareAccount(command,actor,target,person,ids,now){
  return {action:command.action,org:actor.org,actor:actor.id,user:target.userId,event:ids.event,now,expectedRevision:target.revision,expectedState:target.state,role:target.role,...(command.action==="permissions"?{permissions:permissions(command.permissions),previousPermissions:permissions(Object.fromEntries(Object.entries(target.permissions??{}).filter(([key])=>key!=="account"))),...(route?{routePermissions:normalizeRoutePermissions(command.routePermissions),previousRoutePermissions:normalizeRoutePermissions(target.routePermissions??{})}:{})}:{})};
 }
 
-export const STAFF_TEMPLATE_MODULES=Object.freeze(["overview","calendar","jobs","addresses","people","messages","photos","inspections"]);
+export const STAFF_TEMPLATE_MODULES=MODULES;
 export function accessTemplate(command){
  strictKeys(command,["action","role","permissions"]);
  if(command.action!=="save_template"||!["worker","manager"].includes(command.role))throw Error("ACCOUNT_TEMPLATE_INVALID");

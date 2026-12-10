@@ -7,7 +7,7 @@ const id=n=>"00000000-0000-4000-8000-"+String(n).padStart(12,"0"),now="2026-12-1
 const command={action:"save_named_template",id:null,revision:null,name:" Vadybininkas A ",role:"manager",permissions:{jobs:"view",people:"edit"},routePermissions:{tabelis:"edit"}};
 test("named templates normalize name and fail closed for unknown rights, admin and injected org",()=>{
  const v=namedTemplateCommand(command);assert.equal(v.name,"Vadybininkas A");assert.equal(v.nameKey,"vadybininkas a");assert.equal(v.permissions.jobs,"view");assert.equal(v.permissions.settings,"none");assert.equal(v.routePermissions.tabelis,"edit");assert.equal(NAMED_TEMPLATE_LIMIT,200);
- for(const cmd of [{...command,name:" "},{...command,name:"x".repeat(81)},{...command,role:"admin"},{...command,permissions:{settings:"edit"}},{...command,permissions:{account:"edit"}},{...command,organization_id:"foreign"},{...command,routePermissions:{unknown:"edit"}},{...command,id:id(1)},{...command,revision:id(2)}])assert.throws(()=>namedTemplateCommand(cmd));
+ for(const cmd of [{...command,name:" "},{...command,name:"x".repeat(81)},{...command,role:"admin"},{...command,permissions:{unknown:"edit"}},{...command,permissions:{account:"edit"}},{...command,organization_id:"foreign"},{...command,routePermissions:{unknown:"edit"}},{...command,id:id(1)},{...command,revision:id(2)}])assert.throws(()=>namedTemplateCommand(cmd));
  assert.equal(readNamedTemplate({id:id(1),revision:id(2),name:"Test",role:"worker",permissions_json:'{"jobs":"view"}',updated_at:now}).permissions.jobs,"view");
 });
 test("named template mutations use organization and actor scope, revision and bounded insert",async()=>{
@@ -23,3 +23,5 @@ test("permission history captures previous and new rights in the guarded atomic 
  assert.equal(p.previousPermissions.jobs,"view");assert.equal(p.permissions.jobs,"edit");assert.equal(p.previousPermissions.account,undefined);
  const b=buildAccountBatch(p,"hash","SELECT ? AS token,'a' AS userId,'o' AS organizationId,'admin' AS role"),l=b.find(s=>s.kind==="lifecycle");assert.match(l.sql,/previousPermissions/);assert.ok(l.args.some(a=>typeof a==="string"&&a.includes('"jobs":"view"')));assert.ok(l.args.some(a=>typeof a==="string"&&a.includes('"jobs":"edit"')));assert.equal((l.sql.match(/\?/g)||[]).length,l.args.length);
 });
+
+test("newly supported module grants survive named templates without default expansion",()=>{const p=namedTemplateCommand({...command,permissions:{settings:"view",analytics:"view",storage:"view",history:"edit",changes:"view"}}).permissions;assert.equal(p.settings,"view");assert.equal(p.analytics,"view");assert.equal(p.history,"edit");assert.equal(p.jobs,"none");});
