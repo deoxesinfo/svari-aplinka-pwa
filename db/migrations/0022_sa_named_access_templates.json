@@ -1,0 +1,7 @@
+{
+  "version": 2,
+  "migrationId": "0022_sa_named_access_templates",
+  "compatibility": "new-objects-only",
+  "sqlPath": "db/migrations/0022_sa_named_access_templates.sql",
+  "sqlBlobSha": "c1658ff24d04046512540d364b01b7f528d41240"
+}
