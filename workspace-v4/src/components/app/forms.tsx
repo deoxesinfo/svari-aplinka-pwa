@@ -2,7 +2,7 @@ import {useAppConfirm} from "./AppConfirmProvider";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import {CalendarDays,Plus,Trash2,LoaderCircle,CheckCircle2,AlertCircle,ChevronDown,ChevronUp} from "lucide-react";
-import {MAX_ENTRANCE_ROWS,nextEntranceNumber,initialAddressEntranceRows,entranceDraftForSave} from "@/lib/address-extensions.mjs";
+import {MAX_ENTRANCE_ROWS,nextEntranceNumber,initialAddressEntranceRows,entranceDraftForSave,normalizeEntranceDetails} from "@/lib/address-extensions.mjs";
 import {useRouteToast} from "@/lib/route-toast";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -49,7 +49,7 @@ export function AddressFormDialog({
     e.preventDefault();
     if (!parts.street.trim() || !v.street.trim() || !v.city.trim() || (city.choice==="Kauno rajonas"&&!city.custom.trim()&&(!address||address.city!==v.city))) return toast.error("Įveskite gatvę ir miestą");
     if(v.gpsProtectionEnabled&&!hasConfirmedPin(v))return toast.error("GPS apsaugai patvirtinkite tikslią objekto vietą žemėlapyje");
-    let entranceDraft:Pick<AddressInput,"entranceDetails"|"entrances">;try{entranceDraft=entranceDraftForSave(v.type,rows,original.current,rowsEdited);}catch{return toast.error("Patikrinkite laiptinių numerius ir kodus");}
+    let entranceDraft:Pick<AddressInput,"entranceDetails"|"entrances">;try{entranceDraft=entranceDraftForSave(v.type,v.type==="teritorija"?rows:normalizeEntranceDetails(rows),original.current,rowsEdited);}catch{return toast.error("Patikrinkite laiptinių numerius ir kodus");}
     const saved: AddressInput = { ...v,...entranceDraft,
       stairwellVisitsPerWeek: v.type === "teritorija" ? undefined : v.stairwellVisitsPerWeek,
       territoryVisitsPerWeek: v.type === "laiptine" ? undefined : v.territoryVisitsPerWeek
