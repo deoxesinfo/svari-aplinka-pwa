@@ -5,7 +5,7 @@ Baseline: V4.5.70 7d7d1ce1de3546ca96f63cb19d097086f0866c70, Cloudflare productio
 2. Address import UI hidden; keep underlying imports and every existing export. Source candidate.
 3. Universal management UX across all modules: pending, separate admin and scoped APIs require a safe shared presentation + authorized scoped action parity; cannot simply route staff to admin.
 4. Automatic update: pending; current PwaUpdate marks dirty indefinitely on clicks; preserve actual edit/upload/write holds.
-5. Push: source diagnostic improvement only; real browser permission/subscription/endpoint failure and delivery not yet verified.
+5. Push: owner confirms working notifications on phone and suspects private browsing for desktop failure. Restore exact V4.5.70 Push component and diagnostics; no subscription, endpoint, delivery, service worker or permission changes in this package. Regression verification only; private browsing cause not independently confirmed.
 6. Role: pending; LIVE director profile has title Direktorė but personnel group darbuotojas and account worker. Existing permissions and identity must be preserved through reviewed coordinated correction; no production role writes yet.
 7. Modal: source candidate reserves fixed desktop sidebar geometry and removes release drawer tint; all-dialog browser acceptance pending. Suspected sticky/scroll-lock interaction, not yet reproduced.
 
