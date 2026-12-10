@@ -14,6 +14,6 @@ test("permission tree and preview share registry while existing authorizations a
  assert.ok(a.includes("NAV_PERMISSION_TREE.map"));assert.ok(p.includes("NAV_PERMISSION_TREE.map"));assert.ok(p.includes("visibleNavForSession"));assert.ok(a.includes("!isAdminNav(path)&&supported(mod.key)"));assert.ok(a.includes('masked={!rights.addresses||rights.addresses==="none"}'));
 });
 test("admin jobs, scoped staff jobs and dashboard share job identity and worker badges",()=>{
- for(const path of ["src/routes/staff-candidate.tsx","src/components/app/JobRow.tsx","src/components/app/Dashboard.tsx"]){const s=read(path);assert.ok(s.includes("<JobIdentity"));assert.ok(s.includes("<JobWorker"));}
- for(const path of ["src/routes/staff-candidate.tsx","src/components/app/Dashboard.tsx"]){const s=read(path);assert.ok(s.includes("<JobStatusPill"));assert.ok(s.includes("<JobDateLine"));}
+ for(const path of ["src/routes/staff-candidate.tsx","src/components/app/JobRow.tsx"]){const s=read(path);assert.ok(s.includes("<JobCardHeading"));assert.ok(s.includes("<CalendarOutcomeButtons"));}for(const path of ["src/components/app/SharedRecordPresentation.tsx","src/components/app/Dashboard.tsx"]){const s=read(path);assert.ok(s.includes("<JobIdentity"));assert.ok(s.includes("<JobWorker"));}
+ for(const path of ["src/components/app/Dashboard.tsx"]){const s=read(path);assert.ok(s.includes("<JobStatusPill"));assert.ok(s.includes("<JobDateLine"));}
 });

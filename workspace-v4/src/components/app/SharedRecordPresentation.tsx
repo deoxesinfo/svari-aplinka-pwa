@@ -1,5 +1,9 @@
 import type {ReactNode} from "react";
-import {MapPin,UserRound,User,Clock3} from "lucide-react";
+import {MapPin,UserRound,User,Clock3,Check,AlertTriangle,Star,Camera,MessageSquare,ChevronRight,RotateCw,X} from "lucide-react";
+import {cn} from "@/lib/utils";
+import {Button} from "@/components/ui/button";
+import {fmtShort,overdueLabel} from "@/lib/dates";
+import {isCancelledJob} from "@/lib/job-day-outcomes.mjs";
 import {Pill,ServiceTypePill} from "./ui-bits";
 import {ADDRESS_TYPE_LABEL,PERSON_ROLE_LABEL,PERSON_POSITION_LABEL,type AddressType,type PersonRole,type PersonPosition} from "@/lib/types";
 export type CalendarDisplayMode="diena"|"savaite"|"menuo";
@@ -24,3 +28,45 @@ export function JobIdentity({street,city,done=false}:{street?:string;city?:strin
 export function JobWorker({worker}:{worker?:string}){return <span className="inline-flex items-center gap-1"><User className="size-3.5"/>{worker||"Nepriskirta"}</span>;}
 export function JobStatusPill({status,overdue=false}:{status:string;overdue?:boolean}){return <Pill tone={status==="atlikta"?"success":overdue?"warning":"neutral"}>{status==="atlikta"?"Atlikta":overdue?"Vėluoja":status==="laukia"?"Laukia":status}</Pill>;}
 export function JobDateLine({date,startTime}:{date?:string;startTime?:string}){return date?<span className="inline-flex items-center gap-1"><Clock3 className="size-3.5"/>{date}{startTime?" · "+startTime:""}</span>:null;}
+
+// Original job-card heading, rendered by every authorized data adapter.
+export function JobCardHeading({job,street,city,done,overdue,overdueCard,calendarOutcome,showDate,today,priorityObject,managerName,photoCount=null,commentCount,pending=false}:{job:any;street?:string;city?:string;done:boolean;overdue:boolean;overdueCard:boolean;calendarOutcome?:string;showDate?:boolean;today:string;priorityObject?:boolean;managerName?:string;photoCount?:number|null;commentCount?:number;pending?:boolean}){return <>
+          <span aria-hidden="true" className={cn("mt-0.5 grid size-8 shrink-0 place-items-center rounded-full border-2",
+            done?"border-primary bg-primary text-primary-foreground":"border-input text-transparent")}>
+            <Check className="size-4"/>
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+              <JobIdentity street={street} city={city} done={done}/>
+            </div>
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+              <ServiceTypePill type={job.type}/>
+              {overdue&&!calendarOutcome&&<Pill tone="warning"><AlertTriangle className="size-3"/>{overdueLabel(job.date,today)} · {fmtShort(job.date)}</Pill>}
+              {overdueCard?<span className="inline-flex items-center gap-1 rounded-full bg-[#ffead4] px-2 py-1 text-xs font-semibold text-[#9a4108]"><Clock3 className="size-3"/>Vėluojantis (nuo {fmtShort(job.date)})</span>:showDate&&(!overdue||calendarOutcome)&&<Pill>{fmtShort(job.date)}</Pill>}
+              {priorityObject&&<Pill tone="warning"><Star className="size-3"/>Prioritetinis objektas</Pill>}
+              {job.priority==="auksta"&&!done&&<Pill tone="danger">Skubu</Pill>}
+              {job.inspection==="patikrinta"&&<Pill tone="success">Patikrinta</Pill>}
+              {job.inspection==="taisyti"&&<Pill tone="danger">Reikia taisyti</Pill>}
+              {/* Legacy follow-ups retain their history; do not add a second redundant „Taisymas“ badge. */}
+              {job.archivedAt&&<Pill>{isCancelledJob(job)?"Atšaukta":"Archyvuota"}</Pill>}{calendarOutcome==="missed"&&<Pill tone="danger">Neatlikta</Pill>}
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+              <JobWorker worker={job.worker}/>
+              {managerName&&<span className="inline-flex items-center gap-1 text-primary"><User className="size-3.5"/>Vadyba: {managerName}</span>}
+              <span className="inline-flex items-center gap-1"><Camera className="size-3.5"/>Nuotr. {photoCount===null?"–":photoCount}</span>
+              <span className="inline-flex items-center gap-1"><MessageSquare className="size-3.5"/>{commentCount??"–"}</span>
+              {done&&<span className="inline-flex items-center gap-1 text-primary"><Check className="size-3.5"/>{job.tabelisCompletion?.partialEntrances||job.tabelisCompletion?.partialTerritory?"Dalinai atlikta":"Atlikta"}</span>}{pending&&<span role="status" className="text-xs text-muted-foreground">Saugoma…</span>}
+            </div>
+          </div>
+          <ChevronRight aria-hidden="true" className="mt-2 size-5 shrink-0 text-muted-foreground"/>
+
+</>;}
+export function CalendarOutcomeButtons({overdueCard,disabled,complete,missed,cancel,completeDisabled=false,completeTitle="Atlikta"}:{overdueCard:boolean;disabled:boolean;complete?:()=>void;missed?:()=>void;cancel?:()=>void;completeDisabled?:boolean;completeTitle?:string}){
+ const count=Number(!!complete)+Number(!!missed)+Number(overdueCard&&!!cancel);
+ if(!count)return null;
+ return <div className={cn("grid gap-2",count===3?"grid-cols-3":count===2?"grid-cols-2":"grid-cols-1")}>
+ {complete&&<Button type="button" className={cn("min-h-11 justify-center bg-[#d0efde] text-[#155b3c] hover:bg-[#bfe6d1]",overdueCard&&"gap-1 px-1 text-xs sm:text-sm")} disabled={disabled||completeDisabled} title={completeTitle} onClick={complete}><Check/>Atlikta</Button>}
+ {missed&&<Button type="button" className={cn("min-h-11 justify-center bg-[#fbe4e9] text-[#a73b50] hover:bg-[#f5d6df]",overdueCard&&"gap-1 px-1 text-xs sm:text-sm")} disabled={disabled} onClick={missed}><RotateCw/>Neatlikta</Button>}
+ {overdueCard&&cancel&&<Button type="button" variant="outline" className="min-h-11 justify-center gap-1 px-1 text-xs bg-[#edf0ef] text-[#485753] sm:text-sm" disabled={disabled} onClick={cancel}><X className="size-4"/>Atšaukti</Button>}
+ </div>;
+}

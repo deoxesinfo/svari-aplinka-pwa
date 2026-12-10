@@ -8,7 +8,7 @@ export function buildWriteBatch(plan,context,accessSQL){
  const principal=context.principal,newPerson=context.newPerson??null;
  if(newPerson&&(!transfer||principal?.role!=="admin"||newPerson.id!==r.assignedPersonId||newPerson.data?.temporaryWorker!==true))throw Error("CORE_PLAN_INVALID");
  const manager=principal?.role==="manager";
- if(manager&&(entity!=="jobs"||!["comment","inspection","cancelOverdue"].includes(action)||principal.user.id!==actor||principal.organization.id!==org))throw Error("CORE_ACCESS_DENIED");
+ if(manager&&(entity!=="jobs"||!["comment","inspection","cancelOverdue","missed","status"].includes(action)||principal.user.id!==actor||principal.organization.id!==org))throw Error("CORE_ACCESS_DENIED");
  const scoped=manager?managerReviewGuard(principal,action,r.id,sessionHash,accessSQL):null;
  const guard=[scoped?"EXISTS("+scoped.sql+")":"EXISTS(SELECT 1 FROM ("+accessSQL+") actor WHERE actor.userId=? AND actor.organizationId=? AND actor.role='admin')"],args=scoped?[...scoped.args]:[sessionHash,actor,org];
  if(creating){guard.push("NOT EXISTS(SELECT 1 FROM "+table+" WHERE id=?)");args.push(r.id);}
