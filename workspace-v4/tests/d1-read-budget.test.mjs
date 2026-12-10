@@ -36,3 +36,24 @@ test("focus coalescing never shifts the normal polling deadlines by a full perio
  }
 });
 test("exact performance Preview branch, no wildcard build allowlist",()=>{const s=read("../../scripts/build-workspace.mjs");assert.match(s,/"feat\/sa-d1-smart-performance-v1"/);assert.match(s,/WORKSPACE_PREVIEW_BRANCH_REQUIRED/);assert.match(s,/branches\.has\(process\.env\.CF_PAGES_BRANCH\)/);});
+
+import {missingAutomaticFills,fillDependencyKey,scheduleFillKey} from "../src/lib/schedule-auto-contract.mjs";
+import {planOccurrences} from "../server/schedule-contract.mjs";
+const today="2026-12-10",rule={id:"r",address_id:"a",person_id:"p",active:true,updated_at:"r1",recurrence:"weekly",service_types:["laiptine","teritorija"],stair_days:[4],yard_days:[5],single_date:null,start_date:today,start_time:null,travel_mode:"self",company_pass:false,pass_valid_until:null,notes:""};
+const state={schedules:[rule],addresses:[{id:"a",type:"abu",status:"aktyvus",updatedAt:"a1"}],people:[{id:"p",name:"Test",role:"darbuotojas",status:"aktyvus",updatedAt:"p1"}],jobs:[]},cmd={action:"fill",id:"r",expectedUpdatedAt:"r1"};
+test("automatic fill skips only complete exact persisted occurrence evidence",()=>{
+ const jobs=planOccurrences(rule,state,[],today).map(o=>({scheduleId:o.schedule_id,scheduleService:o.service,occurrenceDate:o.work_date}));
+ assert.equal(jobs.length,8);assert.deepEqual(missingAutomaticFills([cmd],{...state,jobs},today),[]);
+ for(const partial of [jobs.slice(1),jobs.map(j=>({...j,scheduleId:"other"})),jobs.map(j=>({scheduledDate:j.occurrenceDate})),[]])assert.deepEqual(missingAutomaticFills([cmd],{...state,jobs:partial},today),[cmd]);
+ assert.deepEqual(missingAutomaticFills([cmd],{...state,jobs},"2026-12-11"),[cmd]);
+ assert.deepEqual(missingAutomaticFills([cmd],{...state,jobs,schedules:[{...rule,updated_at:"r2"}]},today),[cmd]);
+});
+test("schedule dependency key invalidates on changed address or personnel revision",()=>{
+ const k=fillDependencyKey(cmd,state);assert.notEqual(fillDependencyKey(cmd,{...state,addresses:[{...state.addresses[0],updatedAt:"a2"}]}),k);assert.notEqual(fillDependencyKey(cmd,{...state,people:[{...state.people[0],updatedAt:"p2"}]}),k);
+ assert.notEqual(scheduleFillKey(today,[cmd],state),scheduleFillKey("2026-12-11",[cmd],state));
+ const s=read("../src/lib/core-data.tsx");assert.match(s,/automatic\?missingAutomaticFills/);assert.match(s,/:allCommands;const release/);assert.match(s,/autoDone.current.clear\(\);setError/);
+});
+test("staff report uses exact scoped data only on report route, no hidden duplicate collections",()=>{
+ const c=read("../src/lib/core-data.tsx"),a=read("../src/routes/analytics-candidate.tsx");const normal=c.slice(c.indexOf("async function readAll"),c.indexOf("export async function readScopedAnalytics"));assert.doesNotMatch(normal,/module:"analytics"/);
+ assert.match(c,/module:"analytics"/);assert.match(a,/readScopedAnalytics\(c.signal,session\)/);assert.match(a,/applicationSessionKey\(session\)/);assert.match(a,/c.abort\(\)/);assert.match(a,/<AnalyticsPage source=/);
+});

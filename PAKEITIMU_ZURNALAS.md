@@ -1,5 +1,7 @@
 ## V4.5.73 – D1 SMART PERFORMANCE & RESOURCE PROTECTION – kandidatas (2026-12-10)
 
+- Darbuotojų analitikos projekcija užkraunama tik atidarius ataskaitą; bendras dizainas ir serverio teisės išlaikytos. Automatinis grafikų papildymas nepradeda SQL operacijos, jei patvirtintas 28 dienų planas jau pilnas; trūkstami atvejai ir rankinis papildymas lieka serveryje. Sintetiniai testai privalomi.
+
 - Tiksliai sulyginti du Cloudflare SHA-256 pirštų atspaudai: routePermissionsReady ir quickReplyReady. 2026-12-10 17:30 UTC stebėjimas: 1 787 874 + 1 039 889 eilučių (59,21 % paskyros 4 776 047). Tai stebėjimas, ne sutaupymas.
 - Tiesioginis paskyros ir organizacijos route grant skaitymas fail-closed; žinučių unread_count nenaudoja quick reply schemos, visos kitos operacijos išlaiko patikrą. Vidinis staff patikrinimas išlaiko nepriklausomą sesijos/personalo SQL.
 - Fono užklausų coalescing, nuotraukų skaičiaus single-flight, nepriklausomų recruitment nuorodų dalinis readback. Esama 15/30 s sparta nekeičiama. Jokių migracijų, D1 SQL ar LIVE diegimo šiame etape. Privaloma pilna regresija ir faktinė TEST/LIVE validacija.

@@ -2,7 +2,7 @@ import {createContext,useContext,useEffect,useRef,useState,type ReactNode} from 
 import {holdUpdate,updateHeld,pendingPhotos} from "@/lib/pwa-update-contract.mjs";
 import {todayISO} from "./dates";
 import {predictJobOutcome} from "./job-day-outcomes.mjs";
-import {scheduleFillKey,runAllFill} from "./schedule-auto-contract.mjs";
+import {scheduleFillKey,runAllFill,missingAutomaticFills,fillDependencyKey} from "./schedule-auto-contract.mjs";
 import {Button} from "@/components/ui/button";
 import {LoadingIndicator} from "@/components/app/LoadingIndicator";
 import {shouldRefreshCore} from "./ux-contract.mjs";
@@ -50,10 +50,15 @@ async function readAll(signal:AbortSignal,session:ReturnType<typeof useWorkspace
   if(typeof value.date!=="string"||!value.summary||!["all","done","pending","overdue"].every(k=>Number.isSafeInteger(value.summary[k])&&value.summary[k]>=0)||value.jobs!==undefined&&!Array.isArray(value.jobs))throw Error("OVERVIEW_DATA_INVALID");
   result.overview=value;
  }
- if((!only||only.includes("analytics"))&&session.role!=="admin"&&applicationView(session,"analytics")){
-  try{const source:Record<string,unknown>={};for(const kind of ["addresses","jobs","people"])source[kind]=await collectPages(kind,(k,after)=>api("/api/workspace/scoped?"+new URLSearchParams({collection:k,module:"analytics",...(after?{after}:{})}).toString(),signal));result.analytics=source;}catch(e){if(signal.aborted||e instanceof ApiError&&e.status===401)throw e;result.analyticsError=true;}
- }
  return result as Data;
+}
+// Dedicated least-privilege projection, requested only while the report is open.
+export async function readScopedAnalytics(signal:AbortSignal,session:ReturnType<typeof useWorkspace>["session"]):Promise<NonNullable<Data["analytics"]>>{
+ if(session.role==="admin"||!applicationView(session,"analytics"))throw Error("ANALYTICS_SCOPE_DENIED");
+ const source:Record<string,unknown>={};
+ for(const kind of ["addresses","jobs","people"])source[kind]=await collectPages(kind,(k,after)=>api("/api/workspace/scoped?"+new URLSearchParams({collection:k,module:"analytics",...(after?{after}:{})}).toString(),signal));
+ return source as NonNullable<Data["analytics"]>;
+}
 }
 const writePath:Record<string,string>={people:"people",addresses:"addresses",jobs:"jobs",recruitmentLinks:"recruitment",schedules:"schedules"};
 export function CoreDataGate({children}:{children:ReactNode}){
@@ -138,22 +143,22 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
  async function fillSchedules(today:string,offset=0,automatic=false){
   if(lock.current||!data||!Number.isInteger(offset)||offset<0)throw Error("CORE_BUSY");
   const allCommands=fillPlan(data.schedules,data.addresses,data.people,today);if(autoDay.current!==today){autoDone.current.clear();autoDay.current=today;}
-  const keyOf=(c:{id:string;expectedUpdatedAt:string})=>JSON.stringify([c.id,c.expectedUpdatedAt]);
-  const commands=automatic?allCommands.filter(c=>!autoDone.current.has(keyOf(c))):allCommands;const release=holdUpdate();
+  const keyOf=(c:{id:string;expectedUpdatedAt:string})=>fillDependencyKey(c,data);
+  const commands=automatic?missingAutomaticFills(allCommands.filter(c=>!autoDone.current.has(keyOf(c))),data,today):allCommands;const release=holdUpdate();
   cancelRead();const current=epoch.current,c=new AbortController();controller.current=c;lock.current=true;if(!automatic){setBusy(true);setForegroundBusy(true);}
   try{
    const result=await runAllFill(commands.slice(offset),command=>api("/api/workspace/schedules",c.signal,command),c.signal,runFill,automatic?pauseAuto:undefined);
-   if(automatic)for(const command of commands.slice(offset,offset+result.processed))autoDone.current.add(keyOf(command));
+   for(const command of commands.slice(offset,offset+result.processed))autoDone.current.add(keyOf(command));
    const updated=result.generated>0||!automatic?await readAll(c.signal,session):data;
-   if(current===epoch.current&&!c.signal.aborted){if(result.generated>0||!automatic){loadedAt.current=Date.now();setData(updated);}if(!result.remaining)autoKey.current=scheduleFillKey(today,automatic?allCommands:fillPlan(updated.schedules,updated.addresses,updated.people,today));}
+   if(current===epoch.current&&!c.signal.aborted){if(result.generated>0||!automatic){loadedAt.current=Date.now();setData(updated);}if(!result.remaining&&(automatic||offset===0))autoKey.current=scheduleFillKey(today,fillPlan(updated.schedules,updated.addresses,updated.people,today),updated);}
    return {...result,nextOffset:result.remaining?offset+result.processed:null};
-  }catch(e){if(current===epoch.current&&!c.signal.aborted){setData(null);autoKey.current="";setError("Grafikų papildymas nevisiškai patvirtintas. Dalis darbų galėjo būti sukurta. Atnaujinkite duomenis; pakartojus esami darbai nedubliuojami.");}throw e;}
+  }catch(e){if(current===epoch.current&&!c.signal.aborted){setData(null);autoKey.current="";autoDone.current.clear();setError("Grafikų papildymas nevisiškai patvirtintas. Dalis darbų galėjo būti sukurta. Atnaujinkite duomenis; pakartojus esami darbai nedubliuojami.");}throw e;}
   finally{release();if(current===epoch.current){lock.current=false;setBusy(false);setForegroundBusy(false);}}
  }
  const retryLoad=()=>{if(applicationBackgroundReadAllowed({hasSnapshot:!!data,writeBusy:lock.current,readBusy:!!reader.current,held:updateHeld(),editing:editing(),pending:pendingPhotos()>0}))readSnapshot();};
  // A foreground admin session maintains rolling schedules; no new background services.
  useEffect(()=>{const wake=()=>{if(document.visibilityState!=="visible")return;if(Date.now()-lastWake.current>=60000&&!lock.current&&!updateHeld()&&!pendingPhotos()&&!document.querySelector('[role="dialog"],[aria-modal="true"],[data-sa-editing="true"]')&&!document.activeElement?.matches("input,textarea,select,[contenteditable=true]")){lastWake.current=Date.now();if(!loadedAt.current||Date.now()-loadedAt.current>=15000)retryLoad();}setTick(n=>n+1);};const timer=setInterval(()=>{if(document.visibilityState==="visible"){if(!loadedAt.current)wake();else setTick(n=>n+1);}},30000);window.addEventListener("focus",wake);document.addEventListener("visibilitychange",wake);return()=>{clearInterval(timer);window.removeEventListener("focus",wake);document.removeEventListener("visibilitychange",wake);};},[]);
- useEffect(()=>{if(session.role!=="admin"||!data||busy||lock.current||autoRunning.current||updateHeld()||pauseAuto())return;const today=todayISO(),commands=fillPlan(data.schedules,data.addresses,data.people,today),key=scheduleFillKey(today,commands);if(autoKey.current===key)return;if(!commands.length){autoKey.current=key;return;}autoRunning.current=true;const task=fillSchedules(today,0,true);backgroundFill.current=task;void task.catch(()=>{/* CoreDataGate reports an unconfirmed result, not a false success. */}).finally(()=>{autoRunning.current=false;if(backgroundFill.current===task)backgroundFill.current=null;});},[data,busy,tick]);
+ useEffect(()=>{if(session.role!=="admin"||!data||busy||lock.current||autoRunning.current||updateHeld()||pauseAuto())return;const today=todayISO(),commands=fillPlan(data.schedules,data.addresses,data.people,today),key=scheduleFillKey(today,commands,data);if(autoKey.current===key)return;if(!commands.length){autoKey.current=key;return;}autoRunning.current=true;const task=fillSchedules(today,0,true);backgroundFill.current=task;void task.catch(()=>{/* CoreDataGate reports an unconfirmed result, not a false success. */}).finally(()=>{autoRunning.current=false;if(backgroundFill.current===task)backgroundFill.current=null;});},[data,busy,tick]);
  const refreshIfStale=()=>{if(!updateHeld()&&shouldRefreshCore(loadedAt.current,Date.now(),lock.current,!!data))retryLoad();};
  const presented=data&&optimistic.size?{...data,jobs:data.jobs.map(j=>optimistic.get(j.id)??j)}:data;
  return <Ctx.Provider value={{data:presented,busy,fastBusy,jobPending:id=>optimistic.has(id),mutateJobOutcome,foregroundBusy,refresh:retryLoad,mutate,fillSchedules,error,retry:retryLoad,refreshIfStale}}>{children}</Ctx.Provider>;
