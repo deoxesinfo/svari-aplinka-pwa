@@ -10,7 +10,7 @@ test("every module has a deliberate staff boundary across three roles and three 
  for(const [module,path] of Object.entries(routes))for(const role of ["admin","manager","worker"])for(const level of ["none","view","edit"]){
   const permissions={jobs:"view",[module]:level};const session={ok:true,user:{id:"u"},organization:{id:"org"},role,permissions};
   const plan=staffReadPlan(session,path);
-  assert.equal(routeAudience(session,path),module==="account"?"account":role==="admin"?"admin":isAdminNav(path)?"denied":module==="messages"?(level==="none"?"denied":"staff"):plan?"staff":"denied");
+  assert.equal(routeAudience(session,path),module==="account"?"account":role==="admin"?"admin":isAdminNav(path)?"denied":module==="messages"?(level==="none"?"denied":"staff"):["settings","changes","history","analytics","storage"].includes(module)?(level==="none"?"denied":"shared"):plan?"staff":"denied");
   const supported=role!=="admin"&&Object.hasOwn(kinds,module)&&level!=="none";
   assert.equal(Boolean(plan),supported,role+":"+module+":"+level);
   if(Object.hasOwn(kinds,module))assert.equal(canScopedRead(session,kinds[module],module),supported);
@@ -31,6 +31,6 @@ test("UI preserves archive identity, hides deleted accounts, and uses error-only
  const read=p=>readFileSync(new URL(p,import.meta.url),"utf8");
  const account=read("../src/components/app/AccountManagementCandidate.tsx"),staff=read("../src/routes/staff-candidate.tsx"),shell=read("../src/components/app/AppShell.tsx");
  assert.ok(account.includes('visibleAccounts=accounts.filter(a=>a.state!=="deleted")'));assert.ok(account.includes('legacyReserved=accounts.filter(a=>a.state==="deleted"&&Boolean(a.email))'));assert.ok(account.includes("visibleAccounts.map(a=>"));
- assert.ok(staff.includes("Bandyti dar kartą"));assert.ok(!staff.includes(">Atnaujinti</Button>"));assert.ok(staff.includes("pendingPhotos()||updateHeld()"));assert.ok(staff.includes("<CalendarModeSwitch mode={mode}"));
+ assert.ok(staff.includes("Bandyti dar kartą"));assert.ok(!staff.includes(">Atnaujinti</Button>"));assert.ok(staff.includes("pendingPhotos()||updateHeld()"));assert.ok(staff.includes("<CalendarPanel"));assert.ok(read("../src/components/app/SharedCalendarPresentation.tsx").includes("<CalendarModeSwitch mode={mode}"));
  assert.ok(!shell.includes("Tik peržiūra –"));
 });
