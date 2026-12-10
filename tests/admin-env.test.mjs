@@ -640,9 +640,15 @@ check('company module reads enforce current session, permission, tenant and fiel
  assert.deepEqual(await ids('collection=jobs&module=inspections',manager.cookie),[]);
  assert.equal((await read('collection=jobs&module=photos',w.cookie)).status,403);
  f.db.prepare("INSERT INTO sa_user_permissions(organization_id,user_id,module,access) VALUES(?,?,?,'view')").run(org,w.u,'photos');
- const ov=await (await read('collection=overview&module=overview')).json();assert.equal(ov.summary.all,3);assert.equal(Object.hasOwn(ov,'jobs'),false);
- f.db.prepare("UPDATE sa_user_permissions SET access='none' WHERE organization_id=? AND user_id=? AND module='jobs'").run(org,w.u);
- assert.equal((await read('collection=jobs&module=jobs')).status,403);
+ const ov=await (await read('collection=overview&module=overview')).json();assert.equal(ov.summary.all,3);assert.equal(ov.jobs.length,3);
+  assert.deepEqual(ov.jobs.map(j=>j.id),['j-other','j-own','j-stale']);
+  for(const j of ov.jobs){for(const k of ['notes','comments','history','accessCode','instructions','organizationId'])assert.equal(Object.hasOwn(j,k),false);assert.equal(typeof j.street,'string');}
+  f.db.prepare("UPDATE sa_user_permissions SET access='none' WHERE organization_id=? AND user_id=? AND module='addresses'").run(org,w.u);
+  const maskedOverview=await (await read('collection=overview&module=overview')).json();assert.equal(maskedOverview.jobs.length,3);
+  for(const j of maskedOverview.jobs){assert.equal(Object.hasOwn(j,'street'),false);assert.equal(Object.hasOwn(j,'city'),false);}
+  f.db.prepare("UPDATE sa_user_permissions SET access='none' WHERE organization_id=? AND user_id=? AND module='jobs'").run(org,w.u);
+  const hiddenOverview=await (await read('collection=overview&module=overview')).json();assert.equal(hiddenOverview.summary.all,3);assert.equal(Object.hasOwn(hiddenOverview,'jobs'),false);
+  assert.equal((await read('collection=jobs&module=jobs')).status,403);
  assert.deepEqual(await ids('collection=jobs&module=photos'),['j-other','j-own','j-stale']);
  assert.deepEqual(await ids('collection=jobs&module=calendar'),['j-other','j-own','j-stale']);
  assert.deepEqual(await ids('collection=schedules&module=calendar',manager.cookie),[]);
