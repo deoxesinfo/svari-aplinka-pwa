@@ -6,7 +6,7 @@ import {planScheduleChange,assertNoOverlap} from "../server/schedule-change-cont
 import {scheduleChangeBatch,confirmScheduleChange,occurrenceRead} from "../server/schedule-change-sql.mjs";
 import {rowOf} from "../server/core-contract.mjs";
 const now="2026-12-08T10:00:00.000Z",old="2026-12-01T10:00:00.000Z",today="2026-12-08";
-const auth="SELECT ? AS token,'u' AS userId,'o' AS organizationId,'admin' AS role";
+const auth="SELECT ? AS token,'u' AS userId,'o' AS organizationId,'admin' AS role,'{}' AS permissions_json";
 const address={id:"a",status:"aktyvus",type:"abu",updatedAt:old,street:"Test",instructions:""};
 const source={id:"p",name:"Test A",role:"darbuotojas",status:"aktyvus",updatedAt:old};
 const target={...source,id:"q",name:"Test B"};

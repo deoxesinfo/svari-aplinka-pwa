@@ -16,9 +16,9 @@ test("security footer is confined to the authorized overview route after page co
  assert.equal((router.match(/<SecurityBadges\/>/g)||[]).length,1);
  assert.ok(router.includes('return path==="/"?<>{page}<SecurityBadges/></>:page;'));
  assert.ok(router.includes('const audience=routeAudience(session,path);'));
- assert.ok(router.includes('if(audience==="admin"||audience==="account"||audience==="staff"||audience==="shared")'));
+ assert.ok(router.includes('if(audience!=="denied")'));
  const policy=read("../src/lib/staff-release-contract.mjs");assert.ok(policy.includes('if(path==="/tabelis")'));assert.ok(policy.includes('if(path.startsWith("/inventorius/"))'));assert.ok(!policy.includes('return "shared";'));
- assert.ok(router.includes('audience==="staff"&&path!=="/pranesimai"?<StaffRoute/>:<AdminPage/>'));
+ assert.ok(router.includes('const page=<Page/>'));assert.doesNotMatch(router,/StaffRoute|staff-candidate/);
  assert.ok(router.includes('return <p role="alert">Prieiga nesuteikta.</p>'));
 });
 test("SSL badge is HTTPS and Cloudflare Pages project scoped, with no network or data writes",()=>{

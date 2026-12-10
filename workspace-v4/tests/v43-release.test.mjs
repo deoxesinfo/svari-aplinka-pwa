@@ -2,9 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 const read=p=>readFileSync(new URL(p,import.meta.url),"utf8");
-test("settings is an active admin route backed by real core data and storage",()=>{
+test("settings uses the canonical route, real core data, and protected admin actions",()=>{
  assert.match(read("../src/main.tsx"),/["']\/nustatymai["']:SettingsCandidate/);
- const s=read("../src/routes/settings-candidate.tsx");assert.match(s,/CoreDataGate/);assert.match(s,/session\.role!=="admin"/);assert.match(s,/PhotoStorageSummary/);assert.doesNotMatch(s,/resetDemo|supabase|localStorage|sessionStorage/);
+ const s=read("../src/routes/settings-candidate.tsx");assert.match(s,/CoreDataGate/);assert.match(s,/privateAdmin=session\.role==="admin"/);assert.match(s,/\{privateAdmin&&<section/);assert.match(s,/applicationView\(session,"history"\)/);assert.match(s,/PhotoStorageSummary/);assert.doesNotMatch(s,/resetDemo|supabase|localStorage|sessionStorage/);
 });
 test("new upload policy is WebP-only and old binary read retains JPEG support",()=>{
  assert.match(read("../src/lib/process-image.ts"),/webpOnly:true,wasmEncode:encodeWebpWasm/);
