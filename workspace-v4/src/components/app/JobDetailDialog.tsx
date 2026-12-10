@@ -113,12 +113,12 @@ function JobDialogContent({ jobId, onClose }: { jobId: string; onClose: () => vo
             <MapPin className="size-4" />{address.street}, {address.city} →
           </Link>}
           {address && <MapsLink street={address.street} city={address.city} />}
-          {address && !["teritorija","abu"].includes(job.type) && !job.entranceNumbers?.length && <div><p className="mb-1 text-xs text-muted-foreground">Patekimo kodas (administratoriui)</p>
+          {address && !["teritorija","abu"].includes(job.type) && !job.entranceNumbers?.length && <div><p className="mb-1 text-xs text-muted-foreground">Patekimo kodas</p>
             <AccessCode code={address.accessCode} /></div>}
           <div><p className="text-xs text-muted-foreground">Laiptinių skaičius</p>
             <p className="font-medium">{job.entranceNumbers?.length??job.tabelisPlan?.stairs??address?.entrances??"—"}</p></div>{(address?.waterLocation||address?.toolLocation)&&<div className="rounded border p-2 text-sm whitespace-pre-wrap break-words">{address.waterLocation&&<p>Vanduo: {address.waterLocation}</p>}{address.toolLocation&&<p>Įrankiai: {address.toolLocation}</p>}</div>}
-          {["teritorija","abu"].includes(job.type)&&(()=>{const access=territoryAccessInfo(address,job.type,job.entranceNumbers);return access?<div className="rounded border p-2 text-sm"><p className="font-semibold">Teritorijos prieiga</p><p className="text-xs text-muted-foreground">{access.source==="firstEntrance"?"1 laiptinė":"Teritorijos kodas"}</p><AccessCode code={access.code}/></div>:null})()}
-          {isStairJob(job.type)&&job.entranceNumbers?.length? <div className="space-y-2"><p className="font-semibold text-sm">Priskirtos laiptinės</p>{selectedEntranceInfo(address,job.entranceNumbers).map((r:any)=><div key={r.number} className="rounded border p-2 text-sm"><strong>{r.number} laiptinė</strong>{r.available?<>{r.code?<AccessCode code={r.code}/>:<p className="text-xs text-muted-foreground">Kodas neįvestas</p>}{r.floorCount&&<p>Aukštai: {r.floorCount}</p>}{r.waterLocation&&<p className="whitespace-pre-wrap break-words">Vanduo: {r.waterLocation}</p>}{r.toolLocation&&<p className="whitespace-pre-wrap break-words">Įrankiai: {r.toolLocation}</p>}{r.notes&&<p className="whitespace-pre-wrap">{r.notes}</p>}</>:<p className="text-xs text-muted-foreground">Adreso informacija nepasiekiama.</p>}</div>)}</div>:null}
+          {["teritorija","abu"].includes(job.type)&&(()=>{const access=job.assignedTerritoryAccess??territoryAccessInfo(address,job.type,job.entranceNumbers);return access?<div className="rounded border p-2 text-sm"><p className="font-semibold">Teritorijos prieiga</p><p className="text-xs text-muted-foreground">{access.source==="firstEntrance"?"1 laiptinė":"Teritorijos kodas"}</p><AccessCode code={access.code}/></div>:null})()}
+          {isStairJob(job.type)&&job.entranceNumbers?.length? <div className="space-y-2"><p className="font-semibold text-sm">Priskirtos laiptinės</p>{(job.assignedEntrances??selectedEntranceInfo(address,job.entranceNumbers)).map((r:any)=><div key={r.number} className="rounded border p-2 text-sm"><strong>{r.number} laiptinė</strong>{r.available?<>{r.code?<AccessCode code={r.code}/>:<p className="text-xs text-muted-foreground">Kodas neįvestas</p>}{r.floorCount&&<p>Aukštai: {r.floorCount}</p>}{r.waterLocation&&<p className="whitespace-pre-wrap break-words">Vanduo: {r.waterLocation}</p>}{r.toolLocation&&<p className="whitespace-pre-wrap break-words">Įrankiai: {r.toolLocation}</p>}{r.notes&&<p className="whitespace-pre-wrap">{r.notes}</p>}</>:<p className="text-xs text-muted-foreground">Adreso informacija nepasiekiama.</p>}</div>)}</div>:null}
           <div><p className="text-xs text-muted-foreground">Valymo instrukcijos</p>
             <p className="whitespace-pre-wrap text-sm">{job.instructions || address?.instructions || "Instrukcijų nėra"}</p></div>
           <div><p className="text-xs text-muted-foreground">Atsakingas</p>
@@ -132,7 +132,7 @@ function JobDialogContent({ jobId, onClose }: { jobId: string; onClose: () => vo
         </section>
 
         <section className="card-surface space-y-3 p-4 sm:p-5">
-          {address?<JobPhotoGallery jobId={job.id} addressId={address.id} showTitle/>:<h3 className="flex items-center gap-2 text-base font-bold"><Camera className="size-5 text-primary"/> Nuotraukos</h3>}
+          {applicationView(session,"photos")?<JobPhotoGallery jobId={job.id} addressId={job.addressId} showTitle/>:<h3 className="flex items-center gap-2 text-base font-bold"><Camera className="size-5 text-primary"/> Nuotraukos</h3>}
 
         </section>
       </div>

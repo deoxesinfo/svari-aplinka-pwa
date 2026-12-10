@@ -10,6 +10,8 @@ import {pin} from "./address-job-contract.mjs";
 import {validateScheduleDraft,planOccurrences,plusDay} from "./schedule-contract.mjs";
 import {scheduleBatch,confirmScheduleBatch} from "./schedule-write-sql.mjs";
 import {changeSchedule} from "./change-schedule.ts";
+import {applicationScheduleEdit} from "../src/lib/application-access.mjs";
+import {staffPreviewEnabled} from "./staff-preview-guard.ts";
 async function readCommand(request){
  if(request.headers.get("content-type")?.split(";")[0].trim().toLowerCase()!=="application/json"||!request.body)throw Error("SCHEDULE_COMMAND_INVALID");
  const reader=request.body.getReader(),buffer=new Uint8Array(16384);let offset=0;
@@ -25,7 +27,7 @@ export async function writeSchedule(ctx){
  const access=await dispatch({...ctx,request:new Request(request.url,{method:"GET",headers:{cookie:request.headers.get("cookie")||""}})},"access");
  if(access.status!==200)return access;
  const principal=await access.json();
- if(principal.ok!==true||principal.role!=="admin"||!["people","addresses","jobs","calendar"].every(k=>principal.permissions?.[k]==="edit")||typeof principal.organization?.id!=="string"||typeof principal.user?.id!=="string")return json(403,{ok:false,code:"SCHEDULE_ACCESS_DENIED"});
+ if(principal.ok!==true||!applicationScheduleEdit(principal)||principal.role!=="admin"&&!staffPreviewEnabled(ctx)||typeof principal.organization?.id!=="string"||typeof principal.user?.id!=="string")return json(403,{ok:false,code:"SCHEDULE_ACCESS_DENIED"});
  let command;
  try{command=await readCommand(request);if(!command||typeof command!=="object"||Array.isArray(command)||!["create","fill","change"].includes(command.action)||(command.action!=="change"&&Object.keys(command).sort().join(",")!==(command.action==="create"?"action,data":"action,expectedUpdatedAt,id")))throw Error("SCHEDULE_COMMAND_INVALID");}catch{return json(400,{ok:false,code:"SCHEDULE_COMMAND_INVALID"});}
  const org=principal.organization.id,actor=principal.user.id,db=env.SA_DB;

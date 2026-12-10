@@ -21,3 +21,9 @@ export function applicationWriteGuard(p,entity,action,id,sessionHash,accessSQL){
  const sql="SELECT 1 FROM ("+accessSQL+") x JOIN sa_person_accounts pa ON pa.organization_id=x.organizationId AND pa.user_id=x.userId JOIN sa_people p ON p.organization_id=pa.organization_id AND p.id=pa.person_id WHERE x.userId=? AND x.organizationId=? AND x.role=? AND x.role IN('worker','manager') AND "+required+" AND p.deleted_at IS NULL AND p.status IN('aktyvus','atostogos') AND json_extract(p.data_json,'$.role')=CASE x.role WHEN 'worker' THEN 'darbuotojas' ELSE 'vadybininkas' END"+target+" LIMIT 1";
  return {sql,args:[sessionHash,p.user.id,p.organization.id,p.role,...(action==="create"?[]:[id])]};
 }
+
+// Same grant predicate in the preflight and in the transaction's audit SELECT.
+// No client-supplied SQL or privilege substitution.
+export function applicationScheduleActorSQL(accessSQL){
+ return "EXISTS(SELECT 1 FROM ("+accessSQL+") a WHERE a.userId=? AND a.organizationId=? AND (a.role='admin' OR (a.role IN('worker','manager') AND json_extract(a.permissions_json,'$.addresses')='edit' AND json_extract(a.permissions_json,'$.people')='edit' AND json_extract(a.permissions_json,'$.jobs')='edit' AND json_extract(a.permissions_json,'$.calendar')='edit' AND EXISTS(SELECT 1 FROM sa_person_accounts pa JOIN sa_people p ON p.organization_id=pa.organization_id AND p.id=pa.person_id WHERE pa.organization_id=a.organizationId AND pa.user_id=a.userId AND p.deleted_at IS NULL AND p.status IN('aktyvus','atostogos') AND json_extract(p.data_json,'$.role')=CASE a.role WHEN 'worker' THEN 'darbuotojas' ELSE 'vadybininkas' END))))";
+}

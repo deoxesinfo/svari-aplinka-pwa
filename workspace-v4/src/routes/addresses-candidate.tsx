@@ -16,17 +16,19 @@ import { AddressCard } from "@/components/app/AddressCard";
 import {Pagination,usePageSize} from "@/components/app/Pagination";
 import {pageWindow} from "@/lib/pagination-contract.mjs";
 import {useWorkspace} from "@/lib/workspace";
+import {applicationAddressAction,applicationScheduleEdit,applicationView} from "@/lib/application-access.mjs";
 import {usePhotoCount} from "@/lib/photo-counts";
 import { Confirm,EmptyState,PageHeader,inputCls } from "@/components/app/ui-bits";
 
 import {ADDRESS_TYPE_LABEL,OBJECT_STATUS_LABEL} from "@/lib/types";
 type SortKey=keyof typeof ADDRESS_SORTS;
 type ListFilters={city:string;type:string;person:string;code:string;assigned:string;status:string};
-function CountedAddressCard(props:Omit<ComponentProps<typeof AddressCard>,"photoCount"|"onPreview">){const photoCount=usePhotoCount("addresses",props.address.id);const [preview,setPreview]=useState(false);const trigger=useRef<HTMLButtonElement|null>(null);const {session}=useWorkspace();const allowed=session.role==="admin";return <><AddressCard {...props} photoCount={photoCount} onPreview={allowed&&!props.selection?button=>{trigger.current=button;setPreview(true)}:undefined}/>{allowed&&preview&&<AddressQuickView addressId={props.address.id} photoCount={photoCount} open={preview} onOpenChange={v=>{setPreview(v);if(!v)requestAnimationFrame(()=>trigger.current?.focus())}}/>}</>;}
+function CountedAddressCard(props:Omit<ComponentProps<typeof AddressCard>,"photoCount"|"onPreview">){const photoCount=usePhotoCount("addresses",props.address.id);const [preview,setPreview]=useState(false);const trigger=useRef<HTMLButtonElement|null>(null);const {session}=useWorkspace();const allowed=applicationView(session,"addresses");return <><AddressCard {...props} photoCount={photoCount} onPreview={allowed&&!props.selection?button=>{trigger.current=button;setPreview(true)}:undefined}/>{allowed&&preview&&<AddressQuickView addressId={props.address.id} photoCount={photoCount} open={preview} onOpenChange={v=>{setPreview(v);if(!v)requestAnimationFrame(()=>trigger.current?.focus())}}/>}</>;}
 export function AddressesCandidate(){return <CoreDataGate><Addresses/></CoreDataGate>;}
 let remembered:{scope:string;term:string;priority:boolean;archived:boolean;sort:SortKey;filters:ListFilters;page:number;scroll:number}|null=null;
 function Addresses(){
  const {session}=useWorkspace(),scope=session.organization.id+":"+session.user.id;
+ const canEdit=applicationAddressAction(session,"update"),canCreate=applicationAddressAction(session,"create"),canArchive=applicationAddressAction(session,"archive"),canPurge=applicationAddressAction(session,"purge"),canAssign=applicationScheduleEdit(session);
  const restore=remembered?.scope===scope?remembered:null;
  const toast=useRouteToast();
  const {data:{addresses,jobs,people,schedules},busy,foregroundBusy,mutate}=useCoreData();
@@ -81,7 +83,7 @@ function Addresses(){
  };
  return <div>
   <PageHeader title="Adresai" subtitle={"Objektai: "+active.length+" · Archyve: "+archivedAddresses.length}
-   actions={<div className="flex flex-wrap gap-2"><Button onClick={()=>{setEdit(undefined);setOpen(true)}}><Plus/>Pridėti adresą</Button></div>}/>
+   actions={canCreate?<div className="flex flex-wrap gap-2"><Button onClick={()=>{setEdit(undefined);setOpen(true)}}><Plus/>Pridėti adresą</Button></div>:undefined}/>
   <div className="mb-3 flex min-w-0 items-center gap-2">
    <div className="relative min-w-0 flex-1"><Search className="absolute left-3 top-3 size-4 text-muted-foreground pointer-events-none"/>
     <input aria-label="Ieškoti adresų" className={inputCls+" pl-10 w-full min-w-0"} placeholder="Ieškoti pagal gatvę arba miestą…"
@@ -117,20 +119,20 @@ function Addresses(){
   {selectMode&&shareOpen&&<RecordShare records={filtered.filter(a=>shareIds.includes(a.id)).map(a=>({id:a.id,title:a.street+", "+a.city,fields:{"Tipas":a.type==="abu"?"Laiptinė ir teritorija":a.type==="laiptine"?"Laiptinė":"Teritorija","Laiptinių skaičius":String(a.entrances??0),"Aptarnavimo pradžia":a.serviceStartedAt||"Nežinoma"}}))} fields={["Tipas","Laiptinių skaičius","Aptarnavimo pradžia"]} defaults={["Tipas","Laiptinių skaičius"]} disabled={busy} onClear={clearSelection}/>}
   <div className="space-y-3">{filtered.length?filtered.slice(w.offset,w.to).map(a=><div key={a.id}><CountedAddressCard address={a} selection={selectMode?{checked:shareIds.includes(a.id),disabled:busy,onChange:()=>setShareIds(v=>v.includes(a.id)?v.filter(x=>x!==a.id):[...v,a.id])}:undefined}
    jobCount={counts.get(a.id)||0}
-   onAssign={()=>setAssignTo(a)} onEdit={()=>{setEdit(a);setOpen(true)}} onRemove={()=>setRemove(a)} onArchive={()=>setArchiveConfirm(a)}/></div>):
+   onAssign={canAssign?()=>setAssignTo(a):undefined} onEdit={canEdit?()=>{setEdit(a);setOpen(true)}:undefined} onRemove={(a.archivedAt?canPurge:canArchive)?()=>setRemove(a):undefined} onArchive={canArchive?()=>setArchiveConfirm(a):undefined}/></div>):
    <EmptyState icon={<Building2 className="size-8"/>} title={archived?"Archyvas tuščias":"Adresų nerasta"}
     text="Pabandykite pakeisti paiešką ar filtrus arba pridėti adresą."/>}</div>
   {selectMode&&<section className="my-3 flex flex-wrap items-center gap-2 rounded-xl border border-primary bg-card p-3" aria-label="Pasirinktų objektų veiksmai">
    <strong className="mr-auto text-sm" role="status">Pasirinkta: {filtered.filter(a=>shareIds.includes(a.id)).length}</strong>
    <Button type="button" size="sm" variant="outline" disabled={busy||!shareIds.length} onClick={()=>setShareOpen(v=>!v)}>{shareOpen?"Slėpti dalijimąsi":"Dalintis"}</Button>
-   <Button type="button" size="sm" variant="destructive" disabled={busy||batchBusy||!filtered.some(a=>shareIds.includes(a.id))} onClick={()=>{const selected=filtered.filter(a=>shareIds.includes(a.id));if(selected.length===1)setRemove(selected[0]);else setBatchRemove(selected)}}>Šalinti</Button>
+   {(archived?canPurge:canArchive)&&<Button type="button" size="sm" variant="destructive" disabled={busy||batchBusy||!filtered.some(a=>shareIds.includes(a.id))} onClick={()=>{const selected=filtered.filter(a=>shareIds.includes(a.id));if(selected.length===1)setRemove(selected[0]);else setBatchRemove(selected)}}>Šalinti</Button>}
    <Button type="button" size="sm" variant="ghost" onClick={clearSelection}>Atšaukti</Button>
 
   </section>}
   <Pagination total={filtered.length} page={w.page} size={size} onPage={p=>{setPage(p);window.scrollTo(0,0)}}/>
-  {archived&&<LegacyArchivedRecords kind="addresses"/>}
-  <AddressFormDialog open={open} onOpenChange={setOpen} address={edit}/>
-  <WorkAssignmentDialog address={assignTo} open={Boolean(assignTo)} onOpenChange={v=>!foregroundBusy&&!v&&setAssignTo(null)}/>
+  {archived&&canPurge&&<LegacyArchivedRecords kind="addresses"/>}
+  {canEdit&&<AddressFormDialog open={open} onOpenChange={setOpen} address={edit}/>}
+  {canAssign&&<WorkAssignmentDialog address={assignTo} open={Boolean(assignTo)} onOpenChange={v=>!foregroundBusy&&!v&&setAssignTo(null)}/>}
   <Confirm open={Boolean(archiveConfirm)} onOpenChange={v=>!foregroundBusy&&!v&&setArchiveConfirm(null)}
    title={archiveConfirm?.archivedAt?"Atkurti adresą?":"Archyvuoti adresą?"}
    text={archiveConfirm?.archivedAt

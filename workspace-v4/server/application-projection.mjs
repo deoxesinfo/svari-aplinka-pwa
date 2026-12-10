@@ -1,4 +1,5 @@
 import {applicationView,fullAddressEdit,companyWorkEdit} from "../src/lib/application-access.mjs";
+import {selectedEntranceInfo,isStairJob,territoryAccessInfo} from "../src/lib/job-entrances.mjs";
 const pick=(v,keys)=>Object.fromEntries(keys.filter(k=>Object.hasOwn(v??{},k)).map(k=>[k,v[k]]));
 const jobKeys=["id","addressId","type","priority","status","date","startTime","instructions","gpsRequired","gpsRadiusMeters","completedAt","updatedAt","assignedPersonId","worker","managerId","createdAt","archivedAt","deletedAt","entranceNumbers","scheduleId","scheduleService","occurrenceDate","parentJobId"];
 const addressKeys=["id","street","city","type","entrances","status","instructions","latitude","longitude","gpsReference","gpsLocationConfirmed","gpsProtectionEnabled","isPriority","stairwellVisitsPerWeek","territoryVisitsPerWeek","updatedAt","createdAt","archivedAt","serviceStartedAt","serviceEndedAt","assignedPersonIds","territoryAreaM2","territoryInstructions","territoryToolsLocation","waterLocation","toolLocation","notes"];
@@ -15,7 +16,11 @@ export function applicationProjection(kind,item,principal,module,row={}){
   out.history=operational?(item.history??[]).map(h=>pick(h,["at","text","workAction","workDay","undoOf","originalDate","personId","personName","fromPersonId","fromPersonName"])):[];
   out.inspection=applicationView(principal,"inspections")?item.inspection??null:null;
   if(operational){for(const k of ["tabelisPlan","tabelisCompletion"])if(item[k])out[k]=pick(item[k],factKeys);}
-  out.canCompleteOwn=row.own_completion_scope===1;
+  out.canCompleteOwn=principal.role==="worker"&&row.own_completion_scope===1;
+  if(out.canCompleteOwn&&module==="jobs"&&typeof row.assigned_address_json==="string"){
+   const a=JSON.parse(row.assigned_address_json);if(isStairJob(item.type)&&Array.isArray(item.entranceNumbers))out.assignedEntrances=selectedEntranceInfo(a,item.entranceNumbers);const territory=territoryAccessInfo(a,item.type,item.entranceNumbers);if(territory)out.assignedTerritoryAccess=territory;
+   if(typeof a.waterLocation==="string")out.assignedWaterLocation=a.waterLocation;if(typeof a.toolLocation==="string")out.assignedToolLocation=a.toolLocation;
+  }
   return out;
  }
  if(kind==="addresses"){

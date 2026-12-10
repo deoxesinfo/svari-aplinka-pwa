@@ -1,3 +1,4 @@
+import {applicationScheduleActorSQL} from "./application-write-contract.mjs";
 import {captureTabelis} from "../src/lib/tabelis-snapshot.mjs";
 import {workDay} from "../src/lib/job-day-outcomes.mjs";
 import {scheduleBatch,confirmScheduleBatch} from "./schedule-write-sql.mjs";
@@ -25,7 +26,7 @@ export function scheduleChangeBatch(plan,ctx,accessSQL){
  const occurrenceWhere="o.organization_id=? AND o.schedule_id=? AND o.work_date>=?"+(c.scope==="date"?" AND o.work_date=? AND o.service=?":"");
  const oa=[org,rule.id,cutoff,...(c.scope==="date"?[c.date,c.service]:[])];
  const gs=ruleSnapshotGuard(org,address.id,others);
- const guard=["EXISTS(SELECT 1 FROM ("+accessSQL+") a WHERE a.userId=? AND a.organizationId=? AND a.role='admin')","EXISTS(SELECT 1 FROM sa_schedule_rules WHERE organization_id=? AND id=? AND updated_at=? AND address_id=? AND person_id=? AND active=?)","EXISTS(SELECT 1 FROM sa_addresses WHERE organization_id=? AND id=? AND updated_at=? AND archived_at IS NULL AND deleted_at IS NULL AND status NOT IN('sustabdytas','nebeaptarnaujamas'))",workerGuard,gs.sql,
+ const guard=[applicationScheduleActorSQL(accessSQL),"EXISTS(SELECT 1 FROM sa_schedule_rules WHERE organization_id=? AND id=? AND updated_at=? AND address_id=? AND person_id=? AND active=?)","EXISTS(SELECT 1 FROM sa_addresses WHERE organization_id=? AND id=? AND updated_at=? AND archived_at IS NULL AND deleted_at IS NULL AND status NOT IN('sustabdytas','nebeaptarnaujamas'))",workerGuard,gs.sql,
  "(SELECT count(*) FROM sa_schedule_occurrences o WHERE "+occurrenceWhere+")=json_array_length(?)",
  "NOT EXISTS(SELECT 1 FROM json_each(?) x WHERE NOT EXISTS(SELECT 1 FROM sa_schedule_occurrences o JOIN sa_jobs j ON j.organization_id=o.organization_id AND j.id=o.job_id JOIN sa_job_account_assignments a ON a.organization_id=j.organization_id AND a.job_id=j.id WHERE "+occurrenceWhere+" AND j.id=json_extract(x.value,'$.id') AND j.updated_at=json_extract(x.value,'$.revision') AND o.work_date=json_extract(x.value,'$.date') AND o.service=json_extract(x.value,'$.service') AND a.person_id=json_extract(x.value,'$.person') AND j.status='laukia' AND j.archived_at IS NULL AND j.deleted_at IS NULL AND j.address_id=? AND j.scheduled_date=o.work_date AND NOT("+evidenceSQL("j")+")))"];
  const args=[sessionHash,actor,org,org,rule.id,rule.updated_at,address.id,rule.person_id,rule.active?1:0,org,address.id,address.updatedAt,org,source.id,source.updatedAt,...gs.args,...oa,revisions,revisions,...oa,address.id];
