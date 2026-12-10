@@ -35,3 +35,4 @@ test("focus coalescing never shifts the normal polling deadlines by a full perio
   assert.equal(c.start(0),true);assert.equal(c.start(period-2000),true);assert.equal(c.start(period-1999),false);assert.equal(c.start(period),true);assert.equal(c.start(period*2),true);
  }
 });
+test("exact performance Preview branch, no wildcard build allowlist",()=>{const s=read("../../scripts/build-workspace.mjs");assert.match(s,/"feat\/sa-d1-smart-performance-v1"/);assert.match(s,/WORKSPACE_PREVIEW_BRANCH_REQUIRED/);assert.match(s,/branches\.has\(process\.env\.CF_PAGES_BRANCH\)/);});
