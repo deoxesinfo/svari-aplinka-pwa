@@ -70,3 +70,7 @@ export function CalendarOutcomeButtons({overdueCard,disabled,complete,missed,can
  {overdueCard&&cancel&&<Button type="button" variant="outline" className="min-h-11 justify-center gap-1 px-1 text-xs bg-[#edf0ef] text-[#485753] sm:text-sm" disabled={disabled} onClick={cancel}><X className="size-4"/>Atšaukti</Button>}
  </div>;
 }
+
+// Identical personnel card geometry; only authorized content/actions are supplied.
+export function PersonnelCard({toolbar,identity,actions,children}:{toolbar?:ReactNode;identity:ReactNode;actions?:ReactNode;children?:ReactNode}){return <article className="card-surface p-4">{toolbar&&<div className="mb-2 flex flex-wrap items-center justify-between gap-2">{toolbar}</div>}<div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">{identity}{actions&&<div className="grid grid-cols-2 gap-2 pt-1 sm:flex sm:items-start sm:justify-end sm:pt-0">{actions}</div>}</div>{children}</article>;}
+export function InspectionSummary({checked,repair}:{checked:number;repair:number}){return <div className="mb-4 flex flex-wrap gap-2"><Pill tone="success">{checked} patikrinta</Pill><Pill tone="danger">{repair} reikia taisyti</Pill></div>;}

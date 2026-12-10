@@ -10,3 +10,5 @@ Baseline: V4.5.70 7d7d1ce1de3546ca96f63cb19d097086f0866c70, Cloudflare productio
 7. Modal: source candidate reserves fixed desktop sidebar geometry and removes release drawer tint; all-dialog browser acceptance pending. Suspected sticky/scroll-lock interaction, not yet reproduced.
 
 No deployment, migration, role change, permission expansion or data write. All seven must be completed and reviewed before MASTER TEST; no partial deployment.
+
+Shared AddressCard, PersonnelCard, JobListControls and InspectionSummary reused by permitted scoped surfaces. No unapproved archive/delete/create or confidential personnel/address fields exposed. Unavailable aggregates shown as unknown, not zero. Restricted admin-only modules still require separate permission-safe adapters; full application parity is not yet verified.

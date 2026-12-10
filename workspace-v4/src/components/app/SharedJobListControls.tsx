@@ -1,0 +1,32 @@
+import {JOB_TYPE_LABEL} from "@/lib/types";
+import {inputCls} from "./ui-bits";
+export type JobListView="today"|"done"|"all"|"archive"|"removed";
+export type JobDateRange="today"|"yesterday"|"week"|"custom"|"all";
+export function JobListControls({tabs,view,setView,doneRange,setDoneRange,from,setFrom,to,setTo,q,setQ,type,setType}:{tabs:{id:JobListView;title:string;count:number}[];view:JobListView;setView:(v:JobListView)=>void;doneRange:JobDateRange;setDoneRange:(v:JobDateRange)=>void;from:string;setFrom:(v:string)=>void;to:string;setTo:(v:string)=>void;q:string;setQ:(v:string)=>void;type:string;setType:(v:string)=>void}){return <>
+    <div className="mb-4 grid grid-cols-3 gap-2" role="tablist" aria-label="Darbų sąrašai">
+      {tabs.map(t=><button key={t.id} type="button" role="tab" aria-selected={view===t.id}
+        onClick={()=>setView(t.id)}
+        className={`min-h-14 rounded-lg border px-1.5 py-2 text-center text-xs font-semibold sm:text-sm ${view===t.id?"border-primary bg-primary text-primary-foreground":"border-input bg-card text-foreground"}`}>
+        <span className="block">{t.title}</span><span className="block text-xs font-normal opacity-85">{t.count}</span>
+      </button>)}
+    </div>
+    {view==="done"&&<div className="mb-3 space-y-2">
+      <label htmlFor="sa-completed-range" className="block text-sm font-medium">Užbaigimo data</label>
+      <select id="sa-completed-range" className={inputCls} value={doneRange} onChange={e=>setDoneRange(e.target.value as JobDateRange)}>
+        <option value="today">Šiandien</option><option value="yesterday">Vakar</option>
+        <option value="week">Ši savaitė</option><option value="custom">Pasirinktos datos</option>
+        <option value="all">Visi atlikti</option>
+      </select>
+      {doneRange==="custom"&&<div className="grid grid-cols-2 gap-2">
+        <label className="text-xs">Nuo<input className={inputCls} type="date" value={from} max={to||undefined} onChange={e=>setFrom(e.target.value)}/></label>
+        <label className="text-xs">Iki<input className={inputCls} type="date" value={to} min={from||undefined} onChange={e=>setTo(e.target.value)}/></label>
+      </div>}
+    </div>}
+    <div className="mb-4 grid gap-2 sm:grid-cols-[2fr_1fr]">
+      <input className={inputCls} placeholder="Ieškoti pagal adresą ar darbuotoją…" value={q} onChange={e=>setQ(e.target.value)} aria-label="Paieška" />
+      <select className={inputCls} value={type} onChange={e=>setType(e.target.value)} aria-label="Tipas">
+        <option value="">Visi tipai</option>
+        {Object.entries(JOB_TYPE_LABEL).map(([k,label]) => <option key={k} value={k}>{label}</option>)}
+      </select>
+    </div>
+</>;}
