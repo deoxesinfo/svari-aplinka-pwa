@@ -14,3 +14,5 @@ No deployment, migration, role change, permission expansion or data write. All s
 Shared AddressCard, PersonnelCard, JobListControls and InspectionSummary reused by permitted scoped surfaces. No unapproved archive/delete/create or confidential personnel/address fields exposed. Unavailable aggregates shown as unknown, not zero. Restricted admin-only modules still require separate permission-safe adapters; full application parity is not yet verified.
 
 Shared employee schedule selector, centralized navigation authorization, and safer update draft boundaries. No confidential schedule printing for accounts without admin data access. Core view/edit parity is still bounded by current scoped APIs; reserved admin modules and temporary-person creation are not widened by a styling change.
+
+Settings, change log and history now share the original components with explicit assigned module access. Staff history is restricted to permitted job/address/person events, no actor IDs or account/security audit data. Admin export, GPT control, trash and privileged settings remain protected. No permission grants have been changed.

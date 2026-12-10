@@ -7,6 +7,7 @@ export function routeAudience(session,path){
  if(path==="/paskyra")return "account";
  if(path.startsWith("/inventorius/"))return session.role==="admin"?"admin":session.privateVehicles===true&&["/inventorius/automobiliai","/inventorius/kuras"].includes(path)?"shared":"denied";
  if(path==="/tabelis")return session.role==="admin"?"admin":effectiveRouteAccess(session,"tabelis")==="none"?"denied":"shared";
+ if(["/nustatymai","/pakeitimai","/istorija"].includes(path)){const module={"/nustatymai":"settings","/pakeitimai":"changes","/istorija":"history"}[path];return session.role==="admin"?"admin":["view","edit"].includes(session.permissions?.[module])?"shared":"denied";}
  if(isAdminNav(path))return session.role==="admin"?"admin":"denied";
  if(session.role==="admin")return "admin";
  if(path==="/pranesimai")return ["view","edit"].includes(session.permissions?.messages)?"staff":"denied";

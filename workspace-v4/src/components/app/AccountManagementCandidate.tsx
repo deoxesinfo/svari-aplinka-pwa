@@ -15,6 +15,7 @@ import {todayISO} from "@/lib/dates";
 import { SA_MODULES, type SAAccess, type SAPermissionMap } from "@/lib/sa-access";
 import { accountDeletionConfirmed } from "@/lib/account-lifecycle";
 import {staffReadPlan} from "@/lib/staff-scope.mjs";
+import {routeAudience} from "@/lib/staff-release-contract.mjs";
 import {activationReadiness} from "@/lib/staff-release-contract.mjs";
 import {holdUpdate} from "@/lib/pwa-update-contract.mjs";
 import {defaultStaffPermissions,technicalStaffRole,isDirectorPosition,presetForPerson} from "@/lib/account-role-presets.mjs";
@@ -184,9 +185,9 @@ export function AccountManagementCandidate(){
    try{const rights=Object.fromEntries(SA_MODULES.filter(m=>m.key!=="account").map(m=>[m.key,supported(m.key)?initialRights[m.key]??"none":"none"]));const result=await invoke({action:"save_template",role:personRole,permissions:rights});setTemplates(old=>({...old,[personRole]:result.template!.permissions}));toast.success("Prieigos šablonas išsaugotas");}
    catch{toast.error("Šablono išsaugojimas nepatvirtintas. Atnaujinkite paskyrų sąrašą.");}finally{lock.current=false;setBusy(false);}
   };
-  const menuAllowed=(m:typeof SA_MODULES[number])=>m.key==="account"||initialRights[m.key]!=="none"&&Boolean(initialRights[m.key])&&(m.key==="messages"||Boolean(staffReadPlan({role:personRole,permissions:initialRights},m.path)));
-  const supported=(k:string)=>["overview","calendar","jobs","addresses","people","messages","photos","inspections"].includes(k);
-  const limitNote=(k:string)=>({overview:"Įmonės darbų suvestinė",calendar:"Įmonės darbų grafikas; redagavimas – pradžios laikas",jobs:"Įmonės darbai; instrukcijos, atlikimas arba vadybininko patikra",addresses:"Įmonės objektai; instrukcijų redagavimas",people:"Visi įmonės darbuotojai; telefono numerio redagavimas",messages:"Peržiūra ir atsakymai; redagavimas – kurti ir siųsti",photos:"Visos įmonės aktyvių darbų nuotraukos; įkėlimas pagal darbo teises",inspections:"Įmonės darbai; patikra pagal vadybininko ir darbų teises"} as Record<string,string>)[k]??"Rezervuota administratoriui";
+  const menuAllowed=(m:typeof SA_MODULES[number])=>routeAudience({role:personRole,permissions:initialRights},m.path)!=="denied";
+  const supported=(k:string)=>["overview","calendar","jobs","addresses","people","messages","photos","inspections","settings","history","changes"].includes(k);
+  const limitNote=(k:string)=>({overview:"Įmonės darbų suvestinė",calendar:"Įmonės darbų grafikas; redagavimas – pradžios laikas",jobs:"Įmonės darbai; instrukcijos, atlikimas arba vadybininko patikra",addresses:"Įmonės objektai; instrukcijų redagavimas",people:"Visi įmonės darbuotojai; telefono numerio redagavimas",messages:"Peržiūra ir atsakymai; redagavimas – kurti ir siųsti",photos:"Visos įmonės aktyvių darbų nuotraukos; įkėlimas pagal darbo teises",inspections:"Įmonės darbai; patikra pagal vadybininko ir darbų teises",settings:"Programėlės versija ir nuosavos paskyros nustatymai; be įmonės eksporto",history:"Tik leidžiamų darbų, adresų ir personalo veiksmų peržiūra",changes:"Programėlės atnaujinimų istorija"} as Record<string,string>)[k]??"Rezervuota administratoriui";
   useEffect(()=>{
    if(loading||busy||expanded||link||deleteTarget||personId||email||newName||Object.keys(initialRights).length)return;
    const wake=()=>{if(document.visibilityState==="visible"&&!lock.current&&!document.querySelector('[role="dialog"],[aria-modal="true"]')&&!document.activeElement?.matches("input,textarea,select"))void reload();};
