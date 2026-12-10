@@ -1,6 +1,7 @@
-import {CalendarDays,ClipboardList,CheckCircle2,AlertCircle,ChevronLeft,ChevronRight,ChevronDown,Clock3} from "lucide-react";
+import {CalendarDays,ClipboardList,CheckCircle2,AlertCircle,ChevronLeft,ChevronRight,ChevronDown,Clock3,Users,Printer} from "lucide-react";
 import type {ReactNode} from "react";
 import {Button} from "@/components/ui/button";
+import {CompactSettingsCard} from "./CompactSettingsCard";
 import {CalendarModeSwitch} from "./SharedRecordPresentation";
 import {outcomeCounts,dayOutcome} from "@/lib/job-day-outcomes.mjs";
 import {assignedStartTime} from "@/lib/calendar-presentation.mjs";
@@ -94,3 +95,28 @@ export function CalendarOutcomeList({mode,day,today,selected,selectedStats,categ
    }):<div className="card-surface p-7 text-center text-sm text-muted-foreground">Šioje kategorijoje darbų nėra.</div>}</div>
 
 </>;}
+
+export function CalendarEmployeeFilter({workers,personId,setPersonId,scheduledCount,onPrint,printing=false,preparing=false,printIncludesCodes=false}:{workers:{id:string;name:string;status?:string}[];personId:string;setPersonId:(id:string)=>void;scheduledCount:number;onPrint?:()=>void;printing?:boolean;preparing?:boolean;printIncludesCodes?:boolean}){const chosen=workers.find(p=>p.id===personId);return (
+<CompactSettingsCard className="mb-4" title="Darbuotojo grafikas" subtitle={(chosen?.name??"Visų darbuotojų darbai")+" · "+scheduledCount+" darb."} icon={Users}>
+     <label className="sr-only" htmlFor="schedule-worker">Pasirinkite darbuotoją</label>
+     <select id="schedule-worker" className="w-full rounded-lg border bg-background p-3 text-sm" value={personId}
+       onChange={e=>setPersonId(e.target.value)}>
+       <option value="">Visų darbuotojų darbai</option>
+       {workers.map(p=><option value={p.id} key={p.id}>{p.name}{p.status==="nebedirba"?" (archyvas)":""}</option>)}
+     </select>
+     {!workers.length&&<p className="text-xs text-muted-foreground">Darbuotojus pridėkite skiltyje „Darbuotojai“.</p>}
+     {chosen&&<div className="space-y-2 rounded-lg border bg-muted/30 p-3">
+       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+         <span><strong>{chosen.name}</strong> · {scheduledCount} suplanuoti darbai šiame laikotarpyje</span>
+         
+       </div>
+       {onPrint&&<>
+         <Button type="button" variant="outline" disabled={printing||preparing} onClick={()=>void onPrint()}>
+           <Printer className="size-4"/> {preparing?"Ruošiama…":"Spausdinti grafiką (A4)"}
+         </Button>
+         <p className="text-xs font-medium text-muted-foreground">{printIncludesCodes?"Spausdinime automatiškai įtraukiami objekto durų kodai. Spausdintą lapą perduokite tik įgaliotam darbuotojui.":"Grafikas spausdinamas be prieigos kodų."}</p>
+       </>}
+       {onPrint&&<p className="text-xs text-muted-foreground">Spausdinami pagal datą suplanuoti darbai. Vėluojantys darbai ekrane matomi šiandien, tačiau lape lieka jų pirminė data. Nuolatiniai grafikai generuojami artimiausioms 4 savaitėms.</p>}
+     </div>}
+   </CompactSettingsCard>
+);}

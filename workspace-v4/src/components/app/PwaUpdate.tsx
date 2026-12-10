@@ -19,13 +19,13 @@ export function PwaUpdate(){
   if(!validBuildId(current)){publish({phase:"error"});return;}
   let alive=true,controller:AbortController|null=null;
   const drafts=createUpdateDraftTracker();let lastInteraction=Date.now(),reloadStarted=false;
-  const control=(event:Event)=>{const el=event.target;return el instanceof HTMLElement&&el.matches("input,textarea,select,[contenteditable=true]")&&!el.closest('[role="dialog"],[role="alertdialog"],[aria-modal="true"],[data-sa-update-control]')&&el.closest('form,[data-sa-editing]')?el:null;};
+  const control=(event:Event)=>{const el=event.target;return el instanceof HTMLElement&&el.matches("input,textarea,select,[contenteditable=true]")&&!el.closest('[role="dialog"],[role="alertdialog"],[aria-modal="true"],[data-sa-update-control]')&&!el.closest('[data-sa-editing]')&&el.closest('form')?el:null;};
   const focus=(event:Event)=>{const el=control(event);if(el)drafts.begin(el);};
   const mark=(event:Event)=>{const el=control(event);if(el)drafts.change(el);lastInteraction=Date.now();};
   const click=()=>{lastInteraction=Date.now();};
   const reset=(event:Event)=>{if(event.target instanceof HTMLElement)drafts.clear(event.target);};
   const saved=(event:Event)=>{if(event.target instanceof HTMLElement)drafts.clear(event.target);};
-  const safety=()=>{dirty.current=drafts.dirty();return {current,remote:state.remote,visible:document.visibilityState==="visible",held:updateHeld(),dirty:dirty.current,dialog:Boolean(document.querySelector('[role="dialog"],[role="alertdialog"],[aria-modal="true"],[data-sa-editing="true"]')),busy:Boolean(document.querySelector('[aria-busy="true"]'))};};
+  const safety=()=>{dirty.current=drafts.dirty();return {current,remote:state.remote,visible:document.visibilityState==="visible",held:updateHeld(),dirty:dirty.current,dialog:Boolean(document.querySelector('[role="dialog"],[role="alertdialog"],[aria-modal="true"],[data-sa-editing="true"]')),busy:Boolean(document.querySelector('[aria-busy="true"]'))||Boolean(document.activeElement?.matches('input,textarea,select,[contenteditable=true]'))};};
   const performReload=()=>{if(!reloadStarted){reloadStarted=true;location.reload();}};
   const auto=()=>{if(!reloadStarted&&state.phase!=="error"&&state.checkedAt!==null&&Date.now()-state.checkedAt<120000&&Date.now()-lastInteraction>=1500&&mayAutoReload(safety()))performReload();};
   const reload=(confirmed=false)=>{const decision=reloadDecision({...safety(),confirmed});if(decision==="reload"){performReload();return;}if(decision==="wait"||decision==="confirm")publish({phase:decision});};

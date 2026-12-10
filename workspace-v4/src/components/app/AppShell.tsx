@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
 import {staffReadPlan} from "@/lib/staff-scope.mjs";
+import {routeAudience} from "@/lib/staff-release-contract.mjs";
 import { canView,moduleForPath,useSAAccess,SA_MODULES,type SAPermissionMap,type SARole } from "@/lib/sa-access";
 import { cn } from "@/lib/utils";
 import {previewIndicator} from "@/lib/ux-contract.mjs";
@@ -48,8 +49,7 @@ export const NAV = [
 
 // Shared by the real sidebar and the non-impersonating permission preview.
 export function visibleNavForSession(session:{role:SARole;permissions:SAPermissionMap;privateVehicles?:boolean;routePermissions?:{tabelis?: "none"|"view"|"edit"}},isAllowed?:(module:typeof SA_MODULES[number])=>boolean){
- const allowed=new Set(SA_MODULES.filter(m=>(isAllowed?isAllowed(m):session.role==="admin"||m.key==="account"||["view","edit"].includes(session.permissions[m.key]??"none"))&&(session.role==="admin"||m.key==="account"||m.key==="messages"||staffReadPlan(session,m.path))).map(m=>m.path));
- return NAV.filter(n=>n.to==="/tabelis"?effectiveRouteAccess(session,"tabelis")!=="none":isAdminNav(n.to)?session.role==="admin":allowed.has(n.to)||n.to.startsWith("/inventorius/")&&(session.role==="admin"||session.privateVehicles===true&&["/inventorius/automobiliai","/inventorius/kuras"].includes(n.to)));
+ return NAV.filter(n=>{if(routeAudience(session,n.to)==="denied")return false;const module=SA_MODULES.find(m=>m.path===n.to);return !module||!isAllowed||isAllowed(module);});
 }
 
 function useActive() {
@@ -138,9 +138,9 @@ function AccountShell({ children }: { children: ReactNode }) {
   useSAAccess();
   const module=moduleForPath(path);
   const blocked=routeAudience(session,path)==="denied"||Boolean(module && !canView(module));
-  const bottomItems=NAV.filter(n => ["/","/kalendorius","/darbai","/adresai","/nuotraukos"].includes(n.to) && canView(moduleForPath(n.to) || "overview") && (session.role==="admin"||staffReadPlan(session,n.to)));
+  const bottomItems=visibleNavForSession(session).filter(n=>["/","/kalendorius","/darbai","/adresai","/nuotraukos"].includes(n.to));
   const mobileItems=bottomItems.length?bottomItems:NAV.filter(n=>n.to==="/paskyra");
-  const firstAllowed=SA_MODULES.find(m=>canView(m.key)&&(session.role==="admin"||m.key==="account"||m.key==="messages"||staffReadPlan(session,m.path)));
+  const firstAllowed=SA_MODULES.find(m=>routeAudience(session,m.path)!=="denied");
   useEffect(() => setDrawer(false), [path]);
   useEffect(()=>{
     try{

@@ -3,8 +3,8 @@ import {scopePage,scopedQuery} from "../server/scoped-core-contract.mjs";
 const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 test("administrator and staff share identity components and calendar mode selector",()=>{
  const staff=read("src/routes/staff-candidate.tsx"),people=read("src/routes/people-candidate.tsx"),address=read("src/components/app/AddressCard.tsx"),calendar=read("src/routes/calendar-candidate.tsx");
- for(const marker of ["<PersonnelIdentity","<AddressIdentity","<AddressService","<CalendarModeSwitch"])assert.ok(staff.includes(marker),marker);
- assert.ok(people.includes("<PersonnelIdentity person={p}"));assert.ok(people.includes("<PersonnelIdentity person={viewedPerson}"));assert.ok(address.includes("<AddressIdentity"));assert.ok(address.includes("<AddressService"));assert.ok(calendar.includes("<CalendarModeSwitch"));
+ for(const marker of ["<PersonnelIdentity","<PersonnelCard","<AddressCard","<CalendarPanel","<CalendarEmployeeFilter"])assert.ok(staff.includes(marker),marker);
+ assert.ok(people.includes("<PersonnelIdentity person={p}"));assert.ok(people.includes("<PersonnelIdentity person={viewedPerson}"));assert.ok(address.includes("<AddressIdentity"));assert.ok(address.includes("<AddressService"));assert.ok(calendar.includes("<CalendarPanel"));assert.ok(read("src/components/app/SharedCalendarPresentation.tsx").includes("<CalendarModeSwitch"));
  assert.ok(!staff.includes("<PersonAvatar"));assert.ok(!staff.includes("<DriverDocumentsCard"));assert.ok(staff.includes("Tik informacija, prieinama pagal jūsų paskyros teises."));
 });
 test("scoped job address projection requires current addresses grant in SQL and response",()=>{

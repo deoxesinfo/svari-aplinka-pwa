@@ -18,9 +18,9 @@ import {AddressIdentity,AddressService,PersonnelIdentity,PersonnelCard,Inspectio
 import {Eye,Phone} from "lucide-react";
 import {Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle,DialogFooter} from "@/components/ui/dialog";
 import {fmtDateTime,fmtLong,fmtMonth,fmtShort,diffDays,addDays,startOfWeek,parseISO} from "@/lib/dates";
-import {calendarRange,shiftCalendarMonth} from "@/lib/employee-calendar";
+import {calendarRange,shiftCalendarMonth,employeeJobs,jobsWithinRange} from "@/lib/employee-calendar";
 import {calendarCounts} from "@/lib/calendar-presentation.mjs";
-import {CalendarPanel,CalendarOutcomeList,type CalendarOutcome} from "@/components/app/SharedCalendarPresentation";
+import {CalendarPanel,CalendarOutcomeList,CalendarEmployeeFilter,type CalendarOutcome} from "@/components/app/SharedCalendarPresentation";
 import {outcomeJobs,outcomeCounts,isCancelledJob,dayOutcome} from "@/lib/job-day-outcomes.mjs";
 import {ChevronLeft,ChevronRight,Search} from "lucide-react";
 import {useRouteToast} from "@/lib/route-toast";
@@ -57,6 +57,7 @@ function StaffReader({plan}:{plan:any}){
  const [search,setSearch]=useState(""),[status,setStatus]=useState("all"),[jobView,setJobView]=useState<JobListView>("today"),[jobType,setJobType]=useState(""),[doneRange,setDoneRange]=useState<JobDateRange>("today"),[from,setFrom]=useState(""),[to,setTo]=useState("");
  const [day,setDay]=useState(()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Vilnius"}).format(new Date())),[mode,setMode]=useState<"diena"|"savaite"|"menuo">("savaite");
  const [outcome,setOutcome]=useState<CalendarOutcome>("pending");
+ const [personId,setPersonId]=useState(""),[calendarPeople,setCalendarPeople]=useState<any[]>([]);
  const loading=useRef(false),lastLoad=useRef(0);
  useEffect(()=>{
   if(plan.module==="photos")return; // Gallery refreshes its own bounded photo pages; no extra polling of job picker.
@@ -92,14 +93,17 @@ function StaffReader({plan}:{plan:any}){
  const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Vilnius"}).format(new Date());
  const calendar=plan.module==="calendar";
  const allItems:any[]=Array.isArray(state?.items)?state.items:[];
- const forDay=(d:string)=>outcomeJobs(allItems,d,today);
+ const canFilterPeople=calendar&&["view","edit"].includes(session.permissions.people);
+ useEffect(()=>{if(!canFilterPeople){setCalendarPeople([]);setPersonId("");return;}const c=new AbortController();let alive=true;void collectPages("people",(_k,after)=>fetchScoped(staffReadQuery({kind:"people",module:"people"},after),c.signal)).then(rows=>{if(alive)setCalendarPeople(rows.filter((p:any)=>p.role==="darbuotojas").sort((a:any,b:any)=>a.name.localeCompare(b.name,"lt")));}).catch(()=>{if(alive){setCalendarPeople([]);setPersonId("");}});return()=>{alive=false;c.abort();};},[canFilterPeople,retry]);
+ const chosen=calendarPeople.find(p=>p.id===personId),filteredJobs=calendar&&canFilterPeople&&personId?(chosen?employeeJobs(allItems,chosen,calendarPeople,true):[]):allItems;
+ const forDay=(d:string)=>outcomeJobs(filteredJobs,d,today);
  const range=calendarRange(day,mode);
  const first=mode==="menuo"?startOfWeek(range.from):range.from;
  const count=mode==="diena"?1:mode==="savaite"?7:Math.ceil((diffDays(range.to,first)+1)/7)*7;
  const cells=Array.from({length:count},(_,i)=>addDays(first,i));
  const scopedDayStats=(d:string)=>{const list=forDay(d),counts=calendarCounts(list,today);for(const j of list.filter(isCancelledJob))if(Object.hasOwn(counts.counts,j.type))counts.counts[j.type]++;return {...counts,total:list.length,overdue:outcomeCounts(list,d,today).overdue};};
  const cellStats=new Map(cells.map(d=>[d,scopedDayStats(d)]));
- const periodStats=calendarCounts(allItems.filter(j=>j.date>=range.from&&j.date<=range.to),today);
+ const periodStats=calendarCounts(jobsWithinRange(filteredJobs,range),today);
  const selectedStats=scopedDayStats(day),categories=outcomeCounts(forDay(day),day,today);
  const periodTitle=mode==="menuo"?fmtMonth(day):mode==="savaite"?fmtShort(range.from)+" – "+fmtShort(range.to)+", "+range.to.slice(0,4):fmtLong(day)+", "+day.slice(0,4);
  const shift=(n:number)=>setDay(d=>mode==="menuo"?shiftCalendarMonth(d,n):addDays(d,n*(mode==="savaite"?7:1)));
@@ -130,7 +134,8 @@ function StaffReader({plan}:{plan:any}){
  {plan.kind==="jobs"&&sessionAllowsAddress(plan,item)&&<Link className="text-primary text-sm underline" to="/adresai/$addressId" params={{addressId:item.addressId}} onClick={e=>{if(pendingPhotos())e.preventDefault();}}>Objekto informacija</Link>}
  </section>;
  return <><PageHeader title={title} subtitle={calendar?"Dienos, savaitės ir mėnesio valymo grafikas":undefined}/><p className="mb-4 text-sm text-muted-foreground">Rodomi įmonės įrašai pagal suteiktas modulio teises.</p>{error&&<div role="alert" className="mb-3 rounded-lg border p-3 text-sm text-destructive">{error} <Button variant="outline" size="sm" disabled={pending>0} onClick={()=>setRetry(x=>x+1)}>Bandyti dar kartą</Button></div>}
- {state&&calendar&&<CalendarPanel {...{mode,setMode,day,today,setDay,shift,periodTitle,cells,cellStats,selectedStats,periodStats,categories}} filteredJobs={allItems}/>}
+ {state&&canFilterPeople&&<CalendarEmployeeFilter workers={calendarPeople} personId={personId} setPersonId={setPersonId} scheduledCount={periodStats.total}/>}
+ {state&&calendar&&<CalendarPanel {...{mode,setMode,day,today,setDay,shift,periodTitle,cells,cellStats,selectedStats,periodStats,categories,filteredJobs}}/>}
  {state&&jobList&&<JobListControls tabs={jobTabs} view={jobView} setView={setJobView} {...{doneRange,setDoneRange,from,setFrom,to,setTo}} q={search} setQ={setSearch} type={jobType} setType={setJobType}/>}
  {state&&plan.module==="inspections"&&<InspectionSummary checked={allItems.filter(j=>j.inspection==="patikrinta").length} repair={allItems.filter(j=>j.inspection==="taisyti").length}/>}
  {state&&!calendar&&!jobList&&plan.kind!=="overview"&&!plan.id&&<div className="mb-4 flex flex-wrap items-center gap-2"><label className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border bg-card px-3"><Search className="size-4"/><input className="min-w-0 flex-1 bg-transparent py-2 text-sm" aria-label="Ieškoti" placeholder="Ieškoti" value={search} onChange={e=>setSearch(e.target.value)}/></label>{plan.kind==="jobs"&&<select className="rounded-lg border bg-card p-2 text-sm" aria-label="Darbo būsena" value={status} onChange={e=>setStatus(e.target.value)}><option value="all">Visi darbai</option><option value="laukia">Laukia</option><option value="atlikta">Atlikti</option></select>}</div>}

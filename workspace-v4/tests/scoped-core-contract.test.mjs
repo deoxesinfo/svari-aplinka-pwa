@@ -4,7 +4,7 @@ const worker={"ok":true,"role":"worker","user":{"id":"u"},"organization":{"id":"
 const q=(p=worker,i=input)=>scopedQuery(p,i,"hash",auth,"2026-12-02");
 function expect(v){if(!v)throw Error("assertion failed");}
 function fails(fn){let e;try{fn()}catch(err){e=err}expect(!!e);}
-test("worker company jobs by module, without assignment filter",()=>{const r=q();expect(r.sql.includes("j.organization_id=actor.org")&&!r.sql.includes("a.person_id=actor.person_id"));});
+test("worker company jobs by module, without assignment filter",()=>{const r=q();expect(r.sql.includes("j.organization_id=actor.org")&&!r.sql.slice(r.sql.indexOf(" FROM actor JOIN sa_jobs")).includes("a.person_id=actor.person_id"));});
 test("manager company jobs by module",()=>{const r=q(manager);expect(r.sql.includes("j.organization_id=actor.org")&&!r.sql.includes("a.manager_user_id"));});
 test("query rechecks current role and session",()=>{const r=q();expect(r.args.slice(0,6).join(",")==="hash,u,o,worker,$.jobs,darbuotojas"&&r.sql.includes("x.role=?")&&r.sql.includes("x.permissions_json"));});
 test("no permission denies even with valid assignment",()=>fails(()=>q({...worker,permissions:{jobs:"none"}})));

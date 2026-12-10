@@ -10,7 +10,7 @@ import { JobRow } from "@/components/app/JobRow";
 import { EmployeeSchedulePrint } from "@/components/app/EmployeeSchedulePrint";
 import { PageHeader, Pill, ServiceTypePill, SERVICE_COLORS } from "@/components/app/ui-bits";
 import {CalendarModeSwitch} from "@/components/app/SharedRecordPresentation";
-import {TYPES,CalendarPanel,CalendarOutcomeList} from "@/components/app/SharedCalendarPresentation";
+import {TYPES,CalendarPanel,CalendarOutcomeList,CalendarEmployeeFilter} from "@/components/app/SharedCalendarPresentation";
 import { addDays,diffDays,fmtLong,fmtMonth,fmtShort,parseISO,startOfWeek } from "@/lib/dates";
 import { sortJobs } from "@/lib/scheduling";
 import {CompactSettingsCard} from "@/components/app/CompactSettingsCard";
@@ -69,28 +69,7 @@ function CalendarView(){
  return <div>
    <PageHeader title="Kalendorius" subtitle="Dienos, savaitės ir mėnesio valymo grafikas" actions={<Button onClick={()=>setCreate(true)}><Plus/> Pridėti darbą</Button>}/>
 
-   <CompactSettingsCard className="mb-4" title="Darbuotojo grafikas" subtitle={(chosen?.name??"Visų darbuotojų darbai")+" · "+scheduled.length+" darb."} icon={Users}>
-     <label className="sr-only" htmlFor="schedule-worker">Pasirinkite darbuotoją</label>
-     <select id="schedule-worker" className="w-full rounded-lg border bg-background p-3 text-sm" value={personId}
-       onChange={e=>setPersonId(e.target.value)}>
-       <option value="">Visų darbuotojų darbai</option>
-       {workers.map(p=><option value={p.id} key={p.id}>{p.name}{p.status==="nebedirba"?" (archyvas)":""}</option>)}
-     </select>
-     {!workers.length&&<p className="text-xs text-muted-foreground">Darbuotojus pridėkite skiltyje „Darbuotojai“.</p>}
-     {chosen&&<div className="space-y-2 rounded-lg border bg-muted/30 p-3">
-       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-         <span><strong>{chosen.name}</strong> · {scheduled.length} suplanuoti darbai šiame laikotarpyje</span>
-         
-       </div>
-       {<>
-         <Button type="button" variant="outline" disabled={printing||preparing} onClick={()=>void print()}>
-           <Printer className="size-4"/> {preparing?"Ruošiama…":"Spausdinti grafiką (A4)"}
-         </Button>
-         <p className="text-xs font-medium text-muted-foreground">Administratoriaus spausdinime automatiškai įtraukiami objekto durų kodai. Spausdintą lapą perduokite tik įgaliotam darbuotojui.</p>
-       </>}
-       <p className="text-xs text-muted-foreground">Spausdinami pagal datą suplanuoti darbai. Vėluojantys darbai ekrane matomi šiandien, tačiau lape lieka jų pirminė data. Nuolatiniai grafikai generuojami artimiausioms 4 savaitėms.</p>
-     </div>}
-   </CompactSettingsCard>
+   <CalendarEmployeeFilter {...{workers,personId,setPersonId,printing,preparing}} scheduledCount={scheduled.length} onPrint={()=>void print()} printIncludesCodes/>
    <CalendarPanel {...{mode,setMode,day,today,setDay,shift,periodTitle,cells,cellStats,selectedStats,periodStats,categories,filteredJobs}}/>
    <CalendarOutcomeList {...{mode,day,today,selected,selectedStats,categories,outcome,setOutcome}} renderJob={j=><JobRow job={j} showDate inspectionDate={day} calendarOutcome={outcome} calendarToday={today}/>}/>
    <JobFormDialog open={create} onOpenChange={setCreate} defaultDate={day} manualSelection/>
