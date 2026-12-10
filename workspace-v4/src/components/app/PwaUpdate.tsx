@@ -1,5 +1,5 @@
 import {useEffect,useRef,useSyncExternalStore} from "react";
-import {validBuildId,mayAutoReload,updateHeld,parseVersionMarker,reloadDecision} from "@/lib/pwa-update-contract.mjs";
+import {validBuildId,mayAutoReload,updateHeld,parseVersionMarker,reloadDecision,createUpdateDraftTracker} from "@/lib/pwa-update-contract.mjs";
 import {SA_RELEASE_VERSION} from "@/lib/release-version";
 import {toast} from "sonner";
 const current=import.meta.env.VITE_SA_BUILD_ID;
@@ -18,10 +18,17 @@ export function PwaUpdate(){
  useEffect(()=>{
   if(!validBuildId(current)){publish({phase:"error"});return;}
   let alive=true,controller:AbortController|null=null;
-  const mark=()=>{dirty.current=true;};
-  const click=(event:Event)=>{if(event.target instanceof Element&&!event.target.closest("[data-sa-update-control],a[href]")&&event.target.closest("button,input,textarea,select,[contenteditable=true],[role=button]"))mark();};
-  const safety=()=>({current,remote:state.remote,visible:document.visibilityState==="visible",held:updateHeld(),dirty:dirty.current,dialog:Boolean(document.querySelector('[role="dialog"],[role="alertdialog"],[aria-modal="true"],[data-sa-editing="true"]')),busy:Boolean(document.querySelector('[aria-busy="true"]'))});
-  const reload=(confirmed=false)=>{const decision=reloadDecision({...safety(),confirmed});if(decision==="reload"){location.reload();return;}if(decision==="wait"||decision==="confirm")publish({phase:decision});};
+  const drafts=createUpdateDraftTracker();let lastInteraction=Date.now(),reloadStarted=false;
+  const control=(event:Event)=>{const el=event.target;return el instanceof HTMLElement&&el.matches("input,textarea,select,[contenteditable=true]")&&!el.closest('[role="dialog"],[role="alertdialog"],[aria-modal="true"],[data-sa-update-control]')&&el.closest('form,[data-sa-editing]')?el:null;};
+  const focus=(event:Event)=>{const el=control(event);if(el)drafts.begin(el);};
+  const mark=(event:Event)=>{const el=control(event);if(el)drafts.change(el);lastInteraction=Date.now();};
+  const click=()=>{lastInteraction=Date.now();};
+  const reset=(event:Event)=>{if(event.target instanceof HTMLElement)drafts.clear(event.target);};
+  const saved=(event:Event)=>{if(event.target instanceof HTMLElement)drafts.clear(event.target);};
+  const safety=()=>{dirty.current=drafts.dirty();return {current,remote:state.remote,visible:document.visibilityState==="visible",held:updateHeld(),dirty:dirty.current,dialog:Boolean(document.querySelector('[role="dialog"],[role="alertdialog"],[aria-modal="true"],[data-sa-editing="true"]')),busy:Boolean(document.querySelector('[aria-busy="true"]'))};};
+  const performReload=()=>{if(!reloadStarted){reloadStarted=true;location.reload();}};
+  const auto=()=>{if(!reloadStarted&&Date.now()-lastInteraction>=1500&&mayAutoReload(safety()))performReload();};
+  const reload=(confirmed=false)=>{const decision=reloadDecision({...safety(),confirmed});if(decision==="reload"){performReload();return;}if(decision==="wait"||decision==="confirm")publish({phase:decision});};
   // Keep the existing clean/idle automatic guard. Explicit reload still checks holds,
   // active dialogs and busy state, and requires a separate dirty-form confirmation.
   const check=async(force=false)=>{
@@ -32,16 +39,16 @@ export function PwaUpdate(){
     const r=await fetch("/workspace/version.json",{signal:c.signal,cache:"no-store",credentials:"same-origin",redirect:"error",referrerPolicy:"no-referrer"});
     if(!r.ok)throw Error("VERSION_UNAVAILABLE");const v=parseVersionMarker(await r.json());if(!v)throw Error("VERSION_INVALID");if(!alive)return;
     const previous=state.remote;publish({remote:v.buildId,remoteVersion:v.version??(v.buildId===current?SA_RELEASE_VERSION:null),checkedAt:Date.now(),phase:v.buildId===current?"current":previous===v.buildId&&state.phase==="confirm"?"confirm":"available"});
-    if(mayAutoReload(safety()))location.reload();
-    else if(v.buildId!==current&&previous!==v.buildId)toast.info("Pasiekiamas programėlės atnaujinimas",{description:"Atidarykite Nustatymus → Programėlės atnaujinimai, kai baigsite darbą.",duration:8000});
+    auto();
+    if(!reloadStarted&&v.buildId!==current&&previous!==v.buildId)toast.info("Pasiekiamas programėlės atnaujinimas",{description:"Programėlė automatiškai atsinaujins, kai bus saugu. Neišsaugoti duomenys nebus pertraukti.",duration:8000});
    }catch{if(alive)publish({phase:"error"});}
    finally{clearTimeout(timer);running.current=false;if(controller===c)controller=null;}
   };
   checkNow=()=>void check(true);reloadNow=reload;
   const wake=()=>void check();
-  document.addEventListener("input",mark,true);document.addEventListener("change",mark,true);document.addEventListener("click",click,true);
-  window.addEventListener("focus",wake);window.addEventListener("pageshow",wake);document.addEventListener("visibilitychange",wake);const interval=setInterval(wake,60000);void check();
-  return()=>{alive=false;clearInterval(interval);controller?.abort();checkNow=()=>{};reloadNow=()=>{};document.removeEventListener("input",mark,true);document.removeEventListener("change",mark,true);document.removeEventListener("click",click,true);window.removeEventListener("focus",wake);window.removeEventListener("pageshow",wake);document.removeEventListener("visibilitychange",wake);};
+  document.addEventListener("focusin",focus,true);document.addEventListener("input",mark,true);document.addEventListener("change",mark,true);document.addEventListener("click",click,true);document.addEventListener("reset",reset,true);document.addEventListener("sa-update-draft-saved",saved,true);
+  window.addEventListener("focus",wake);window.addEventListener("pageshow",wake);document.addEventListener("visibilitychange",wake);const interval=setInterval(wake,60000),idle=setInterval(()=>{if(state.remote!==current&&state.remote)auto();},2000);void check();
+  return()=>{alive=false;clearInterval(interval);clearInterval(idle);controller?.abort();checkNow=()=>{};reloadNow=()=>{};document.removeEventListener("focusin",focus,true);document.removeEventListener("reset",reset,true);document.removeEventListener("sa-update-draft-saved",saved,true);document.removeEventListener("input",mark,true);document.removeEventListener("change",mark,true);document.removeEventListener("click",click,true);window.removeEventListener("focus",wake);window.removeEventListener("pageshow",wake);document.removeEventListener("visibilitychange",wake);};
  },[]);
  return null;
 }
