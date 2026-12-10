@@ -1,6 +1,9 @@
 // UI presets only. The server continues to validate the existing technical role and exact scopes.
 export const technicalStaffRole=role=>role==="director"||role==="manager"?"manager":"worker";
 export const isDirectorPosition=title=>typeof title==="string"&&["direktorė","direktorius"].includes(title.trim().toLocaleLowerCase("lt"));
+// Explicit account selection, not an arbitrary free-text privilege grant.
+export const personnelRoleForPreset=role=>role==="worker"?"darbuotojas":["manager","director"].includes(role)?"vadybininkas":null;
+export function presetForPerson(person){if(!person)return "worker";if(isDirectorPosition(person.positionTitle))return "director";return person.role==="vadybininkas"?"manager":"worker";}
 const defaults=Object.freeze({
  director:Object.freeze({overview:"view",calendar:"edit",jobs:"edit",addresses:"edit",people:"edit",messages:"edit",photos:"edit",inspections:"edit"}),
  manager:Object.freeze({overview:"view",calendar:"edit",jobs:"edit",addresses:"view",people:"view",messages:"edit",photos:"edit",inspections:"edit"}),

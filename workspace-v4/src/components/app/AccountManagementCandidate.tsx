@@ -16,7 +16,8 @@ import { SA_MODULES, type SAAccess, type SAPermissionMap } from "@/lib/sa-access
 import { accountDeletionConfirmed } from "@/lib/account-lifecycle";
 import {staffReadPlan} from "@/lib/staff-scope.mjs";
 import {activationReadiness} from "@/lib/staff-release-contract.mjs";
-import {defaultStaffPermissions,technicalStaffRole,isDirectorPosition} from "@/lib/account-role-presets.mjs";
+import {holdUpdate} from "@/lib/pwa-update-contract.mjs";
+import {defaultStaffPermissions,technicalStaffRole,isDirectorPosition,presetForPerson} from "@/lib/account-role-presets.mjs";
 import {NAV} from "@/components/app/AppShell";
 import {NAV_PERMISSION_TREE,isAdminNav} from "@/lib/navigation-groups.mjs";
 
@@ -60,7 +61,7 @@ function PermissionMenu({rights,busy,supported,limitNote,onChange,routeReady,rou
 export function AccountManagementCandidate(){
  const ask=useAppConfirm();
  const toast=useRouteToast();
-  const {data:{people},mutate,busy:coreBusy}=useCoreData();
+  const {data:{people},mutate,refresh,busy:coreBusy}=useCoreData();
   const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState("");
   const [accounts,setAccounts]=useState<ManagedAccount[]>([]),[expanded,setExpanded]=useState("");
   const [email,setEmail]=useState(""),[personId,setPersonId]=useState("");
@@ -76,7 +77,7 @@ export function AccountManagementCandidate(){
   const [probe,setProbe]=useState("");
   const runProbe=async(algorithm:"legacy"|"candidate")=>{if(lock.current)return;lock.current=true;setBusy(true);setProbe("Tikrinama Cloudflare vykdymo aplinka…");try{const r=await invoke({action:"runtime_kdf_probe",algorithm});setProbe(`${r.probe!.algorithm} · ${r.probe!.code} · ${r.probe!.elapsedMs} ms`);}catch(error){setProbe("Patikra nepatvirtinta: "+(error instanceof Error&&/^[A-Z_]+$/.test(error.message)?error.message:"RUNTIME_UNCONFIRMED"));}finally{lock.current=false;setBusy(false);}};
   const invoke=useCallback(async(command?:Record<string,unknown>):Promise<ApiResponse>=>{
-    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000),release=command?holdUpdate():()=>{};
     try{
      const response=await fetch("/api/workspace/accounts",{method:command?"POST":"GET",...(command?{headers:{"content-type":"application/json"},body:JSON.stringify(command)}:{}),signal:controller.signal,cache:"no-store",credentials:"same-origin",redirect:"error",referrerPolicy:"no-referrer"});
      if(response.status===401){location.replace("/");throw Error("LOGIN_REQUIRED");}
@@ -84,7 +85,7 @@ export function AccountManagementCandidate(){
      if(!response.ok||result?.ok!==true||result.deliveryEnabled!==false)throw Error(typeof result?.code==="string"?result.code:"ACCOUNT_UNCONFIRMED");
      if(command?.action==="runtime_kdf_probe"?(!result.probe||typeof result.probe.pass!=="boolean"):command?.action==="save_template"?(result.template?.role!==command.role||!result.template?.permissions):command?.action==="save_named_template"?(!result.namedTemplate||result.namedTemplate.role!==command.role||command.id&&result.namedTemplate.id!==command.id||typeof result.namedTemplate.revision!=="string"):command?.action==="delete_named_template"?(result.deletedId!==command.id):command?(!result.account||typeof result.account.revision!=="string"||(command.userId&&result.account.userId!==command.userId)):!Array.isArray(result.accounts))throw Error("ACCOUNT_UNCONFIRMED");
      return result;
-    }finally{clearTimeout(timer);}
+    }finally{clearTimeout(timer);release();}
   },[]);
   const reload=useCallback(async()=>{
     setLoading(true);setError("");setAccounts([]);setDrafts({});
@@ -124,7 +125,7 @@ export function AccountManagementCandidate(){
        target=saved.person.id;createdPerson=true;setPersonId(target);setMode("existing");setNewName("");
       }
       const permissions=Object.fromEntries(SA_MODULES.filter(m=>m.key!=="account").map(m=>[m.key,initialRights[m.key]??"none"]));
-      account=(await invoke({action:"prepare",personId:target,email:email.trim(),permissions,...(routeReady?{routePermissions:initialRoutes}:{})})).account!;
+      account=(await invoke({action:"prepare",personId:target,email:email.trim(),staffRole:mode==="new"?newRole:presetForPerson(people.find(p=>p.id===target)),permissions,...(routeReady?{routePermissions:initialRoutes}:{})})).account!;
       setPersonId("");setEmail("");setInitialRights({});setInitialRoutes({});setExpanded(account.userId);
       if(manualEnabled){const result=await invoke({action:"invite",userId:account.userId,revision:account.revision});showLink(result);}
       else toast.success("Paskyra parengta; kvietimo nuorodų funkcija dar neaktyvi.");
@@ -151,6 +152,12 @@ export function AccountManagementCandidate(){
     const permissions=Object.fromEntries(SA_MODULES.filter(m=>m.key!=="account").map(m=>[m.key,drafts[a.userId]?.[m.key]??"none"]));
     await run({action:"permissions",userId:a.userId,revision:a.revision,permissions,...(routeReady?{routePermissions:routeDrafts[a.userId]??a.routePermissions??{}}:{})},livePermissions?"Paskyros teisės išsaugotos; atsinaujins naudotojo įrenginyje.":"Paskyros teisės išsaugotos. Ankstesnės sesijos atšauktos.");
   };
+  const changeAccountRole=async(a:ManagedAccount,staffRole:PresetRole)=>{
+    const person=people.find(p=>p.id===a.personId);
+    if(!person||a.role==="admin"||lock.current)return;
+    if(!(await ask({title:"Pakeisti paskyros rolę?",text:"Paskyra ir individualios prieigos išliks. Esant nesuderintiems aktyviems darbams veiksmas bus sustabdytas. Pasikeitus techninei rolei reikės prisijungti iš naujo.",confirmLabel:"Pakeisti rolę"})))return;
+    await run({action:"role_change",userId:a.userId,revision:a.revision,staffRole,personRevision:person.updatedAt},"Rolė atnaujinta. Individualios teisės išsaugotos.",refresh);
+  };
   const toggle=async(a:ManagedAccount)=>{
     if(a.state==="deleted"||a.role==="admin")return;
     const restore=a.state==="suspended";
@@ -166,12 +173,12 @@ export function AccountManagementCandidate(){
   const selectable=people.filter(p=>["darbuotojas","vadybininkas"].includes(p.role)&&["aktyvus","atostogos"].includes(p.status));
   const selectedAccount=mode==="existing"?visibleAccounts.find(a=>a.personId===personId||"account:"+a.userId===personId):undefined;
   const selectedPerson=people.find(p=>p.id===personId);
-  const presetRole:PresetRole=mode==="new"?newRole:selectedPerson?.role==="vadybininkas"?(isDirectorPosition(selectedPerson.positionTitle)?"director":"manager"):"worker";
+  const presetRole:PresetRole=mode==="new"?newRole:presetForPerson(selectedPerson) as PresetRole;
   const personRole=technicalStaffRole(presetRole) as StaffRole;
   const roleLabel=(a:ManagedAccount)=>a.role==="manager"&&isDirectorPosition(people.find(p=>p.id===a.personId)?.positionTitle)?"Direktorė":ROLE_LABEL[a.role];
   const hasTarget=mode==="new"||Boolean(personId);
   const switchMode=(next:"existing"|"new")=>{setInitialRoutes({});setMode(next);setPersonId("");setEmail("");setInitialRights(next==="new"?defaultStaffPermissions(newRole,templates):{});setMenuPreview(false);};
-  const choosePerson=(id:string)=>{resetRemembered("new:"+mode+":"+personId+":"+newRole);setInitialRoutes({});setPersonId(id);const account=visibleAccounts.find(a=>a.personId===id||"account:"+a.userId===id),person=people.find(p=>p.id===id);const preset=person?.role==="vadybininkas"?(isDirectorPosition(person.positionTitle)?"director":"manager"):"worker";setEmail(account?.email??"");setInitialRights(account?{...account.permissions}:id?defaultStaffPermissions(preset,templates):{});};
+  const choosePerson=(id:string)=>{resetRemembered("new:"+mode+":"+personId+":"+newRole);setInitialRoutes({});setPersonId(id);const account=visibleAccounts.find(a=>a.personId===id||"account:"+a.userId===id),person=people.find(p=>p.id===id);const preset=presetForPerson(person) as PresetRole;setEmail(account?.email??"");setInitialRights(account?{...account.permissions}:id?defaultStaffPermissions(preset,templates):{});};
   const applyTemplate=(role:PresetRole)=>{if(!selectedAccount&&hasTarget&&role===presetRole){resetRemembered("new:"+mode+":"+personId+":"+newRole);setInitialRights(defaultStaffPermissions(role,templates));setInitialRoutes({});}};
   const saveTemplate=async()=>{if(lock.current||selectedAccount||!hasTarget||presetRole==="director")return;lock.current=true;setBusy(true);
    try{const rights=Object.fromEntries(SA_MODULES.filter(m=>m.key!=="account").map(m=>[m.key,supported(m.key)?initialRights[m.key]??"none":"none"]));const result=await invoke({action:"save_template",role:personRole,permissions:rights});setTemplates(old=>({...old,[personRole]:result.template!.permissions}));toast.success("Prieigos šablonas išsaugotas");}
@@ -248,6 +255,7 @@ export function AccountManagementCandidate(){
             {a.role==="admin"?<p className="text-sm">Administratoriaus teisės pilnos, įskaitant savo privačių automobilių valdymą. Kitų paskyrų privatūs automobiliai nematomi.</p>:a.state==="deleted"?<div className="space-y-2"><p className="text-sm">{a.email?"Sena pašalinta paskyra dar rezervuoja el. paštą.":"Prisijungimas pašalintas, el. paštas atlaisvintas. Istorija išsaugota."}</p>{a.email&&<Button variant="destructive" disabled={busy} onClick={()=>{setDeleteTarget(a);setDeleteConfirmation("");}}><Trash2 className="size-4"/> Atlaisvinti el. paštą</Button>}</div>:<>
               {a.state==="pending"&&<p className="text-xs text-muted-foreground">{activationReadiness(a,people.find(p=>p.id===a.personId)).eligible?"Paskyra tinkama vienkartiniam kvietimui.":"Aktyvavimui trūksta tinkamo personalo ryšio."}</p>}
               <div className="space-y-2 rounded-lg border p-3">
+                {a.personId&&people.some(p=>p.id===a.personId)&&<><label className="block text-sm font-medium">Paskyros rolė<select aria-label="Paskyros rolė" value="" disabled={busy} onChange={e=>{const role=e.target.value as PresetRole;if(["director","manager","worker"].includes(role))void changeAccountRole(a,role);}} className="mt-1 w-full rounded-lg border bg-background p-2"><option value="">Pakeisti rolę · {roleLabel(a)}</option><option value="director">Direktorė / direktorius</option><option value="manager">Vadybininkas</option><option value="worker">Darbuotojas</option></select></label>{technicalStaffRole(presetForPerson(people.find(p=>p.id===a.personId)))!==a.role&&<p role="status" className="text-sm text-amber-700">Personalo pareigos ir paskyros rolė nesutampa. Pasirinkite teisingą rolę; esamos teisės nebus pakeistos.</p>}</>}
                 <label className="block text-sm font-medium">Pritaikyti prieigos šabloną<select aria-label="Paskyros prieigos šablonas" className="mt-1 w-full min-w-0 rounded-lg border bg-background p-2" value="" disabled={busy} onChange={e=>{const preset=e.target.value as PresetRole;if(!["worker","manager","director"].includes(preset)||technicalStaffRole(preset)!==a.role)return;resetRemembered(a.userId);const next=defaultStaffPermissions(preset,templates);setDrafts(d=>({...d,[a.userId]:{...(d[a.userId]||a.permissions),...next}}));setRouteDrafts(d=>({...d,[a.userId]:{}}));}}><option value="">Pasirinkti šabloną</option>{a.role==="manager"?<><option value="manager">Vadybininkas</option><option value="director">Direktorė</option></>:<option value="worker">Darbuotojas</option>}</select></label>
                 <p className="text-xs text-muted-foreground">Šablonas pakeičia tik redaguojamą juodraštį. Individualiai koreguokite ir paspauskite „Išsaugoti teises“.</p>
                 <NamedPermissionTemplates key={a.userId} role={a.role} rights={drafts[a.userId]||a.permissions} routeRights={routeDrafts[a.userId]??a.routePermissions??{}} templates={namedTemplates} ready={namedReady} disabled={busy} supported={supported} onApply={(rights,routes)=>{resetRemembered(a.userId);setDrafts(d=>({...d,[a.userId]:rights}));setRouteDrafts(d=>({...d,[a.userId]:routes}))}} onSave={saveNamed} onDelete={deleteNamed}/>

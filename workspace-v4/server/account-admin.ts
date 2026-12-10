@@ -86,13 +86,14 @@ export async function accountAdmin(ctx){
   }
   const routeReady=await routePermissionsReady(db);
   if(Object.hasOwn(cmd,"routePermissions")&&!routeReady)return json(409,{ok:false,code:"ROUTE_PERMISSIONS_SCHEMA_REQUIRED"});
-  const person=cmd.action==="prepare"?await targetRow(db,"people",org,cmd.personId):null;
+  let person=cmd.action==="prepare"?await targetRow(db,"people",org,cmd.personId):null;
   let target=null;
   if(cmd.action!=="prepare"&&typeof cmd.userId==="string"&&cmd.userId.length<=128){
    const out=await db.prepare(ACCOUNT_SELECT+" AND m.user_id=? LIMIT 2").bind(org,cmd.userId).all();
    if(out.success!==true||!Array.isArray(out.results)||out.results.length>1)throw Error("ACCOUNT_TARGET_UNCONFIRMED");
    if(out.results.length){target=readAccount(out.results[0]);if(routeReady)target.routePermissions=await readRoutePermissions(db,org,target.userId); }
   }
+  if(cmd.action==="role_change"&&target?.personId)person=await targetRow(db,"people",org,target.personId);
   if(cmd.action==="invite"||cmd.action==="reset_password"){
    if(Object.keys(cmd).sort().join(",")!=="action,revision,userId"||!target||target.revision!==cmd.revision||target.role==="admin"||target.state!==(cmd.action==="invite"?"pending":"active"))return json(409,{ok:false,code:"ACCOUNT_CONFLICT"});
    const link=await issueManualAccountToken(ctx,org,target.userId,cmd.action,cmd.revision);
@@ -111,6 +112,10 @@ export async function accountAdmin(ctx){
   const item=readAccount(confirmed.row);
   if(routeReady){item.routePermissions=await readRoutePermissions(db,org,item.userId);if(plan.routePermissions&&JSON.stringify(item.routePermissions)!==JSON.stringify(plan.routePermissions))throw Error("ROUTE_PERMISSIONS_UNCONFIRMED");}
   if(item.userId!==plan.user||item.revision!==plan.event||plan.action==="prepare"&&item.state!=="pending")throw Error("ACCOUNT_WRITE_UNCONFIRMED");
+  if(plan.action==="role_change"){
+   const confirmedPerson=await targetRow(db,"people",org,plan.personId);
+   if(item.role!==plan.nextRole||!confirmedPerson||confirmedPerson.role!==plan.personRole||confirmedPerson.positionTitle!==plan.positionTitle||JSON.stringify(permissions(Object.fromEntries(Object.entries(item.permissions).filter(([k])=>k!=="account"))))!==JSON.stringify(plan.previousPermissions))throw Error("ACCOUNT_WRITE_UNCONFIRMED");
+  }
   return json(plan.action==="prepare"?201:200,{ok:true,account:item,deliveryEnabled:false});
  }catch{return json(503,{ok:false,code:"ACCOUNT_WRITE_UNCONFIRMED"});}
 }
