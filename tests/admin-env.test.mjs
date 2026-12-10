@@ -608,6 +608,14 @@ check('company module reads enforce current session, permission, tenant and fiel
  for(const k of ['notes','comments','history'])assert.equal(Object.hasOwn(one.items[0],k),false);
  assert.deepEqual(await ids('collection=addresses&module=addresses'),['other-a','own-a']);
  const adr=await (await read('collection=addresses&module=addresses')).json();assert.equal(Object.hasOwn(adr.items[0],'accessCode'),false);
+ // Both real authenticated synthetic roles use the same canonical view adapter.
+ const sharedJobs='collection=jobs&module=jobs&presentation=shared';
+ for(const c of [w.cookie,manager.cookie]){
+  const r=await read(sharedJobs,c);assert.equal(r.status,200);const data=await r.json();assert.deepEqual(data.items.map(j=>j.id),['j-arch','j-other','j-own','j-stale']);
+  assert.equal(data.items.find(j=>j.id==='j-own').comments[0].text,'private-comment');assert.equal(data.items.some(j=>j.id==='foreign-j'),false);
+  const ar=await read('collection=addresses&module=addresses&presentation=shared',c);assert.equal(ar.status,200);assert.ok((await ar.json()).items.every(a=>a.accessCode===''));
+ }
+ assert.equal((await read(sharedJobs+'&id=foreign-j')).status,404);assert.equal((await read(sharedJobs,'')).status,401);
  assert.deepEqual(await ids('collection=people&module=people'),people.map(p=>p.id));
  const own=await (await read('collection=people&module=people')).json();assert.equal(Object.hasOwn(own.items[0],'phone'),false);
  // Actual guarded D1-style write transactions, not only a visible edit button.
@@ -625,6 +633,7 @@ check('company module reads enforce current session, permission, tenant and fiel
  f.db.prepare("UPDATE sa_user_permissions SET access='edit' WHERE organization_id=? AND user_id=? AND module='calendar'").run(org,w.u);
  assert.equal((await patch({module:"calendar",field:"startTime",id:"j-own",expectedUpdatedAt:revision("j-own"),value:"08:30"})).status,200);
  f.db.prepare("UPDATE sa_user_permissions SET access='edit' WHERE organization_id=? AND user_id=? AND module='addresses'").run(org,w.u);
+ const sharedAddress=await read('collection=addresses&module=addresses&presentation=shared&id=own-a');assert.equal(sharedAddress.status,200);assert.equal((await sharedAddress.json()).items[0].accessCode,'private-code');
  const aRev=f.db.prepare("SELECT updated_at FROM sa_addresses WHERE id='own-a'").get().updated_at;
  assert.equal((await patch({module:"addresses",field:"instructions",id:"own-a",expectedUpdatedAt:aRev,value:"New instruction"})).status,200);
  assert.equal(JSON.parse(f.db.prepare("SELECT data_json FROM sa_addresses WHERE id='own-a'").get().data_json).accessCode,"private-code");
@@ -652,6 +661,20 @@ check('company module reads enforce current session, permission, tenant and fiel
  assert.deepEqual(await ids('collection=jobs&module=photos'),['j-other','j-own','j-stale']);
  assert.deepEqual(await ids('collection=jobs&module=calendar'),['j-other','j-own','j-stale']);
  assert.deepEqual(await ids('collection=schedules&module=calendar',manager.cookie),[]);
+ // Real authenticated canonical writes: no admin impersonation, and no role-specific UI fallback.
+ const commonWrite=(c,entity,data)=>writeCore({request:new Request(CORE_PREVIEW_ORIGIN+'/api/workspace/'+entity,{method:'POST',headers:{cookie:c,origin:CORE_PREVIEW_ORIGIN,'content-type':'application/json'},body:JSON.stringify(data)}),env:{...f.env,...envCfg,SA_V4_ORIGIN:CORE_PREVIEW_ORIGIN,SA_V4_STAFF_PREVIEW_ENABLED:'true'}},entity);
+ const createAddress={action:'create',data:{street:'Shared fixture',city:'Kaunas',type:'laiptine',status:'aktyvus',entrances:1}};
+ assert.equal((await commonWrite(manager.cookie,'addresses',createAddress)).status,403);
+ assert.equal((await commonWrite(w.cookie,'addresses',createAddress)).status,403);
+ for(const a of [w,manager]){
+  f.db.prepare("UPDATE sa_user_permissions SET access='edit' WHERE organization_id=? AND user_id=? AND module='addresses'").run(org,a.u);
+  const created=await commonWrite(a.cookie,'addresses',{...createAddress,data:{...createAddress.data,street:'Shared '+a.u}});assert.equal(created.status,201);assert.equal((await created.json()).item.street,'Shared '+a.u);
+ }
+ for(const a of [w,manager])for(const module of ['jobs','calendar'])f.db.prepare("UPDATE sa_user_permissions SET access='edit' WHERE organization_id=? AND user_id=? AND module=?").run(org,a.u,module);
+ for(const [a,jobId,personId] of [[w,'j-own',people[1].id],[manager,'j-other',people[0].id]]){
+  const transferred=await commonWrite(a.cookie,'jobs',{action:'transfer',id:jobId,expectedUpdatedAt:revision(jobId),personId});assert.equal(transferred.status,200);assert.equal((await transferred.json()).item.assignedPersonId,personId);
+ }
+ assert.equal((await commonWrite(manager.cookie,'jobs',{action:'transfer',id:'foreign-j',expectedUpdatedAt:revision('foreign-j'),personId:people[0].id})).status,404);
  f.db.prepare("UPDATE sa_people SET status='nebedirba' WHERE id=?").run(people[0].id);
  assert.equal((await staffRequest(w.cookie,'true')).status,403);
  assert.deepEqual(await ids('collection=jobs&module=calendar'),[]);
