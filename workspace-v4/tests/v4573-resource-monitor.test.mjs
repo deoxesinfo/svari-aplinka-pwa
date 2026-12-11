@@ -19,3 +19,5 @@ test("unavailable account analytics are not misrepresented as zero or tenant sto
  assert.match(part,/Free orientyras/);
  assert.doesNotMatch(part,/api.cloudflare.com|Authorization|localStorage|sessionStorage/);
 });
+
+test("verified published reference allowances are distinct from unavailable actual account usage",()=>{const s=read("src/components/app/JobPhotoGallery.tsx");const p=s.slice(s.indexOf("export function PhotoStorageSummary"));for(const value of ["5 000 000 / dieną","100 000 / dieną","1 000 000 / mėnesį","10 000 000 / mėnesį","500 / mėnesį","10 GB-month / mėnesį"])assert.ok(p.includes(value));assert.match(p,/ne faktinis sunaudotas arba likęs kiekis/);assert.match(p,/href="https:\/\/dash.cloudflare.com\/" target="_blank" rel="noopener noreferrer"/);});
