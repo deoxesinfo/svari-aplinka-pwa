@@ -1,4 +1,12 @@
-## V4.5.75 – MASTER UPDATE – nebaigtas kandidatas (2026-12-11)
+### 2026-12-11 — V4.5.75 FINAL OPTIMIZED RELEASE (TEST kandidatas)
+- Savininko sprendimu atsisakyta SMART ACCOUNT SWITCH; pašalinta tik šio paketo antraštės peržiūra, API, pagalbiniai komponentai ir testai. Originali meniu peržiūra atkurta iš LIVE, kiti UX pakeitimai išsaugoti.
+- Cloudflare Free orientyrai papildyti Workers Builds; faktinė paskyros Analytics, likutis ir dienų palyginimas neprieinami be saugaus esamo serverinio ryšio. Jokios naujos autorizacijos, kredencialų perkėlimo, polling ar papildomos duomenų bazės.
+- Versijos žymuo ir abu programėlės pakeitimų žurnalai suderinti. Tik kodo kandidatas, ne LIVE. Pilna regresija ir Cloudflare Build laukia izoliuoto TEST; nepakeistos DB/R2 jungtys, 0 migracijų.
+- Patikros: 19/19 tikslių šaltinių ir atsijungimo funkcijos, 5/5 PUSH/tabelio statinių invariantų, 20/20 tikslaus PUSH modulio Node 22.16.0 bandymų (Git blob 70b5d0e72f188be0984f724b6f3c54ef7800a96d). Iš viso 44 tikslinės patikros, ne visa regresija. Aštuoni Switch failai pašalinti, originalaus AccountMenuPreview blob sutampa su LIVE. GitHub pilno checkout DNS blokatorius; visą npm test + Build vykdo izoliuotas Cloudflare TEST tik po savininko patvirtinimo. Faktinė D1 paskyros naudojimo statistika prieš runtime bandymus dar turi būti patvirtinta; paskutinis išsaugotas rodmuo nėra naujas matavimas.
+
+---
+
+## V4.5.75 – ankstesnis, nebegaliojantis septynių paketų kandidatas (2026-12-11)
 
 - Naujausia tęsimo patikra: `930a81d69709f243dc9317d0f7b3c03b5ada90ba` faktinių įrašų preview kandidatas. 6/6 sintetinės SQLite užklausų patikros ir 12/12 izoliuotos JS modulio/duomenų projekcijos patikros PASS; pilna regresija neįvykdyta. Tik realus administratorius, tiksli paskyra ir organizacija, aktyvus darbuotojas, einamosios teisės, append-only auditas prieš skaitymą. Adresai, darbai, kalendoriaus darbų sąrašas ir darbuotojai (iki 100 įrašų vienai peržiūrai) – tik skaitymas, ne visa programėlė. Jokio paskyros sesijos pakeitimo, privačių žinučių, asmeninių automobilių ar dokumentų. Nuotraukų API 401 papildomai išlaiko leistiną PUSH maršrutą.
 - D1 2026-12-11 11:35:37 UTC: 308784 / 5000000 skaitymų, 313 / 100000 įrašymų (Free orientyrai, planas nepatvirtintas), 0 SQL statistikos patikrai. LIVE V4.5.74 nepakito. Tiesioginei PWA Analytics nėra esamos prieigos. STOP prieš TEST/LIVE, nebaigtos funkcijos tiksliai dokumentuotos.
