@@ -1,5 +1,7 @@
 ## V4.5.73 – D1 SMART PERFORMANCE & RESOURCE PROTECTION – kandidatas (2026-12-10)
 
+- 2026-12-11 LT: audituoti ir sujungti ankstesni TEST šakos 55769a3 / d698c89 pakeitimai; išlaikytas mediaCountsQuery dviejų laukų keyset SQL ir ankstesnis lygiavertiškumo testas, naujausių vartotojo poreikio bei analitikos komponentų versijos neperrašytos. Vienas kandidatas, dviejų tėvų Git commit, būsimai saugiai esamos TEST šakos fast-forward operacijai. TEST šaka ir aplinka šiame žingsnyje nepakeistos. Atnaujinti programėlės Change Log ir Release Notice V4.5.73 įrašai.
+
 - 2026-12-11 LT: patvirtintas trečias brangus SQL pirštų atspaudas f4308c74… (inventoriaus priminimų planuoklio sqlite_master schema): 404 vykdymai, 106 252 nuskaitymai per 2026-12-11 00:00–06:45 UTC. Pirminio rakto migracijos žymeklio skaitymas lieka kiekvienam tick, brangi tikros lentelės patikra atliekama tik radus siųstiną priminimą, prieš bet kokį claim/siuntimą. Viena patikra per siunčiantį tick. Nekeisti Worker, cron, PUSH, teisių, deduplikacijos ir pristatymo apsaugų. Kandidatas; faktinis sutaupymas dar nepamatuotas.
 
 - 2026-12-11 LT: nuotraukų skaitiklių sėkmingas bendras nuskaitymas pakartotinai naudojamas tik toje pačioje autorizuotoje sesijoje iki 30 s; žinomas nuotraukos pasikeitimas nedelsiant anuliuoja rezultatą ir neleidžia paskelbti ankstesnės užklausos. Be aktyvių kortelių užklausos nepaleidžiamos. Jokios nuolatinės saugyklos, naujo periodinio tikrinimo ar teisių pakeitimų.
