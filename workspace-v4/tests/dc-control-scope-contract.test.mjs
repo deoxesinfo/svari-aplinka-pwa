@@ -17,3 +17,15 @@ test("phone review is scoped to authenticated admin, organization, environment a
  for(const c of [{...ctx,environment:"production"},{...ctx,environment:null},{...ctx,org:revision},{...ctx,adminId:revision},{...ctx,now:now+600000},{...ctx,now:now-60001}])assert.throws(()=>scopeReviewCommand({...command,review},c),/CONTROL_SCOPE_INVALID/);
  for(const r of [{...review,ownerVerified:true},{...review,id:"bad"},{...review,expiresAt:new Date(now+600001).toISOString()}])assert.throws(()=>scopeReviewCommand({...command,review:r},ctx),/CONTROL_SCOPE_INVALID/);
 });
+
+test("temporary scopes retain expiry; invalid and >24h grants are rejected; expired readback is denied",()=>{
+ const now=Date.now(),second=Math.floor(now/1000),temp={level:"write",expiresAt:second+3600};
+ const c={...command,scopes:{jobs:temp,objects:"read"}};
+ assert.deepEqual(scopeReviewCommand(c,{now}).scopes,c.scopes);
+ assert.throws(()=>scopeReviewCommand({...c,scopes:{jobs:{level:"read",expiresAt:second+86401}}},{now}),/CONTROL_SCOPE_INVALID/);
+ assert.throws(()=>normalizeScopes({jobs:{level:"write",expiresAt:String(second)}}),/CONTROL_SCOPE_INVALID/);
+ const grant={id:grantId,organizationId:"o",revokedAt:null};
+ const row={grantId,organizationId:"o",revision,scopesJson:JSON.stringify(c.scopes)};
+ assert.equal(scopeReadback(row,grant,"jobs").level,"write");
+ assert.equal(scopeReadback({...row,scopesJson:JSON.stringify({jobs:{level:"critical",expiresAt:second}})},grant,"jobs"),null);
+});

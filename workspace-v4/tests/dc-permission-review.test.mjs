@@ -16,3 +16,12 @@ test("owner draft login redirect preserves bounded fragment only",()=>{
  assert.equal(permissionLoginDestination(h),"/"+h);
  for(const hash of ["","#//evil.example","#/nustatymai/gpt?permissionDraft=","#/nustatymai/gpt?permissionDraft=%ZZ",h+"&next=x","#/nustatymai/gpt?permissionDraft="+"a".repeat(12001)])assert.equal(permissionLoginDestination(hash),"/");
 });
+
+test("temporary scope review preserves expiry and rejects changed expired/overlong grants",()=>{
+ const second=Math.floor(ctx.now/1000),temp={level:"write",expiresAt:second+3600};
+ assert.deepEqual(check({...draft,after:{jobs:temp}}).diff,[{module:"jobs",before:"read",after:temp}]);
+ for(const expiresAt of [second-1,second,second+86401])assert.throws(()=>check({...draft,after:{jobs:{level:"read",expiresAt}}}));
+ const d={...draft,before:{jobs:temp,objects:"read"},after:{jobs:{expiresAt:temp.expiresAt,level:temp.level},objects:"write"}};
+ const c={...ctx,grants:[{...ctx.grants[0],scopes:d.before}]};
+ assert.deepEqual(check(d,c).diff,[{module:"objects",before:"read",after:"write"}]);
+});

@@ -26,7 +26,7 @@ export function validatePermissionDraft(raw,context){
  const matches=context.grants.filter(g=>g.grantId===d.grantId);
  if(matches.length!==1||matches[0].revision!==d.expectedRevision||typeof matches[0].actorEmail!=="string"||canon(matches[0].scopes)!==canon(d.before))fail();
  const before=normalizeScopes(d.before),after=normalizeScopes(d.after);
- const diff=[...new Set([...Object.keys(before),...Object.keys(after)])].sort().filter(k=>(before[k]??null)!==(after[k]??null)).map(k=>({module:k,before:before[k]??null,after:after[k]??null}));
- if(!diff.length)fail();
+ const diff=[...new Set([...Object.keys(before),...Object.keys(after)])].sort().filter(k=>JSON.stringify(before[k]??null)!==JSON.stringify(after[k]??null)).map(k=>({module:k,before:before[k]??null,after:after[k]??null}));
+ if(!diff.length||diff.some(x=>x.after&&typeof x.after==="object"&&(x.after.expiresAt<=Math.floor(now/1000)||x.after.expiresAt>Math.floor(now/1000)+86400)))fail();
  return {id:d.id,grantId:d.grantId,expectedRevision:d.expectedRevision,environment:d.environment,issuedAt:d.issuedAt,expiresAt:d.expiresAt,org:d.org,adminId:d.adminId,actorEmail:matches[0].actorEmail,before,after,diff};
 }

@@ -5,12 +5,11 @@ import {Confirm} from "@/components/app/ui-bits";
 import {useWorkspace} from "@/lib/workspace";
 import {holdUpdate} from "@/lib/pwa-update-contract.mjs";
 import {readPermissionDraftHash,validatePermissionDraft} from "@/lib/dc-permission-review.mjs";
-import {DcControlScopeCard,groups} from "@/components/app/DcControlScopeCard";
+import {DcControlScopeCard,groups,formatScopeValue,type ScopeValue} from "@/components/app/DcControlScopeCard";
 import {DcPersonnelGrantCard} from "@/components/app/DcPersonnelGrantCard";
 const endpoint="/api/workspace/dc-control-scopes";
 const titles=new Map<string,string>(groups);
-const level=(v:string|null)=>v==="read"?"Skaityti":v==="write"?"Ribotas keitimas":v==="critical"?"Skaityti / keisti":"Nesuteikta";
-const canonical=(v:Record<string,string>)=>JSON.stringify(Object.fromEntries(Object.entries(v).sort(([a],[b])=>a<b?-1:a>b?1:0)));
+const canonical=(v:Record<string,ScopeValue>)=>JSON.stringify(Object.fromEntries(Object.entries(v).sort(([a],[b])=>a<b?-1:a>b?1:0)));
 export function DcPermissionReviewEntry(){
  const [raw,setRaw]=useState(()=>readPermissionDraftHash(window.location.hash));
  useEffect(()=>{const read=()=>setRaw(readPermissionDraftHash(window.location.hash));window.addEventListener("hashchange",read);return()=>window.removeEventListener("hashchange",read)},[]);
@@ -26,7 +25,7 @@ function DcPermissionReviewCard({raw}:{raw:string}){
  },[raw,session.role,session.organization.id,session.user.id]);
  async function save(){
   if(!pending||!review||lock.current||status!=="ready")return;
-  if(Date.now()>=Date.parse(review.expiresAt)){setPending(false);setStatus("invalid");return;}
+  if(Date.now()>=Date.parse(review.expiresAt)||review.diff.some(x=>x.after&&typeof x.after==="object"&&x.after.expiresAt<=Math.floor(Date.now()/1000))){setPending(false);setStatus("invalid");return;}
   lock.current=true;setBusy(true);const release=holdUpdate();
   try{const r=await fetch(endpoint,{method:"POST",credentials:"same-origin",cache:"no-store",redirect:"error",headers:{"content-type":"application/json"},body:JSON.stringify({action:"replace",grantId:review.grantId,expectedRevision:review.expectedRevision,scopes:review.after,confirmation:"PATVIRTINTI GPT MODULIU TEISES",review:{id:review.id,org:review.org,adminId:review.adminId,environment:review.environment,issuedAt:review.issuedAt,expiresAt:review.expiresAt}})});const v=await r.json();
    if(!r.ok||v?.ok!==true||v.grantId!==review.grantId||typeof v.revision!=="string"||canonical(v.scopes)!==canonical(review.after))throw Error("WRITE");
@@ -38,8 +37,8 @@ function DcPermissionReviewCard({raw}:{raw:string}){
  {status==="loading"?<p role="status">Tikrinamos aktualios teisės…</p>:status==="invalid"?<p role="alert">Prašymas netinkamas, pasibaigęs arba teisės pasikeitė. Paprašykite naujos peržiūros.</p>:status==="unconfirmed"?<p role="alert">Rezultatas nepatvirtintas. Nekartokite operacijos – patikrinkite aktualias teises.</p>:status==="success"?<p role="status">Teisės išsaugotos ir patvirtintos.</p>:review&&<>
  <p className="text-sm">Aplinka: <strong>{review.environment==="production"?"LIVE":"TEST"}</strong>. DC paskyra: <strong>{review.actorEmail}</strong>.</p>
  <p className="text-sm text-muted-foreground">Prašymas yra tik pasiūlymas. Patvirtinus bus pakeistos tik žemiau išvardytos papildomos teisės; pagrindinė personalo autorizacija nekeičiama.</p>
- <div className="space-y-2">{review.diff.map(x=><div key={x.module} className="rounded border p-2 text-sm"><strong>{titles.get(x.module)||x.module}</strong><p>{level(x.before)} → {level(x.after)}</p></div>)}</div>
- <p className="text-xs text-muted-foreground">Pasiūlymo galiojimas: {new Date(review.expiresAt).toLocaleTimeString("lt-LT")}. Tai nėra suteiktų teisių galiojimo terminas.</p>
+ <div className="space-y-2">{review.diff.map(x=><div key={x.module} className="rounded border p-2 text-sm"><strong>{titles.get(x.module)||x.module}</strong><p>{formatScopeValue(x.before)} → {formatScopeValue(x.after)}</p></div>)}</div>
+ <p className="text-xs text-muted-foreground">Pasiūlymo galiojimas: {new Date(review.expiresAt).toLocaleTimeString("lt-LT")}. Laikinų teisių atskiri terminai nurodyti prie modulių; po termino teisė nesuteikiama. Pasiūlymo galiojimas nėra suteiktų teisių galiojimo terminas.</p>
  <Button disabled={busy} onClick={()=>setPending(true)}>Patvirtinti teisių pakeitimą</Button>
  </>}
  <a href="#/nustatymai/gpt" className="block text-sm text-primary underline">Grįžti į GPT Control Center</a>
