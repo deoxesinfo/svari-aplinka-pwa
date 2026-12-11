@@ -9,3 +9,12 @@ export function prioritizeCoreReads(plan,path){
  return [...plan].sort((a,b)=>rank(a.kind)-rank(b.kind));
 }
 export function hasVerifiedParts(source,required){return !!source&&required.every(k=>Object.hasOwn(source,k)&&source[k]!==undefined&&source[k]!==null);}
+
+ // Admin's existing foreground schedule maintenance needs the verified full snapshot.
+ // Non-admin independent routes have their own permission-scoped endpoints.
+const INDEPENDENT_STAFF_ROUTES=new Set(["/paskyra","/pranesimai","/pakeitimai","/tabelis","/analitika","/inventorius/automobiliai","/inventorius/irankiai","/inventorius/priemones","/inventorius/kuras"]);
+export function coreReadMode(session,path){
+ if(session.role==="admin")return "full";
+ if(path==="/")return "overview";
+ return INDEPENDENT_STAFF_ROUTES.has(path)?"none":"full";
+}

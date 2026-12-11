@@ -1,5 +1,7 @@
 ## V4.5.73 – D1 SMART PERFORMANCE & RESOURCE PROTECTION – kandidatas (2026-12-10)
 
+- 2026-12-11 LT: ne administratoriaus Apžvalga skaito tik suvestinę, savarankiški pranešimų, paskyros, pakeitimų, tabelio, analitikos ir inventoriaus puslapiai nebeskaito bendro Core snapshot. Į redagavimo puslapį patekus pilnas patvirtintas snapshot išlieka privalomas. Administratoriaus grafikų palaikymas nekeičiamas. Nuotraukų skaitikliai įjungiami tik esant realiam sumontuotam vartotojui, paskutiniam išėjus sustabdomi; išlaikytos serverio teisės ir single-flight. Pridėti regresiniai testai. Kandidatas, ne LIVE.
+
 - 2026-12-11 LT: prioritetinis atidarytos skilties skaitymų eiliškumas, nekeičiamas teisių planas; Apžvalga atvaizduojama iš karto su nežinomomis reikšmėmis, o patvirtinta suvestinė, analitika ir istorija nelaukia nesusijusių kolekcijų. Bendras redagavimo duomenų rinkinys ir rašymo patvirtinimai išlaikyti. Bendrame laukimo komponente rodoma antraštė ir kompaktiškas turinio indikatorius. Visiškas kolekcijų atidėjimas pagal poreikį dar neįgyvendintas. Privaloma naujo SHA regresija ir TEST.
 
 - 2026-12-11 LT: visiems puslapiams bendras užkrovimo indikatorius paliktas normaliame išdėstyme (ne absoliučiame sluoksnyje), kad SSL / Cloudflare informacija nepersikeltų prieš kraunamą turinį. Pridėtas regresinis testas. Tai tik išdėstymo pataisa; prioritetinis atidaryto puslapio duomenų užkrovimas ir progresyvus renderis dar neįgyvendinti. Jokio D1 SQL, diegimo ar naujų resursų.
