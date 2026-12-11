@@ -4,6 +4,10 @@ import {todayISO} from "./dates";
 import {predictJobOutcome} from "./job-day-outcomes.mjs";
 import {scheduleFillKey,runAllFill,missingAutomaticFills,fillDependencyKey} from "./schedule-auto-contract.mjs";
 import {Button} from "@/components/ui/button";
+import {useRouterState} from "@tanstack/react-router";
+import {PageHeader} from "@/components/app/ui-bits";
+import {SA_MODULES} from "./sa-access";
+import {prioritizeCoreReads,hasVerifiedParts} from "./core-route-loading.mjs";
 import {LoadingIndicator} from "@/components/app/LoadingIndicator";
 import {shouldRefreshCore} from "./ux-contract.mjs";
 import {mutationReadScope} from "./d1-read-budget.mjs";
@@ -21,7 +25,7 @@ export type CoreOverview={ok:true;date:string;jobs?:{id:string;date:string;type:
 type Data={people:CorePerson[];addresses:CoreAddress[];jobs:CoreJob[];recruitmentLinks:RecruitmentLink[];schedules:CoreSchedule[];overview?:CoreOverview;analytics?:{addresses:CoreAddress[];jobs:CoreJob[];people:CorePerson[]};analyticsError?:boolean};
 type Command={action:string;id?:string;expectedUpdatedAt?:string;data?:unknown;[key:string]:unknown};
 type State={data:Data;fastBusy:boolean;jobPending:(id:string)=>boolean;mutateJobOutcome:(job:CoreJob,command:Command)=>Promise<any>;busy:boolean;foregroundBusy:boolean;refresh:()=>void;mutate:(kind:string,command:Command)=>Promise<any>;fillSchedules:(today:string,offset?:number)=>Promise<{processed:number;generated:number;remaining:number;nextOffset:number|null}>};
-type ProviderState=Omit<State,"data">&{data:Data|null;error:string;retry:()=>void;refreshIfStale:()=>void};
+type ProviderState=Omit<State,"data">&{data:Data|null;readParts:Partial<Data>;error:string;retry:()=>void;refreshIfStale:()=>void};
 const Ctx=createContext<ProviderState|null>(null);
 export function useCoreData():State{const ctx=useContext(Ctx);if(!ctx?.data)throw Error("CORE_DATA_REQUIRED");return {...ctx,data:ctx.data};}
 class ApiError extends Error{constructor(public status:number,public code:string){super(code);}}
@@ -37,18 +41,29 @@ async function api(path:string,signal:AbortSignal,command?:Command){
  return value;
  }finally{clearTimeout(timer);signal.removeEventListener("abort",abort);}
 }
-async function readAll(signal:AbortSignal,session:ReturnType<typeof useWorkspace>["session"],previous?:Data,only?:readonly string[]):Promise<Data>{
- // Sequential collection scans keep concurrency and provider load bounded. A partial result is never published.
+type ReadOptions={path:()=>string;onPart:(kind:keyof Data,value:Data[keyof Data])=>void};
+async function readAll(signal:AbortSignal,session:ReturnType<typeof useWorkspace>["session"],previous?:Data,only?:readonly string[],options?:ReadOptions):Promise<Data>{
+ // Bounded sequential reads; change only priority, never scope or page validation.
+ // A complete read-only collection may be published early. Mutations still require the full snapshot.
  const result:Record<string,unknown>=previous&&only?{...previous}:Object.fromEntries(COLLECTIONS.map(k=>[k,[]]));
- for(const {kind,module} of applicationReadPlan(session))if(!only||only.includes(kind))result[kind]=await collectPages(kind,(k,after)=>{
-  const p=new URLSearchParams({collection:k});if(after!==null)p.set("after",after);
-  if(module){p.set("module",module);p.set("presentation","shared");}
-  return api((module?"/api/workspace/scoped?":"/api/workspace/collection?")+p.toString(),signal);
- });
- if((!only||only.includes("overview"))&&applicationView(session,"overview")){
-  const value=await api(session.role==="admin"?"/api/workspace/overview":"/api/workspace/scoped?collection=overview&module=overview",signal);
-  if(typeof value.date!=="string"||!value.summary||!["all","done","pending","overdue"].every(k=>Number.isSafeInteger(value.summary[k])&&value.summary[k]>=0)||value.jobs!==undefined&&!Array.isArray(value.jobs))throw Error("OVERVIEW_DATA_INVALID");
-  result.overview=value;
+ let pending=applicationReadPlan(session).filter(({kind})=>!only||only.includes(kind));
+ if((!only||only.includes("overview"))&&applicationView(session,"overview"))pending=[...pending,{kind:"overview",module:null}];
+ while(pending.length){
+  if(signal.aborted)throw Error("CORE_READ_ABORTED");
+  const [next,...remaining]=options?prioritizeCoreReads(pending,options.path()):pending;
+  pending=remaining;
+  const {kind,module}=next;
+  if(kind==="overview"){
+   const value=await api(session.role==="admin"?"/api/workspace/overview":"/api/workspace/scoped?collection=overview&module=overview",signal);
+   if(typeof value.date!=="string"||!value.summary||!["all","done","pending","overdue"].every(k=>Number.isSafeInteger(value.summary[k])&&value.summary[k]>=0)||value.jobs!==undefined&&!Array.isArray(value.jobs))throw Error("OVERVIEW_DATA_INVALID");
+   result.overview=value;
+  }else result[kind]=await collectPages(kind,(k,after)=>{
+   const p=new URLSearchParams({collection:k});if(after!==null)p.set("after",after);
+   if(module){p.set("module",module);p.set("presentation","shared");}
+   return api((module?"/api/workspace/scoped?":"/api/workspace/collection?")+p.toString(),signal);
+  });
+  if(signal.aborted)throw Error("CORE_READ_ABORTED");
+  options?.onPart(kind as keyof Data,result[kind] as Data[keyof Data]);
  }
  return result as Data;
 }
@@ -60,12 +75,32 @@ export async function readScopedAnalytics(signal:AbortSignal,session:ReturnType<
  return source as NonNullable<Data["analytics"]>;
 }
 const writePath:Record<string,string>={people:"people",addresses:"addresses",jobs:"jobs",recruitmentLinks:"recruitment",schedules:"schedules"};
+function CorePending({error,retry}:{error?:string;retry?:()=>void}){
+ const path=useRouterState({select:r=>r.location.pathname});
+ const extra:Record<string,string>={"/tabelis":"Tabelis","/paskyru-valdymas":"Paskyrų valdymas","/skelbimai":"Skelbimai","/archyvas":"Personalo archyvas","/siuksliadeze":"Šiukšliadėžė"};
+ const title=extra[path]??SA_MODULES.find(m=>m.path===path||m.path!=="/"&&path.startsWith(m.path+"/"))?.name??"Programėlė";
+ return <section><PageHeader title={title}/>{error?<div className="card-surface p-5 space-y-3"><p role="alert">{error}</p><Button variant="outline" onClick={retry}>Bandyti dar kartą</Button></div>:<div aria-busy="true" className="space-y-3"><div className="card-surface p-4 space-y-3" aria-hidden="true"><div className="h-4 w-2/5 rounded bg-muted motion-safe:animate-pulse"/><div className="h-4 w-4/5 rounded bg-muted motion-safe:animate-pulse"/></div><LoadingIndicator compact/></div>}</section>;
+}
+export function useCoreOverview(){
+ const ctx=useContext(Ctx);
+ useEffect(()=>{ctx?.refreshIfStale();},[]);
+ return {overview:ctx?.data?.overview??ctx?.readParts.overview,error:ctx?.error??"Programėlės duomenys neprieinami.",retry:ctx?.retry};
+}
+// Read-only views get exactly the completed collections they declared, never empty substitutes.
+export function CoreReadGate<K extends keyof Data>({required,children}:{required:readonly K[];children:(data:Pick<Data,K>)=>ReactNode}){
+ const ctx=useContext(Ctx);
+ useEffect(()=>{ctx?.refreshIfStale();},[]);
+ const source=ctx?.data??ctx?.readParts;
+ if(!ctx||!source||!hasVerifiedParts(source,required))return <CorePending error={ctx?ctx.error:"Programėlės duomenys neprieinami."} retry={ctx?.retry}/>;
+ const selected=Object.fromEntries(required.map(k=>[k,source[k]])) as Pick<Data,K>;
+ return <>{ctx.error&&<p role="status" className="mb-2 text-xs text-muted-foreground">{ctx.error} <button type="button" className="underline" onClick={ctx.retry}>Atnaujinti</button></p>}{children(selected)}</>;
+}
 export function CoreDataGate({children}:{children:ReactNode}){
  const {session}=useWorkspace(),ctx=useContext(Ctx);
  // Keep one verified in-memory application snapshot across routes, never across sessions or grants.
  useEffect(()=>{ctx?.refreshIfStale();},[]);
  if(!ctx)return <section className="card-surface p-5" role="alert">Programėlės duomenys neprieinami.</section>;
- if(!ctx.data)return ctx.error?<section className="card-surface p-5 space-y-3"><p role="alert">{ctx.error}</p><Button variant="outline" onClick={ctx.retry}>Bandyti dar kartą</Button></section>:<LoadingIndicator/>;
+ if(!ctx.data)return <CorePending error={ctx.error} retry={ctx.retry}/>;
  return <>{ctx.error&&<p role="status" className="mb-2 text-xs text-muted-foreground">{ctx.error} <button type="button" className="underline" onClick={ctx.retry}>Atnaujinti</button></p>}{children}</>;
 }
 export function CoreDataProvider({children}:{children:ReactNode}){
@@ -74,6 +109,8 @@ export function CoreDataProvider({children}:{children:ReactNode}){
 }
 function ApplicationCoreDataProvider({children}:{children:ReactNode}){
  const {session}=useWorkspace();
+ const path=useRouterState({select:r=>r.location.pathname}),routeRef=useRef(path);routeRef.current=path;
+ const [readParts,setReadParts]=useState<Partial<Data>>({});
  const [data,setData]=useState<Data|null>(null),[busy,setBusy]=useState(false),[foregroundBusy,setForegroundBusy]=useState(false),[error,setError]=useState("");
  const epoch=useRef(0),lock=useRef(false),controller=useRef<AbortController|null>(null),loadedAt=useRef(0);
  const reader=useRef<AbortController|null>(null),readSequence=useRef(0),backgroundFill=useRef<Promise<unknown>|null>(null);
@@ -88,8 +125,9 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
  useEffect(()=>{const mark=()=>{lastInteraction.current=Date.now();};document.addEventListener("pointerdown",mark,true);document.addEventListener("keydown",mark,true);document.addEventListener("input",mark,true);return()=>{document.removeEventListener("pointerdown",mark,true);document.removeEventListener("keydown",mark,true);document.removeEventListener("input",mark,true);};},[]);
  const readSnapshot=()=>{
   if(lock.current||reader.current)return;
-  const current=epoch.current,seq=++readSequence.current,c=new AbortController();reader.current=c;setError("");
-  void readAll(c.signal,session).then(d=>{if(current===epoch.current&&seq===readSequence.current&&!c.signal.aborted){loadedAt.current=Date.now();setData(d);}}).catch(()=>{if(current===epoch.current&&seq===readSequence.current&&!c.signal.aborted){setError(loadedAt.current?"Naujausių duomenų patvirtinti nepavyko. Rodomi paskutiniai patvirtinti duomenys.":"Nepavyko įkelti duomenų. Atnaujinkite.");}}).finally(()=>{if(reader.current===c)reader.current=null;});
+  const current=epoch.current,seq=++readSequence.current,c=new AbortController();reader.current=c;setError("");setReadParts({});
+  const valid=()=>current===epoch.current&&seq===readSequence.current&&!c.signal.aborted;
+  void readAll(c.signal,session,undefined,undefined,{path:()=>routeRef.current,onPart:(kind,value)=>{if(!data&&valid())setReadParts(old=>({...old,[kind]:value}));}}).then(d=>{if(valid()){loadedAt.current=Date.now();setData(d);setReadParts({});}}).catch(()=>{if(valid()){setReadParts({});setError(loadedAt.current?"Naujausių duomenų patvirtinti nepavyko. Rodomi paskutiniai patvirtinti duomenys.":"Nepavyko įkelti duomenų. Atnaujinkite.");}}).finally(()=>{if(reader.current===c)reader.current=null;});
  };
  useEffect(()=>{++epoch.current;readSnapshot();return()=>{++epoch.current;cancelRead();controller.current?.abort();fastController.current?.abort();fastRelease.current?.();fastRelease.current=null;fastController.current=null;fastIds.current.clear();lock.current=false;};},[]);
  async function mutateJobOutcome(job:CoreJob,command:Command){
@@ -160,5 +198,5 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
  useEffect(()=>{if(session.role!=="admin"||!data||busy||lock.current||autoRunning.current||updateHeld()||pauseAuto())return;const today=todayISO(),commands=fillPlan(data.schedules,data.addresses,data.people,today),key=scheduleFillKey(today,commands,data);if(autoKey.current===key)return;if(!commands.length){autoKey.current=key;return;}autoRunning.current=true;const task=fillSchedules(today,0,true);backgroundFill.current=task;void task.catch(()=>{/* CoreDataGate reports an unconfirmed result, not a false success. */}).finally(()=>{autoRunning.current=false;if(backgroundFill.current===task)backgroundFill.current=null;});},[data,busy,tick]);
  const refreshIfStale=()=>{if(!updateHeld()&&shouldRefreshCore(loadedAt.current,Date.now(),lock.current,!!data))retryLoad();};
  const presented=data&&optimistic.size?{...data,jobs:data.jobs.map(j=>optimistic.get(j.id)??j)}:data;
- return <Ctx.Provider value={{data:presented,busy,fastBusy,jobPending:id=>optimistic.has(id),mutateJobOutcome,foregroundBusy,refresh:retryLoad,mutate,fillSchedules,error,retry:retryLoad,refreshIfStale}}>{children}</Ctx.Provider>;
+ return <Ctx.Provider value={{data:presented,readParts,busy,fastBusy,jobPending:id=>optimistic.has(id),mutateJobOutcome,foregroundBusy,refresh:retryLoad,mutate,fillSchedules,error,retry:retryLoad,refreshIfStale}}>{children}</Ctx.Provider>;
 }

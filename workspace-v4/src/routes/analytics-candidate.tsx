@@ -4,7 +4,7 @@ import {Button} from "@/components/ui/button";
 import { BarChart3, Building2, CalendarDays, ClipboardCheck, ClockAlert, GitCompareArrows, TrendingDown, TrendingUp, Users } from "lucide-react";
 import { AnalyticsSvg } from "@/components/app/AnalyticsSvg";
 import { PageHeader } from "@/components/app/ui-bits";
-import { CoreDataGate,useCoreData,readScopedAnalytics } from "@/lib/core-data";
+import { CoreReadGate,readScopedAnalytics } from "@/lib/core-data";
 import {applicationSessionKey} from "@/lib/application-access.mjs";
 import {LoadingIndicator} from "@/components/app/LoadingIndicator";
 import { todayISO,toISO } from "@/lib/dates";
@@ -81,8 +81,7 @@ function PeriodChart({mode,source,today}:{mode:Metric,source:ChartData,today:str
     </>}
  </section>;
 }
-export function AnalyticsCandidate(){const {session}=useWorkspace();return session.role==="admin"?<CoreDataGate><AnalyticsData/></CoreDataGate>:<ScopedAnalyticsData key={applicationSessionKey(session)}/>;}
-function AnalyticsData(){const {data}=useCoreData();return <AnalyticsPage source={{addresses:data.addresses,jobs:data.jobs,people:data.people}}/>;}
+export function AnalyticsCandidate(){const {session}=useWorkspace();return session.role==="admin"?<CoreReadGate required={["addresses","jobs","people"]}>{source=><AnalyticsPage source={source}/>}</CoreReadGate>:<ScopedAnalyticsData key={applicationSessionKey(session)}/>;}
 function ScopedAnalyticsData(){
  const {session}=useWorkspace();const [source,setSource]=useState<ChartData|null>(null),[error,setError]=useState(false),[revision,setRevision]=useState(0);
  const last=useRef(0),running=useRef(false);

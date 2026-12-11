@@ -2,7 +2,7 @@ import {LoadingIndicator} from "@/components/app/LoadingIndicator";
 import { useEffect, useState } from "react";
 import { BookOpen, Download, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { CoreDataGate,useCoreData } from "@/lib/core-data";
+import { CoreReadGate } from "@/lib/core-data";
 import {useWorkspace} from "@/lib/workspace";
 import type {Job,Address} from "@/lib/types";
 import { Link } from "@tanstack/react-router";
@@ -22,8 +22,7 @@ const entityNames:Record<string,string>={
 };
 const pad=(x:number)=>String(x).padStart(2,"0");
 const localDate=(d:Date)=>[d.getFullYear(),pad(d.getMonth()+1),pad(d.getDate())].join("-");
-export function HistoryCandidate(){return <CoreDataGate><HistoryData/></CoreDataGate>;}
-function HistoryData(){const {data:{jobs,addresses}}=useCoreData();return <HistoryPage jobs={jobs} addresses={addresses}/>;}
+export function HistoryCandidate(){return <CoreReadGate required={["jobs","addresses"]}>{({jobs,addresses})=><HistoryPage jobs={jobs} addresses={addresses}/>}</CoreReadGate>;}
 function HistoryPage({jobs,addresses}:{jobs:Job[];addresses:Address[]}){
  const today=localDate(new Date());
  const [from,setFrom]=useState(""),[to,setTo]=useState(today);
