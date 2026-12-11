@@ -1,4 +1,8 @@
-2026-12-11 LT: GPT Permission Manager kandidatas: savininko telefonu atidaroma konkrečių teisių peržiūra, tikrinama sesija, aplinka, organizacija, aktyvus leidimas, revizija, prieš/po reikšmės ir pasiūlymo galiojimas. Patvirtinimas naudoja esamą same-origin admin POST ir atominį auditą; audite įrašomos ir ankstesnės teisės. Jokios automatinės GPT autorizacijos, naujų saugyklų ar migracijų. Laikinos teisės dar neįgyvendintos. Pilna regresija ir praktinis TEST laukia.
+## GPT PERMISSION MANAGER V1.0 – atskiras kūrimo kandidatas (2026-12-11)
+
+- 2026-12-11 LT: GPT Permission Manager kandidatas: savininko telefonu atidaroma konkrečių teisių peržiūra, tikrinama sesija, aplinka, organizacija, aktyvus leidimas, revizija, prieš/po reikšmės ir pasiūlymo galiojimas. Patvirtinimas naudoja esamą same-origin admin POST ir atominį auditą; audite įrašomos ir ankstesnės teisės. Jokios automatinės GPT autorizacijos, naujų saugyklų ar migracijų. Laikinos teisės dar neįgyvendintos. Pilna regresija ir praktinis TEST laukia.
+
+- Tiksliniai 22 Node testai (17 DC ir 5 ŠA), 3 bendri DC–ŠA perdavimo ir 3 vietiniai SQLite audito scenarijai praėjo; vietinių failų Git blob atitikimas patikrintas. Audito testas apima tik SQL ankstesnių/naujų reikšmių įrašą ir revizijos konfliktą, ne visą autentifikacijos grandinę. Pilna abiejų projektų kompiliacija, realus naršyklės TEST, faktinis teisių pakeitimas ir automatinis laikinų teisių galiojimas nepatvirtinti. MASTER TEST nepateiktas, nes esama release_stage sutartis nepalaiko bendro Vercel ir Pages paketo. Ankstesnė ŠA V4.5.73 TEST ir LIVE šakos nepakeistos.
 
 ## V4.5.73 – D1 SMART PERFORMANCE & RESOURCE PROTECTION – kandidatas (2026-12-10)
 
