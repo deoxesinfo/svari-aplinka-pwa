@@ -7,7 +7,7 @@ import {Button} from "@/components/ui/button";
 import {useRouterState} from "@tanstack/react-router";
 import {PageHeader} from "@/components/app/ui-bits";
 import {SA_MODULES} from "./sa-access";
-import {prioritizeCoreReads,hasVerifiedParts,coreReadMode} from "./core-route-loading.mjs";
+import {prioritizeCoreReads,hasVerifiedParts,coreReadMode,cancelCoreReadForRoute} from "./core-route-loading.mjs";
 import {LoadingIndicator} from "@/components/app/LoadingIndicator";
 import {shouldRefreshCore} from "./ux-contract.mjs";
 import {mutationReadScope} from "./d1-read-budget.mjs";
@@ -139,8 +139,10 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
  // A lightweight overview must never be treated as that snapshot.
  useEffect(()=>{
   const mode=coreReadMode(session,path);
-  if(mode==="full"&&!data){if(readerMode.current==="overview")cancelRead();readSnapshot();}
-  else if(mode==="overview"&&!overviewAt.current&&!data)readSnapshot();
+  const cancelled=cancelCoreReadForRoute(mode,readerMode.current);
+  if(cancelled){cancelRead();setReadParts({});}
+  if(mode==="full"&&!data)readSnapshot();
+  else if(mode==="overview"&&(!data?.overview&&(cancelled||!readParts.overview)||Date.now()-Math.max(overviewAt.current,loadedAt.current)>=15000))readSnapshot();
  },[path]);
  async function mutateJobOutcome(job:CoreJob,command:Command){
   await waitForBackgroundFill();
@@ -205,8 +207,9 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
   finally{release();if(current===epoch.current){lock.current=false;setBusy(false);setForegroundBusy(false);}}
  }
  const retryLoad=()=>{if(applicationBackgroundReadAllowed({hasSnapshot:!!data,writeBusy:lock.current,readBusy:!!reader.current,held:updateHeld(),editing:editing(),pending:pendingPhotos()>0}))readSnapshot();};
+ const latestRetry=useRef(retryLoad);latestRetry.current=retryLoad;
  // A foreground admin session maintains rolling schedules; no new background services.
- useEffect(()=>{const wake=()=>{if(document.visibilityState!=="visible")return;if(Date.now()-lastWake.current>=60000&&!lock.current&&!updateHeld()&&!pendingPhotos()&&!document.querySelector('[role="dialog"],[aria-modal="true"],[data-sa-editing="true"]')&&!document.activeElement?.matches("input,textarea,select,[contenteditable=true]")){lastWake.current=Date.now();const mode=coreReadMode(session,routeRef.current),at=mode==="overview"?Math.max(overviewAt.current,loadedAt.current):loadedAt.current;if(mode!=="none"&&(!at||Date.now()-at>=15000))retryLoad();}setTick(n=>n+1);};const timer=setInterval(()=>{if(document.visibilityState==="visible"){const mode=coreReadMode(session,routeRef.current);if(mode!=="none"){const at=mode==="overview"?Math.max(overviewAt.current,loadedAt.current):loadedAt.current;if(!at)wake();else setTick(n=>n+1);}}},30000);window.addEventListener("focus",wake);document.addEventListener("visibilitychange",wake);return()=>{clearInterval(timer);window.removeEventListener("focus",wake);document.removeEventListener("visibilitychange",wake);};},[]);
+ useEffect(()=>{const wake=()=>{if(document.visibilityState!=="visible")return;if(Date.now()-lastWake.current>=60000&&!lock.current&&!updateHeld()&&!pendingPhotos()&&!document.querySelector('[role="dialog"],[aria-modal="true"],[data-sa-editing="true"]')&&!document.activeElement?.matches("input,textarea,select,[contenteditable=true]")){lastWake.current=Date.now();const mode=coreReadMode(session,routeRef.current),at=mode==="overview"?Math.max(overviewAt.current,loadedAt.current):loadedAt.current;if(mode!=="none"&&(!at||Date.now()-at>=15000))latestRetry.current();}setTick(n=>n+1);};const timer=setInterval(()=>{if(document.visibilityState==="visible"){const mode=coreReadMode(session,routeRef.current);if(mode!=="none"){const at=mode==="overview"?Math.max(overviewAt.current,loadedAt.current):loadedAt.current;if(!at)wake();else setTick(n=>n+1);}}},30000);window.addEventListener("focus",wake);document.addEventListener("visibilitychange",wake);return()=>{clearInterval(timer);window.removeEventListener("focus",wake);document.removeEventListener("visibilitychange",wake);};},[]);
  useEffect(()=>{if(session.role!=="admin"||!data||busy||lock.current||autoRunning.current||updateHeld()||pauseAuto())return;const today=todayISO(),commands=fillPlan(data.schedules,data.addresses,data.people,today),key=scheduleFillKey(today,commands,data);if(autoKey.current===key)return;if(!commands.length){autoKey.current=key;return;}autoRunning.current=true;const task=fillSchedules(today,0,true);backgroundFill.current=task;void task.catch(()=>{/* CoreDataGate reports an unconfirmed result, not a false success. */}).finally(()=>{autoRunning.current=false;if(backgroundFill.current===task)backgroundFill.current=null;});},[data,busy,tick]);
  const refreshIfStale=()=>{const mode=coreReadMode(session,routeRef.current);const at=mode==="overview"?Math.max(overviewAt.current,loadedAt.current):loadedAt.current;if(mode!=="none"&&!updateHeld()&&shouldRefreshCore(at,Date.now(),lock.current,mode==="overview"?!!(data?.overview??readParts.overview):!!data))retryLoad();};
  const presented=data&&optimistic.size?{...data,jobs:data.jobs.map(j=>optimistic.get(j.id)??j)}:data;

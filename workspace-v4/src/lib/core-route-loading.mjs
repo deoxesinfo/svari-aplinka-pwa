@@ -18,3 +18,10 @@ export function coreReadMode(session,path){
  if(path==="/")return "overview";
  return INDEPENDENT_STAFF_ROUTES.has(path)?"none":"full";
 }
+
+// Route transitions must not continue a redundant shared read.
+// A full read on an editing route remains essential; a lightweight one
+// cannot satisfy it. Existing verified snapshots are never discarded here.
+export function cancelCoreReadForRoute(mode,runningMode){
+ return runningMode!==null&&(mode==="none"||mode==="overview"&&runningMode==="full"||mode==="full"&&runningMode==="overview");
+}

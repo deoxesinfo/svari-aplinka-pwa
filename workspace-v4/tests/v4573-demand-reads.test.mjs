@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {coreReadMode} from "../src/lib/core-route-loading.mjs";
+import {coreReadMode,cancelCoreReadForRoute} from "../src/lib/core-route-loading.mjs";
 import {createReadDemand,createPhotoCountFreshness,PHOTO_COUNT_FRESH_MS} from "../src/lib/read-demand.mjs";
 const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 test("non-admin independent pages do not request any core collection; editor routes keep full snapshot",()=>{
@@ -23,7 +23,7 @@ test("lightweight overview is not promoted into editable core data",()=>{
  assert.match(s,/mode==="none"\|\|lock.current\|\|reader.current/);
  assert.match(s,/mode==="overview"\?\["overview"\]:undefined/);
  assert.match(s,/if\(mode==="full"\)\{loadedAt.current=Date.now\(\);setData\(d\)/);
- assert.match(s,/if\(mode==="full"&&!data\)\{if\(readerMode.current==="overview"\)cancelRead\(\);readSnapshot\(\);\}/);
+ assert.match(s,/if\(cancelled\)\{cancelRead\(\);setReadParts\(\{\}\);\}/);assert.match(s,/if\(mode==="full"&&!data\)readSnapshot\(\)/);
  assert.match(s,/if\(!ctx\?\.data\)throw Error\("CORE_DATA_REQUIRED"\)/);
 });
 test("photo count provider keeps server permissions and starts only with mounted consumer",()=>{
@@ -46,4 +46,19 @@ test("photo count freshness reuses a complete same-session scan for at most 30 s
  assert.equal(f.accept(beforeChange,102),false);
  assert.equal(f.accept(f.begin(),103),true);assert.equal(f.reusable(104),true);
  assert.equal(createPhotoCountFreshness().reusable(104),false);
+});
+
+test("route transition cancels only redundant in-flight core reads",()=>{
+ for(const mode of ["none","overview","full"])assert.equal(cancelCoreReadForRoute(mode,null),false);
+ assert.equal(cancelCoreReadForRoute("none","full"),true);
+ assert.equal(cancelCoreReadForRoute("none","overview"),true);
+ assert.equal(cancelCoreReadForRoute("overview","full"),true);
+ assert.equal(cancelCoreReadForRoute("full","overview"),true);
+ assert.equal(cancelCoreReadForRoute("full","full"),false);
+ assert.equal(cancelCoreReadForRoute("overview","overview"),false);
+});
+test("wake uses current retry closure, and aborted generation cannot publish",()=>{
+ const s=read("src/lib/core-data.tsx");assert.match(s,/latestRetry.current=retryLoad/);assert.match(s,/latestRetry.current\(\)/);
+ assert.match(s,/\+\+readSequence.current;reader.current\?\.abort\(\)/);
+ assert.match(s,/seq===readSequence.current&&!c.signal.aborted/);
 });
