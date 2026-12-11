@@ -11,6 +11,7 @@ import {Confirm} from "@/components/app/ui-bits";
 import {LoadingIndicator} from "@/components/app/LoadingIndicator";
 import {Trash2,RotateCcw,Camera} from "lucide-react";
 import {useWorkspace} from "@/lib/workspace";
+import {loginRedirectForNotification} from "@/lib/notification-navigation.mjs";
 import {JobPhotoCaptureCandidate,type UploadInput,type LocalPhotoDraft} from "./JobPhotoCaptureCandidate";
 import {holdUpdate,updateHeld} from "@/lib/pwa-update-contract.mjs";
 import {parsePhotoList,photoListPath,photoReadPath,uploadForm,confirmUpload,confirmTrash,confirmPurge,parseStorageSummary} from "@/lib/media-client-contract.mjs";
@@ -24,7 +25,7 @@ async function api(path:string,signal:AbortSignal,body?:FormData|Record<string,u
  const timer=setTimeout(abort,body?90000:20000);
  try{
   const r=await fetch(path,{method:body?"POST":"GET",...(body instanceof FormData?{body}:body?{headers:{"content-type":"application/json"},body:JSON.stringify(body)}:{}),signal:c.signal,credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer"});
-  if(r.status===401){location.replace("/");throw Error("LOGIN_REQUIRED");}
+  if(r.status===401){location.replace(loginRedirectForNotification(location.hash));throw Error("LOGIN_REQUIRED");}
   const v=await r.json();if(!r.ok||v?.ok!==true)throw Error(typeof v?.code==="string"?v.code:"MEDIA_REQUEST_FAILED");return v;
  }finally{clearTimeout(timer);signal.removeEventListener("abort",abort);}
 }

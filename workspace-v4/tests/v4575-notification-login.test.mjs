@@ -18,3 +18,5 @@ test("auth gate preserves known destination but explicit logout keeps normal roo
  assert.equal((r.match(/location.replace\(loginRedirectForNotification\(location.hash\)\)/g)||[]).length,4);assert.match(c,/location.replace\(loginRedirectForNotification\(location.hash\)\)/);
  assert.match(r.slice(r.indexOf("async function logout")),/location.replace\("\/"\)/);assert.match(app,/routeAudience\(session,path\)==="denied"/);
 });
+
+test("photo API expiry preserves an allowlisted notification route without changing logout",()=>{const s=readFileSync(new URL("../src/components/app/JobPhotoGallery.tsx",import.meta.url),"utf8");assert.match(s,/if\(r.status===401\)\{location.replace\(loginRedirectForNotification\(location.hash\)\)/);});
