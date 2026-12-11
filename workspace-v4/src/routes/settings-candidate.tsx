@@ -6,8 +6,7 @@ import {applicationView} from "@/lib/application-access.mjs";
 import {PageHeader,Confirm} from "@/components/app/ui-bits";
 import {Button} from "@/components/ui/button";
 import {PhotoStorageSummary} from "@/components/app/JobPhotoGallery";
-import {DcControlScopeCard} from "@/components/app/DcControlScopeCard";
-import {DcPersonnelGrantCard} from "@/components/app/DcPersonnelGrantCard";
+import {DcPermissionReviewEntry} from "@/components/app/DcPermissionReviewCard";
 import {Link} from "@tanstack/react-router";
 import {Database,ShieldCheck,Download,Info,RefreshCw} from "lucide-react";
 import {useEffect,useRef,useState} from "react";
@@ -56,7 +55,7 @@ function AdminDataExport(){
  return <><section className="card-surface space-y-3 p-5"><h2 className="flex items-center gap-2 font-semibold"><Download className="size-5 text-primary"/> Eksportuoti duomenis</h2><p className="text-sm text-muted-foreground">Adresų, darbų ir darbuotojų JSON kopija. Joje gali būti konfidencialių duomenų. Nuotraukos neįtraukiamos. Tai nėra visas atsarginės kopijos ar atkūrimo sprendimas.</p><Button variant="outline" disabled={busy||exporting} onClick={()=>setConfirm(true)}><Download/> Atsisiųsti JSON</Button></section><Confirm open={confirm} onOpenChange={setConfirm} title="Eksportuoti įmonės duomenis?" text="Faile gali būti asmens duomenų ir objektų prieigos informacijos. Laikykite jį saugiai." confirmLabel="Atsisiųsti" busy={exporting} onConfirm={download}/></>;
 }
 
-export function GptSettingsCandidate(){const {session}=useWorkspace();return session.role==="admin"?<div className="space-y-4"><PageHeader title="GPT Control Center"/><Link to="/nustatymai" className="text-sm text-primary underline">Sistemos nustatymai</Link><DcPersonnelGrantCard/><DcControlScopeCard/></div>:<p role="alert">Prieiga nesuteikta.</p>;}
+export function GptSettingsCandidate(){const {session}=useWorkspace();return session.role==="admin"?<div className="space-y-4"><PageHeader title="GPT Control Center"/><Link to="/nustatymai" className="text-sm text-primary underline">Sistemos nustatymai</Link><DcPermissionReviewEntry/></div>:<p role="alert">Prieiga nesuteikta.</p>;}
 
 function AccountSecuritySummary(){const {session}=useWorkspace();return <section className="card-surface space-y-3 p-5"><h2 className="flex items-center gap-2 font-semibold"><ShieldCheck className="size-5 text-primary"/> Paskyra ir saugumas</h2><p className="text-sm text-muted-foreground">Prisijungta: {session.user.displayName||"Naudotojas"}. Darbuotojų prieigos valdomos pagal paskyroms suteiktas teises.</p><Link to="/paskyra" className="text-sm font-medium text-primary underline">Mano paskyra</Link>{session.role==="admin"&&<p><Link to="/paskyru-valdymas" className="text-sm font-medium text-primary underline">Darbuotojų prieigos</Link></p>}</section>;}
 function AboutApplication(){return <section className="card-surface space-y-2 p-5"><h2 className="flex items-center gap-2 font-semibold"><Info className="size-5 text-primary"/> Apie programėlę</h2><p className="text-sm">Švari Aplinka · {SA_RELEASE_VERSION}</p></section>;}

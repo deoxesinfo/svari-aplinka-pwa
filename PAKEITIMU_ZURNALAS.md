@@ -1,3 +1,5 @@
+2026-12-11 LT: GPT Permission Manager kandidatas: savininko telefonu atidaroma konkrečių teisių peržiūra, tikrinama sesija, aplinka, organizacija, aktyvus leidimas, revizija, prieš/po reikšmės ir pasiūlymo galiojimas. Patvirtinimas naudoja esamą same-origin admin POST ir atominį auditą; audite įrašomos ir ankstesnės teisės. Jokios automatinės GPT autorizacijos, naujų saugyklų ar migracijų. Laikinos teisės dar neįgyvendintos. Pilna regresija ir praktinis TEST laukia.
+
 ## V4.5.73 – D1 SMART PERFORMANCE & RESOURCE PROTECTION – kandidatas (2026-12-10)
 
 - 2026-12-11 LT: Cloudflare TEST a543e832 pasiekė regresiją, bet Build sustabdė bent du pasenę teksto formos assert: saugyklos kortelių sąlyginiai pavadinimai ir analitikos užklausos cleanup su running būsenos atkūrimu. Patikros patikslintos, papildomai tikrinamas admin monitor režimas, tikri dydžių šaltiniai ir atšaukto skaitymo rezultato blokavimas. Programėlės funkcijos, teisių logika ir testų vykdymas nepakeisti. Pilnas žurnalas ribotas, nauja regresija dar būtina.

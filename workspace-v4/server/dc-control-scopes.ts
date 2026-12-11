@@ -27,13 +27,14 @@ export async function dcControlScopes(ctx){
   if(r.method==="GET"){
    const out=await db.prepare("SELECT g.id AS grantId,g.actor_email AS actorEmail,s.revision,s.scopes_json AS scopesJson FROM sa_dc_personnel_grants g LEFT JOIN sa_dc_control_scopes s ON s.grant_id=g.id AND s.organization_id=g.organization_id WHERE g.organization_id=? AND g.revoked_at IS NULL AND "+guard+" ORDER BY g.created_at DESC,g.id LIMIT 101").bind(org,...auth).all();
    if(out.success!==true||!Array.isArray(out.results)||out.results.length>100)throw Error("READ");
-   return json(200,{ok:true,ready:true,grants:out.results.map(g=>({grantId:g.grantId,actorEmail:g.actorEmail,revision:g.revision??null,scopes:g.scopesJson===null?{}:normalizeScopes(JSON.parse(g.scopesJson))}))});
+   const live=e.SA_V4_CORE_PRODUCTION_ENABLED==="true",preview=e.SA_V4_STAFF_PREVIEW_ENABLED==="true";
+   return json(200,{ok:true,ready:true,reviewEnvironment:live===preview?null:live?"production":"preview",grants:out.results.map(g=>({grantId:g.grantId,actorEmail:g.actorEmail,revision:g.revision??null,scopes:g.scopesJson===null?{}:normalizeScopes(JSON.parse(g.scopesJson))}))});
   }
   let c;try{c=scopeCommand(await body(r));}catch{return json(400,{ok:false,code:"CONTROL_SCOPE_INVALID"});}
   const id=crypto.randomUUID(),now=new Date().toISOString(),data=JSON.stringify(c.scopes),aa=[id,org,actor,c.grantId];
   const unchanged=c.expectedRevision===null?"NOT EXISTS(SELECT 1 FROM sa_dc_control_scopes WHERE grant_id=?)":"EXISTS(SELECT 1 FROM sa_dc_control_scopes WHERE grant_id=? AND organization_id=? AND revision=?)";
   const revisionArgs=c.expectedRevision===null?[c.grantId]:[c.grantId,org,c.expectedRevision];
-  const log=db.prepare("INSERT INTO sa_activity_log(id,organization_id,actor_id,action,subject_type,subject_id,details_json) SELECT ?,?,?,'dc.control.scopes.replace','dc_control_scope',?,? WHERE "+guard+" AND "+parent+" AND "+unchanged).bind(id,org,actor,c.grantId,JSON.stringify({expectedRevision:c.expectedRevision,scopes:c.scopes}),...auth,c.grantId,org,...revisionArgs);
+  const log=db.prepare("INSERT INTO sa_activity_log(id,organization_id,actor_id,action,subject_type,subject_id,details_json) SELECT ?,?,?,'dc.control.scopes.replace','dc_control_scope',?,json_object('expectedRevision',?,'scopes',json(?),'before',json(COALESCE((SELECT scopes_json FROM sa_dc_control_scopes WHERE grant_id=? AND organization_id=?),'{}'))) WHERE "+guard+" AND "+parent+" AND "+unchanged).bind(id,org,actor,c.grantId,c.expectedRevision,data,c.grantId,org,...auth,c.grantId,org,...revisionArgs);
   const write=db.prepare("INSERT INTO sa_dc_control_scopes(grant_id,organization_id,revision,scopes_json,updated_by,updated_at) SELECT ?,?,?,?,?,? WHERE "+audited+" ON CONFLICT(grant_id) DO UPDATE SET revision=excluded.revision,scopes_json=excluded.scopes_json,updated_by=excluded.updated_by,updated_at=excluded.updated_at WHERE sa_dc_control_scopes.organization_id=excluded.organization_id").bind(c.grantId,org,id,data,actor,now,...aa);
   const read=db.prepare("SELECT revision,scopes_json AS scopesJson FROM sa_dc_control_scopes WHERE grant_id=? AND organization_id=? AND "+audited).bind(c.grantId,org,...aa);
   const out=await db.batch([log,write,read]);if(!Array.isArray(out)||out.length!==3||out.some(x=>x.success!==true))throw Error("WRITE");
