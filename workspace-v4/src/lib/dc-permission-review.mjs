@@ -11,6 +11,11 @@ export function readPermissionDraftHash(hash){
  if(!encoded||encoded.length>12000||encoded.includes("&"))return "";
  try{return decodeURIComponent(encoded)}catch{return ""}
 }
+// Fixed same-origin relative destination; never a general return URL.
+export function permissionLoginDestination(hash){
+ const draft=readPermissionDraftHash(hash);
+ return draft?"/"+hash:"/";
+}
 export function validatePermissionDraft(raw,context){
  if(typeof raw!=="string"||!raw||raw.length>12000||!context)fail();
  let d;try{d=JSON.parse(raw)}catch{fail()}
@@ -23,5 +28,5 @@ export function validatePermissionDraft(raw,context){
  const before=normalizeScopes(d.before),after=normalizeScopes(d.after);
  const diff=[...new Set([...Object.keys(before),...Object.keys(after)])].sort().filter(k=>(before[k]??null)!==(after[k]??null)).map(k=>({module:k,before:before[k]??null,after:after[k]??null}));
  if(!diff.length)fail();
- return {id:d.id,grantId:d.grantId,expectedRevision:d.expectedRevision,environment:d.environment,expiresAt:d.expiresAt,actorEmail:matches[0].actorEmail,before,after,diff};
+ return {id:d.id,grantId:d.grantId,expectedRevision:d.expectedRevision,environment:d.environment,issuedAt:d.issuedAt,expiresAt:d.expiresAt,org:d.org,adminId:d.adminId,actorEmail:matches[0].actorEmail,before,after,diff};
 }

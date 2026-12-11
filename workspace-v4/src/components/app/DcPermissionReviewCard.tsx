@@ -28,7 +28,7 @@ function DcPermissionReviewCard({raw}:{raw:string}){
   if(!pending||!review||lock.current||status!=="ready")return;
   if(Date.now()>=Date.parse(review.expiresAt)){setPending(false);setStatus("invalid");return;}
   lock.current=true;setBusy(true);const release=holdUpdate();
-  try{const r=await fetch(endpoint,{method:"POST",credentials:"same-origin",cache:"no-store",redirect:"error",headers:{"content-type":"application/json"},body:JSON.stringify({action:"replace",grantId:review.grantId,expectedRevision:review.expectedRevision,scopes:review.after,confirmation:"PATVIRTINTI GPT MODULIU TEISES"})});const v=await r.json();
+  try{const r=await fetch(endpoint,{method:"POST",credentials:"same-origin",cache:"no-store",redirect:"error",headers:{"content-type":"application/json"},body:JSON.stringify({action:"replace",grantId:review.grantId,expectedRevision:review.expectedRevision,scopes:review.after,confirmation:"PATVIRTINTI GPT MODULIU TEISES",review:{id:review.id,org:review.org,adminId:review.adminId,environment:review.environment,issuedAt:review.issuedAt,expiresAt:review.expiresAt}})});const v=await r.json();
    if(!r.ok||v?.ok!==true||v.grantId!==review.grantId||typeof v.revision!=="string"||canonical(v.scopes)!==canonical(review.after))throw Error("WRITE");
    if(mounted.current)setStatus("success");
   }catch{if(mounted.current)setStatus("unconfirmed")}

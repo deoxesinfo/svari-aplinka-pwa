@@ -2,7 +2,7 @@ import {dispatch} from "../../server/sa-v4-auth.ts";
 import {json,cookieValue,sha256} from "../../server/sa-v3-access.ts";
 import {CURRENT_ACCESS_SQL} from "../../server/sa-v3-current-access.ts";
 import {configuredAuthOrigin,sameOriginPost} from "../../server/security/request-origin.ts";
-import {controlUuid,normalizeScopes,scopeCommand} from "./dc-control-scope-contract.mjs";
+import {controlUuid,normalizeScopes,scopeReviewCommand} from "./dc-control-scope-contract.mjs";
 const guard="EXISTS(SELECT 1 FROM ("+CURRENT_ACCESS_SQL+") a WHERE a.userId=? AND a.organizationId=? AND a.role='admin')";
 const parent="EXISTS(SELECT 1 FROM sa_dc_personnel_grants g JOIN sa_memberships m ON m.organization_id=g.organization_id AND m.user_id=g.granted_by JOIN sa_users u ON u.id=m.user_id JOIN sa_account_directory d ON d.organization_id=m.organization_id AND d.user_id=m.user_id WHERE g.id=? AND g.organization_id=? AND g.revoked_at IS NULL AND m.role='admin' AND m.active=1 AND u.suspended_at IS NULL AND u.deleted_at IS NULL AND d.suspended_at IS NULL AND d.deleted_at IS NULL AND (d.activation_required=0 OR d.activation_completed_at IS NOT NULL))";
 const audited="EXISTS(SELECT 1 FROM sa_activity_log l WHERE l.id=? AND l.organization_id=? AND l.actor_id=? AND l.subject_type='dc_control_scope' AND l.subject_id=?)";
@@ -24,13 +24,13 @@ export async function dcControlScopes(ctx){
  try{
   const schema=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='sa_dc_control_scopes'").first();
   if(!schema)return r.method==="GET"?json(200,{ok:true,ready:false,grants:[]}):json(503,{ok:false,code:"CONTROL_SCHEMA_PENDING"});
+  const live=e.SA_V4_CORE_PRODUCTION_ENABLED==="true",preview=e.SA_V4_STAFF_PREVIEW_ENABLED==="true",reviewEnvironment=live===preview?null:live?"production":"preview";
   if(r.method==="GET"){
    const out=await db.prepare("SELECT g.id AS grantId,g.actor_email AS actorEmail,s.revision,s.scopes_json AS scopesJson FROM sa_dc_personnel_grants g LEFT JOIN sa_dc_control_scopes s ON s.grant_id=g.id AND s.organization_id=g.organization_id WHERE g.organization_id=? AND g.revoked_at IS NULL AND "+guard+" ORDER BY g.created_at DESC,g.id LIMIT 101").bind(org,...auth).all();
    if(out.success!==true||!Array.isArray(out.results)||out.results.length>100)throw Error("READ");
-   const live=e.SA_V4_CORE_PRODUCTION_ENABLED==="true",preview=e.SA_V4_STAFF_PREVIEW_ENABLED==="true";
-   return json(200,{ok:true,ready:true,reviewEnvironment:live===preview?null:live?"production":"preview",grants:out.results.map(g=>({grantId:g.grantId,actorEmail:g.actorEmail,revision:g.revision??null,scopes:g.scopesJson===null?{}:normalizeScopes(JSON.parse(g.scopesJson))}))});
+   return json(200,{ok:true,ready:true,reviewEnvironment,grants:out.results.map(g=>({grantId:g.grantId,actorEmail:g.actorEmail,revision:g.revision??null,scopes:g.scopesJson===null?{}:normalizeScopes(JSON.parse(g.scopesJson))}))});
   }
-  let c;try{c=scopeCommand(await body(r));}catch{return json(400,{ok:false,code:"CONTROL_SCOPE_INVALID"});}
+  let c;try{c=scopeReviewCommand(await body(r),{environment:reviewEnvironment,org,adminId:actor,now:Date.now()});}catch{return json(400,{ok:false,code:"CONTROL_SCOPE_INVALID"});}
   const id=crypto.randomUUID(),now=new Date().toISOString(),data=JSON.stringify(c.scopes),aa=[id,org,actor,c.grantId];
   const unchanged=c.expectedRevision===null?"NOT EXISTS(SELECT 1 FROM sa_dc_control_scopes WHERE grant_id=?)":"EXISTS(SELECT 1 FROM sa_dc_control_scopes WHERE grant_id=? AND organization_id=? AND revision=?)";
   const revisionArgs=c.expectedRevision===null?[c.grantId]:[c.grantId,org,c.expectedRevision];

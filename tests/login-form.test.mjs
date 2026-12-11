@@ -64,3 +64,12 @@ test('activation creates session without second password login and redirects onc
 
 test('V4.5.52 invitation and reset fields fail closed on 503; successful readiness allows verified link',async()=>{for(const [pathname,info] of [['/account/activate','/api/auth/invite-info'],['/account/reset','/api/auth/reset-info']]){const hash='#token='+'a'.repeat(43);const unavailable=await fixture({pathname,hash,healthResult:response(503,{ok:false})});assert.equal(unavailable.activateField.disabled,true);assert.match(unavailable.get('status').textContent,/D1.*503/);assert.equal(unavailable.calls.filter(c=>c.method==='POST').length,0);const valid=await fixture({pathname,hash});assert.equal(valid.activateField.disabled,false);assert.deepEqual(valid.calls.filter(c=>c.method==='POST').map(c=>c.path),[info]);const failed=await fixture({pathname,hash,infoResult:response(503,{ok:false,code:'REDEMPTION_UNCONFIRMED'})});assert.equal(failed.activateField.disabled,true);assert.match(failed.get('status').textContent,/REDEMPTION_UNCONFIRMED/);assert.doesNotMatch(failed.get('status').textContent,/jau panaudotas/);}});
 test('V4.5.52 reset verifies purpose, redeems once and opens confirmed session',async()=>{const f=await fixture({pathname:'/account/reset',hash:'#token='+'a'.repeat(43),accessResult:response(200,{ok:true,role:'worker',user:{displayName:'TEST'}})});f.get('new-password').value='a'.repeat(12);f.get('confirm-password').value='a'.repeat(12);f.get('activate-form').handlers.submit({preventDefault(){}});for(let i=0;i<100&&!f.redirects.length;i++)await new Promise(r=>setImmediate(r));assert.deepEqual(f.redirects,['/workspace/']);assert.deepEqual(f.calls.filter(c=>c.method==='POST').map(c=>c.path),['/api/auth/reset-info','/api/auth/reset']);});
+
+test('permission review fragment survives authenticated admin login only',async()=>{
+ const hash='#/nustatymai/gpt?permissionDraft='+encodeURIComponent(JSON.stringify({draft:'synthetic'}));
+ const admin=response(200,{ok:true,role:'admin',user:{displayName:'TEST'}});
+ const f=await fixture({hash,accessResult:admin});await f.submit();assert.deepEqual(f.redirects,['/workspace/'+hash]);
+ for(const config of [{hash:'#//evil.example'},{hash:hash+'&next=evil'},{hash:'#/nustatymai/gpt?permissionDraft='+'a'.repeat(12001)},{hash,accessResult:response(200,{ok:true,role:'worker',user:{displayName:'TEST'}})}]){
+  const other=await fixture({accessResult:admin,...config});await other.submit();assert.deepEqual(other.redirects,['/workspace/']);
+ }
+});

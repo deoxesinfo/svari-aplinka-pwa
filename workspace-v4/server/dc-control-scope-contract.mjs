@@ -18,6 +18,18 @@ export function scopeCommand(v){
  !(v.expectedRevision===null||controlUuid(v.expectedRevision)))throw Error("CONTROL_SCOPE_INVALID");
  return {action:v.action,grantId:v.grantId,expectedRevision:v.expectedRevision,scopes:normalizeScopes(v.scopes)};
 }
+// Optional owner-review metadata cannot confer authority; caller must already be an authenticated admin.
+export function scopeReviewCommand(value,context){
+ if(!object(value)||!Object.hasOwn(value,"review"))return scopeCommand(value);
+ const {review,...command}=value,c=scopeCommand(command);
+ if(!object(review)||keys(review)!=="adminId,environment,expiresAt,id,issuedAt,org"||!controlUuid(review.id)||
+ !controlUuid(review.org)||!controlUuid(review.adminId)||review.org!==context?.org||review.adminId!==context?.adminId||
+ !["preview","production"].includes(review.environment)||review.environment!==context?.environment||
+ typeof review.issuedAt!=="string"||typeof review.expiresAt!=="string")throw Error("CONTROL_SCOPE_INVALID");
+ const issued=Date.parse(review.issuedAt),expires=Date.parse(review.expiresAt),now=context?.now;
+ if(!Number.isFinite(issued)||!Number.isFinite(expires)||!Number.isFinite(now)||expires-issued!==600000||now<issued-60000||now>=expires)throw Error("CONTROL_SCOPE_INVALID");
+ return c;
+}
 export function scopeReadback(row,grant,module){
  if(!row||!grant||row.grantId!==grant.id||row.organizationId!==grant.organizationId||
  grant.revokedAt!==null||!controlUuid(row.revision))return null;

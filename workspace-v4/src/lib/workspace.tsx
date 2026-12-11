@@ -4,6 +4,7 @@ import {parseSession,workspaceAllowed} from "./session-contract.mjs";
 import {createReadCadence,ACCESS_POLL_MS,READ_TRIGGER_DEDUP_MS} from "./d1-read-budget.mjs";
 import {rebindExistingPush,disconnectLocalPush} from "./push-session";
 import {LoadingIndicator} from "@/components/app/LoadingIndicator";
+import {permissionLoginDestination} from "./dc-permission-review.mjs";
 type Session=NonNullable<ReturnType<typeof parseSession>>&{director?:boolean};
 const Ctx=createContext<{session:Session;logout:()=>Promise<void>}|null>(null);
 export function useWorkspace(){const value=useContext(Ctx);if(!value)throw Error("WORKSPACE_SESSION_REQUIRED");return value;}
@@ -20,7 +21,7 @@ export function WorkspaceGate({children}:{children:ReactNode}){
   void(async()=>{try{
    const r=await request("/api/auth/access");
    if(!alive||current!==epoch.current)return;
-   if(r.status===401){location.replace("/");return;}
+   if(r.status===401){location.replace(permissionLoginDestination(location.hash));return;}
    if(!r.ok)throw Error("ACCESS_UNAVAILABLE");
    const value:Session|null=parseSession(await r.json());
    if(!alive||current!==epoch.current)return;
