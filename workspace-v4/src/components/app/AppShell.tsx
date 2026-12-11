@@ -14,6 +14,7 @@ import {SA_RELEASE_VERSION} from "@/lib/release-version";
 import {readTextSize} from "@/lib/display-size.mjs";
 import {pendingPhotos,updateHeld} from "@/lib/pwa-update-contract.mjs";
 import {Confirm} from "./ui-bits";
+import {QuickAccountPreview} from "./QuickAccountPreview";
 import {ReleaseBell,useReleaseNotice} from "@/components/app/ReleaseBell";
 import {useUnreadMessages,UnreadBadge} from "@/components/app/UnreadMessages";
 import {NAV_GROUPS,isAdminNav} from "@/lib/navigation-groups.mjs";
@@ -166,7 +167,7 @@ function AccountShell({ children }: { children: ReactNode }) {
         <div className={cn("mb-3 shrink-0 flex items-center px-1 pt-1", collapsed ? "justify-center" : "justify-between")}>
           <Brand compact={collapsed} />
         </div>
-        <div className="mb-2 flex shrink-0 items-center justify-start"><ReleaseBell state={releaseNotice} unreadMessages={unread} unreadCounts={unreadCounts}/></div>
+        <div className="mb-2 flex shrink-0 items-center justify-start gap-1"><ReleaseBell state={releaseNotice} unreadMessages={unread} unreadCounts={unreadCounts}/><QuickAccountPreview compact={collapsed}/></div>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-3">
           <NavList collapsed={collapsed} unread={unread} />
         </div>
@@ -208,7 +209,7 @@ function AccountShell({ children }: { children: ReactNode }) {
             <Menu className="size-5" /><UnreadBadge count={unread} overlay/>
           </button>
           <span className="text-sm font-bold">Švari Aplinka</span>
-          <span className="hidden text-sm text-muted-foreground sm:inline">· Darbų valdymas</span>{previewIndicator(location.hostname)&&<span className="text-xs font-bold text-primary">TEST</span>}<div className="ml-auto"><ReleaseBell state={releaseNotice} unreadMessages={unread} unreadCounts={unreadCounts}/></div>
+          <span className="hidden text-sm text-muted-foreground sm:inline">· Darbų valdymas</span>{previewIndicator(location.hostname)&&<span className="text-xs font-bold text-primary">TEST</span>}<div className="ml-auto flex items-center gap-1"><QuickAccountPreview compact/><ReleaseBell state={releaseNotice} unreadMessages={unread} unreadCounts={unreadCounts}/></div>
         </header>
         <main className={cn("relative mx-auto w-full min-w-0 flex-1 px-4 pb-28 pt-5 sm:px-6 lg:pb-10 lg:pt-8",path==="/tabelis"?"max-w-none lg:px-4 lg:pt-4":"max-w-6xl")}>
           {blocked ? <section className="card-surface mx-auto max-w-xl space-y-3 p-6" role="alert">
