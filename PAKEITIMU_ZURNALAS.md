@@ -1,3 +1,7 @@
+### 2026-12-11 — V4.5.75 Cloud Resource Monitor V1.1 (D1 metadata fallback)
+- Cloud Resource Monitor V1.1 atskiria išjungtą nuotraukų saugyklą nuo klaidos; kai ji išjungta, atskiras tik administratoriaus autorizuotas D1 dydžio skaitymas pateikia šios DB dydį, matavimo laiką, Free orientyro likutį ir procentus. R2 apribojimai išsaugoti, paskyros Analytics nepasiekiama. Jokio papildomo polling.
+- Naujas GET tik administratoriui, esamas auth dispatch ir dabartinės sesijos/organizacijos/rolės SELECT. Vienas papildomas metaduomenų SELECT po autorizacijos tik jei senasis nuotraukų GET grąžina MEDIA_DISABLED arba MEDIA_SCHEMA_NOT_READY. Jokių R2 skaitymų per šį kelią; jokių medijos vėliavų, schemos, autorizacijos, duomenų ar kitos programėlės funkcijos pakeitimų. 32/32 tikslinių sintetinių patikrų sėkmingos; pilnas Build laukia TEST.
+
 ### 2026-12-11 — V4.5.75 FINAL OPTIMIZED RELEASE (TEST kandidatas)
 - Savininko sprendimu atsisakyta SMART ACCOUNT SWITCH; pašalinta tik šio paketo antraštės peržiūra, API, pagalbiniai komponentai ir testai. Originali meniu peržiūra atkurta iš LIVE, kiti UX pakeitimai išsaugoti.
 - Cloudflare Free orientyrai papildyti Workers Builds; faktinė paskyros Analytics, likutis ir dienų palyginimas neprieinami be saugaus esamo serverinio ryšio. Jokios naujos autorizacijos, kredencialų perkėlimo, polling ar papildomos duomenų bazės.

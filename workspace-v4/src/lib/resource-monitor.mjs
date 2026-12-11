@@ -25,3 +25,10 @@ export function referenceUsage(used,limit){
  const percentage=used/limit*100;
  return {percentage,bar:Math.min(100,percentage),remaining:Math.max(0,limit-used)};
 }
+
+// Only explicit disabled-media/schema status permits this independent D1 read.
+export const mayReadDbFallback=code=>code==="MEDIA_DISABLED"||code==="MEDIA_SCHEMA_NOT_READY";
+export function parseDbMeasurement(v){
+ if(v?.ok!==true||!["preview","production"].includes(v.environment)||v.d1Bytes!==null&&(!Number.isSafeInteger(v.d1Bytes)||v.d1Bytes<0)||typeof v.measuredAt!=="string"||!Number.isFinite(Date.parse(v.measuredAt)))throw Error("RESOURCE_RESPONSE_INVALID");
+ return {environment:v.environment,d1Bytes:v.d1Bytes,measuredAt:v.measuredAt};
+}
