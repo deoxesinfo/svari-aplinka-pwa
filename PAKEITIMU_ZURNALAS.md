@@ -1,5 +1,7 @@
 ## V4.5.73 – D1 SMART PERFORMANCE & RESOURCE PROTECTION – kandidatas (2026-12-10)
 
+- 2026-12-11 LT: nuotraukų skaitiklių sėkmingas bendras nuskaitymas pakartotinai naudojamas tik toje pačioje autorizuotoje sesijoje iki 30 s; žinomas nuotraukos pasikeitimas nedelsiant anuliuoja rezultatą ir neleidžia paskelbti ankstesnės užklausos. Be aktyvių kortelių užklausos nepaleidžiamos. Jokios nuolatinės saugyklos, naujo periodinio tikrinimo ar teisių pakeitimų.
+
 - 2026-12-11 LT: kompaktiškas adresų kortelės informacijos blokas iš esamų duomenų: laiptinės, leisti durų kodai, vanduo, įrankiai, pastabos, teritorijos prieiga ir plotas. Jokių papildomų SQL ar kodų eksportų. Bendrų kodų serverio prieigos neišplėstos; rodomi tik turint esamą adresų redagavimo teisę, ne archyve ar pasirinkimo režime. Galutinis dizainas ir darbuotojų prieigos sprendimas dar tikslinami. Esami mygtukai išlaikyti.
 
 - 2026-12-11 LT: administratoriaus nustatymuose esama saugyklos kortelė papildyta Cloudflare resursų peržiūra. Esamo autorizuoto atsakymo D1/R2 dydžiai rodomi su tiksliu scope ir Free orientyru, paskyros Analytics dar nepasiekiama (ne nulis). Tik atidarant ir rankiniu atnaujinimu; jokių papildomų endpointų, periodinių ar paskyros užklausų. Saugyklos skyriaus ir kitų paskyrų elgesys nepakeistas. Pilna Analytics integracija laukia saugaus read-only serverio kanalo.

@@ -28,3 +28,6 @@ Demand-based read continuation: non-admin overview requests only the existing au
 
 
 Smart Address Card initial compact inline implementation: reuses existing address collection; no per-card API, no new projection or grants, no codes in exports. Full-address code access stays on existing admin/address-edit permissions. Ordinary address-view accounts do not gain company-wide codes; their existing assigned job code behavior unchanged. User requested further design refinement; this is a candidate, not final visual acceptance. Full browser regression pending.
+
+
+Address summary local functional QA: exact Git blob hashes a16a12822a47d1998735b87a34b284cef72a5e0e, 279483fcb3e32185f1e5b90adb72ab7b77b7a99b, f0ff257b2ba4f0453e6397bec67fb4af880ebf22, 07f8824c3d3b3538ac1ec709ff88b037a8ea6adb verified in local Node; 3 PASS and 6 static source checks PASS. New photo count freshness guard: only verified full result, 30 seconds in the same session, changes invalidate generation (including while inactive), no requests while no consumers, no persistent cache or new polling. Source-only QA; full regression still required. 

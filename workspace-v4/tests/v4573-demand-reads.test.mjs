@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {coreReadMode} from "../src/lib/core-route-loading.mjs";
-import {createReadDemand} from "../src/lib/read-demand.mjs";
+import {createReadDemand,createPhotoCountFreshness,PHOTO_COUNT_FRESH_MS} from "../src/lib/read-demand.mjs";
 const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 test("non-admin independent pages do not request any core collection; editor routes keep full snapshot",()=>{
  for(const role of ["worker","manager"]){
@@ -31,8 +31,19 @@ test("photo count provider keeps server permissions and starts only with mounted
  assert.match(s,/applicationView\(session,"photos"\)/);
  assert.match(s,/applicationSessionKey\(session\)/);
  assert.match(s,/useEffect\(\(\)=>subscribe\?\.\(\),\[subscribe\]\)/);
- assert.match(s,/if\(!active\)\{setCounts\(null\);return;\}/);
- assert.match(s,/if\(!active\)return;let timer/);
+ assert.match(s,/if\(!active\|\|freshness.current!\.reusable\(Date.now\(\)\)\)return/);
+ assert.match(s,/if\(!activeRef.current\)return;timer=/);
  assert.match(s,/c.abort\(\)/);
  assert.match(s,/if\(running.current\)queued.current=true/);
+});
+
+test("photo count freshness reuses a complete same-session scan for at most 30 seconds; changes invalidate in-flight results",()=>{
+ const f=createPhotoCountFreshness();assert.equal(f.reusable(0),false);
+ const first=f.begin();assert.equal(f.accept(first,100),true);
+ assert.equal(f.reusable(100),true);assert.equal(f.reusable(100+PHOTO_COUNT_FRESH_MS-1),true);
+ assert.equal(f.reusable(100+PHOTO_COUNT_FRESH_MS),false);assert.equal(f.reusable(99),false);
+ const beforeChange=f.begin();f.invalidate();assert.equal(f.reusable(101),false);
+ assert.equal(f.accept(beforeChange,102),false);
+ assert.equal(f.accept(f.begin(),103),true);assert.equal(f.reusable(104),true);
+ assert.equal(createPhotoCountFreshness().reusable(104),false);
 });
