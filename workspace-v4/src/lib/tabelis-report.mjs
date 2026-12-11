@@ -3,6 +3,7 @@ import {workDay,activeMisses,nextWorkDay} from "./job-day-outcomes.mjs";
 import {cleaningType,quantityOf} from "./tabelis-snapshot.mjs";
 import {cadenceDates} from "./recurrence-cadence.mjs";
 import {validEntranceSelection} from "./job-entrances.mjs";
+import {validViewStart} from "./tabelis-view-period.mjs";
 export const TABELIS_COLORS=Object.freeze({done:"#d0efde",missed:"#fbe4e9",pending:"#e9eeeb",week:"#fff1b7",holiday:"#faeeee",month:"#e1f1e7"});
 export const TABELIS_TEXT=Object.freeze({done:"#155b3c",missed:"#a73b50",pending:"#34483d",week:"#66510a",holiday:"#855c5c",month:"#155b3c"});
 export function monthDays(month){
@@ -19,7 +20,7 @@ const serviceOf=(t,s)=>t===s||t==="abu";
 const byName=(a,b)=>a.localeCompare(b,"lt");
 export function makeTabelis(source,month,today,service,filters={}){
  const legacy=filters.reportVersion===1,modern=filters.reportVersion===undefined||filters.reportVersion>=3,positionFilter=filters.positionFilter===true;
- const days=monthDays(month),from=days[0],to=days.at(-1),inMonth=d=>typeof d==="string"&&d>=from&&d<=to;
+ const fullDays=monthDays(month),viewStart=validViewStart(fullDays,filters.fromDay,today),days=viewStart?fullDays.filter(d=>d>=viewStart):fullDays,from=days[0],to=days.at(-1),inMonth=d=>typeof d==="string"&&d>=from&&d<=to;
  if(!["laiptine","teritorija"].includes(service)||!Array.isArray(source?.jobs)||!Array.isArray(source?.people)||!Array.isArray(source?.addresses)||!Array.isArray(source?.schedules))throw Error("TABELIS_SOURCE_INVALID");
  const people=new Map(source.people.map(p=>[p.id,p])),addresses=new Map(source.addresses.map(a=>[a.id,a])),allPeople=new Map(),allAddresses=new Map(),rowMap=new Map(),planKeys=new Set(),occupied=new Set();
  const personKey=(id,name)=>id||("unresolved:"+(name||"Nepriskirta"));
@@ -33,6 +34,7 @@ export function makeTabelis(source,month,today,service,filters={}){
   return rowMap.get(key);
  }
  const entries=[],warnings=new Set(),historyRows=[],issues=[];
+ if(viewStart)warnings.add("Asmeninė laikotarpio peržiūra nuo "+viewStart+". Pilna mėnesio apskaita ir ankstesni duomenys išsaugoti.");
  function add(j,day,status,fact,person,qty,extra={}){
   if(!inMonth(day))return;
   const row=rowFor(person.id,person.name,j.addressId,fact?.addressName||addresses.get(j.addressId)?.name||j.addressName);
@@ -126,7 +128,7 @@ export function makeTabelis(source,month,today,service,filters={}){
  const unlinked=[...new Map(entries.filter(e=>e.personId.startsWith("unresolved:")&&!e.id.startsWith("forecast:")&&(!e.carryover||e.linkTarget)).map(e=>[e.id+":"+ (e.linkTarget||"plan"),{...e,linkTarget:e.linkTarget||"plan"}])).values()];stats.unlinked=new Set(unlinked.map(e=>e.id)).size;
  stats.days=worked.size;stats.percent=stats.planned&&stats.unknown===0?Math.round(stats.fulfilled*100/stats.planned):null;
  const options=[...allPeople.values()].sort((a,b)=>Number(a.archived)-Number(b.archived)||byName(a.name,b.name));
- return {month,service,days,weeks:monthWeeks(days),rows,entries,stats,issues,diagnostics:quantityDiagnostics(entries),dayTotals,unlinked,history:historyRows.filter(h=>(!filters.person||h.personId===filters.person||h.fromPersonId===filters.person)&&(!filters.address||h.addressId===filters.address)).sort((a,b)=>b.at.localeCompare(a.at)),people:options,addresses:[...allAddresses].map(([id,name])=>({id,name})).sort((a,b)=>byName(a.name,b.name)),warnings:[...warnings]};
+ return {month,service,days,weeks:monthWeeks(days),rows,entries,stats,issues,diagnostics:quantityDiagnostics(entries),dayTotals,unlinked,history:historyRows.filter(h=>(!viewStart||inMonth(h.day))&&(!filters.person||h.personId===filters.person||h.fromPersonId===filters.person)&&(!filters.address||h.addressId===filters.address)).sort((a,b)=>b.at.localeCompare(a.at)),people:options,addresses:[...allAddresses].map(([id,name])=>({id,name})).sort((a,b)=>byName(a.name,b.name)),warnings:[...warnings]};
 }
 export function cellSummary(events=[]){const done=events.filter(e=>e.status==="done"),missed=events.filter(e=>e.status==="missed"),pending=events.filter(e=>e.status==="pending"),covered=events.filter(e=>e.status==="covered"),transferred=events.filter(e=>e.status==="transferred");const sum=a=>a.some(e=>e.qty===null)?"?":String(a.reduce((n,e)=>n+e.qty,0));const note=(a,k,prefix)=>[...new Set(a.map(e=>e[k]).filter(Boolean))].map(n=>prefix+n.split(" ")[0]).join(", ");return {parts:[...[[done,"done"],[missed,"missed"],[pending,"pending"]].filter(([a])=>a.length).map(([a,status])=>{const label=note(a,"substituteFor","Už: ")||note(a,"substitute","Pav. ");return {status,text:sum(a),...(label?{note:label}:{})}}),...(covered.length?[{status:covered.some(e=>e.substitute)?"pending":"done",text:covered.some(e=>e.early)?"Anks.":"Pav.",...(note(covered,"substitute","")?{note:note(covered,"substitute","")}:{})}]:[]),...(transferred.length?[{status:"pending",text:"Perl.",note:note(transferred,"substitute","")}]:[])],count:events.length};}
 export function summaryRows(rows,days,weeks){
