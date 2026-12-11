@@ -14,7 +14,7 @@ export function AddressCard({address:a,jobCount,photoCount,onAssign,onEdit,onRem
  selection?:{checked:boolean;disabled?:boolean;onChange:()=>void};
  inlineAccess?:boolean;showAccessCodes?:boolean;readOnlyPreview?:boolean;assignedNames?:string[];nextVisit?:{date:string;time:string};
 }){
- const [shown,setShown]=useState(false);const actionCount=Number(!!onArchive)+Number(!!onEdit)+Number(!!onRemove),swipeWidth=actionCount*62;
+ const [shown,setShown]=useState(false);const actionCount=readOnlyPreview?0:Number(!!onArchive)+Number(!!onEdit)+Number(!!onRemove),swipeWidth=actionCount*62;
  const touch=useRef<{x:number;y:number}|null>(null);
  const justSwiped=useRef(false);
  const start=(e:TouchEvent<HTMLElement>)=>{if(selection||!actionCount)return;const p=e.changedTouches[0];if(p)touch.current={x:p.clientX,y:p.clientY}};
@@ -46,7 +46,7 @@ export function AddressCard({address:a,jobCount,photoCount,onAssign,onEdit,onRem
    <div className={"card-surface min-w-0 p-4 sm:p-5"+(selection?.checked?" border-primary bg-primary/5 ring-1 ring-primary":"")}>
     <div className="min-w-0 space-y-3">
       <div className="flex items-start gap-2 pr-9">
-       {selection&&<label className="flex size-11 shrink-0 cursor-pointer items-center justify-center"><input type="checkbox" className="size-6 accent-primary" aria-label={"Pažymėti objektą "+a.street} checked={selection.checked} disabled={selection.disabled} onChange={selection.onChange}/></label>}
+       {!readOnlyPreview&&selection&&<label className="flex size-11 shrink-0 cursor-pointer items-center justify-center"><input type="checkbox" className="size-6 accent-primary" aria-label={"Pažymėti objektą "+a.street} checked={selection.checked} disabled={selection.disabled} onChange={selection.onChange}/></label>}
        <AddressIdentity street={a.street} city={a.city} title={readOnlyPreview?undefined:<Link to="/adresai/$addressId" params={{addressId:a.id}} className="block break-words text-base font-semibold text-foreground hover:text-primary hover:underline">{a.street}</Link>}/>
       </div>
       <div className="flex flex-wrap items-center gap-1.5 text-xs">
