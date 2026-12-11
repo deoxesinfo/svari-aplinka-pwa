@@ -22,7 +22,7 @@ test("restricted analytics retains its own scoped projection but no eager shared
  assert.match(scoped,/!applicationView\(session,"analytics"\)/);assert.match(scoped,/module:"analytics"/);
  assert.match(scoped,/\["addresses","jobs","people"\]/);
  assert.match(a,/key=\{applicationSessionKey\(session\)\}/);
- assert.match(a,/readScopedAnalytics\(c.signal,session\)/);assert.match(a,/alive=false;c.abort\(\)/);
+ assert.match(a,/readScopedAnalytics\(c.signal,session\)/);assert.match(a,/return\(\)=>\{alive=false;running\.current=false;c\.abort\(\);\}/);assert.match(a,/if\(alive&&!c\.signal\.aborted\)setSource\(v\)/);
  assert.match(a,/session.role==="admin"\?<CoreReadGate required=/);
 });
 test("keyset count SQL matches previous cursor predicate across same-job addresses and isolates tenant",()=>{

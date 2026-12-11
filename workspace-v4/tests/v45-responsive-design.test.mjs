@@ -27,8 +27,9 @@ test("responsive date pairs and storage meters use width-safe layout and truthfu
  assert.match(css,/\.sa-address-pair\{display:grid;grid-template-columns:minmax\(0,1fr\) minmax\(0,1fr\)/);
  assert.match(css,/\.sa-address-dates input\[type=date\]\{[^}]*min-width:0;max-width:100%/);
  assert.match(css,/@media\(max-width:300px\)/);
- assert.match(g,/<StorageMeter title="Failų saugykla"[^>]+reference\/>/);
- assert.match(g,/<StorageMeter title="Duomenų bazė"/);
+ assert.match(g,/<StorageMeter title=\{monitor\?"R2 · organizacijos failai":"Failų saugykla"\} bytes=\{summary\.usage\?\.r2OrganizationBytes\} limit=\{10000000000\} reference\/>/);
+ assert.match(g,/<StorageMeter title=\{monitor\?"D1 · šios DB dydis":"Duomenų bazė"\} bytes=\{summary\.usage\?\.d1Bytes\} limit=\{500000000\}\/>/);
+ assert.match(g,/const monitor=resourceMonitor&&session\.role==="admin"/);
  assert.match(g,/10 GB orientyro/);
  assert.match(g,/Užimtumo patvirtinti nepavyko/);
  assert.doesNotMatch(g,/Liko pagal R2|R2 · ŠA|D1 · Duomenų|Fizinis R2 nuskaitymas/);

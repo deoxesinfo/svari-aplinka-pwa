@@ -1,5 +1,7 @@
 ## V4.5.73 – D1 SMART PERFORMANCE & RESOURCE PROTECTION – kandidatas (2026-12-10)
 
+- 2026-12-11 LT: Cloudflare TEST a543e832 pasiekė regresiją, bet Build sustabdė bent du pasenę teksto formos assert: saugyklos kortelių sąlyginiai pavadinimai ir analitikos užklausos cleanup su running būsenos atkūrimu. Patikros patikslintos, papildomai tikrinamas admin monitor režimas, tikri dydžių šaltiniai ir atšaukto skaitymo rezultato blokavimas. Programėlės funkcijos, teisių logika ir testų vykdymas nepakeisti. Pilnas žurnalas ribotas, nauja regresija dar būtina.
+
 - 2026-12-11 LT: adresų kortelės papildytos autorizuotų priskirtų darbuotojų vardais ir artimiausiu faktiniu suplanuotu neatliktu darbu iš jau gautų kolekcijų. Bendras originalus dizainas, mygtukai, kodų teisės išlaikyti; nežinomi vardai ar datos nerodomi, jokių papildomų API ar SQL. Galutinis mobilus UX turi būti patvirtintas TEST.
 
 - 2026-12-11 LT: papildoma nuotraukų UX apsauga: ankstyvas dalinių kolekcijų rodymas tik peržiūros paskyroms; admin ir nuotraukų įkėlimo/redagavimo kelias išlaiko pilną CoreDataGate, kad nesusijusios dalinės kolekcijos klaida nenutrauktų įkėlimo. Saugyklos kortelė ir antraštė nepriklausomos. Ankstesnė administratoriaus galerija atkurta identiškai.
