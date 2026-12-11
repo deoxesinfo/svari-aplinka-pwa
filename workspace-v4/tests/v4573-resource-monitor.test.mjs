@@ -24,8 +24,15 @@ test("account analytics unknown is not a zero or an organization size",()=>{
  assert.match(part,/ne faktinis sunaudotas arba likęs kiekis/);
  assert.match(part,/href="https:\/\/dash.cloudflare.com\/" target="_blank" rel="noopener noreferrer"/);
  assert.doesNotMatch(part,/api.cloudflare.com|Authorization|localStorage|sessionStorage/);
- assert.match(part,/referenceUsage\(summary.usage\?\.d1Bytes,500000000\)/);
- assert.doesNotMatch(part,/referenceUsage\(summary.usage\?\.r2OrganizationBytes/);
+ const meter=s.slice(s.indexOf("function StorageMeter("),s.indexOf("export function PhotoStorageSummary"));
+ const r2=meter.slice(meter.indexOf('if(title==="R2 · organizacijos failai")'),meter.indexOf('if(title==="D1 · šios DB dydis")'));
+ assert.ok(r2.length>0);
+ assert.match(r2,/storageSize\(bytes\)/);
+ assert.doesNotMatch(r2,/referenceUsage|progressbar|remaining|percentage|10 GB/);
+ assert.match(meter,/if\(title==="D1 · šios DB dydis"\)\{\s*const q=referenceUsage\(bytes,limit\)/);
+ assert.match(part,/<StorageMeter title=\{monitor\?"D1 · šios DB dydis":"Duomenų bazė"\} bytes=\{summary\.usage\?\.d1Bytes\} limit=\{500000000\}\/>/);
+ assert.match(part,/<StorageMeter title="D1 · šios DB dydis" bytes=\{dbOnly\.d1Bytes\} limit=\{500000000\}\/>/);
+ assert.match(part,/<StorageMeter title=\{monitor\?"R2 · organizacijos failai":"Failų saugykla"\} bytes=\{summary\.usage\?\.r2OrganizationBytes\} limit=\{10000000000\} reference\/>/);
 });
 test("nine distinct public reference limits, not live account measurements",()=>{
  assert.equal(RESOURCE_REFERENCES.length,9);assert.equal(new Set(RESOURCE_REFERENCES.map(r=>r.label)).size,9);
