@@ -4,8 +4,9 @@ import {rowOf} from "./core-contract.mjs";
 const uuid=v=>typeof v==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(v);
 const kinds=Object.freeze({addresses:"addresses",jobs:"jobs",calendar:"jobs",people:"people"});
 export function previewCommand(c){
- if(!c||typeof c!=="object"||Array.isArray(c)||Object.keys(c).sort().join(",")!=="module,target"||!uuid(c.target)||!Object.hasOwn(kinds,c.module))throw Error("ACCOUNT_PREVIEW_INVALID");
- return {target:c.target,input:scopeRequest([["collection",kinds[c.module]],["module",c.module],["presentation","shared"]])};
+ if(!c||typeof c!=="object"||Array.isArray(c)||!["module,target","after,module,target"].includes(Object.keys(c).sort().join(","))||!uuid(c.target)||!Object.hasOwn(kinds,c.module))throw Error("ACCOUNT_PREVIEW_INVALID");
+ if(Object.hasOwn(c,"after")&&(typeof c.after!=="string"||!/^[A-Za-z0-9_-]{1,128}$/.test(c.after)))throw Error("ACCOUNT_PREVIEW_INVALID");
+ return {target:c.target,input:scopeRequest([["collection",kinds[c.module]],["module",c.module],["presentation","shared"],...(Object.hasOwn(c,"after")?[["after",c.after]]:[])])};
 }
 // The original administrator cookie authenticates the real actor. No session for the target
 // is created, accepted or impersonated. Only this read-only endpoint uses this projection.
@@ -22,7 +23,7 @@ export function previewPrincipal(row,ctx){
 export function previewReadBatch(accessSQL,ctx,row,input,event,today){
  if(!uuid(event))throw Error("ACCOUNT_PREVIEW_INVALID");
  const principal=previewPrincipal(row,ctx);
- if(!canScopedRead(principal,input.kind,input.module)||input.presentation!=="shared"||kinds[input.module]!==input.kind||input.id!==null||input.after!==null)throw Error("ACCOUNT_PREVIEW_DENIED");
+ if(!canScopedRead(principal,input.kind,input.module)||input.presentation!=="shared"||kinds[input.module]!==input.kind||input.id!==null)throw Error("ACCOUNT_PREVIEW_DENIED");
  const target=previewTargetQuery(accessSQL,ctx);
  const frozen="SELECT * FROM ("+target.sql+") t WHERE t.role=? AND t.person_id=? AND t.permissions_json=?";
  const binds=[...target.args,row.role,row.person_id,row.permissions_json];
@@ -39,5 +40,5 @@ export function previewResult(input,out,principal,today,event){
  // No private mailbox, personal vehicles, photos, documents, phone, home address,
  // raw JSON or target credentials. Reuse shared staff projections before minimization.
  const keys=input.kind==="addresses"?["id","street","city","type","status","archivedAt","isPriority","stairwellVisitsPerWeek","territoryVisitsPerWeek","entranceDetails","accessCode","territoryAccessCode","waterLocation","toolLocation","territoryToolsLocation","territoryAreaM2","notes"]:input.kind==="people"?["id","name","role","position","positionTitle","employeeCode","showPersonnelGroup","status"]:["id","street","city","type","status","date","startTime","worker"];
- return {ok:true,target:principal.user.id,module:input.module,access:principal.permissions[input.module],items:result.items.map(x=>pick(x,keys)),hasMore:result.next!==null,audited:true};
+ return {ok:true,target:principal.user.id,module:input.module,access:principal.permissions[input.module],items:result.items.map(x=>pick(x,keys)),next:result.next,hasMore:result.next!==null,audited:true};
 }

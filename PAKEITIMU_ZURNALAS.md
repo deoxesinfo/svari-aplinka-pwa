@@ -697,3 +697,8 @@ Darbuotojo priskyrimas veikia pagal esamo Personalo įrašo ID, nepriklausomai n
 - Darbuotojai/vadybininkai: tik priskirtas darbas, atitinkamos jobs/photos teisės; darbuotojui tik jo paties nuotraukos. Serveris pakartotinai tikrina prieigas.
 - Iš naujo naudojami tie patys apdoroti baitai ir requestId nepatvirtintam įkėlimui atvertame lange. Automatinio fizinio R2 trynimo nėra.
 - TEST šaka feat/sa-v4-photo-ui; tiksli Preview origin https://feat-sa-v4-photo-ui.svari-aplinka-pwa.pages.dev. Reikalingas atskiras Preview konfigūracijos ir diegimo patvirtinimas. Production core/staff aktyvavimas, lockfile ir 0008 atskiri etapai. Be Resend.
+
+
+### 2026-12-11 — V4.5.75 ongoing candidate: audited account preview pagination
+- Existing admin-only preview now supports explicit next/first page, max 100 records, same authorized scope and fresh audit per read; no polling or impersonation.
+- 13 exact-source command checks and 6 synthetic SQLite generated-query checks passed; full suite, actual app preview, Analytics bridge and provider Build still pending. No migration, new Connection, grant changes or deployment. LIVE remains untouched.
