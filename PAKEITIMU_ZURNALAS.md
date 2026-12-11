@@ -1,3 +1,12 @@
+## V4.5.75 – MASTER UPDATE – nebaigtas kandidatas (2026-12-11)
+
+- DATA PROTECTION FIRST: faktinė LIVE versija V4.5.74, commit 3dc499eb5116358e731677085fe51af6d769739b, deployment 01fa09f1-32d4-4ef1-b7ab-4850f40267d7; tik feature šakos kodo pakeitimai. Nėra DB migracijų, tiesioginių LIVE verslo įrašų, naujų Connections ar diegimų.
+- PUSH login grąžina validuotą vidinį maršrutą; bendras atsijungimo patvirtinimas ir tikras aplikacijos LOGIN_REQUIRED readback, laiptinių suskleidžiama informacija, bendras audituojamas einamo mėnesio tabelio peržiūros laikotarpis su CAS, role guard ir patvirtintų ataskaitų apsauga.
+- Administratorius gali atidaryti išsaugotų aktyvios paskyros meniu teisių peržiūrą iš antraštės; tai NE pilna kito asmens autentifikuotų puslapių peržiūra. Cloudflare kortelė turi oficialius Free orientyrus ir nuorodą į faktinius rodiklius tiekėjo portale, bet ne tiesioginius paskyros Analytics skaičius.
+- Naujausia tikslinė vietinė regresija: 6/6 PASS (paskyrų sąrašo validacija ir atsijungimo readback; ne pilnas Build). Ankstesnė 6/6 sintetinė patikra aprašyta docs/SA-V4.5.75-MASTER-UPDATE.md. Papildomų regresinių testų failai pridėti, visų testų dar nevykdyta.
+- Likę blokatoriai: visų autentifikuotų darbuotojo puslapių peržiūrai reikia saugaus serverio lygmens read-only delegavimo su tikro administratoriaus aktoriaus atsekamumu ir privačių duomenų apsauga. Cloudflare Analytics tiesioginio saugaus PWA šaltinio esamuose bindings nerasta. Neišplėsti kredencialų, nekeisti DC Intelligence, neapsimesti, kad meniu preview arba statiniai limitai užbaigia šiuos modulius.
+- STOP BEFORE TEST/LIVE: visas 38 punktų paketas neužbaigtas; pilna regresija, Build ir praktinė validacija dar privalomi. Žr. detalų dokumentuotą checkpointą.
+
 ## V4.5.74 – SMART CALENDAR RECOVERY – LIVE incidento kandidatas (2026-12-11)
 
 - Savininko nuotrauka: atidarius kalendorių po kurio laiko matomas `Grafikų papildymas nevisiškai patvirtintas...`, kalendorius dingsta. Tiksli kodo priežastis: `fillSchedules` catch ištrina visą snapshot (`setData(null)`) net nebandant readback. Konkretaus serverio klaidos kodo nepatvirtinome; nekeisti darbų arba grafikų duomenų pagal spėjimą.
