@@ -12,7 +12,8 @@ import { cn } from "@/lib/utils";
 import {previewIndicator} from "@/lib/ux-contract.mjs";
 import {SA_RELEASE_VERSION} from "@/lib/release-version";
 import {readTextSize} from "@/lib/display-size.mjs";
-import {pendingPhotos} from "@/lib/pwa-update-contract.mjs";
+import {pendingPhotos,updateHeld} from "@/lib/pwa-update-contract.mjs";
+import {Confirm} from "./ui-bits";
 import {ReleaseBell,useReleaseNotice} from "@/components/app/ReleaseBell";
 import {useUnreadMessages,UnreadBadge} from "@/components/app/UnreadMessages";
 import {NAV_GROUPS,isAdminNav} from "@/lib/navigation-groups.mjs";
@@ -133,7 +134,8 @@ function AccountShell({ children }: { children: ReactNode }) {
   const unreadCounts=useUnreadMessages(session.organization.id,canView("messages"));const unread=unreadCounts?.total??null;
   useEffect(()=>{document.documentElement.dataset.saTextSize=String(readTextSize(session.user.id,window.localStorage));return()=>{delete document.documentElement.dataset.saTextSize;};},[session.user.id]);
   const [collapsed, setCollapsed] = useState(false);
-  const [drawer, setDrawer] = useState(false);
+  const [drawer, setDrawer] = useState(false),[logoutOpen,setLogoutOpen]=useState(false);
+  const askLogout=()=>{if(pendingPhotos()||updateHeld())return;setDrawer(false);setLogoutOpen(true);};
   const isActive = useActive();
   const path = useRouterState({ select: (r) => r.location.pathname });
   useSAAccess();
@@ -152,6 +154,7 @@ function AccountShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-screen w-full min-w-0 max-w-full">
+      <Confirm open={logoutOpen} onOpenChange={setLogoutOpen} title="Atsijungti nuo paskyros?" text="Norėdami vėl naudotis programėle, turėsite prisijungti. Išsaugoti darbai nebus pakeisti." confirmLabel="Atsijungti" confirmVariant="default" onConfirm={()=>{if(pendingPhotos()||updateHeld())return;setLogoutOpen(false);void logout();}}/>
       {/* Reserve the desktop sidebar width independently of modal/body scroll locks. */}
       <div className={cn("hidden shrink-0 lg:block",collapsed?"w-[72px]":"w-64")} aria-hidden="true"/>
       <aside
@@ -174,7 +177,7 @@ function AccountShell({ children }: { children: ReactNode }) {
         >
           {collapsed ? <PanelLeftOpen className="size-4" /> : <><PanelLeftClose className="size-4" /> Suskleisti</>}
         </button>
-        <button type="button" onClick={()=>{if(!pendingPhotos())void logout();}} className="mt-1 flex shrink-0 items-center justify-center gap-2 rounded-lg px-3 py-3 text-sm text-sidebar-foreground hover:bg-sidebar-accent/60" aria-label={"Atsijungti · "+SA_RELEASE_VERSION}><LogOut className="size-4"/>{!collapsed&&"Atsijungti"}</button>
+        <button type="button" onClick={askLogout} className="mt-1 flex shrink-0 items-center justify-center gap-2 rounded-lg px-3 py-3 text-sm text-sidebar-foreground hover:bg-sidebar-accent/60" aria-label={"Atsijungti · "+SA_RELEASE_VERSION}><LogOut className="size-4"/>{!collapsed&&"Atsijungti"}</button>
         {<p className="mt-1 shrink-0 text-center text-[10px] text-sidebar-foreground/50" title="Publikuotos PWA versijos identifikatorius">
           {!collapsed?"Versija ":""}{SA_RELEASE_VERSION}{previewIndicator(location.hostname)?" · TEST":""}
         </p>}
@@ -192,7 +195,7 @@ function AccountShell({ children }: { children: ReactNode }) {
               </button>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-6"><NavList unread={unread} onNavigate={() => setDrawer(false)} /></div>
-            <button type="button" onClick={()=>{if(!pendingPhotos())void logout();}} className="mb-[env(safe-area-inset-bottom)] flex shrink-0 items-center gap-3 border-t border-sidebar-border px-3 py-4 text-sm font-medium text-sidebar-foreground"><LogOut className="size-5"/> Atsijungti</button>
+            <button type="button" onClick={askLogout} className="mb-[env(safe-area-inset-bottom)] flex shrink-0 items-center gap-3 border-t border-sidebar-border px-3 py-4 text-sm font-medium text-sidebar-foreground"><LogOut className="size-5"/> Atsijungti</button>
             <p className="shrink-0 pb-[max(.5rem,env(safe-area-inset-bottom))] text-center text-xs text-sidebar-foreground/60">Švari Aplinka · {SA_RELEASE_VERSION}{previewIndicator(location.hostname)?" · TEST":""}</p>
           </div>
         </div>

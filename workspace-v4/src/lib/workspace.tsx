@@ -4,6 +4,9 @@ import {parseSession,workspaceAllowed} from "./session-contract.mjs";
 import {createReadCadence,ACCESS_POLL_MS,READ_TRIGGER_DEDUP_MS} from "./d1-read-budget.mjs";
 import {rebindExistingPush,disconnectLocalPush} from "./push-session";
 import {LoadingIndicator} from "@/components/app/LoadingIndicator";
+import {Button} from "@/components/ui/button";
+import {ShieldAlert,LogOut} from "lucide-react";
+import {confirmedLogout} from "./logout-recovery.mjs";
 import {loginRedirectForNotification} from "./notification-navigation.mjs";
 type Session=NonNullable<ReturnType<typeof parseSession>>&{director?:boolean};
 const Ctx=createContext<{session:Session;logout:()=>Promise<void>}|null>(null);
@@ -75,14 +78,14 @@ export function WorkspaceGate({children}:{children:ReactNode}){
  },[session]);
  async function logout(){
   ++epoch.current;clearSAAccess();setSession(null);setStatus("loading");
-  try{const r=await request("/api/auth/logout","POST");
-   if(!r.ok||(await r.json()).ok!==true)throw Error("LOGOUT_UNCONFIRMED");
-   await disconnectLocalPush();
-   const check=await request("/api/auth/access");if(check.status!==401)throw Error("LOGOUT_UNCONFIRMED");
+  try{const result=await confirmedLogout(()=>request("/api/auth/logout","POST"),()=>request("/api/auth/access"));
+   if(!result.ok)throw Error("LOGOUT_UNCONFIRMED");
+   try{await disconnectLocalPush();}catch{/* Session already confirmed inaccessible. */}
    location.replace("/");
-  }catch{setStatus("Atsijungimas nepatvirtintas. Patikrinkite sesiją dar kartą.");}
+  }catch{setStatus("logout-unconfirmed");}
  }
  if(!session&&status==="loading")return <main className="grid min-h-dvh place-items-center"><LoadingIndicator compact/></main>;
+ if(!session&&status==="logout-unconfirmed")return <main className="grid min-h-dvh place-items-center bg-background p-5"><section className="card-surface w-full max-w-sm space-y-4 p-6 text-center"><div className="mx-auto grid size-14 place-items-center rounded-2xl bg-amber-100 text-amber-800"><ShieldAlert className="size-7"/></div><h1 className="text-xl font-semibold">Patikrinkite atsijungimą</h1><p role="status" className="text-sm text-muted-foreground">Serveris nepatvirtino sesijos užbaigimo. Programėlės duomenys paslėpti. Atsijungimas automatiškai nekartojamas.</p><Button className="w-full" onClick={()=>setRetry(n=>n+1)}>Patikrinti sesiją</Button><a className="inline-flex items-center gap-2 text-sm text-primary underline" href="/"><LogOut className="size-4"/>Grįžti į prisijungimą</a></section></main>;
  if(!session)return <main className="mx-auto max-w-xl p-6"><section className="card-surface space-y-4 p-6"><h1 className="text-xl font-semibold">Švari Aplinka</h1><p role="status">{status}</p><button className="text-primary underline" onClick={()=>setRetry(n=>n+1)}>Patikrinti sesiją</button><a className="ml-4 text-primary underline" href="/">Grįžti į prisijungimą</a></section></main>;
  return <Ctx.Provider key={session.user.id+":"+JSON.stringify(session.permissions)+":"+JSON.stringify(session.routePermissions??{})+":"+Boolean(session.privateVehicles)} value={{session,logout}}>{children}</Ctx.Provider>;
 }

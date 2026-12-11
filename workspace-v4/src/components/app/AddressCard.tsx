@@ -55,13 +55,13 @@ export function AddressCard({address:a,jobCount,photoCount,onAssign,onEdit,onRem
        {a.archivedAt?<Pill tone="warning">Archyvuotas</Pill>:<Pill tone={a.status==="nebeaptarnaujamas"?"danger":a.status==="naujas"?"success":"neutral"}>
         {OBJECT_STATUS_LABEL[a.status||"aktyvus"]}</Pill>}
       </div>
-      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+      <div className="flex flex-wrap gap-x-4 gap-y-1.5 rounded-lg bg-muted/35 px-3 py-2 text-xs text-muted-foreground">
        {a.type!=="teritorija"&&a.stairwellVisitsPerWeek!=null&&<span>Laiptinės: {a.stairwellVisitsPerWeek} k./sav.</span>}
        {a.type!=="laiptine"&&a.territoryVisitsPerWeek!=null&&<span>Teritorija: {a.territoryVisitsPerWeek} k./sav.</span>}
        <span>{jobCount===null?"Darbai –":jobCount+" darbai"}</span><span>{photoCount===null?"Nuotr. –":photoCount+" nuotr."}</span>
       </div>
-      {inlineAccess&&!selection&&!a.archivedAt&&assignedNames.length>0&&<p className="min-w-0 break-words text-xs"><span className="text-muted-foreground">Priskirti darbuotojai: </span><strong>{assignedNames.join(", ")}</strong></p>}
-      {inlineAccess&&!selection&&!a.archivedAt&&nextVisit&&<p className="text-xs"><span className="text-muted-foreground">Artimiausias suplanuotas darbas: </span><strong>{nextVisit.date}{nextVisit.time?" · "+nextVisit.time:""}</strong></p>}
+      {inlineAccess&&!selection&&!a.archivedAt&&assignedNames.length>0&&<div className="min-w-0 rounded-lg border px-3 py-2"><p className="text-[11px] font-medium text-muted-foreground">Priskirti darbuotojai</p><p className="break-words text-sm font-medium">{assignedNames.join(", ")}</p></div>}
+      {inlineAccess&&!selection&&!a.archivedAt&&nextVisit&&<div className="flex flex-wrap items-baseline justify-between gap-1 rounded-lg bg-primary/5 px-3 py-2 text-xs"><span className="text-muted-foreground">Artimiausias darbas</span><strong className="text-sm text-primary">{nextVisit.date}{nextVisit.time?" · "+nextVisit.time:""}</strong></div>}
       {inlineAccess&&!selection&&<AddressAccessSummary address={a} showAccessCodes={showAccessCodes}/>}
     </div>
     <div className="mt-4 flex min-w-0 flex-nowrap items-center gap-1 border-t pt-3 sm:gap-2">
@@ -88,10 +88,10 @@ function AddressAccessSummary({address,showAccessCodes}:{address:Partial<Address
  const rows=info.stairs.filter(r=>r.code||r.water||r.tools||r.notes||r.floorCount!==null);
  if(!rows.length&&!info.legacyCode&&!info.water&&!info.tools&&!info.notes&&!info.territory?.code&&!info.territory?.tools&&info.territory?.area==null)return null;
  return <section className="min-w-0 space-y-2 border-t pt-3 text-xs" aria-label="Objekto prieiga ir darbo informacija">
- {rows.map(r=><div key={r.number} className="min-w-0 space-y-1 rounded-lg bg-muted/40 p-2.5">
- <div className="flex flex-wrap items-center justify-between gap-2"><strong>{r.number} laiptinė{r.floorCount!==null?" · "+r.floorCount+" aukšt.":""}</strong>{r.code&&code(r.code)}</div>
- <div className="grid min-w-0 gap-1 sm:grid-cols-2">{field("Vanduo",r.water)}{field("Įrankiai",r.tools)}</div>{field("Pastabos",r.notes)}
- </div>)}
+ {rows.map(r=><details key={r.number} className="group min-w-0 rounded-lg border bg-card px-3 py-2">
+ <summary className="flex min-h-8 cursor-pointer list-none flex-wrap items-center gap-2"><strong className="flex-1">{r.number} laiptinė</strong>{r.code&&code(r.code)}<span aria-hidden="true" className="text-muted-foreground transition-transform group-open:rotate-180">⌄</span></summary>
+ <div className="mt-2 grid min-w-0 gap-1 border-t pt-2 sm:grid-cols-2">{r.floorCount!==null&&<p><span className="text-muted-foreground">Aukštų skaičius: </span><strong>{r.floorCount}</strong></p>}{field("Vanduo",r.water)}{field("Įrankiai",r.tools)}{field("Pastabos",r.notes)}</div>
+ </details>)}
  {info.legacyCode&&<div className="flex flex-wrap items-center justify-between gap-2"><span className="text-muted-foreground">Bendras durų kodas</span>{code(info.legacyCode)}</div>}
  {info.territory&&(info.territory.code||info.territory.tools||info.territory.area!==null)&&<div className="min-w-0 space-y-1 rounded-lg bg-muted/40 p-2.5"><div className="flex flex-wrap items-center justify-between gap-2"><strong>Teritorija{info.territory.area!==null?" · "+info.territory.area.toLocaleString("lt-LT")+" m²":""}</strong>{info.territory.code&&code(info.territory.code)}</div>{field("Įrankiai",info.territory.tools)}</div>}
  {field("Bendra vandens vieta",info.water)}{field("Bendra įrankių vieta",info.tools)}{field("Objekto pastabos",info.notes)}
