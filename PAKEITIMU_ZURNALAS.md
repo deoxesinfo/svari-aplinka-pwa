@@ -710,3 +710,10 @@ Darbuotojo priskyrimas veikia pagal esamo Personalo įrašo ID, nepriklausomai n
 ### 2026-12-11 — V4.5.75 ongoing candidate: audited account preview pagination
 - Existing admin-only preview now supports explicit next/first page, max 100 records, same authorized scope and fresh audit per read; no polling or impersonation.
 - 13 exact-source command checks and 6 synthetic SQLite generated-query checks passed; full suite, actual app preview, Analytics bridge and provider Build still pending. No migration, new Connection, grant changes or deployment. LIVE remains untouched.
+
+
+### 2026-12-11 — V4.5.75 Cloud Resource Monitor V1.1 ONLY (TEST pataisymas)
+- Savininko TEST patikra: 13/20 PASS, PUSH ir laiptinių išskleidimo patikra atidėta; adresų kortelių papildomas pakeitimas atšauktas. Tik monitoringo pateikimas.
+- Faktinė Preview konfigūracija: SA_V4_MEDIA_PREVIEW_ENABLED=false, SA_V4_MEDIA_SCHEMA_READY=false. Production atitinkami flag true. Esamas MEDIA_DISABLED / schema gate paliktas, be schema/teisių pakeitimų. Aiškios būsenos vietoje bendros klaidos.
+- Kompaktiškos dienos/mėnesio/talpos ribos, realių saugyklos matavimų ir Free orientyrų atskyrimas; D1 vienos DB orientyras, R2 dabartinis dydis nėra GB-month. Faktinė paskyros Analytics neprijungta: esama DC autorizacija veikia (HTTP 200), bet PWA neturi saugaus esamo ryšio. Jokios naujos jungties ar slaptų raktų.
+- Ankstesnis TEST cc14285f-2baf-4104-9e6f-c73d036300a4: provider verified, 1090 automatinių testų; naujas SHA dar netestuotas Cloudflare. 0 migracijų, duomenų, nustatymų ar kitų funkcijų pakeitimų.
