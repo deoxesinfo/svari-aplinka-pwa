@@ -5,6 +5,7 @@ import {Dialog,DialogContent,DialogTitle,DialogDescription,DialogFooter} from "@
 import {useWorkspace} from "@/lib/workspace";
 import {quickPreviewAccounts} from "@/lib/quick-account-preview.mjs";
 import {AccountNavigationPreview} from "./AccountMenuPreview";
+import {AccountRecordPreview} from "./AccountRecordPreview";
 import {pendingPhotos,updateHeld} from "@/lib/pwa-update-contract.mjs";
 type Account=ReturnType<typeof quickPreviewAccounts>[number];
 export function QuickAccountPreview({compact=false}:{compact?:boolean}){
@@ -20,6 +21,6 @@ export function QuickAccountPreview({compact=false}:{compact?:boolean}){
  return <><button type="button" aria-label="Peržiūrėti paskyros teises" title="Paskyrų peržiūra" className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg px-2 text-sm hover:bg-muted/50" onClick={()=>{if(!pendingPhotos()&&!updateHeld())setOpen(true)}}><UsersRound className="size-5"/>{!compact&&<span>Paskyros</span>}</button>
  <Dialog open={open} onOpenChange={v=>{setOpen(v);if(!v){setAccounts([]);setSelected("");setPrivateGrant(null);setError("");}}}><DialogContent className="max-w-md"><DialogTitle>Paskyrų peržiūra</DialogTitle><DialogDescription>Patikrinkite išsaugotą paskyros meniu ir modulių teises. Jūs liekate administratoriumi. Tai nėra prisijungimas kito asmens vardu.</DialogDescription>
  {loading?<p role="status" className="text-sm">Tikrinamos paskyros…</p>:error?<p role="alert" className="text-sm text-destructive">{error}</p>:accounts.length===0?<p className="text-sm text-muted-foreground">Aktyvių darbuotojų paskyrų nėra.</p>:<label className="space-y-1 text-sm font-medium"><span>Pasirinkite paskyrą</span><select className="w-full min-w-0 rounded-lg border bg-background p-2" value={selected} onChange={e=>setSelected(e.target.value)}><option value="">Pasirinkti</option>{accounts.map(a=><option key={a.userId} value={a.userId}>{a.name} · {a.role==="worker"?"Darbuotojas":"Vadybininko / direktorės rolė"}</option>)}</select></label>}
- {account&&<><p className="text-xs text-muted-foreground">Išsaugotos teisės · {account.name}</p>{grant===null&&<p className="text-xs text-muted-foreground">Privačių automobilių teisė nepatvirtinta; šios skiltys nerodomos.</p>}<AccountNavigationPreview role={account.role} permissions={account.permissions} routePermissions={account.routePermissions} privateVehicles={grant===true}/></>}
+ {account&&<><p className="text-xs text-muted-foreground">Išsaugotos teisės · {account.name}</p>{grant===null&&<p className="text-xs text-muted-foreground">Privačių automobilių teisė nepatvirtinta; šios skiltys nerodomos.</p>}<AccountNavigationPreview role={account.role} permissions={account.permissions} routePermissions={account.routePermissions} privateVehicles={grant===true}/><AccountRecordPreview key={account.userId} target={account.userId} permissions={account.permissions}/></>}
  <DialogFooter><Button type="button" variant="outline" onClick={()=>{setOpen(false);setAccounts([]);setSelected("");setPrivateGrant(null);setError("")}}>Grįžti į administratoriaus peržiūrą</Button></DialogFooter></DialogContent></Dialog></>;
 }

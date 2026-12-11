@@ -8,11 +8,11 @@ import { MapsLink,MapPinLink } from "./MapsLink";
 import { OBJECT_STATUS_LABEL,type Address } from "@/lib/types";
 import {addressCardAccess} from "@/lib/address-card-access.mjs";
 
-export function AddressCard({address:a,jobCount,photoCount,onAssign,onEdit,onRemove,onArchive,onPreview,selection,inlineAccess=false,showAccessCodes=false,assignedNames=[],nextVisit}:{
+export function AddressCard({address:a,jobCount,photoCount,onAssign,onEdit,onRemove,onArchive,onPreview,selection,inlineAccess=false,showAccessCodes=false,assignedNames=[],nextVisit,readOnlyPreview=false}:{
  address:Pick<Address,"id"|"street"|"city"|"type">&Partial<Address>;jobCount:number|null;photoCount:number|null;
  onAssign?:()=>void;onEdit?:()=>void;onRemove?:()=>void;onArchive?:()=>void;onPreview?:(trigger:HTMLButtonElement)=>void;
  selection?:{checked:boolean;disabled?:boolean;onChange:()=>void};
- inlineAccess?:boolean;showAccessCodes?:boolean;assignedNames?:string[];nextVisit?:{date:string;time:string};
+ inlineAccess?:boolean;showAccessCodes?:boolean;readOnlyPreview?:boolean;assignedNames?:string[];nextVisit?:{date:string;time:string};
 }){
  const [shown,setShown]=useState(false);const actionCount=Number(!!onArchive)+Number(!!onEdit)+Number(!!onRemove),swipeWidth=actionCount*62;
  const touch=useRef<{x:number;y:number}|null>(null);
@@ -47,7 +47,7 @@ export function AddressCard({address:a,jobCount,photoCount,onAssign,onEdit,onRem
     <div className="min-w-0 space-y-3">
       <div className="flex items-start gap-2 pr-9">
        {selection&&<label className="flex size-11 shrink-0 cursor-pointer items-center justify-center"><input type="checkbox" className="size-6 accent-primary" aria-label={"Pažymėti objektą "+a.street} checked={selection.checked} disabled={selection.disabled} onChange={selection.onChange}/></label>}
-       <AddressIdentity street={a.street} city={a.city} title={<Link to="/adresai/$addressId" params={{addressId:a.id}} className="block break-words text-base font-semibold text-foreground hover:text-primary hover:underline">{a.street}</Link>}/>
+       <AddressIdentity street={a.street} city={a.city} title={readOnlyPreview?undefined:<Link to="/adresai/$addressId" params={{addressId:a.id}} className="block break-words text-base font-semibold text-foreground hover:text-primary hover:underline">{a.street}</Link>}/>
       </div>
       <div className="flex flex-wrap items-center gap-1.5 text-xs">
        <AddressService type={a.type}/>
@@ -64,14 +64,14 @@ export function AddressCard({address:a,jobCount,photoCount,onAssign,onEdit,onRem
       {inlineAccess&&!selection&&!a.archivedAt&&nextVisit&&<div className="flex flex-wrap items-baseline justify-between gap-1 rounded-lg bg-primary/5 px-3 py-2 text-xs"><span className="text-muted-foreground">Artimiausias darbas</span><strong className="text-sm text-primary">{nextVisit.date}{nextVisit.time?" · "+nextVisit.time:""}</strong></div>}
       {inlineAccess&&!selection&&<AddressAccessSummary address={a} showAccessCodes={showAccessCodes}/>}
     </div>
-    <div className="mt-4 flex min-w-0 flex-nowrap items-center gap-1 border-t pt-3 sm:gap-2">
+    {!readOnlyPreview&&<div className="mt-4 flex min-w-0 flex-nowrap items-center gap-1 border-t pt-3 sm:gap-2">
      {!a.archivedAt&&onAssign&&<Button type="button" size="sm" className="min-h-10 min-w-0 shrink gap-1 rounded-lg px-1.5 text-[11px] sm:gap-2 sm:px-3 sm:text-xs" onClick={onAssign} aria-label="Sukurti darbą"><Plus className="size-4"/><span className="truncate">Sukurti darbą</span></Button>}
      {onPreview&&<Button type="button" size="icon" variant="outline" className="size-10 shrink-0 rounded-lg text-primary" title="Peržiūrėti adresą" aria-label={"Peržiūrėti "+a.street} aria-haspopup="dialog" onClick={e=>onPreview(e.currentTarget)}><Eye className="size-4"/></Button>}
      <div className="ml-auto"/>
      <MapPinLink street={a.street} city={a.city} latitude={a.latitude} longitude={a.longitude} confirmed={Boolean(a.gpsLocationConfirmed)}/>
      <MapsLink street={a.street} city={a.city} latitude={a.latitude} longitude={a.longitude} confirmed={Boolean(a.gpsLocationConfirmed)} iconOnly/>
      {onEdit&&<Button size="icon" variant="outline" className="size-10 shrink-0 rounded-lg" title="Redaguoti" aria-label={"Redaguoti "+a.street} onClick={onEdit}><Pencil className="size-4"/></Button>}
-    </div>
+    </div>}
    </div>
    {actionCount>0&&<button type="button" className="absolute right-2 top-2 grid size-10 place-items-center rounded-lg text-muted-foreground hover:bg-muted"
     aria-label={shown?"Uždaryti adreso veiksmus":"Rodyti adreso veiksmus"} aria-expanded={shown&&!selection}
