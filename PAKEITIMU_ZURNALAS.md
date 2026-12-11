@@ -682,3 +682,6 @@ Darbuotojo priskyrimas veikia pagal esamo Personalo įrašo ID, nepriklausomai n
 
 
 - 2026-12-11 LT, Permission Manager kandidatas: atominis audito įrašas neleidžia naujai įrašyti pasibaigusios ar ilgesnės nei 24 h laikinos teisės; nepakeistas pasibaigęs įrašas išsaugomas be aktyvios prieigos. Papildyta senų teisių būsenos žyma ir tikslinė SQLite regresija. Build leidžiamų šakų sąraše pridėta tik izoliuota Permission Manager šaka, jokia Cloudflare konfigūracija nekeista. Nauji testai pridėti, faktinis Build ir autorizuotas praktinis TEST laukia.
+
+
+- 2026-12-11 LT, Permission Manager TEST: Cloudflare 095d3aed-258a-45b1-a9f0-b55a8279e596 failed with generic Build error; approved same-SHA retry 231b4ad8-ae82-45c5-9fb0-d7dc0c2e0a60 reached workspace regression and failed v4550-navigation-presets.test.mjs obsolete direct-component assertion. Updated only that test to assert actual admin-gated route, imported existing components and preserved default entry rendering. All five replacement source assertions checked against exact original runtime files. No runtime code, D1, or LIVE change. Full Build still unverified; retry allowance exhausted and exact new TEST approval required.
