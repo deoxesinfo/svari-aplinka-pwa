@@ -18,7 +18,7 @@ test("storage-only monitor preserves actual scoped D1 and R2 measurements",()=>{
  const s=read("src/components/app/JobPhotoGallery.tsx"),part=s.slice(s.indexOf("export function PhotoStorageSummary"));
  assert.match(s,/nėra mėnesio GB-month apskaita/);
  assert.doesNotMatch(part,/Cloudflare paskyros limitai|Analytics prieiga dar nesukonfigūruota|RESOURCE_REFERENCES/);
- assert.match(part,/Free orientyras/);
+ assert.match(s,/500 MB Free vienos DB orientyrą/);
  assert.doesNotMatch(part,/api.cloudflare.com|Authorization|localStorage|sessionStorage/);
  const meter=s.slice(s.indexOf("function StorageMeter("),s.indexOf("export function PhotoStorageSummary"));
  const r2=meter.slice(meter.indexOf('if(title==="R2 · organizacijos failai")'),meter.indexOf('if(title==="D1 · šios DB dydis")'));
