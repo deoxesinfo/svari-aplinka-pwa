@@ -57,3 +57,12 @@ test("staff report uses exact scoped data only on report route, no hidden duplic
  const c=read("../src/lib/core-data.tsx"),a=read("../src/routes/analytics-candidate.tsx");const normal=c.slice(c.indexOf("async function readAll"),c.indexOf("export async function readScopedAnalytics"));assert.doesNotMatch(normal,/module:"analytics"/);
  assert.match(c,/module:"analytics"/);assert.match(a,/readScopedAnalytics\(c.signal,session\)/);assert.match(a,/applicationSessionKey\(session\)/);assert.match(a,/c.abort\(\)/);assert.match(a,/<AnalyticsPage source=/);
 });
+
+test("GPS-protected schedule always retains authoritative server validation even when all dates exist",()=>{
+ const jobs=planOccurrences(rule,state,[],today).map(o=>({scheduleId:o.schedule_id,scheduleService:o.service,occurrenceDate:o.work_date}));
+ assert.equal(jobs.length,8);
+ const protectedState={...state,jobs,addresses:[{...state.addresses[0],gpsProtectionEnabled:true,gpsLocationConfirmed:false}]};
+ assert.deepEqual(missingAutomaticFills([cmd],protectedState,today),[cmd]);
+ assert.deepEqual(missingAutomaticFills([cmd],{...protectedState,addresses:[{...protectedState.addresses[0],gpsLocationConfirmed:true}]},today),[cmd]);
+ assert.deepEqual(missingAutomaticFills([cmd],{...state,jobs},today),[]);
+});

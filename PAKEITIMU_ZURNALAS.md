@@ -1,5 +1,7 @@
 ## V4.5.73 – D1 SMART PERFORMANCE & RESOURCE PROTECTION – kandidatas (2026-12-10)
 
+- 2026-12-11 LT: automatinių grafikų nuskaitymo taupymas netaikomas GPS saugomiems objektams; išlaikomas esamas autoritetingas serverio pin patikrinimas ir klaidų rodymas. Papildyta regresija. Kandidatas, ne LIVE.
+
 - 2026-12-11 LT: naviguojant nutraukiami nebereikalingi bendri Core skaitymai; perėjimas į redagavimo modulį visada reikalauja viso patvirtinto rinkinio. Wake naudoja aktualią, ne pirminio renderio būseną. Admin grafikų palaikymas, autorizacija ir įrašymo patikros nepakeistos. Kandidatas; reikia pilnos regresijos.
 
 - 2026-12-11 LT: audituoti ir sujungti ankstesni TEST šakos 55769a3 / d698c89 pakeitimai; išlaikytas mediaCountsQuery dviejų laukų keyset SQL ir ankstesnis lygiavertiškumo testas, naujausių vartotojo poreikio bei analitikos komponentų versijos neperrašytos. Vienas kandidatas, dviejų tėvų Git commit, būsimai saugiai esamos TEST šakos fast-forward operacijai. TEST šaka ir aplinka šiame žingsnyje nepakeistos. Atnaujinti programėlės Change Log ir Release Notice V4.5.73 įrašai.

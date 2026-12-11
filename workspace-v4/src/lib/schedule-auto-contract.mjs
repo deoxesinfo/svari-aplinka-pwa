@@ -15,6 +15,10 @@ export function missingAutomaticFills(commands,data,today){
  return commands.filter(c=>{
   const rule=rules.get(c.id);
   if(!rule||rule.updated_at!==c.expectedUpdatedAt)return true;
+  // Do not bypass the server's GPS pin validation, even with full occurrence coverage.
+  // An invalid pin must continue to surface the existing server error; no new local authority.
+  const address=data.addresses.find(a=>a.id===rule.address_id);
+  if(!address||address.gpsProtectionEnabled===true)return true;
   try{
    // A valid nonempty plan is required for skip. Empty/invalid plans still reach server checks.
    const expected=planOccurrences(rule,data,[],today);

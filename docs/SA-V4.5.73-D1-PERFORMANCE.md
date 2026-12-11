@@ -41,3 +41,6 @@ Preview branch audit: current authorized TEST origin remains https://feat-sa-v4-
 
 
 2026-12-11 07:08:46 UTC provider: account 117,425 reads, 0 writes, 4,270 queries, 2.3485% of 5M Free reference; remaining 4,882,575, actual plan unverified. Inventory schema fingerprint 112,038 reads / 426 executions (95.41%); remaining fingerprints individually 1–2 rows/execution, not worth weakening delivery/security guarantees. Zero D1 SQL inspection. Navigation follow-up cancels redundant in-flight full/overview scans when route demand changes; current session/read generation still required, full editor snapshot mandatory. Wake handler uses latest retry closure. No extra polling, no new routes, no live deployment. 
+
+
+Safety follow-up: write-schedule.ts checks address.gpsProtectionEnabled and pin(address) before planning; a fully populated occurrence list must not conceal that diagnostic. Automatic skip conservatively excludes all GPS-protected addresses (no new local security decision), preserving the existing authoritative validation on the normal fill path. Added regression, not yet run as part of full suite. Route module at bb99699 exact blob 2133fe94b47cad4423252904ae5cfb2b8f769d52 verified locally; 8 pure Node tests PASS and 7 source assertions PASS. No claim of full application regression. 
