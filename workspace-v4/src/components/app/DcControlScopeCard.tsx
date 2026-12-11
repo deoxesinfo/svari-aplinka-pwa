@@ -14,7 +14,7 @@ export function formatScopeValue(v:ScopeValue|null|undefined):string{
  const l=typeof v==="string"?v:v.level;
  const label=l==="read"?"Skaityti":l==="write"?"Ribotas keitimas":"Skaityti / keisti";
  if(typeof v==="string")return label;
- return label+" iki "+new Date(v.expiresAt*1000).toLocaleString("lt-LT",{timeZone:"Europe/Vilnius",dateStyle:"short",timeStyle:"short"})+" (LT); po termino – nesuteikta";
+ return (v.expiresAt<=Math.floor(Date.now()/1000)?"Pasibaigusi teisė: ":"")+label+" iki "+new Date(v.expiresAt*1000).toLocaleString("lt-LT",{timeZone:"Europe/Vilnius",dateStyle:"short",timeStyle:"short"})+" (LT); po termino – nesuteikta";
 }
 type Grant={grantId:string;actorEmail:string;revision:string|null;scopes:ScopeMap};
 function canonical(v:ScopeMap){return JSON.stringify(Object.fromEntries(Object.entries(v).sort(([a],[b])=>a.localeCompare(b))));}

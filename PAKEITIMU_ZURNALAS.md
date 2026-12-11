@@ -679,3 +679,6 @@ Darbuotojo priskyrimas veikia pagal esamo Personalo įrašo ID, nepriklausomai n
 - Darbuotojai/vadybininkai: tik priskirtas darbas, atitinkamos jobs/photos teisės; darbuotojui tik jo paties nuotraukos. Serveris pakartotinai tikrina prieigas.
 - Iš naujo naudojami tie patys apdoroti baitai ir requestId nepatvirtintam įkėlimui atvertame lange. Automatinio fizinio R2 trynimo nėra.
 - TEST šaka feat/sa-v4-photo-ui; tiksli Preview origin https://feat-sa-v4-photo-ui.svari-aplinka-pwa.pages.dev. Reikalingas atskiras Preview konfigūracijos ir diegimo patvirtinimas. Production core/staff aktyvavimas, lockfile ir 0008 atskiri etapai. Be Resend.
+
+
+- 2026-12-11 LT, Permission Manager kandidatas: atominis audito įrašas neleidžia naujai įrašyti pasibaigusios ar ilgesnės nei 24 h laikinos teisės; nepakeistas pasibaigęs įrašas išsaugomas be aktyvios prieigos. Papildyta senų teisių būsenos žyma ir tikslinė SQLite regresija. Build leidžiamų šakų sąraše pridėta tik izoliuota Permission Manager šaka, jokia Cloudflare konfigūracija nekeista. Nauji testai pridėti, faktinis Build ir autorizuotas praktinis TEST laukia.
