@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {addressCardAccess} from "../src/lib/address-card-access.mjs";
+import {addressCardAccess,addressCardContext} from "../src/lib/address-card-access.mjs";
 import {applicationProjection} from "../server/application-projection.mjs";
 const address={id:"synthetic",type:"abu",accessCode:"LEGACY",entranceDetails:[{number:3,code:"THIRD",waterLocation:"rūsyje",toolLocation:"sandėlyje",floorCount:5},{number:1,code:"FIRST"}],territoryToolsLocation:"po laiptais",territoryAreaM2:0};
 test("already authorized codes are visible with individual stairwell context and correct territory fallback",()=>{
@@ -22,4 +22,13 @@ test("original shared card retains actions; inline summary has no fetch, edit, e
  assert.match(r,/inlineAccess=\{allowed\} showAccessCodes=\{applicationAddressAction\(session,"update"\)\}/);
  assert.doesNotMatch(c.slice(c.indexOf("function AddressAccessSummary")),/fetch\(|mutate\(|localStorage|sessionStorage/);
  assert.match(c,/<MapPinLink/);assert.match(c,/<MapsLink/);assert.match(c,/<Eye/);
+});
+
+test("assignment names and next scheduled job use only visible records; no fabricated names or dates",()=>{
+ const people=[{id:"p",name:"Test A"},{id:"gone",name:"Hidden",deletedAt:"date"}],assignments=new Map([["a",new Set(["p","unknown","gone"])]]);
+ const jobs=[{addressId:"a",status:"laukia",date:"2026-12-13",startTime:"09:00"},{addressId:"a",status:"laukia",date:"2026-12-12",startTime:"15:00"},{addressId:"a",status:"laukia",date:"2026-12-12",startTime:"08:00"},{addressId:"a",status:"laukia",date:"2026-12-11",archivedAt:"date"},{addressId:"a",status:"atlikta",date:"2026-12-11"},{addressId:"a",status:"laukia",date:"2026-12-10"}];
+ const visible=addressCardContext(people,jobs,assignments,"2026-12-11",{showPeople:true,showJobs:true});
+ assert.deepEqual(visible.names.get("a"),["Test A"]);assert.deepEqual(visible.next.get("a"),{date:"2026-12-12",time:"08:00"});
+ const hidden=addressCardContext(people,jobs,assignments,"2026-12-11",{showPeople:false,showJobs:false});
+ assert.equal(hidden.names.size,0);assert.equal(hidden.next.size,0);
 });

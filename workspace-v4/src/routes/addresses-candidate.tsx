@@ -7,6 +7,7 @@ import { useEffect,useMemo,useRef,useState,type ComponentProps } from "react";
 import { Building2,Plus,Search,ArrowDownUp,SlidersHorizontal } from "lucide-react";
 import {ADDRESS_SORTS,DEFAULT_ADDRESS_FILTERS,addressListContext,addressListView} from "@/lib/address-list-view.mjs";
 import {todayISO} from "@/lib/dates";
+import {addressCardContext} from "@/lib/address-card-access.mjs";
 import {useRouteToast} from "@/lib/route-toast";
 import { Button } from "@/components/ui/button";
 import { AddressFormDialog } from "@/components/app/forms";
@@ -50,6 +51,8 @@ function Addresses(){
  const archivedAddresses=addresses.filter(a=>a.archivedAt&&!a.deletedAt);
  const today=todayISO();
  const {counts,assignments}=useMemo(()=>addressListContext(addresses,jobs,schedules,today),[addresses,jobs,schedules,today]);
+ const showPeople=applicationView(session,"people"),showJobs=applicationView(session,"jobs")||applicationView(session,"calendar");
+ const cardContext=useMemo(()=>addressCardContext(people,jobs,assignments,today,{showPeople,showJobs}),[people,jobs,assignments,today,showPeople,showJobs]);
  const cities=useMemo(()=>Array.from(new Set(addresses.filter(a=>!a.deletedAt).map(a=>a.city))).sort((a,b)=>a.localeCompare(b,"lt")),[addresses]);
  const workers=useMemo(()=>people.filter(p=>p.role==="darbuotojas").slice().sort((a,b)=>a.name.localeCompare(b.name,"lt")),[people]);
  const filtered=useMemo<CoreAddress[]>(()=>addressListView(addresses,{term,priorityOnly,archived,sort,filters,counts,assignments}),[addresses,term,priorityOnly,archived,sort,filters,counts,assignments]);
@@ -118,7 +121,7 @@ function Addresses(){
   </div>
   {selectMode&&shareOpen&&<RecordShare records={filtered.filter(a=>shareIds.includes(a.id)).map(a=>({id:a.id,title:a.street+", "+a.city,fields:{"Tipas":a.type==="abu"?"Laiptinė ir teritorija":a.type==="laiptine"?"Laiptinė":"Teritorija","Laiptinių skaičius":String(a.entrances??0),"Aptarnavimo pradžia":a.serviceStartedAt||"Nežinoma"}}))} fields={["Tipas","Laiptinių skaičius","Aptarnavimo pradžia"]} defaults={["Tipas","Laiptinių skaičius"]} disabled={busy} onClear={clearSelection}/>}
   <div className="space-y-3">{filtered.length?filtered.slice(w.offset,w.to).map(a=><div key={a.id}><CountedAddressCard address={a} selection={selectMode?{checked:shareIds.includes(a.id),disabled:busy,onChange:()=>setShareIds(v=>v.includes(a.id)?v.filter(x=>x!==a.id):[...v,a.id])}:undefined}
-   jobCount={counts.get(a.id)||0}
+   jobCount={counts.get(a.id)||0} assignedNames={cardContext.names.get(a.id)} nextVisit={cardContext.next.get(a.id)}
    onAssign={canAssign?()=>setAssignTo(a):undefined} onEdit={canEdit?()=>{setEdit(a);setOpen(true)}:undefined} onRemove={(a.archivedAt?canPurge:canArchive)?()=>setRemove(a):undefined} onArchive={canArchive?()=>setArchiveConfirm(a):undefined}/></div>):
    <EmptyState icon={<Building2 className="size-8"/>} title={archived?"Archyvas tuščias":"Adresų nerasta"}
     text="Pabandykite pakeisti paiešką ar filtrus arba pridėti adresą."/>}</div>

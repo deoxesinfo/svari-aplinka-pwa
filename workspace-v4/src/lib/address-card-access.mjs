@@ -7,3 +7,22 @@ export function addressCardAccess(address,canShowCodes){
  const territory=a.type==="laiptine"?null:{code:codes?territoryAccessInfo(a,"teritorija",undefined)?.code??"":"",tools:value(a.territoryToolsLocation),area:Number.isFinite(a.territoryAreaM2)&&a.territoryAreaM2>=0?a.territoryAreaM2:null};
  return {stairs,territory,legacyCode:codes&&a.type!=="teritorija"?value(a.accessCode):"",water:value(a.waterLocation),tools:value(a.toolLocation),notes:value(a.notes),codes};
 }
+
+ // Use only completed, already authorized collections. No inference from absent schedules.
+export function addressCardContext(people,jobs,assignments,today,{showPeople,showJobs}){
+ const names=new Map(),next=new Map();
+ if(showPeople){
+  const authorized=new Map(people.filter(p=>!p.deletedAt&&typeof p.name==="string"&&p.name.trim()).map(p=>[p.id,p.name.trim()]));
+  for(const [id,ids] of assignments){
+   const list=[...new Set([...ids].map(x=>authorized.get(x)).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"lt"));
+   if(list.length)names.set(id,list);
+  }
+ }
+ if(showJobs)for(const j of jobs){
+  if(j.deletedAt||j.archivedAt||j.status!=="laukia"||typeof j.addressId!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(j.date)||j.date<today)continue;
+  const time=typeof j.startTime==="string"&&/^([01]\d|2[0-3]):[0-5]\d$/.test(j.startTime)?j.startTime:"";
+  const old=next.get(j.addressId);
+  if(!old||j.date<old.date||j.date===old.date&&time&&(!old.time||time<old.time))next.set(j.addressId,{date:j.date,time});
+ }
+ return {names,next};
+}

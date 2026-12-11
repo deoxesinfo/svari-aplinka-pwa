@@ -8,11 +8,11 @@ import { MapsLink,MapPinLink } from "./MapsLink";
 import { OBJECT_STATUS_LABEL,type Address } from "@/lib/types";
 import {addressCardAccess} from "@/lib/address-card-access.mjs";
 
-export function AddressCard({address:a,jobCount,photoCount,onAssign,onEdit,onRemove,onArchive,onPreview,selection,inlineAccess=false,showAccessCodes=false}:{
+export function AddressCard({address:a,jobCount,photoCount,onAssign,onEdit,onRemove,onArchive,onPreview,selection,inlineAccess=false,showAccessCodes=false,assignedNames=[],nextVisit}:{
  address:Pick<Address,"id"|"street"|"city"|"type">&Partial<Address>;jobCount:number|null;photoCount:number|null;
  onAssign?:()=>void;onEdit?:()=>void;onRemove?:()=>void;onArchive?:()=>void;onPreview?:(trigger:HTMLButtonElement)=>void;
  selection?:{checked:boolean;disabled?:boolean;onChange:()=>void};
- inlineAccess?:boolean;showAccessCodes?:boolean;
+ inlineAccess?:boolean;showAccessCodes?:boolean;assignedNames?:string[];nextVisit?:{date:string;time:string};
 }){
  const [shown,setShown]=useState(false);const actionCount=Number(!!onArchive)+Number(!!onEdit)+Number(!!onRemove),swipeWidth=actionCount*62;
  const touch=useRef<{x:number;y:number}|null>(null);
@@ -60,6 +60,8 @@ export function AddressCard({address:a,jobCount,photoCount,onAssign,onEdit,onRem
        {a.type!=="laiptine"&&a.territoryVisitsPerWeek!=null&&<span>Teritorija: {a.territoryVisitsPerWeek} k./sav.</span>}
        <span>{jobCount===null?"Darbai –":jobCount+" darbai"}</span><span>{photoCount===null?"Nuotr. –":photoCount+" nuotr."}</span>
       </div>
+      {inlineAccess&&!selection&&!a.archivedAt&&assignedNames.length>0&&<p className="min-w-0 break-words text-xs"><span className="text-muted-foreground">Priskirti darbuotojai: </span><strong>{assignedNames.join(", ")}</strong></p>}
+      {inlineAccess&&!selection&&!a.archivedAt&&nextVisit&&<p className="text-xs"><span className="text-muted-foreground">Artimiausias suplanuotas darbas: </span><strong>{nextVisit.date}{nextVisit.time?" · "+nextVisit.time:""}</strong></p>}
       {inlineAccess&&!selection&&<AddressAccessSummary address={a} showAccessCodes={showAccessCodes}/>}
     </div>
     <div className="mt-4 flex min-w-0 flex-nowrap items-center gap-1 border-t pt-3 sm:gap-2">

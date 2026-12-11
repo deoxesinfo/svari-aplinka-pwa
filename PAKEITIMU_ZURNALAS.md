@@ -1,5 +1,7 @@
 ## V4.5.73 – D1 SMART PERFORMANCE & RESOURCE PROTECTION – kandidatas (2026-12-10)
 
+- 2026-12-11 LT: adresų kortelės papildytos autorizuotų priskirtų darbuotojų vardais ir artimiausiu faktiniu suplanuotu neatliktu darbu iš jau gautų kolekcijų. Bendras originalus dizainas, mygtukai, kodų teisės išlaikyti; nežinomi vardai ar datos nerodomi, jokių papildomų API ar SQL. Galutinis mobilus UX turi būti patvirtintas TEST.
+
 - 2026-12-11 LT: papildoma nuotraukų UX apsauga: ankstyvas dalinių kolekcijų rodymas tik peržiūros paskyroms; admin ir nuotraukų įkėlimo/redagavimo kelias išlaiko pilną CoreDataGate, kad nesusijusios dalinės kolekcijos klaida nenutrauktų įkėlimo. Saugyklos kortelė ir antraštė nepriklausomos. Ankstesnė administratoriaus galerija atkurta identiškai.
 
 - 2026-12-11 LT: nustatymų ir nuotraukų/saugyklos skiltys rodo antraštę bei savarankiškas korteles nelaukiant viso Core snapshot. Eksportas lieka pilnai patvirtintame admin kontekste; nuotraukų pasirinkimas remiasi patvirtintomis darbų ir adresų kolekcijomis, galerijos serverio autorizacija nepakeista. Ne administratoriaus saugykla be bendro snapshot. Automatiniai grafikai nepertraukia aktyvaus skaitymo ir tuščias papildymas neinicijuoja užklausų. Kandidatas; pilnas build ir regresija laukia.
