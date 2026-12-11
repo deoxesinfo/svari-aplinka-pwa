@@ -75,11 +75,11 @@ export async function readScopedAnalytics(signal:AbortSignal,session:ReturnType<
  return source as NonNullable<Data["analytics"]>;
 }
 const writePath:Record<string,string>={people:"people",addresses:"addresses",jobs:"jobs",recruitmentLinks:"recruitment",schedules:"schedules"};
-function CorePending({error,retry}:{error?:string;retry?:()=>void}){
+function CorePending({error,retry,embedded=false}:{error?:string;retry?:()=>void;embedded?:boolean}){
  const path=useRouterState({select:r=>r.location.pathname});
  const extra:Record<string,string>={"/tabelis":"Tabelis","/paskyru-valdymas":"Paskyrų valdymas","/skelbimai":"Skelbimai","/archyvas":"Personalo archyvas","/siuksliadeze":"Šiukšliadėžė"};
  const title=extra[path]??SA_MODULES.find(m=>m.path===path||m.path!=="/"&&path.startsWith(m.path+"/"))?.name??"Programėlė";
- return <section><PageHeader title={title}/>{error?<div className="card-surface p-5 space-y-3"><p role="alert">{error}</p><Button variant="outline" onClick={retry}>Bandyti dar kartą</Button></div>:<div aria-busy="true" className="space-y-3"><div className="card-surface p-4 space-y-3" aria-hidden="true"><div className="h-4 w-2/5 rounded bg-muted motion-safe:animate-pulse"/><div className="h-4 w-4/5 rounded bg-muted motion-safe:animate-pulse"/></div><LoadingIndicator compact/></div>}</section>;
+ return <section>{!embedded&&<PageHeader title={title}/>}{error?<div className="card-surface p-5 space-y-3"><p role="alert">{error}</p><Button variant="outline" onClick={retry}>Bandyti dar kartą</Button></div>:<div aria-busy="true" className="space-y-3"><div className="card-surface p-4 space-y-3" aria-hidden="true"><div className="h-4 w-2/5 rounded bg-muted motion-safe:animate-pulse"/><div className="h-4 w-4/5 rounded bg-muted motion-safe:animate-pulse"/></div><LoadingIndicator compact/></div>}</section>;
 }
 export function useCoreOverview(){
  const ctx=useContext(Ctx);
@@ -87,20 +87,20 @@ export function useCoreOverview(){
  return {overview:ctx?.data?.overview??ctx?.readParts.overview,error:ctx?.error??"Programėlės duomenys neprieinami.",retry:ctx?.retry};
 }
 // Read-only views get exactly the completed collections they declared, never empty substitutes.
-export function CoreReadGate<K extends keyof Data>({required,children}:{required:readonly K[];children:(data:Pick<Data,K>)=>ReactNode}){
+export function CoreReadGate<K extends keyof Data>({required,children,embedded=false}:{required:readonly K[];children:(data:Pick<Data,K>)=>ReactNode;embedded?:boolean}){
  const ctx=useContext(Ctx);
  useEffect(()=>{ctx?.refreshIfStale();},[]);
  const source=ctx?.data??ctx?.readParts;
- if(!ctx||!source||!hasVerifiedParts(source,required))return <CorePending error={ctx?ctx.error:"Programėlės duomenys neprieinami."} retry={ctx?.retry}/>;
+ if(!ctx||!source||!hasVerifiedParts(source,required))return <CorePending embedded={embedded} error={ctx?ctx.error:"Programėlės duomenys neprieinami."} retry={ctx?.retry}/>;
  const selected=Object.fromEntries(required.map(k=>[k,source[k]])) as Pick<Data,K>;
  return <>{ctx.error&&<p role="status" className="mb-2 text-xs text-muted-foreground">{ctx.error} <button type="button" className="underline" onClick={ctx.retry}>Atnaujinti</button></p>}{children(selected)}</>;
 }
-export function CoreDataGate({children}:{children:ReactNode}){
+export function CoreDataGate({children,embedded=false}:{children:ReactNode;embedded?:boolean}){
  const {session}=useWorkspace(),ctx=useContext(Ctx);
  // Keep one verified in-memory application snapshot across routes, never across sessions or grants.
  useEffect(()=>{ctx?.refreshIfStale();},[]);
  if(!ctx)return <section className="card-surface p-5" role="alert">Programėlės duomenys neprieinami.</section>;
- if(!ctx.data)return <CorePending error={ctx.error} retry={ctx.retry}/>;
+ if(!ctx.data)return <CorePending embedded={embedded} error={ctx.error} retry={ctx.retry}/>;
  return <>{ctx.error&&<p role="status" className="mb-2 text-xs text-muted-foreground">{ctx.error} <button type="button" className="underline" onClick={ctx.retry}>Atnaujinti</button></p>}{children}</>;
 }
 export function CoreDataProvider({children}:{children:ReactNode}){
@@ -196,6 +196,7 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
   const allCommands=fillPlan(data.schedules,data.addresses,data.people,today);if(autoDay.current!==today){autoDone.current.clear();autoDay.current=today;}
   const keyOf=(c:{id:string;expectedUpdatedAt:string})=>fillDependencyKey(c,data);
   const commands=automatic?missingAutomaticFills(allCommands.filter(c=>!autoDone.current.has(keyOf(c))),data,today):allCommands;const release=holdUpdate();
+  if(automatic&&!commands.length){autoKey.current=scheduleFillKey(today,allCommands,data);release();return {processed:0,generated:0,remaining:0,nextOffset:null};}
   cancelRead();setReadParts({});const current=epoch.current,c=new AbortController();controller.current=c;lock.current=true;if(!automatic){setBusy(true);setForegroundBusy(true);}
   try{
    const result=await runAllFill(commands.slice(offset),command=>api("/api/workspace/schedules",c.signal,command),c.signal,runFill,automatic?pauseAuto:undefined);
@@ -210,7 +211,7 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
  const latestRetry=useRef(retryLoad);latestRetry.current=retryLoad;
  // A foreground admin session maintains rolling schedules; no new background services.
  useEffect(()=>{const wake=()=>{if(document.visibilityState!=="visible")return;if(Date.now()-lastWake.current>=60000&&!lock.current&&!updateHeld()&&!pendingPhotos()&&!document.querySelector('[role="dialog"],[aria-modal="true"],[data-sa-editing="true"]')&&!document.activeElement?.matches("input,textarea,select,[contenteditable=true]")){lastWake.current=Date.now();const mode=coreReadMode(session,routeRef.current),at=mode==="overview"?Math.max(overviewAt.current,loadedAt.current):loadedAt.current;if(mode!=="none"&&(!at||Date.now()-at>=15000))latestRetry.current();}setTick(n=>n+1);};const timer=setInterval(()=>{if(document.visibilityState==="visible"){const mode=coreReadMode(session,routeRef.current);if(mode!=="none"){const at=mode==="overview"?Math.max(overviewAt.current,loadedAt.current):loadedAt.current;if(!at)wake();else setTick(n=>n+1);}}},30000);window.addEventListener("focus",wake);document.addEventListener("visibilitychange",wake);return()=>{clearInterval(timer);window.removeEventListener("focus",wake);document.removeEventListener("visibilitychange",wake);};},[]);
- useEffect(()=>{if(session.role!=="admin"||!data||busy||lock.current||autoRunning.current||updateHeld()||pauseAuto())return;const today=todayISO(),commands=fillPlan(data.schedules,data.addresses,data.people,today),key=scheduleFillKey(today,commands,data);if(autoKey.current===key)return;if(!commands.length){autoKey.current=key;return;}autoRunning.current=true;const task=fillSchedules(today,0,true);backgroundFill.current=task;void task.catch(()=>{/* CoreDataGate reports an unconfirmed result, not a false success. */}).finally(()=>{autoRunning.current=false;if(backgroundFill.current===task)backgroundFill.current=null;});},[data,busy,tick]);
+ useEffect(()=>{if(session.role!=="admin"||!data||busy||lock.current||reader.current||autoRunning.current||updateHeld()||pauseAuto())return;const today=todayISO(),commands=fillPlan(data.schedules,data.addresses,data.people,today),key=scheduleFillKey(today,commands,data);if(autoKey.current===key)return;if(!commands.length){autoKey.current=key;return;}autoRunning.current=true;const task=fillSchedules(today,0,true);backgroundFill.current=task;void task.catch(()=>{/* CoreDataGate reports an unconfirmed result, not a false success. */}).finally(()=>{autoRunning.current=false;if(backgroundFill.current===task)backgroundFill.current=null;});},[data,busy,tick]);
  const refreshIfStale=()=>{const mode=coreReadMode(session,routeRef.current);const at=mode==="overview"?Math.max(overviewAt.current,loadedAt.current):loadedAt.current;if(mode!=="none"&&!updateHeld()&&shouldRefreshCore(at,Date.now(),lock.current,mode==="overview"?!!(data?.overview??readParts.overview):!!data))retryLoad();};
  const presented=data&&optimistic.size?{...data,jobs:data.jobs.map(j=>optimistic.get(j.id)??j)}:data;
  return <Ctx.Provider value={{data:presented,readParts,busy,fastBusy,jobPending:id=>optimistic.has(id),mutateJobOutcome,foregroundBusy,refresh:retryLoad,mutate,fillSchedules,error,retry:retryLoad,refreshIfStale}}>{children}</Ctx.Provider>;

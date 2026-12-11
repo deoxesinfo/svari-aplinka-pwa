@@ -1,4 +1,4 @@
-import {CoreDataGate,useCoreData} from "@/lib/core-data";
+import {CoreDataGate,CoreReadGate,useCoreData,type CoreAddress,type CorePerson,type CoreJob} from "@/lib/core-data";
 import {SA_RELEASE_VERSION} from "@/lib/release-version";
 import {useVersionState,checkPwaNow,reloadPwaNow,deferPwaUpdate,PWA_BUILD_ID,type PwaVersionState} from "@/components/app/PwaUpdate";
 import {useWorkspace} from "@/lib/workspace";
@@ -16,8 +16,27 @@ function statusText(s:PwaVersionState){return s.phase==="checking"?"Tikrinama…
 function ReloadActions({s}:{s:PwaVersionState}){return <div data-sa-update-control="true" className="flex flex-wrap gap-2">{s.phase==="confirm"?<><Button type="button" onClick={()=>reloadPwaNow(true)}>Atnaujinti programėlę</Button><Button type="button" variant="outline" onClick={()=>deferPwaUpdate()}>Vėliau</Button></>:<Button type="button" variant="outline" disabled={s.phase==="checking"} onClick={()=>reloadPwaNow()}>Atnaujinti dabar</Button>}</div>;}
 export function PwaUpdateCard(){const s=useVersionState();return <section className="card-surface space-y-3 p-5" data-sa-update-control="true"><h2 className="flex items-center gap-2 font-semibold"><RefreshCw className="size-5 text-primary"/> Programėlės atnaujinimai</h2><dl className="grid gap-2 text-sm"><div className="flex justify-between gap-2"><dt>Įdiegta versija</dt><dd className="font-semibold">{SA_RELEASE_VERSION}</dd></div><div className="flex justify-between gap-2"><dt>Naujausia patikrinta versija</dt><dd className="font-semibold">{s.remoteVersion??"Nepatikrinta"}</dd></div><div className="flex justify-between gap-2"><dt>Automatiniai atnaujinimai</dt><dd>Įjungti</dd></div></dl><Button type="button" variant="outline" disabled={s.phase==="checking"} onClick={()=>checkPwaNow()}><RefreshCw className={s.phase==="checking"?"size-4 animate-spin":"size-4"}/> Tikrinti atnaujinimus</Button><p role="status" className="text-sm text-muted-foreground">{statusText(s)}</p>{s.checkedAt&&<p className="text-xs text-muted-foreground">Tikrinta {new Date(s.checkedAt).toLocaleTimeString("lt-LT")}</p>}{s.remote&&s.remote!==PWA_BUILD_ID&&<ReloadActions s={s}/>}</section>;}
 
-export function SettingsCandidate(){return <CoreDataGate><SettingsPage/></CoreDataGate>;}
+export function SettingsCandidate(){return <SettingsPage/>;}
 function SettingsPage(){
+ const {session}=useWorkspace();const privateAdmin=session.role==="admin";
+ return <div className="space-y-4"><PageHeader title="Nustatymai" subtitle="Programėlės ir paskyros nustatymai"/>
+ <div className="grid gap-4 lg:grid-cols-2">
+ <CoreReadGate embedded required={["addresses","jobs","people"]}>{data=><CompanyDataSummary data={data}/>}</CoreReadGate>
+ <PwaUpdateCard/>
+ {applicationView(session,"storage")&&<PhotoStorageSummary resourceMonitor={privateAdmin}/>}
+ {privateAdmin&&<section className="card-surface space-y-2 p-5"><h2 className="font-semibold">GPT Control Center</h2><p className="text-sm text-muted-foreground">DC personalo autorizacija ir individualios modulių teisės.</p><Link to="/nustatymai/gpt" className="text-sm font-medium text-primary underline">Atidaryti GPT Control Center</Link></section>}
+ <AccountSecuritySummary/>
+
+ {privateAdmin&&<CoreDataGate embedded><AdminDataExport/></CoreDataGate>}
+ {applicationView(session,"history")&&<section className="card-surface space-y-2 p-5"><h2 className="font-semibold">Veiksmų istorija</h2><p className="text-sm text-muted-foreground">Peržiūrimi pagal suteiktas prieigas leidžiami veiksmai.</p><Link to="/istorija" className="text-sm font-medium text-primary underline">Atidaryti veiksmų istoriją</Link></section>}
+ <AboutApplication/>
+
+ </div></div>;
+}
+function CompanyDataSummary({data}:{data:{addresses:CoreAddress[];jobs:CoreJob[];people:CorePerson[]}}){
+ const {session}=useWorkspace();return <section className="card-surface space-y-3 p-5"><h2 className="flex items-center gap-2 font-semibold"><Database className="size-5 text-primary"/> Įmonės duomenys</h2><p className="text-sm text-muted-foreground">Bendri duomenys atnaujinami automatiškai atidarius skyrių ir grįžus į programėlę.</p><div className="grid grid-cols-3 gap-2 text-center">{[[applicationView(session,"addresses")?data.addresses.filter(x=>!x.deletedAt).length:"—","Adresai"],[applicationView(session,"jobs")?data.jobs.filter(x=>!x.deletedAt).length:"—","Darbai"],[applicationView(session,"people")?data.people.filter(x=>!x.deletedAt).length:"—","Darbuotojai"]].map(([n,label])=><div key={label} className="rounded-lg bg-muted p-3"><strong className="text-xl">{n}</strong><p className="text-xs text-muted-foreground">{label}</p></div>)}</div></section>;
+}
+function AdminDataExport(){
  const {session}=useWorkspace(),{data,busy}=useCoreData(),toast=useRouteToast(),[confirm,setConfirm]=useState(false),[exporting,setExporting]=useState(false);
  const url=useRef<string|null>(null);
  useEffect(()=>()=>{if(url.current)URL.revokeObjectURL(url.current)},[]);
@@ -32,17 +51,9 @@ function SettingsPage(){
    toast.success("Duomenų eksportas paruoštas");
   }catch{toast.error("Nepavyko paruošti eksporto");}finally{setExporting(false);setConfirm(false);}
  }
- return <div className="space-y-4"><PageHeader title="Nustatymai" subtitle="Programėlės ir paskyros nustatymai"/>
- <div className="grid gap-4 lg:grid-cols-2">
- <section className="card-surface space-y-3 p-5"><h2 className="flex items-center gap-2 font-semibold"><Database className="size-5 text-primary"/> Įmonės duomenys</h2><p className="text-sm text-muted-foreground">Bendri duomenys atnaujinami automatiškai atidarius skyrių ir grįžus į programėlę.</p><div className="grid grid-cols-3 gap-2 text-center">{[[applicationView(session,"addresses")?data.addresses.filter(x=>!x.deletedAt).length:"—","Adresai"],[applicationView(session,"jobs")?data.jobs.filter(x=>!x.deletedAt).length:"—","Darbai"],[applicationView(session,"people")?data.people.filter(x=>!x.deletedAt).length:"—","Darbuotojai"]].map(([n,label])=><div key={label} className="rounded-lg bg-muted p-3"><strong className="text-xl">{n}</strong><p className="text-xs text-muted-foreground">{label}</p></div>)}</div></section>
- <PwaUpdateCard/>
- {applicationView(session,"storage")&&<PhotoStorageSummary resourceMonitor={privateAdmin}/>}
- {privateAdmin&&<section className="card-surface space-y-2 p-5"><h2 className="font-semibold">GPT Control Center</h2><p className="text-sm text-muted-foreground">DC personalo autorizacija ir individualios modulių teisės.</p><Link to="/nustatymai/gpt" className="text-sm font-medium text-primary underline">Atidaryti GPT Control Center</Link></section>}
- <AccountSecuritySummary/>
- {privateAdmin&&<section className="card-surface space-y-3 p-5"><h2 className="flex items-center gap-2 font-semibold"><Download className="size-5 text-primary"/> Eksportuoti duomenis</h2><p className="text-sm text-muted-foreground">Adresų, darbų ir darbuotojų JSON kopija. Joje gali būti konfidencialių duomenų. Nuotraukos neįtraukiamos. Tai nėra visas atsarginės kopijos ar atkūrimo sprendimas.</p><Button variant="outline" disabled={busy||exporting} onClick={()=>setConfirm(true)}><Download/> Atsisiųsti JSON</Button></section>}
- {applicationView(session,"history")&&<section className="card-surface space-y-2 p-5"><h2 className="font-semibold">Veiksmų istorija</h2><p className="text-sm text-muted-foreground">Peržiūrimi pagal suteiktas prieigas leidžiami veiksmai.</p><Link to="/istorija" className="text-sm font-medium text-primary underline">Atidaryti veiksmų istoriją</Link></section>}
- <AboutApplication/>
- </div><Confirm open={confirm} onOpenChange={setConfirm} title="Eksportuoti įmonės duomenis?" text="Faile gali būti asmens duomenų ir objektų prieigos informacijos. Laikykite jį saugiai." confirmLabel="Atsisiųsti" busy={exporting} onConfirm={download}/></div>;
+
+ if(!privateAdmin)return null;
+ return <><section className="card-surface space-y-3 p-5"><h2 className="flex items-center gap-2 font-semibold"><Download className="size-5 text-primary"/> Eksportuoti duomenis</h2><p className="text-sm text-muted-foreground">Adresų, darbų ir darbuotojų JSON kopija. Joje gali būti konfidencialių duomenų. Nuotraukos neįtraukiamos. Tai nėra visas atsarginės kopijos ar atkūrimo sprendimas.</p><Button variant="outline" disabled={busy||exporting} onClick={()=>setConfirm(true)}><Download/> Atsisiųsti JSON</Button></section><Confirm open={confirm} onOpenChange={setConfirm} title="Eksportuoti įmonės duomenis?" text="Faile gali būti asmens duomenų ir objektų prieigos informacijos. Laikykite jį saugiai." confirmLabel="Atsisiųsti" busy={exporting} onConfirm={download}/></>;
 }
 
 export function GptSettingsCandidate(){const {session}=useWorkspace();return session.role==="admin"?<div className="space-y-4"><PageHeader title="GPT Control Center"/><Link to="/nustatymai" className="text-sm text-primary underline">Sistemos nustatymai</Link><DcPersonnelGrantCard/><DcControlScopeCard/></div>:<p role="alert">Prieiga nesuteikta.</p>;}

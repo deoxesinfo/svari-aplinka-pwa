@@ -12,7 +12,7 @@ export function hasVerifiedParts(source,required){return !!source&&required.ever
 
  // Admin's existing foreground schedule maintenance needs the verified full snapshot.
  // Non-admin independent routes have their own permission-scoped endpoints.
-const INDEPENDENT_STAFF_ROUTES=new Set(["/paskyra","/pranesimai","/pakeitimai","/tabelis","/analitika","/inventorius/automobiliai","/inventorius/irankiai","/inventorius/priemones","/inventorius/kuras"]);
+const INDEPENDENT_STAFF_ROUTES=new Set(["/paskyra","/pranesimai","/pakeitimai","/tabelis","/analitika","/saugykla","/inventorius/automobiliai","/inventorius/irankiai","/inventorius/priemones","/inventorius/kuras"]);
 export function coreReadMode(session,path){
  if(session.role==="admin")return "full";
  if(path==="/")return "overview";

@@ -8,7 +8,7 @@ test("non-admin independent pages do not request any core collection; editor rou
  for(const role of ["worker","manager"]){
   const session={role};
   assert.equal(coreReadMode(session,"/"),"overview");
-  for(const path of ["/paskyra","/pranesimai","/pakeitimai","/tabelis","/analitika","/inventorius/automobiliai","/inventorius/irankiai","/inventorius/priemones","/inventorius/kuras"])assert.equal(coreReadMode(session,path),"none");
+  for(const path of ["/paskyra","/pranesimai","/pakeitimai","/tabelis","/analitika","/saugykla","/inventorius/automobiliai","/inventorius/irankiai","/inventorius/priemones","/inventorius/kuras"])assert.equal(coreReadMode(session,path),"none");
   for(const path of ["/darbai","/darbai/a","/adresai/a","/kalendorius","/darbuotojai","/nuotraukos","/nustatymai","/unknown"])assert.equal(coreReadMode(session,path),"full");
  }
  for(const path of ["/","/pranesimai","/analitika","/tabelis"])assert.equal(coreReadMode({role:"admin"},path),"full");
