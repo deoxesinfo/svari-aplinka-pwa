@@ -6,7 +6,7 @@
 - Jei dalis darbų galėjo būti sukurta, vieną kartą skaitomi serverio duomenys; nepavykęs planas automatiškai nekartojamas tol, kol jo diena arba priklausomybių versijos nepasikeičia.
 - Rodomas tik saugus diagnostikos kodas. Jei readback nepavyksta, išlieka esama apsauga nuo nepatvirtintų duomenų naudojimo.
 - Serverio grafikų generavimo, GPS, dublikatų, DB schemos ir autorizacijos logika nepakeista. Konkretaus LIVE serverio atsakymo priežastis dar nepatvirtinta.
-- Nauji tiksliniai testai pridėti, tikslus provider Build ir praktinė validacija dar neatlikti. Šis incidento paketas atskirtas nuo paskyrų perjungimo ir kitų UX darbų dėl LIVE kalendoriaus blokavimo. STOP BEFORE TEST/LIVE execution.
+- 4/4 tikslinės vietinės helper funkcijų patikros PASS (Git blob 3260523862432785a45ffafad306f9dd44a571f8 sutikrintas). Sėkmingas vėlesnis readback atnaujina įspėjimą, bet nepanaikina nepavykusio plano automatinio kartojimo apsaugos. Pilnas provider Build ir praktinė validacija dar neatlikti. Šis incidento paketas atskirtas nuo paskyrų perjungimo ir kitų UX darbų dėl LIVE kalendoriaus blokavimo. STOP BEFORE TEST/LIVE execution.
 
 ## V4.5.73 – D1 SMART PERFORMANCE & RESOURCE PROTECTION – kandidatas (2026-12-10)
 
