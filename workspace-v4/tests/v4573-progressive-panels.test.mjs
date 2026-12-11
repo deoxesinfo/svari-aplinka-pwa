@@ -16,9 +16,9 @@ test("photo selection requires verified job/address dependencies and retains ind
  const s=read("src/routes/photos-candidate.tsx"),g=read("src/components/app/PagedPhotoGallery.tsx");
  assert.match(s,/<PageHeader title=\{storage\?"Saugykla":"Nuotraukos"\}/);
  assert.match(s,/storage&&<PhotoStorageSummary/);
- assert.match(s,/!storage\|\|session.role==="admin"\)&&<CoreReadGate embedded required=\{\["jobs","addresses"\]\}/);
+ assert.match(s,/const mutable=session.role==="admin"\|\|applicationEdit\(session,"photos"\)&&applicationEdit\(session,"jobs"\)/);assert.match(s,/mutable\?<CoreDataGate embedded><FullPhotoJobs/);assert.match(s,/<CoreReadGate embedded required=\{\["jobs","addresses"\]\}/);
  assert.match(s,/allowCapture=\{applicationEdit\(session,"photos"\)&&applicationEdit\(session,"jobs"\)\}/);
- assert.match(g,/<CoreReadGate embedded required=\{\["addresses"\]\}/);
+ assert.match(g,/function AdminGallery.*useCoreData\(\)/);
  assert.equal(coreReadMode({role:"worker"},"/saugykla"),"none");
  assert.equal(coreReadMode({role:"admin"},"/saugykla"),"full");
 });

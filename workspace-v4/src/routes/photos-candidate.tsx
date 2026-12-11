@@ -1,4 +1,4 @@
-import {CoreDataGate,CoreReadGate,type CoreJob,type CoreAddress} from "@/lib/core-data";
+import {CoreDataGate,CoreReadGate,useCoreData,type CoreJob,type CoreAddress} from "@/lib/core-data";
 import {useWorkspace} from "@/lib/workspace";
 import {applicationEdit,applicationView} from "@/lib/application-access.mjs";
 import {PageHeader} from "@/components/app/ui-bits";
@@ -13,8 +13,10 @@ export function PhotosCandidate(){return <PhotoPage storage={false}/>;}
 export function StorageCandidate(){return <PhotoPage storage/>;}
 function PhotoPage({storage}:{storage:boolean}){
  const {session}=useWorkspace();
- return <div className="space-y-4"><PageHeader title={storage?"Saugykla":"Nuotraukos"}/>{storage&&<PhotoStorageSummary/>}{(!storage||session.role==="admin")&&<CoreReadGate embedded required={["jobs","addresses"]}>{data=><PhotoJobs storage={storage} {...data}/>}</CoreReadGate>}</div>;
+ const mutable=session.role==="admin"||applicationEdit(session,"photos")&&applicationEdit(session,"jobs");
+ return <div className="space-y-4"><PageHeader title={storage?"Saugykla":"Nuotraukos"}/>{storage&&<PhotoStorageSummary/>}{(!storage||session.role==="admin")&&(mutable?<CoreDataGate embedded><FullPhotoJobs storage={storage}/></CoreDataGate>:<CoreReadGate embedded required={["jobs","addresses"]}>{data=><PhotoJobs storage={storage} {...data}/>}</CoreReadGate>)}</div>;
 }
+function FullPhotoJobs({storage}:{storage:boolean}){const {data:{jobs,addresses}}=useCoreData();return <PhotoJobs storage={storage} jobs={jobs} addresses={addresses}/>;}
 function PhotoJobs({storage,jobs,addresses}:{storage:boolean;jobs:CoreJob[];addresses:CoreAddress[]}){
  const {session}=useWorkspace();
  const available=jobs.filter(j=>!j.deletedAt&&!j.archivedAt&&(j.availableAddress===true||addresses.some(a=>a.id===j.addressId&&!a.deletedAt&&!a.archivedAt&&!["sustabdytas","nebeaptarnaujamas"].includes(a.status??"")))).map(j=>({id:j.id,addressId:j.addressId,date:j.date,type:j.type,street:addresses.find(a=>a.id===j.addressId)?.street??j.street}));
