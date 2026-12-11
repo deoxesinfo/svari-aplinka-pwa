@@ -16,6 +16,7 @@ import {COLLECTIONS,collectPages,confirmMutation} from "./core-client-contract.m
 import {applicationReadPlan,applicationSessionKey,applicationBackgroundReadAllowed,applicationView} from "./application-access.mjs";
 import type {Person,Address,Job,RecruitmentLink} from "./types";
 import {fillPlan,runFill} from "./schedule-fill-contract.mjs";
+import {loginRedirectForNotification} from "./notification-navigation.mjs";
 import {recoverScheduleFill,scheduleFailureMessage,mayAutoFill} from "./schedule-fill-recovery.mjs";
 export type Revisioned<T>=T&{updatedAt:string};
 export type CorePerson=Revisioned<Person>;
@@ -36,7 +37,7 @@ async function api(path:string,signal:AbortSignal,command?:Command){
  const timer=setTimeout(abort,20000);
  try{
  const r=await fetch(path,{method:command?"POST":"GET",...(command?{headers:{"content-type":"application/json"},body:JSON.stringify(command)}:{}),signal:controller.signal,credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer"});
- if(r.status===401){location.replace("/");throw new ApiError(401,"LOGIN_REQUIRED");}
+ if(r.status===401){location.replace(loginRedirectForNotification(location.hash));throw new ApiError(401,"LOGIN_REQUIRED");}
  let value;try{value=await r.json();}catch{throw new ApiError(r.status,"CORE_RESPONSE_INVALID");}
  if(!r.ok||value?.ok!==true)throw new ApiError(r.status,typeof value?.code==="string"?value.code:"CORE_REQUEST_FAILED");
  return value;

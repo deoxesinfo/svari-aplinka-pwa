@@ -4,6 +4,7 @@ import {parseSession,workspaceAllowed} from "./session-contract.mjs";
 import {createReadCadence,ACCESS_POLL_MS,READ_TRIGGER_DEDUP_MS} from "./d1-read-budget.mjs";
 import {rebindExistingPush,disconnectLocalPush} from "./push-session";
 import {LoadingIndicator} from "@/components/app/LoadingIndicator";
+import {loginRedirectForNotification} from "./notification-navigation.mjs";
 type Session=NonNullable<ReturnType<typeof parseSession>>&{director?:boolean};
 const Ctx=createContext<{session:Session;logout:()=>Promise<void>}|null>(null);
 export function useWorkspace(){const value=useContext(Ctx);if(!value)throw Error("WORKSPACE_SESSION_REQUIRED");return value;}
@@ -20,7 +21,7 @@ export function WorkspaceGate({children}:{children:ReactNode}){
   void(async()=>{try{
    const r=await request("/api/auth/access");
    if(!alive||current!==epoch.current)return;
-   if(r.status===401){location.replace("/");return;}
+   if(r.status===401){location.replace(loginRedirectForNotification(location.hash));return;}
    if(!r.ok)throw Error("ACCESS_UNAVAILABLE");
    const value:Session|null=parseSession(await r.json());
    if(!alive||current!==epoch.current)return;
@@ -29,7 +30,7 @@ export function WorkspaceGate({children}:{children:ReactNode}){
     if(!["worker","manager"].includes(value.role)){setStatus("Prieiga nesuteikta.");return;}
     const staff=await request("/api/workspace/staff-access");
     if(!alive||current!==epoch.current)return;
-    if(staff.status===401){location.replace("/");return;}
+    if(staff.status===401){location.replace(loginRedirectForNotification(location.hash));return;}
     if(!staff.ok){setStatus("Darbuotojų panelė dar neaktyvuota arba prieiga nesuteikta.");return;}
     const eligibility=await staff.json();
     if(!alive||current!==epoch.current)return;
@@ -51,14 +52,14 @@ export function WorkspaceGate({children}:{children:ReactNode}){
    try{
     const r=await request("/api/auth/access");
     if(!alive||current!==epoch.current)return;
-    if(r.status===401){clearSAAccess();setSession(null);location.replace("/");return;}
+    if(r.status===401){clearSAAccess();setSession(null);location.replace(loginRedirectForNotification(location.hash));return;}
     if(!r.ok)throw Error("ACCESS_UNAVAILABLE");
     const value:Session|null=parseSession(await r.json());
     if(!alive||current!==epoch.current)return;
     if(!value||value.user.id!==session.user.id||value.organization.id!==session.organization.id||value.role!==session.role)throw Error("ACCESS_CHANGED");
     const staff=await request("/api/workspace/staff-access");
     if(!alive||current!==epoch.current)return;
-    if(staff.status===401){clearSAAccess();setSession(null);location.replace("/");return;}
+    if(staff.status===401){clearSAAccess();setSession(null);location.replace(loginRedirectForNotification(location.hash));return;}
     if(!staff.ok)throw Error("STAFF_ACCESS_DENIED");
     const eligible=await staff.json();
     if(!alive||current!==epoch.current)return;

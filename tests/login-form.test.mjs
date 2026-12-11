@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-const source=readFileSync('site/app.js','utf8');
+import {notificationWorkspaceAfterLogin,loginRedirectForNotification} from '../site/notification-navigation.mjs';
+const source=readFileSync('site/app.js','utf8').replace("import {notificationWorkspaceAfterLogin} from './notification-navigation.mjs';",'');
 const health={ok:true,version:'4.0.0-p3'},enabled={ok:true,enabled:true,bootstrapAvailable:false};
 const response=(status,data)=>({status,json:async()=>data});
 async function fixture({healthResult=response(200,health),statusResult=response(200,enabled),loginResult=response(200,{ok:true}),accessResult=response(401,{ok:false}),networkError=false,pathname='/',hostname='feat-sa-v4-photo-ui.svari-aplinka-pwa.pages.dev',initiallyLogged=false,hash='',infoResult=response(200,{ok:true,email:'worker@example.com',displayName:'TEST'})}={}){
@@ -11,7 +12,7 @@ async function fixture({healthResult=response(200,health),statusResult=response(
  const loginField=make(),activateField=make(),button=make();loginField.closest=()=>null;activateField.closest=()=>get('activate-view');get('login-form').querySelector=()=>button;get('activate-view').querySelector=()=>make();
  const calls=[],redirects=[];let logged=initiallyLogged;
  const fetch=async(path,opts)=>{calls.push({path,method:opts.method||'GET',body:opts.body});assert.ok(path.startsWith('/api/'));if(path==='/api/health')return healthResult;if(path==='/api/auth/status')return statusResult;if(path==='/api/auth/invite-info'||path==='/api/auth/reset-info')return infoResult;if(path==='/api/auth/redeem'||path==='/api/auth/reset'){logged=true;return response(200,{ok:true,email:'worker@example.com'});}if(path==='/api/auth/access')return logged?accessResult:response(401,{ok:false});if(path==='/api/auth/admin-login'||path==='/api/auth/login'){if(networkError)throw Error('network');logged=loginResult.status===200;return loginResult;}if(path==='/api/auth/logout'){logged=false;return response(200,{ok:true});}throw Error('unexpected path');};
- const context=vm.createContext({document:{getElementById:get,querySelectorAll:()=>[loginField,activateField]},location:{pathname,hostname,hash,replace:path=>redirects.push(path)},history:{replaceState(){}},navigator:{},window:{isSecureContext:false},fetch,AbortController,setTimeout,clearTimeout,URLSearchParams});
+ const context=vm.createContext({document:{getElementById:get,querySelectorAll:()=>[loginField,activateField]},location:{pathname,hostname,hash,replace:path=>redirects.push(path)},history:{replaceState(){}},navigator:{},window:{isSecureContext:false},fetch,AbortController,setTimeout,clearTimeout,URLSearchParams,notificationWorkspaceAfterLogin});
  await vm.runInContext('(async()=>{'+source+'\n})()',context);
  const submit=async(identifier='synthetic-admin')=>{get('email').value=identifier;get('password').value='synthetic password';get('login-form').handlers.submit({preventDefault(){}});for(let i=0;i<100&&loginField.disabled;i++)await new Promise(r=>setImmediate(r));assert.equal(loginField.disabled,false);};
  return{get,loginField,activateField,button,calls,submit,redirects};
@@ -64,3 +65,16 @@ test('activation creates session without second password login and redirects onc
 
 test('V4.5.52 invitation and reset fields fail closed on 503; successful readiness allows verified link',async()=>{for(const [pathname,info] of [['/account/activate','/api/auth/invite-info'],['/account/reset','/api/auth/reset-info']]){const hash='#token='+'a'.repeat(43);const unavailable=await fixture({pathname,hash,healthResult:response(503,{ok:false})});assert.equal(unavailable.activateField.disabled,true);assert.match(unavailable.get('status').textContent,/D1.*503/);assert.equal(unavailable.calls.filter(c=>c.method==='POST').length,0);const valid=await fixture({pathname,hash});assert.equal(valid.activateField.disabled,false);assert.deepEqual(valid.calls.filter(c=>c.method==='POST').map(c=>c.path),[info]);const failed=await fixture({pathname,hash,infoResult:response(503,{ok:false,code:'REDEMPTION_UNCONFIRMED'})});assert.equal(failed.activateField.disabled,true);assert.match(failed.get('status').textContent,/REDEMPTION_UNCONFIRMED/);assert.doesNotMatch(failed.get('status').textContent,/jau panaudotas/);}});
 test('V4.5.52 reset verifies purpose, redeems once and opens confirmed session',async()=>{const f=await fixture({pathname:'/account/reset',hash:'#token='+'a'.repeat(43),accessResult:response(200,{ok:true,role:'worker',user:{displayName:'TEST'}})});f.get('new-password').value='a'.repeat(12);f.get('confirm-password').value='a'.repeat(12);f.get('activate-form').handlers.submit({preventDefault(){}});for(let i=0;i<100&&!f.redirects.length;i++)await new Promise(r=>setImmediate(r));assert.deepEqual(f.redirects,['/workspace/']);assert.deepEqual(f.calls.filter(c=>c.method==='POST').map(c=>c.path),['/api/auth/reset-info','/api/auth/reset']);});
+
+test('notification destination survives unauthenticated login and existing authenticated session',async()=>{
+ const id='12345678-1234-4234-8234-123456789012',target='/workspace/#/darbuotojai?skelbimai=1&skelbimas='+id,hash=loginRedirectForNotification(target.slice('/workspace/'.length)).slice(1),accessResult=response(200,{ok:true,role:'admin',user:{displayName:'TEST'}});
+ const f=await fixture({hash,accessResult});assert.deepEqual(f.redirects,[]);await f.submit();assert.deepEqual(f.redirects,[target]);
+ const g=await fixture({hash,accessResult,initiallyLogged:true});assert.deepEqual(g.redirects,[target]);
+});
+test('notification destination never bypasses failed authentication or redirects off origin',async()=>{
+ const hash='#notification='+encodeURIComponent('/workspace/#/paskyra');
+ const f=await fixture({hash,loginResult:response(401,{ok:false})});await f.submit();assert.deepEqual(f.redirects,[]);
+ for(const path of ['https://evil.invalid','//evil.invalid','/workspace/#/nustatymai','/workspace/#/paskyra?token=x']){
+  const g=await fixture({hash:'#notification='+encodeURIComponent(path),initiallyLogged:true,accessResult:response(200,{ok:true,role:'worker',user:{displayName:'TEST'}})});assert.deepEqual(g.redirects,['/workspace/']);
+ }
+});
