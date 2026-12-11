@@ -1,3 +1,7 @@
+### 2026-12-11 — V4.5.76 bendro tabelio laikotarpio ir žinučių apsaugos pataisa (neįdiegta)
+- Pašalinta senoji administratoriaus ir direktorės asmeninė tabelio datos išimtis: visoms autorizuotoms paskyroms taikomas serverio bendras laikotarpis arba visas mėnuo. Vietinės istorinės nuostatos neperrašytos, faktinė apskaita nekeičiama. Žinučių sąrašas ir dalyvių vardai pašalinami iš matomos atminties, jeigu pakartotinis nuskaitymas nepatvirtintas, įskaitant nesutampančią organizaciją. Jokių papildomų periodinių užklausų.
+- 8/8 tikslinės šaltinio patikros; 33/33 atrinkti ankstesni ir nauji regresijų scenarijai įvykdyti izoliuotame JavaScript vykdyme su šaltinių ir assertion adapteriais (ne pilnas Node/Vite Build). Cloudflare paskyros naudojimo saugus duomenų kanalas, įmonės automobilių grafiko individualus leidimas ir realių paskyrų validacija dar nepatvirtinti. TEST/LIVE nepaleista.
+
 ### 2026-12-11 — V4.5.76 kūrimo checkpoint (neįdiegta)
 - Bendras tabelio ir žinučių pateikimas; riboti tos pačios sesijos atminties duomenys, foninė patikra, senų duomenų veiksmai blokuojami iki patvirtinimo. Grafikų diagnostika atskiria nepatvirtintą atsakymą, tinklo klaidą ir sąmoningą pauzę. Apsaugos, esami darbai, istorija, adresai, GPS, PUSH ir serverio leidimai nekeičiami.
 - 39 tikslinės sintetinės šaltinio patikros sėkmingos. Faktinio Cloudflare Analytics gavimo ir saugaus PWA ryšio nepatvirtinta; automobilių grafiko įmonės prieigų neplėsti. Visi 24 punktai dar nepatvirtinti. LIVE V4.5.75, TEST nepaleistas.
