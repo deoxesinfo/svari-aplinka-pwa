@@ -1,3 +1,6 @@
+### 2026-12-11 — V4.5.76 apimties patikslinimas (neįdiegta)
+- Savininko sprendimu atsisakyta faktinės Cloudflare paskyros statistikos integracijos. Palikti D1 ir R2 dydžiai, matavimo laikas ir esamas atnaujinimas; pašalintas neveikiantis paskyros limitų blokas. Versijos pranešime tik klaidų pataisos. Automobilių leidimai neplečiami. TEST/LIVE dar nepaleista.
+
 ### 2026-12-11 — V4.5.76 tabelio mėnesio ir versijos perėjimas (neįdiegta)
 - Mėnesio pakeitimas tame pačiame veiksme atstato ankstesnės istorinės versijos filtrą; naudojamas tik tiksliai tam mėnesiui ir versijai priklausantis tos pačios sesijos atminties vaizdas. Iki naujo patvirtinto atsakymo veiksmai blokuojami; jokių papildomų periodinių užklausų. LIVE teisių suvestinė patvirtino, kad įmonės automobilių grafiko leidimo nėra; naujos teisės nesuteiktos. 30 audito įrašų neįrodo konkrečios grafikų klaidos priežasties. Cloudflare faktinių paskyros rodiklių integracija tebėra blokuojama. TEST/LIVE nepaleista.
 

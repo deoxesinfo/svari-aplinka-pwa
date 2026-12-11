@@ -14,15 +14,11 @@ test("admin resource monitor reuses the authorized storage request with manual r
  assert.match(part,/disabled=\{pending\}/);
  assert.match(read("src/routes/settings-candidate.tsx"),/applicationView\(session,"storage"\)&&<PhotoStorageSummary resourceMonitor=\{privateAdmin\}/);
 });
-test("account analytics unknown is not a zero or an organization size",()=>{
+test("storage-only monitor preserves actual scoped D1 and R2 measurements",()=>{
  const s=read("src/components/app/JobPhotoGallery.tsx"),part=s.slice(s.indexOf("export function PhotoStorageSummary"));
- assert.match(part,/Nepasiekiama · faktinė paskyros statistika/);
- assert.match(part,/Analytics prieiga dar nesukonfigūruota/);
- assert.match(part,/nėra mėnesio GB-month apskaita/);
- assert.match(part,/00:00 UTC/);
+ assert.match(s,/nėra mėnesio GB-month apskaita/);
+ assert.doesNotMatch(part,/Cloudflare paskyros limitai|Analytics prieiga dar nesukonfigūruota|RESOURCE_REFERENCES/);
  assert.match(part,/Free orientyras/);
- assert.match(part,/ne faktinis sunaudotas arba likęs kiekis/);
- assert.match(part,/href="https:\/\/dash.cloudflare.com\/" target="_blank" rel="noopener noreferrer"/);
  assert.doesNotMatch(part,/api.cloudflare.com|Authorization|localStorage|sessionStorage/);
  const meter=s.slice(s.indexOf("function StorageMeter("),s.indexOf("export function PhotoStorageSummary"));
  const r2=meter.slice(meter.indexOf('if(title==="R2 · organizacijos failai")'),meter.indexOf('if(title==="D1 · šios DB dydis")'));
@@ -34,6 +30,7 @@ test("account analytics unknown is not a zero or an organization size",()=>{
  assert.match(part,/<StorageMeter title="D1 · šios DB dydis" bytes=\{dbOnly\.d1Bytes\} limit=\{500000000\}\/>/);
  assert.match(part,/<StorageMeter title=\{monitor\?"R2 · organizacijos failai":"Failų saugykla"\} bytes=\{summary\.usage\?\.r2OrganizationBytes\} limit=\{10000000000\} reference\/>/);
 });
+
 test("nine distinct public reference limits, not live account measurements",()=>{
  assert.equal(RESOURCE_REFERENCES.length,9);assert.equal(new Set(RESOURCE_REFERENCES.map(r=>r.label)).size,9);
  for(const value of ["5 000 000 / dieną","100 000 / dieną","1 000 000 / mėnesį","10 000 000 / mėnesį","500 / mėnesį","10 GB-month / mėnesį","3 000 min. / mėnesį","5 GB / paskyrai"])assert.ok(RESOURCE_REFERENCES.some(r=>r.limit===value));
