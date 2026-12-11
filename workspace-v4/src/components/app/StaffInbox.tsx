@@ -46,7 +46,8 @@ export function StaffInbox({targetMessageId,view="gauti",onBusyChange}:{targetMe
    if(requestId!==loadEpoch.current)return;
    const names=participants.map(p=>[p.userId,p.name] as [string,string]);memory.put(memoryKey,{items:inbox,names});lastConfirmed.current=Date.now();setItems(inbox);setLoadedScope(scopeKey);setConfirmedScope(scopeKey);setLoaded(true);setParticipantNames(new Map(names));setReadError("");
   }
-  catch(e){if(requestId!==loadEpoch.current)return;memory.drop(memoryKey);setConfirmedScope("");if(e instanceof Error&&/\b(401|403)\b/.test(e.message)){setItems([]);setLoaded(false);setLoadedScope("");}setReadError(e instanceof Error?e.message:"Pranešimų nepavyko įkelti")}
+  catch(e){if(requestId!==loadEpoch.current)return;memory.drop(memoryKey);setConfirmedScope("");// An unconfirmed inbox response may include a scope mismatch even on HTTP 200.
+   setItems([]);setParticipantNames(new Map());setLoaded(false);setLoadedScope("");setReadError(e instanceof Error?e.message:"Pranešimų nepavyko įkelti")}
   finally{if(requestId===loadEpoch.current)inFlight.current=null;}})();inFlight.current=task;return task;
  },[org,view,scopeKey,memory,memoryKey]);
  useEffect(()=>{
