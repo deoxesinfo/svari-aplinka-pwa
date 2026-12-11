@@ -26,3 +26,6 @@ test("eligible director can save a display preference, ordinary manager and view
  assert.equal(db.prepare("SELECT count(*) n FROM sa_activity_log").get().n,1);
  }finally{db.close()}
 });
+
+import {readFileSync} from "node:fs";
+test("partial exports retain an explicit period label and cannot be mistaken for an official full month",()=>{const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");assert.match(read("src/lib/tabelis-report.mjs"),/Dalinė laikotarpio peržiūra nuo/);assert.match(read("src/lib/tabelis-export.mjs"),/Dalinė suvestinė nuo/);assert.match(read("src/routes/tabelis-candidate.tsx"),/viewStart\?"-nuo-"\+viewStart/);assert.match(read("src/routes/tabelis-candidate.tsx"),/blocked\|\|viewStart\|\|!view\?\.eligible/);});

@@ -34,7 +34,7 @@ export function makeTabelis(source,month,today,service,filters={}){
   return rowMap.get(key);
  }
  const entries=[],warnings=new Set(),historyRows=[],issues=[];
- if(viewStart)warnings.add("Asmeninė laikotarpio peržiūra nuo "+viewStart+". Pilna mėnesio apskaita ir ankstesni duomenys išsaugoti.");
+ if(viewStart)warnings.add("Dalinė laikotarpio peržiūra nuo "+viewStart+". Tai nėra patvirtinta pilno mėnesio apskaita; visi ankstesni duomenys išsaugoti.");
  function add(j,day,status,fact,person,qty,extra={}){
   if(!inMonth(day))return;
   const row=rowFor(person.id,person.name,j.addressId,fact?.addressName||addresses.get(j.addressId)?.name||j.addressName);
