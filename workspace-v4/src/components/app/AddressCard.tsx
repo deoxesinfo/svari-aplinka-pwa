@@ -6,11 +6,13 @@ import { Pill } from "./ui-bits";
 import {AddressIdentity,AddressService} from "./SharedRecordPresentation";
 import { MapsLink,MapPinLink } from "./MapsLink";
 import { OBJECT_STATUS_LABEL,type Address } from "@/lib/types";
+import {addressCardAccess} from "@/lib/address-card-access.mjs";
 
-export function AddressCard({address:a,jobCount,photoCount,onAssign,onEdit,onRemove,onArchive,onPreview,selection}:{
+export function AddressCard({address:a,jobCount,photoCount,onAssign,onEdit,onRemove,onArchive,onPreview,selection,inlineAccess=false,showAccessCodes=false}:{
  address:Pick<Address,"id"|"street"|"city"|"type">&Partial<Address>;jobCount:number|null;photoCount:number|null;
  onAssign?:()=>void;onEdit?:()=>void;onRemove?:()=>void;onArchive?:()=>void;onPreview?:(trigger:HTMLButtonElement)=>void;
  selection?:{checked:boolean;disabled?:boolean;onChange:()=>void};
+ inlineAccess?:boolean;showAccessCodes?:boolean;
 }){
  const [shown,setShown]=useState(false);const actionCount=Number(!!onArchive)+Number(!!onEdit)+Number(!!onRemove),swipeWidth=actionCount*62;
  const touch=useRef<{x:number;y:number}|null>(null);
@@ -58,6 +60,7 @@ export function AddressCard({address:a,jobCount,photoCount,onAssign,onEdit,onRem
        {a.type!=="laiptine"&&a.territoryVisitsPerWeek!=null&&<span>Teritorija: {a.territoryVisitsPerWeek} k./sav.</span>}
        <span>{jobCount===null?"Darbai –":jobCount+" darbai"}</span><span>{photoCount===null?"Nuotr. –":photoCount+" nuotr."}</span>
       </div>
+      {inlineAccess&&!selection&&<AddressAccessSummary address={a} showAccessCodes={showAccessCodes}/>}
     </div>
     <div className="mt-4 flex min-w-0 flex-nowrap items-center gap-1 border-t pt-3 sm:gap-2">
      {!a.archivedAt&&onAssign&&<Button type="button" size="sm" className="min-h-10 min-w-0 shrink gap-1 rounded-lg px-1.5 text-[11px] sm:gap-2 sm:px-3 sm:text-xs" onClick={onAssign} aria-label="Sukurti darbą"><Plus className="size-4"/><span className="truncate">Sukurti darbą</span></Button>}
@@ -73,4 +76,22 @@ export function AddressCard({address:a,jobCount,photoCount,onAssign,onEdit,onRem
     disabled={Boolean(selection)} onClick={()=>setShown(v=>!v)}><MoreHorizontal className="size-5"/></button>}
   </div>
  </article>;
+}
+
+ // Compact original-card extension; no request, extra dialog, export or mutation.
+function AddressAccessSummary({address,showAccessCodes}:{address:Partial<Address>;showAccessCodes:boolean}){
+ const info=addressCardAccess(address,showAccessCodes);
+ const code=(v:string)=><code className="min-w-0 break-all rounded bg-primary/10 px-2 py-0.5 font-mono text-sm font-semibold text-primary">{v}</code>;
+ const field=(label:string,v:string)=>v?<p className="min-w-0 break-words"><span className="text-muted-foreground">{label}: </span><span className="font-medium">{v}</span></p>:null;
+ const rows=info.stairs.filter(r=>r.code||r.water||r.tools||r.notes||r.floorCount!==null);
+ if(!rows.length&&!info.legacyCode&&!info.water&&!info.tools&&!info.notes&&!info.territory?.code&&!info.territory?.tools&&info.territory?.area==null)return null;
+ return <section className="min-w-0 space-y-2 border-t pt-3 text-xs" aria-label="Objekto prieiga ir darbo informacija">
+ {rows.map(r=><div key={r.number} className="min-w-0 space-y-1 rounded-lg bg-muted/40 p-2.5">
+ <div className="flex flex-wrap items-center justify-between gap-2"><strong>{r.number} laiptinė{r.floorCount!==null?" · "+r.floorCount+" aukšt.":""}</strong>{r.code&&code(r.code)}</div>
+ <div className="grid min-w-0 gap-1 sm:grid-cols-2">{field("Vanduo",r.water)}{field("Įrankiai",r.tools)}</div>{field("Pastabos",r.notes)}
+ </div>)}
+ {info.legacyCode&&<div className="flex flex-wrap items-center justify-between gap-2"><span className="text-muted-foreground">Bendras durų kodas</span>{code(info.legacyCode)}</div>}
+ {info.territory&&(info.territory.code||info.territory.tools||info.territory.area!==null)&&<div className="min-w-0 space-y-1 rounded-lg bg-muted/40 p-2.5"><div className="flex flex-wrap items-center justify-between gap-2"><strong>Teritorija{info.territory.area!==null?" · "+info.territory.area.toLocaleString("lt-LT")+" m²":""}</strong>{info.territory.code&&code(info.territory.code)}</div>{field("Įrankiai",info.territory.tools)}</div>}
+ {field("Bendra vandens vieta",info.water)}{field("Bendra įrankių vieta",info.tools)}{field("Objekto pastabos",info.notes)}
+ </section>;
 }

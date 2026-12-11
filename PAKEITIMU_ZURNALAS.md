@@ -1,5 +1,7 @@
 ## V4.5.73 – D1 SMART PERFORMANCE & RESOURCE PROTECTION – kandidatas (2026-12-10)
 
+- 2026-12-11 LT: kompaktiškas adresų kortelės informacijos blokas iš esamų duomenų: laiptinės, leisti durų kodai, vanduo, įrankiai, pastabos, teritorijos prieiga ir plotas. Jokių papildomų SQL ar kodų eksportų. Bendrų kodų serverio prieigos neišplėstos; rodomi tik turint esamą adresų redagavimo teisę, ne archyve ar pasirinkimo režime. Galutinis dizainas ir darbuotojų prieigos sprendimas dar tikslinami. Esami mygtukai išlaikyti.
+
 - 2026-12-11 LT: administratoriaus nustatymuose esama saugyklos kortelė papildyta Cloudflare resursų peržiūra. Esamo autorizuoto atsakymo D1/R2 dydžiai rodomi su tiksliu scope ir Free orientyru, paskyros Analytics dar nepasiekiama (ne nulis). Tik atidarant ir rankiniu atnaujinimu; jokių papildomų endpointų, periodinių ar paskyros užklausų. Saugyklos skyriaus ir kitų paskyrų elgesys nepakeistas. Pilna Analytics integracija laukia saugaus read-only serverio kanalo.
 
 - 2026-12-11 LT: ne administratoriaus Apžvalga skaito tik suvestinę, savarankiški pranešimų, paskyros, pakeitimų, tabelio, analitikos ir inventoriaus puslapiai nebeskaito bendro Core snapshot. Į redagavimo puslapį patekus pilnas patvirtintas snapshot išlieka privalomas. Administratoriaus grafikų palaikymas nekeičiamas. Nuotraukų skaitikliai įjungiami tik esant realiam sumontuotam vartotojui, paskutiniam išėjus sustabdomi; išlaikytos serverio teisės ir single-flight. Pridėti regresiniai testai. Kandidatas, ne LIVE.

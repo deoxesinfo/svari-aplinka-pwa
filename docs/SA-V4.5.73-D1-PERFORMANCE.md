@@ -25,3 +25,6 @@ Demand-based read continuation: non-admin overview requests only the existing au
 
 
 2026-12-11 06:33 UTC provider measurements: closed prior UTC day 2026-12-10 = 4,930,439 account reads, 741 writes, 59,637 queries; current UTC day = 107,800 reads, 0 writes, 3,920 queries. 2.156% of 5M Free reference, remaining 4,892,200; actual tier not verified. Both observations used 0 D1 SQL requests. These are unequal windows, NOT savings. Exact pure demand/priority modules at 8fc95346ac4478d1bb25974d7dad3c50ed6b8243 hash verified and local Node tests: 5 PASS. Admin resource-monitor foundation reuses existing authorized storage response without new queries; existing storage view preserved, admin settings no periodic refresh. Actual account usage remains unavailable in PWA pending a least-privilege Analytics bridge. No new credentials, no connections, no migration, no DC release.
+
+
+Smart Address Card initial compact inline implementation: reuses existing address collection; no per-card API, no new projection or grants, no codes in exports. Full-address code access stays on existing admin/address-edit permissions. Ordinary address-view accounts do not gain company-wide codes; their existing assigned job code behavior unchanged. User requested further design refinement; this is a candidate, not final visual acceptance. Full browser regression pending.
