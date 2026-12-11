@@ -7,7 +7,10 @@ export async function recoverScheduleFill(read){
 export function scheduleFailureCode(error){
  if(error?.name==="AbortError"||error?.name==="TimeoutError")return "FILL_TIMEOUT_UNCONFIRMED";
  if(error?.name==="TypeError")return "FILL_NETWORK_UNCONFIRMED";
- return known.has(error?.message)?error.message:"FILL_UNCONFIRMED";
+ const message=error?.message;
+ const detail=typeof message==="string"&&message.startsWith("FILL_UNCONFIRMED: ")?message.slice(18):null;
+ if(detail&&["FILL_RESPONSE_UNCONFIRMED","FILL_RESPONSE_ID_MISMATCH","FILL_RESPONSE_COUNT_INVALID"].includes(detail))return detail;
+ return known.has(message)?message:"FILL_UNCONFIRMED";
 }
 export function scheduleFailureMessage(code,recovered){
  const reason=known.has(code)?code:"FILL_UNCONFIRMED";

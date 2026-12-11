@@ -15,9 +15,9 @@ export async function runFill(commands,send,signal,max=20,shouldPause=()=>false)
   if(signal.aborted)throw Error("FILL_INTERRUPTED");
   if(shouldPause())break;
   const result=await send(command);
-  if(result?.ok!==true)throw Error("FILL_RESPONSE_UNCONFIRMED");
-  if(result.schedule?.id!==command.id)throw Error("FILL_RESPONSE_ID_MISMATCH");
-  if(!Number.isSafeInteger(result.generated)||result.generated<0||result.generated>56)throw Error("FILL_RESPONSE_COUNT_INVALID");
+  if(result?.ok!==true)throw Error("FILL_UNCONFIRMED: FILL_RESPONSE_UNCONFIRMED");
+  if(result.schedule?.id!==command.id)throw Error("FILL_UNCONFIRMED: FILL_RESPONSE_ID_MISMATCH");
+  if(!Number.isSafeInteger(result.generated)||result.generated<0||result.generated>56)throw Error("FILL_UNCONFIRMED: FILL_RESPONSE_COUNT_INVALID");
   generated+=result.generated;processed++;
  }
  return {processed,generated,remaining:commands.length-processed};
