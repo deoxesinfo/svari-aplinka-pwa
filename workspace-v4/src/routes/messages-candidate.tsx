@@ -79,11 +79,12 @@ export function MessagesCandidate({trashOnly=false}:{trashOnly?:boolean}={}){
    if(epoch!==loadEpoch.current)return;setRecipients(people.items);setQuickAvailable(people.quickRepliesAvailable);setKind(old=>!people.quickRepliesAvailable&&isQuickKind(old)?"info":old);setParticipants(historyNames);setMessages(outbox.messages);setReceipts(outbox.receipts);setLoadedScope(scopeKey);setError("");
   }catch(e){if(epoch===loadEpoch.current)setError(e instanceof Error?e.message:"Duomenų nepavyko atnaujinti")}
  },[org,canSend,sentView,scopeKey]);
- useEffect(()=>{void refresh();return()=>{++loadEpoch.current;};},[refresh]);
+ const needsOutbox=canSend&&(tab==="kurti"||tab==="issiusti"||tab==="trash"&&trashSide==="issiusti");
+ useEffect(()=>{if(needsOutbox)void refresh();return()=>{++loadEpoch.current;};},[refresh,needsOutbox]);
  // A reply updates an existing receipt rather than creating a new sent message:
  // refresh the sender's view while visible, without discarding any compose form edits.
  useEffect(()=>{
-  if(!canSend)return;
+  if(!needsOutbox)return;
   const update=()=>{if(document.visibilityState==="visible"&&!sending&&!hideLock.current)void refresh()};
   const timer=window.setInterval(update,15000);
   window.addEventListener("focus",update);
@@ -95,7 +96,7 @@ export function MessagesCandidate({trashOnly=false}:{trashOnly?:boolean}={}){
    window.removeEventListener("sa-message-updated",update);
    document.removeEventListener("visibilitychange",update);
   };
- },[tab,canSend,refresh,sending]);
+ },[needsOutbox,refresh,sending]);
  const changeSentView=(next:"sent"|"trash")=>{if(next!==sentView){++loadEpoch.current;setSentView(next);}setMarkedSent([]);setError("");setSuccess("");};
  const navigate=(next:"gauti"|"kurti"|"issiusti"|"trash")=>{if(inboxBusy||hidingSent||sending||tab===next)return;if(next==="trash"){if(tab!=="trash")previousTab.current=tab;setTrashSide(tab==="issiusti"?"issiusti":"gauti");changeSentView("trash");}else changeSentView("sent");setTab(next);};
  const hideSent=async(restore=false)=>{
@@ -198,7 +199,7 @@ export function MessagesCandidate({trashOnly=false}:{trashOnly?:boolean}={}){
     {removable.length>0&&<div className={"flex flex-wrap items-center gap-3 rounded-xl border p-3 "+(sentView==="trash"?"bg-muted/40":"")} >{sentView==="trash"&&<h2 className="flex w-full items-center gap-2 font-semibold"><Trash2 className="size-5"/> Šiukšliadėžės valdymas</h2>}<label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={removable.every(id=>marked.includes(id))} disabled={hidingSent} onChange={e=>setMarkedSent(e.target.checked?removable:[])}/> Pažymėti visus ({removable.length})</label>{sentView==="trash"&&<Button type="button" variant="outline" size="sm" disabled={hidingSent||!marked.length} onClick={()=>void hideSent(true)}><Undo2 className="size-4"/> Atkurti ({marked.length})</Button>}<Button type="button" variant={sentView==="trash"?"destructive":"outline"} size="sm" disabled={hidingSent||!marked.length} onClick={()=>setConfirmSent(true)}><Trash2 className="size-4"/> {sentView==="trash"?"Ištrinti visam laikui":"Į šiukšlinę"} ({marked.length})</Button></div>}
     <Confirm open={confirmSent} onOpenChange={v=>{if(!hidingSent)setConfirmSent(v)}} title={(sentView==="trash"?"Galutinai ištrinti ":"Perkelti į šiukšlinę ")+marked.length+" išsiųstus pranešimus?"} text={sentView==="trash"?"Jūsų kopijos atkurti nebegalėsite. Gavėjų kopijos ir jų pokalbio istorija išliks. Bendri duomenys pašalinami tik kai jų nebereikia nė vienam dalyviui.":"Pranešimai bus perkelti tik į jūsų šiukšlinę. Gavėjų kopijos ir suplanuoti pranešimai nepaveikiami."} confirmLabel={sentView==="trash"?"Ištrinti visam laikui":"Į šiukšlinę"} busy={hidingSent} onConfirm={()=>void hideSent()}/>
     {sentView==="trash"&&<h2 className="flex items-center gap-2 font-bold"><Trash2 className="size-5"/> Ištrintos žinutės ({messages.length})</h2>}
-    {loadedScope!==scopeKey&&!error?<LoadingIndicator/>:messages.length===0?<p className="rounded-xl border p-4 text-sm text-muted-foreground">{sentView==="trash"?"Šiukšlinė tuščia.":"Pranešimų istorija tuščia."}</p>:
+    {loadedScope!==scopeKey&&!error?<LoadingIndicator compact/>:messages.length===0?<p className="rounded-xl border p-4 text-sm text-muted-foreground">{sentView==="trash"?"Šiukšlinė tuščia.":"Pranešimų istorija tuščia."}</p>:
      messages.map(m=>{
       const own=receipts.filter(r=>r.message_id===m.id),choices=answerLabels(m.kind),counts=answerCounts(own);
       const delivered=new Date(m.scheduled_for).getTime()<=Date.now();

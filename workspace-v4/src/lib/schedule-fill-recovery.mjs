@@ -1,8 +1,13 @@
 // An uncertain fill may have committed earlier occurrences. Reconcile through the existing
 // authenticated read path exactly once; never replay a write here or fabricate a new snapshot.
-const known=new Set(["SCHEDULE_CONFLICT","SCHEDULE_GPS_PIN_REQUIRED","SCHEDULE_CADENCE_SCHEMA_REQUIRED","SCHEDULE_ENTRANCES_SCHEMA_REQUIRED","SCHEDULE_PLAN_INVALID","SCHEDULE_WRITE_UNCONFIRMED","SCHEDULE_ACCESS_DENIED","SCHEDULE_COMMAND_INVALID","ORIGIN_DENIED","LOGIN_REQUIRED","FILL_UNCONFIRMED","FILL_INTERRUPTED","CORE_RESPONSE_INVALID"]);
+const known=new Set(["SCHEDULE_CONFLICT","SCHEDULE_GPS_PIN_REQUIRED","SCHEDULE_CADENCE_SCHEMA_REQUIRED","SCHEDULE_ENTRANCES_SCHEMA_REQUIRED","SCHEDULE_PLAN_INVALID","SCHEDULE_WRITE_UNCONFIRMED","SCHEDULE_ACCESS_DENIED","SCHEDULE_COMMAND_INVALID","ORIGIN_DENIED","LOGIN_REQUIRED","FILL_UNCONFIRMED","FILL_INTERRUPTED","CORE_RESPONSE_INVALID","CORE_REQUEST_FAILED","FILL_RESPONSE_UNCONFIRMED","FILL_RESPONSE_ID_MISMATCH","FILL_RESPONSE_COUNT_INVALID","FILL_BATCH_INVALID","FILL_TIMEOUT_UNCONFIRMED","FILL_NETWORK_UNCONFIRMED"]);
 export async function recoverScheduleFill(read){
  try{return {ok:true,data:await read()}}catch{return {ok:false,data:null}}
+}
+export function scheduleFailureCode(error){
+ if(error?.name==="AbortError"||error?.name==="TimeoutError")return "FILL_TIMEOUT_UNCONFIRMED";
+ if(error?.name==="TypeError")return "FILL_NETWORK_UNCONFIRMED";
+ return known.has(error?.message)?error.message:"FILL_UNCONFIRMED";
 }
 export function scheduleFailureMessage(code,recovered){
  const reason=known.has(code)?code:"FILL_UNCONFIRMED";

@@ -1,3 +1,7 @@
+### 2026-12-11 — V4.5.76 kūrimo checkpoint (neįdiegta)
+- Bendras tabelio ir žinučių pateikimas; riboti tos pačios sesijos atminties duomenys, foninė patikra, senų duomenų veiksmai blokuojami iki patvirtinimo. Grafikų diagnostika atskiria nepatvirtintą atsakymą, tinklo klaidą ir sąmoningą pauzę. Apsaugos, esami darbai, istorija, adresai, GPS, PUSH ir serverio leidimai nekeičiami.
+- 39 tikslinės sintetinės šaltinio patikros sėkmingos. Faktinio Cloudflare Analytics gavimo ir saugaus PWA ryšio nepatvirtinta; automobilių grafiko įmonės prieigų neplėsti. Visi 24 punktai dar nepatvirtinti. LIVE V4.5.75, TEST nepaleistas.
+
 ### 2026-12-11 — V4.5.75 Cloud Resource Monitor V1.1 (D1 metadata fallback)
 - Cloud Resource Monitor V1.1 atskiria išjungtą nuotraukų saugyklą nuo klaidos; kai ji išjungta, atskiras tik administratoriaus autorizuotas D1 dydžio skaitymas pateikia šios DB dydį, matavimo laiką, Free orientyro likutį ir procentus. R2 apribojimai išsaugoti, paskyros Analytics nepasiekiama. Jokio papildomo polling.
 - Naujas GET tik administratoriui, esamas auth dispatch ir dabartinės sesijos/organizacijos/rolės SELECT. Vienas papildomas metaduomenų SELECT po autorizacijos tik jei senasis nuotraukų GET grąžina MEDIA_DISABLED arba MEDIA_SCHEMA_NOT_READY. Jokių R2 skaitymų per šį kelią; jokių medijos vėliavų, schemos, autorizacijos, duomenų ar kitos programėlės funkcijos pakeitimų. 32/32 tikslinių sintetinių patikrų sėkmingos; pilnas Build laukia TEST.

@@ -4,7 +4,7 @@ export function applicationPermission(session,module){if(!session||!["admin","wo
 export const applicationView=(s,m)=>applicationPermission(s,m)!=="none";
 export const applicationEdit=(s,m)=>applicationPermission(s,m)==="edit";
 export function useCanonicalRoute(path,audience){return audience!=="denied"&&SHARED_CORE_ROUTES.includes(path);}
-export function applicationSessionKey(s){return JSON.stringify([s.organization.id,s.user.id,s.role,s.permissions,s.routePermissions??{},s.privateVehicles===true]);}
+export function applicationSessionKey(s){return JSON.stringify([s.organization.id,s.user.id,s.role,s.permissions,s.routePermissions??{},s.privateVehicles===true,s.director===true]);}
 export function applicationReadPlan(s){
  if(s.role==="admin")return ["people","addresses","jobs","recruitmentLinks","schedules"].map(kind=>({kind,module:null}));
  const first=(...keys)=>keys.find(k=>applicationView(s,k));

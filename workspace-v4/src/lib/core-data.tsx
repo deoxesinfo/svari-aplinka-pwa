@@ -17,7 +17,8 @@ import {applicationReadPlan,applicationSessionKey,applicationBackgroundReadAllow
 import type {Person,Address,Job,RecruitmentLink} from "./types";
 import {fillPlan,runFill} from "./schedule-fill-contract.mjs";
 import {loginRedirectForNotification} from "./notification-navigation.mjs";
-import {recoverScheduleFill,scheduleFailureMessage,mayAutoFill} from "./schedule-fill-recovery.mjs";
+import {recoverScheduleFill,scheduleFailureMessage,mayAutoFill,scheduleFailureCode} from "./schedule-fill-recovery.mjs";
+import {createSessionRouteMemory} from "./session-route-memory.mjs";
 export type Revisioned<T>=T&{updatedAt:string};
 export type CorePerson=Revisioned<Person>;
 export type CoreAddress=Revisioned<Address>&{assignedPersonIds?:string[]};
@@ -27,8 +28,10 @@ export type CoreOverview={ok:true;date:string;jobs?:{id:string;date:string;type:
 type Data={people:CorePerson[];addresses:CoreAddress[];jobs:CoreJob[];recruitmentLinks:RecruitmentLink[];schedules:CoreSchedule[];overview?:CoreOverview;analytics?:{addresses:CoreAddress[];jobs:CoreJob[];people:CorePerson[]};analyticsError?:boolean};
 type Command={action:string;id?:string;expectedUpdatedAt?:string;data?:unknown;[key:string]:unknown};
 type State={data:Data;fastBusy:boolean;jobPending:(id:string)=>boolean;mutateJobOutcome:(job:CoreJob,command:Command)=>Promise<any>;busy:boolean;foregroundBusy:boolean;refresh:()=>void;mutate:(kind:string,command:Command)=>Promise<any>;fillSchedules:(today:string,offset?:number)=>Promise<{processed:number;generated:number;remaining:number;nextOffset:number|null}>};
-type ProviderState=Omit<State,"data">&{data:Data|null;readParts:Partial<Data>;error:string;retry:()=>void;refreshIfStale:()=>void};
+type ProviderState=Omit<State,"data">&{routeMemory:ReturnType<typeof createSessionRouteMemory>;data:Data|null;readParts:Partial<Data>;error:string;retry:()=>void;refreshIfStale:()=>void};
 const Ctx=createContext<ProviderState|null>(null);
+export function useOptionalCoreData(){return useContext(Ctx);}
+export function useSessionRouteMemory(){const ctx=useContext(Ctx);if(!ctx)throw Error("CORE_DATA_REQUIRED");return ctx.routeMemory;}
 export function useCoreData():State{const ctx=useContext(Ctx);if(!ctx?.data)throw Error("CORE_DATA_REQUIRED");return {...ctx,data:ctx.data};}
 class ApiError extends Error{constructor(public status:number,public code:string){super(code);}}
 async function api(path:string,signal:AbortSignal,command?:Command){
@@ -113,6 +116,7 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
  const {session}=useWorkspace();
  const path=useRouterState({select:r=>r.location.pathname}),routeRef=useRef(path);routeRef.current=path;
  const [readParts,setReadParts]=useState<Partial<Data>>({});
+ const [routeMemory]=useState(createSessionRouteMemory);
  const [data,setData]=useState<Data|null>(null),[busy,setBusy]=useState(false),[foregroundBusy,setForegroundBusy]=useState(false),[error,setError]=useState("");
  const epoch=useRef(0),lock=useRef(false),controller=useRef<AbortController|null>(null),loadedAt=useRef(0);
  const reader=useRef<AbortController|null>(null),readerMode=useRef<"full"|"overview"|null>(null),overviewAt=useRef(0),readSequence=useRef(0),backgroundFill=useRef<Promise<unknown>|null>(null);
@@ -137,7 +141,7 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
    else{setData(old=>old?{...old,overview:d.overview}:old);setReadParts(d.overview?{overview:d.overview}:{});}
   }}).catch(()=>{if(valid()){setReadParts({});setError(loadedAt.current?"Naujausių duomenų patvirtinti nepavyko. Rodomi paskutiniai patvirtinti duomenys.":"Nepavyko įkelti duomenų. Atnaujinkite.");}}).finally(()=>{if(reader.current===c){reader.current=null;readerMode.current=null;}});
  };
- useEffect(()=>{++epoch.current;readSnapshot();return()=>{++epoch.current;cancelRead();controller.current?.abort();fastController.current?.abort();fastRelease.current?.();fastRelease.current=null;fastController.current=null;fastIds.current.clear();lock.current=false;};},[]);
+ useEffect(()=>{++epoch.current;readSnapshot();return()=>{++epoch.current;routeMemory.clear();cancelRead();controller.current?.abort();fastController.current?.abort();fastRelease.current?.();fastRelease.current=null;fastController.current=null;fastIds.current.clear();lock.current=false;};},[]);
  // Entering an editing/core route must obtain the original complete snapshot.
  // A lightweight overview must never be treated as that snapshot.
  useEffect(()=>{
@@ -212,7 +216,7 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
     // Keep the verified calendar while reconciling; all core mutations still wait on the write lock.
     // No implicit POST retry after a partial or uncertain fill. A changed plan can be considered only after a fresh read.
     autoFailureKey.current=attemptKey;autoKey.current="";autoDone.current.clear();setError("");setBusy(true);setForegroundBusy(true);
-    const code=e instanceof Error?e.message:"FILL_UNCONFIRMED";
+    const code=scheduleFailureCode(e);
     const recovered=await recoverScheduleFill(()=>readAll(c.signal,session));
     if(current===epoch.current&&!c.signal.aborted){
      if(recovered.ok&&recovered.data){loadedAt.current=Date.now();setData(recovered.data);}
@@ -229,5 +233,5 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
  useEffect(()=>{if(session.role!=="admin"||!data||busy||lock.current||reader.current||autoRunning.current||updateHeld()||pauseAuto())return;const today=todayISO(),commands=fillPlan(data.schedules,data.addresses,data.people,today),key=scheduleFillKey(today,commands,data);if(!mayAutoFill(key,autoKey.current,autoFailureKey.current))return;if(!commands.length){autoKey.current=key;autoFailureKey.current="";setScheduleFailure(null);return;}autoRunning.current=true;const task=fillSchedules(today,0,true);backgroundFill.current=task;void task.catch(()=>{/* CoreDataGate reports an unconfirmed result, not a false success. */}).finally(()=>{autoRunning.current=false;if(backgroundFill.current===task)backgroundFill.current=null;});},[data,busy,tick]);
  const refreshIfStale=()=>{const mode=coreReadMode(session,routeRef.current);const at=mode==="overview"?Math.max(overviewAt.current,loadedAt.current):loadedAt.current;if(mode!=="none"&&!updateHeld()&&shouldRefreshCore(at,Date.now(),lock.current,mode==="overview"?!!(data?.overview??readParts.overview):!!data))retryLoad();};
  const presented=data&&optimistic.size?{...data,jobs:data.jobs.map(j=>optimistic.get(j.id)??j)}:data;
- return <Ctx.Provider value={{data:presented,readParts,busy,fastBusy,jobPending:id=>optimistic.has(id),mutateJobOutcome,foregroundBusy,refresh:retryLoad,mutate,fillSchedules,error:error||scheduleWarning,retry:retryLoad,refreshIfStale}}>{children}</Ctx.Provider>;
+ return <Ctx.Provider value={{routeMemory,data:presented,readParts,busy,fastBusy,jobPending:id=>optimistic.has(id),mutateJobOutcome,foregroundBusy,refresh:retryLoad,mutate,fillSchedules,error:error||scheduleWarning,retry:retryLoad,refreshIfStale}}>{children}</Ctx.Provider>;
 }

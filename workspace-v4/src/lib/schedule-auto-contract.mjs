@@ -27,4 +27,15 @@ export function missingAutomaticFills(commands,data,today){
   }catch{return true;}
  });
 }
-export async function runAllFill(commands,send,signal,runFill,shouldPause=()=>false){let processed=0,generated=0;while(processed<commands.length){if(signal.aborted)throw Error("FILL_INTERRUPTED");if(shouldPause())break;const r=await runFill(commands.slice(processed),send,signal,20,shouldPause);if(!Number.isSafeInteger(r.processed)||r.processed<0||r.processed>20||r.processed===0&&!shouldPause())throw Error("FILL_UNCONFIRMED");processed+=r.processed;generated+=r.generated;if(r.processed===0||shouldPause())break;}return {processed,generated,remaining:commands.length-processed};}
+export async function runAllFill(commands,send,signal,runFill,shouldPause=()=>false){
+ let processed=0,generated=0;
+ while(processed<commands.length){
+  if(signal.aborted)throw Error("FILL_INTERRUPTED");if(shouldPause())break;
+  // A transient pause observed inside the batch remains a pause for this invocation.
+  let paused=false;const observePause=()=>{if(!paused&&shouldPause())paused=true;return paused;};
+  const remaining=commands.length-processed,r=await runFill(commands.slice(processed),send,signal,20,observePause);
+  if(!r||!Number.isSafeInteger(r.processed)||r.processed<0||r.processed>Math.min(20,remaining)||!Number.isSafeInteger(r.generated)||r.generated<0||r.generated>56*r.processed||r.remaining!==remaining-r.processed||r.processed===0&&!paused)throw Error("FILL_BATCH_INVALID");
+  processed+=r.processed;generated+=r.generated;if(paused||shouldPause())break;
+ }
+ return {processed,generated,remaining:commands.length-processed};
+}
