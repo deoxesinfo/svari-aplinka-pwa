@@ -26,9 +26,25 @@ export function nextEntranceNumber(rows){const used=new Set(rows.map(r=>r.number
 
 function optionalInfo(v,max){if(typeof v!=="string"||v.length>max||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(v))throw Error("ADDRESS_INFO_INVALID");return v.trim();}
 export function normalizeTerritoryInfo(input){const out={};
+ for(const [key,max] of [["buildingFloorCount",200],["territoryEntranceNumber",10000]])if(Object.hasOwn(input,key)&&input[key]!==undefined){const v=input[key];if(v!==null&&(!Number.isSafeInteger(v)||v<1||v>max))throw Error("ADDRESS_INFO_INVALID");out[key]=v;}
  if(Object.hasOwn(input,"territoryAreaM2")&&input.territoryAreaM2!==undefined){const v=input.territoryAreaM2;if(v!==null&&(typeof v!=="number"||!Number.isFinite(v)||v<0||v>100000000||Math.abs(v*100-Math.round(v*100))>0.00001))throw Error("ADDRESS_AREA_INVALID");out.territoryAreaM2=v;}
  for(const [k,max] of [["territoryAccessCode",250],["territoryInstructions",8000],["territoryToolsLocation",2000],["waterLocation",2000],["toolLocation",2000]])if(Object.hasOwn(input,k)&&input[k]!==undefined)out[k]=optionalInfo(input[k],max);
  return out;
 }
 export function preserveEntranceInfo(previous,rows){const byNumber=new Map((previous||[]).map(r=>[r.number,r]));return normalizeEntranceDetails(rows.map(r=>({...byNumber.get(r.number),...r})));}
 // Older clients which omit the optional fields must not erase data. Explicit null/empty strings clear fields.
+
+// Derive a common display value only when every stored staircase agrees; no data write.
+export function commonBuildingFloors(address){
+ const a=address??{};if(a.buildingFloorCount===null)return null;
+ if(Number.isSafeInteger(a.buildingFloorCount)&&a.buildingFloorCount>=1&&a.buildingFloorCount<=200)return a.buildingFloorCount;
+ const rows=a.entranceDetails;if(!Array.isArray(rows)||!rows.length)return null;
+ const n=rows[0]?.floorCount;return Number.isSafeInteger(n)&&n>=1&&n<=200&&rows.every(r=>r.floorCount===n)?n:null;
+}
+export function territoryEntranceOptions(address,rows){
+ const a=address??{},list=Array.isArray(rows)?rows:[];
+ const existing=Number.isSafeInteger(a.territoryEntranceNumber)&&a.territoryEntranceNumber>=1&&a.territoryEntranceNumber<=10000?[a.territoryEntranceNumber]:[];
+ const legacy=!list.length&&Number.isSafeInteger(a.entrances)&&a.entrances>0?Array.from({length:Math.min(a.entrances,10000)},(_,i)=>i+1):[];
+ const free=a.type==="teritorija"||!list.length&&!legacy.length?Array.from({length:10},(_,i)=>i+1):[];
+ return [...new Set([...list.map(r=>r.number),...legacy,...free,...existing].filter(n=>Number.isSafeInteger(n)&&n>=1&&n<=10000))].sort((a,b)=>a-b);
+}

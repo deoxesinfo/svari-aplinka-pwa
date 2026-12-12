@@ -89,6 +89,8 @@ export interface Address {
   planPhotoIds?: string[];
   stairwellVisitsPerWeek?: number;
   territoryVisitsPerWeek?: number;
+  buildingFloorCount?: number|null;
+  territoryEntranceNumber?: number|null;
   territoryAreaM2?: number|null;
   territoryAccessCode?: string;
   territoryInstructions?: string;

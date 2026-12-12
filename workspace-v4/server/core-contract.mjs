@@ -40,6 +40,8 @@ const fields={
     "planPhotoIds",
     "stairwellVisitsPerWeek",
     "territoryVisitsPerWeek",
+    "buildingFloorCount",
+    "territoryEntranceNumber",
     "territoryAreaM2",
     "territoryAccessCode",
     "territoryInstructions",

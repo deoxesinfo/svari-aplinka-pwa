@@ -1,3 +1,9 @@
+### 2026-12-12 — V4.5.77 SMART ADDRESS CARD V3.0 (TEST kandidatas)
+- DATA PROTECTION FIRST: Production bazė 39f9e720d9be25c75a44115957da1dbc5f5b2702, rollback deployment 14385b46-ae45-4590-8c6e-6936ee660165; Cloudflare konfigūracija patvirtino atskirus D1 ir R2, automatiniai build išjungti. Tik esamas adresų JSON ir UI, be DDL, duomenų operacijų ar leidimų pakeitimų. Nėra automatinių esamų reikšmių perrašymų. Jei po naujų laukų įvedimo tektų grįžti į seną kodą, adresų redagavimą pristabdyti iki suderinamo pataisymo: senas rašytojas naujų laukų nežino.
+- Kompaktiška adresų kortelė: bendras namo aukštų skaičius, priskyrimai, artimiausias darbas, laiptinės ir kodai, teritorijos prieigos laiptinė bei įrankiai.
+- Išsaugoti ankstesni individualūs aukštai, kodai ir visi redagavimo laukai; nauji neprivalomi laukai esamame adreso JSON. Leidimai, D1 schema, R2 ir resursų monitoringas nekeičiami.
+- Parengti sintetiniai testai; pilnas npm test ir Build vykdomi tik per patvirtintą izoliuotą Cloudflare TEST. Faktinės paskyrų validacijos ir TEST/LIVE dar neatlikta.
+
 ### 2026-12-11 — V4.5.76 apimties patikslinimas (neįdiegta)
 - Savininko sprendimu atsisakyta faktinės Cloudflare paskyros statistikos integracijos. Palikti D1 ir R2 dydžiai, matavimo laikas ir esamas atnaujinimas; pašalintas neveikiantis paskyros limitų blokas. Versijos pranešime tik klaidų pataisos. Automobilių leidimai neplečiami. TEST/LIVE dar nepaleista.
 
