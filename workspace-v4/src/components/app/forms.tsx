@@ -83,7 +83,7 @@ export function AddressFormDialog({
             </Field>
             <label className="flex items-center gap-2 text-xs text-muted-foreground"><input type="checkbox" checked={showCodes} onChange={e=>setShowCodes(e.target.checked)}/> Rodyti prieigos informaciją redaguojant</label>
             {v.type!=="teritorija"&&<div className="space-y-2 rounded-lg border p-3">
-              <Field label="Bendras namo aukštų skaičius"><input type="number" min={1} max={200} step={1} className={inputCls} value={v.buildingFloorCount===undefined?(commonBuildingFloors({...v,entranceDetails:rows})??""):(v.buildingFloorCount??"")} placeholder="Nenurodyta" onChange={e=>up("buildingFloorCount",e.target.value?Number(e.target.value):null)}/></Field>
+              <Field label="Aukštų skaičius (bendras namo)"><input type="number" min={1} max={200} step={1} className={inputCls} value={v.buildingFloorCount===undefined?(commonBuildingFloors({...v,entranceDetails:rows})??""):(v.buildingFloorCount??"")} placeholder="Nenurodyta" onChange={e=>up("buildingFloorCount",e.target.value?Number(e.target.value):null)}/></Field>
               <p className="text-xs text-muted-foreground">Taikoma laiptinėms be individualios reikšmės. Anksčiau įvesti individualūs aukštai išlieka ir gali būti redaguojami atskirai.</p>
               <div className="sa-address-entrance-row sa-compact-entrance-row text-xs font-medium"><span>Laiptinė</span><span>Laiptinės kodas</span><span/><span/></div>
               {address&&address.entranceDetails===undefined&&address.entrances>0&&!rowsEdited&&<p className="text-xs text-muted-foreground">Ankstesnis laiptinių skaičius: {address.entrances}. Pridėkite konkrečias laiptines; išsaugojus sąrašą skaičius bus atnaujintas.</p>}
