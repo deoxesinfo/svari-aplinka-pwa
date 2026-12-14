@@ -1,3 +1,7 @@
+### 2026-12-14 — V4.5.80 papildymas M / K (TEST kandidatas)
+- Pridėti M – Mamadienis / tėvadienis ir K – Kita su privalomu iki 160 simbolių paaiškinimu. Leidžiama planuoti ateityje; M ir K sumuojami atskirai, Dirbta = D + PD. K paaiškinimai matomi langelyje, CSV/XLSX ir PDF priede. Esamas įvykių JSON, be migracijų ir papildomų periodinių užklausų.
+- Senesnis V4.5.79 skaitytuvas neatpažįsta M/K įvykių; po pirmo M/K įrašo negalima aklai grąžinti seno skaitytuvo. LIVE nekeista.
+
 ### 2026-12-14 — V4.5.80 SMART TABELIS ROW HIGHLIGHT (TEST kandidatas)
 - Bazė: V4.5.79 LIVE c4483ea105712882fd358690628dd8c922deccfe; rollback deployment f3bab4ce-0f55-49d7-9870-c841c7bfa262.
 - Darbuotojų tabelyje užvedus pelę švelniai paryškinama visa eilutė nuo fiksuoto vardo iki paskutinės suvestinės reikšmės. Vardo langelis turi stipresnį atspalvį.
