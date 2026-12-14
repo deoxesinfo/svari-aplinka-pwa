@@ -44,8 +44,8 @@ export function CalendarDateGrid({cells,cellStats,day,today,mode,setDay}:{cells:
 
 // One presentation for every account. Data and available actions come from its authorized adapter.
 export type CalendarOutcome="pending"|"done"|"missed"|"overdue";
-type CalendarPanelProps={mode:"diena"|"savaite"|"menuo";setMode:(m:"diena"|"savaite"|"menuo")=>void;day:string;today:string;setDay:(d:string)=>void;shift:(n:number)=>void;periodTitle:string;cells:string[];cellStats:Map<string,Counts>;selectedStats:Counts;periodStats:Counts;categories:Record<CalendarOutcome,number>;filteredJobs:any[]};
-export function CalendarPanel({mode,setMode,day,today,setDay,shift,periodTitle,cells,cellStats,selectedStats,periodStats,categories,filteredJobs}:CalendarPanelProps){return (
+type CalendarPanelProps={dataPending?:boolean;mode:"diena"|"savaite"|"menuo";setMode:(m:"diena"|"savaite"|"menuo")=>void;day:string;today:string;setDay:(d:string)=>void;shift:(n:number)=>void;periodTitle:string;cells:string[];cellStats:Map<string,Counts>;selectedStats:Counts;periodStats:Counts;categories:Record<CalendarOutcome,number>;filteredJobs:any[]};
+export function CalendarPanel({dataPending=false,mode,setMode,day,today,setDay,shift,periodTitle,cells,cellStats,selectedStats,periodStats,categories,filteredJobs}:CalendarPanelProps){return (
 <section className="card-surface min-w-0 space-y-3 p-3 sm:p-4" aria-label="Kalendoriaus valdymas">
      <CalendarModeSwitch mode={mode} onChange={setMode}/>
      <div className="flex min-w-0 items-center gap-2">
@@ -54,7 +54,7 @@ export function CalendarPanel({mode,setMode,day,today,setDay,shift,periodTitle,c
        <Button variant="outline" size="icon" className="shrink-0" aria-label="Kitas laikotarpis" onClick={()=>shift(1)}><ChevronRight/></Button>
      </div>
      <div className="flex justify-end"><Button type="button" variant="outline" size="sm" onClick={()=>setDay(today)}>Šiandien</Button></div>
-     {mode==="diena"?<div className="grid grid-cols-3 gap-2" data-testid="calendar-day-summary">
+     {dataPending?<div className="grid grid-cols-7 gap-1" aria-label="Datos; darbų duomenys dar nepatvirtinti">{cells.map(d=><button key={d} type="button" aria-pressed={day===d} onClick={()=>setDay(d)} className={"min-h-12 rounded-lg border p-2 text-xs font-semibold "+(day===d?"bg-primary text-primary-foreground":"bg-card")}>{parseISO(d).getDate()}</button>)}</div>:mode==="diena"?<div className="grid grid-cols-3 gap-2" data-testid="calendar-day-summary">
        <SummaryStat kind="all" label="Darbai" value={selectedStats.total}/>
        <SummaryStat kind="done" label="Atlikta" value={categories.done}/>
        <SummaryStat kind="overdue" label="Vėluoja" value={selectedStats.overdue}/>

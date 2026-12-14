@@ -1,3 +1,9 @@
+### 2026-12-14 — V4.5.78 (TEST kandidatas)
+- DATA PROTECTION FIRST: LIVE f627d297ee2b59138257e3a98ee6e64353b5b16e, rollback 486bd557-7682-41ea-9b81-980d8d8b9d10, atskiros TEST/LIVE D1 ir R2 patikrintos. Nauji atskirai identifikuoti lankomumo įvykiai esamoje sa_activity_log, tik naudotojo patvirtinti langeliai, CAS ir aktualios teisės. Senų darbuotojų, darbų, kodų ir grafiko duomenų nepakeista; be migracijų.
+- Darbuotojų tabelis: D/A/L/N/G/AT, mėnesiai, filtrai, lankomumo dienų sumos, darbų faktas ir perleidimai, Excel/CSV/PDF, darbuotojų darbo laikotarpiai ir archyvas.
+- Nėra Excel istorijos importo ar automatinio darbo dienų žymėjimo. Būsenos išsaugomos kaip atskiri esamos veiksmų apskaitos įrašai; naudojamos jau suteiktos personalo, darbų ir tabelio teisės. Kalendoriaus datos ir navigacija pasiekiamos nelaukiant pilno paketo; kitos skiltys rodo foninio atnaujinimo tekstą.
+- Nauja jautri lankomumo peržiūra tik administratoriui arba vadybininkui su esamomis personalo, darbų, adresų ir tabelio teisėmis. LIVE iki realaus TEST patikrinimo nekeisti. Pilnas visų modulių foninis užkrovimas dar nepatvirtintas.
+
 ### 2026-12-12 — V4.5.77 SMART ADDRESS CARD V3.0 (TEST kandidatas)
 - DATA PROTECTION FIRST: Production bazė 39f9e720d9be25c75a44115957da1dbc5f5b2702, rollback deployment 14385b46-ae45-4590-8c6e-6936ee660165; Cloudflare konfigūracija patvirtino atskirus D1 ir R2, automatiniai build išjungti. Tik esamas adresų JSON ir UI, be DDL, duomenų operacijų ar leidimų pakeitimų. Nėra automatinių esamų reikšmių perrašymų. Jei po naujų laukų įvedimo tektų grįžti į seną kodą, adresų redagavimą pristabdyti iki suderinamo pataisymo: senas rašytojas naujų laukų nežino.
 - Kompaktiška adresų kortelė: bendras namo aukštų skaičius, priskyrimai, artimiausias darbas, laiptinės ir kodai, teritorijos prieigos laiptinė bei įrankiai.

@@ -1,3 +1,4 @@
+import {employeeTabelisAccess} from "./employee-tabelis.mjs";
 import {effectiveRouteAccess} from "./route-permissions.mjs";
 import {isAdminNav} from "./navigation-groups.mjs";
 import {staffReadPlan} from "./staff-scope.mjs";
@@ -6,6 +7,7 @@ export function routeAudience(session,path){
  if(!session||!["admin","worker","manager"].includes(session.role)||typeof path!=="string")return "denied";
  if(path==="/paskyra")return "account";
  if(path.startsWith("/inventorius/"))return session.role==="admin"?"admin":session.privateVehicles===true&&["/inventorius/automobiliai","/inventorius/kuras"].includes(path)?"shared":"denied";
+ if(path==="/darbuotoju-tabelis")return employeeTabelisAccess(session)==="none"?"denied":"shared";
  if(path==="/tabelis")return session.role==="admin"?"admin":effectiveRouteAccess(session,"tabelis")==="none"?"denied":"shared";
  if(["/nustatymai","/pakeitimai","/istorija","/analitika","/saugykla"].includes(path)){const module={"/nustatymai":"settings","/pakeitimai":"changes","/istorija":"history","/analitika":"analytics","/saugykla":"storage"}[path];return session.role==="admin"?"admin":["view","edit"].includes(session.permissions?.[module])?"shared":"denied";}
  if(isAdminNav(path))return session.role==="admin"?"admin":"denied";

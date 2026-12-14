@@ -26,7 +26,8 @@ export const NAV = [
   { to: "/darbai", label: "Darbai", icon: ClipboardList },
   { to: "/adresai", label: "Adresai", icon: Building2 },
   { to: "/darbuotojai", label: "Darbuotojai", icon: Users },
-  { to: "/tabelis", label: "Tabelis", icon: CalendarDays },
+  { to: "/tabelis", label: "Adresų tabelis", icon: CalendarDays },
+  { to: "/darbuotoju-tabelis", label: "Darbuotojų tabelis", icon: CalendarDays },
   { to: "/skelbimai", label: "Skelbimai", icon: Megaphone },
   { to: "/paskyru-valdymas", label: "Paskyrų valdymas", icon: Users },
   { to: "/nustatymai/gpt", label: "GPT Control Center", icon: ShieldCheck },
@@ -84,6 +85,9 @@ function NavList({ collapsed, onNavigate, unread }: { collapsed?: boolean; onNav
   const addressesActive=isActive("/adresai")||isActive("/tabelis");
   const [addressesOpen,setAddressesOpen]=useState(addressesActive);
   useEffect(()=>{if(addressesActive)setAddressesOpen(true)},[addressesActive]);
+  const peopleActive=isActive("/darbuotojai")||isActive("/darbuotoju-tabelis");
+  const [peopleOpen,setPeopleOpen]=useState(peopleActive);
+  useEffect(()=>{if(peopleActive)setPeopleOpen(true)},[peopleActive]);
   const settingsActive=NAV_GROUPS.settings.some(isActive);
   const inventoryActive=NAV_GROUPS.inventory.some(isActive);
   const [inventoryOpen,setInventoryOpen]=useState(inventoryActive);
@@ -98,7 +102,7 @@ function NavList({ collapsed, onNavigate, unread }: { collapsed?: boolean; onNav
     title={collapsed?n.label:undefined}
     className={cn("relative flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",isActive(n.to)?"bg-sidebar-accent text-sidebar-accent-foreground":"text-sidebar-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",collapsed&&"justify-center px-0",nested&&!collapsed&&"min-h-9 py-1.5")}>
     <n.icon className={cn("size-[18px] shrink-0",isActive(n.to)&&"text-sidebar-primary")}/>
-    {!collapsed&&<span className="min-w-0 flex-1">{n.to==="/nustatymai"&&nested?"Sistemos nustatymai":n.to==="/adresai"&&nested?"Adresų sąrašas":n.label}</span>}
+    {!collapsed&&<span className="min-w-0 flex-1">{n.to==="/nustatymai"&&nested?"Sistemos nustatymai":n.to==="/adresai"&&nested?"Adresų sąrašas":n.to==="/darbuotojai"&&nested?"Darbuotojų sąrašas":n.label}</span>}
     {n.to==="/pranesimai"&&<UnreadBadge count={unread} overlay={collapsed}/>}
   </Link>;
   const entries=(paths:readonly string[])=>paths.flatMap(path=>visible.filter(n=>n.to===path));
@@ -107,7 +111,7 @@ function NavList({ collapsed, onNavigate, unread }: { collapsed?: boolean; onNav
   const settings=entries(NAV_GROUPS.settings),archive=entries(NAV_GROUPS.archive),admin=entries(NAV_GROUPS.administration);
   return <nav className="flex flex-col gap-2" aria-label="Pagrindinė navigacija">
     {entries(NAV_GROUPS.main).length>0&&<section className="space-y-0.5 border-b border-sidebar-border pb-2"><h2 className="px-3 pt-1 text-[10px] font-semibold tracking-widest text-sidebar-foreground/65">PAGRINDAS</h2>{entries(NAV_GROUPS.main).filter(n=>n.to!=="/tabelis").map(n=>n.to==="/adresai"?<div key={n.to}><button type="button" aria-expanded={addressesOpen} onClick={()=>setAddressesOpen(v=>!v)} className={cn("flex min-h-10 w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-sidebar-foreground hover:bg-sidebar-accent/60",addressesActive&&"bg-sidebar-accent text-sidebar-accent-foreground")}><Building2 className="size-[18px]"/><span className="flex-1 text-left">Adresai</span><ChevronDown className={cn("size-4",addressesOpen&&"rotate-180")}/></button>{addressesOpen&&<div className="ml-5 space-y-0.5 border-l border-sidebar-border pl-2">{entries(["/adresai","/tabelis"]).map(n=>link(n,true))}</div>}</div>:link(n))}{!entries(["/adresai"]).length&&entries(["/tabelis"]).map(n=>link(n))}</section>}
-    {section("KOMANDA",NAV_GROUPS.team)}
+    {entries(NAV_GROUPS.team).length>0&&<section className="space-y-0.5 border-b border-sidebar-border pb-2"><h2 className="px-3 pt-1 text-[10px] font-semibold tracking-widest text-sidebar-foreground/65">KOMANDA</h2>{entries(NAV_GROUPS.team).filter(n=>n.to!=="/darbuotoju-tabelis").map(n=>n.to==="/darbuotojai"&&entries(["/darbuotoju-tabelis"]).length?<div key={n.to}><button type="button" aria-expanded={peopleOpen} onClick={()=>setPeopleOpen(v=>!v)} className={cn("flex min-h-10 w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-sidebar-foreground hover:bg-sidebar-accent/60",peopleActive&&"bg-sidebar-accent text-sidebar-accent-foreground")}><Users className="size-[18px]"/><span className="flex-1 text-left">Darbuotojai</span><ChevronDown className={cn("size-4",peopleOpen&&"rotate-180")}/></button>{peopleOpen&&<div className="ml-5 space-y-0.5 border-l border-sidebar-border pl-2">{entries(["/darbuotojai","/darbuotoju-tabelis"]).map(n=>link(n,true))}</div>}</div>:link(n))}</section>}
     {(entries(NAV_GROUPS.inventory).length>0||entries(NAV_GROUPS.management).length>0)&&<section className="space-y-0.5 border-b border-sidebar-border pb-2"><h2 className="px-3 pt-1 text-[10px] font-semibold tracking-widest text-sidebar-foreground/65">VALDYMAS</h2>
     {entries(NAV_GROUPS.inventory).length>0&&<><button type="button" aria-expanded={inventoryOpen} onClick={()=>setInventoryOpen(v=>!v)} className={cn("flex min-h-10 w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-sidebar-foreground hover:bg-sidebar-accent/60",inventoryActive&&"bg-sidebar-accent text-sidebar-accent-foreground")}><Package className="size-[18px]"/><span className="flex-1 text-left">Inventorius</span><ChevronDown className={cn("size-4 transition-transform",inventoryOpen&&"rotate-180")}/></button>{inventoryOpen&&<div className="ml-5 space-y-0.5 border-l border-sidebar-border pl-2">{entries(NAV_GROUPS.inventory).map(n=>link(n,true))}</div>}</>}
     {entries(NAV_GROUPS.management).map(n=>link(n))}
@@ -210,7 +214,7 @@ function AccountShell({ children }: { children: ReactNode }) {
           <span className="text-sm font-bold">Švari Aplinka</span>
           <span className="hidden text-sm text-muted-foreground sm:inline">· Darbų valdymas</span>{previewIndicator(location.hostname)&&<span className="text-xs font-bold text-primary">TEST</span>}<div className="ml-auto"><ReleaseBell state={releaseNotice} unreadMessages={unread} unreadCounts={unreadCounts}/></div>
         </header>
-        <main className={cn("relative mx-auto w-full min-w-0 flex-1 px-4 pb-28 pt-5 sm:px-6 lg:pb-10 lg:pt-8",path==="/tabelis"?"max-w-none lg:px-4 lg:pt-4":"max-w-6xl")}>
+        <main className={cn("relative mx-auto w-full min-w-0 flex-1 px-4 pb-28 pt-5 sm:px-6 lg:pb-10 lg:pt-8",["/tabelis","/darbuotoju-tabelis"].includes(path)?"max-w-none lg:px-4 lg:pt-4":"max-w-6xl")}>
           {blocked ? <section className="card-surface mx-auto max-w-xl space-y-3 p-6" role="alert">
             <h1 className="text-xl font-semibold">Šiai funkcijai prieiga nesuteikta</h1>
             <p className="text-sm text-muted-foreground">Administratorius gali pakeisti tavo paskyros leidimus. Šis puslapis ir jo duomenys nepasiekiami.</p>

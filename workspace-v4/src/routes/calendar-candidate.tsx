@@ -1,8 +1,8 @@
-import {CoreDataGate,useCoreData,type CoreJob} from "@/lib/core-data";
+import {useOptionalCoreData,type CoreJob} from "@/lib/core-data";
 import {useWorkspace} from "@/lib/workspace";
 import {applicationJobAction,applicationCanPrint,fullAddressEdit} from "@/lib/application-access.mjs";
 import {parseSession,workspaceAllowed} from "@/lib/session-contract.mjs";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, Plus, Printer, Users, ChevronDown, CalendarDays, Clock3, ClipboardList, CheckCircle2, AlertCircle } from "lucide-react";
 import {useRouteToast} from "@/lib/route-toast";
 import { Button } from "@/components/ui/button";
@@ -22,10 +22,11 @@ import {calendarCounts,assignedStartTime} from "@/lib/calendar-presentation.mjs"
 
 import { calendarRange,employeeJobs,jobsWithinRange,shiftCalendarMonth,type CalendarMode } from "@/lib/employee-calendar";
 
-export function CalendarCandidate(){return <CoreDataGate><CalendarView/></CoreDataGate>;}
+export function CalendarCandidate(){return <CalendarView/>;}
 function CalendarView(){
  const toast=useRouteToast(),{session}=useWorkspace();const canCreate=applicationJobAction(session,"create"),canPrint=applicationCanPrint(session);
- const {data:{jobs,people,addresses}}=useCoreData();
+ const core=useOptionalCoreData(),ready=!!core?.data;const jobs=core?.data?.jobs??[],people=core?.data?.people??[],addresses=core?.data?.addresses??[];
+ useEffect(()=>{core?.refreshIfStale()},[]);
  const today=workDay();
  const [day,setDay]=useState(today);
  const [mode,setMode]=useState<CalendarMode>("savaite");
@@ -69,12 +70,12 @@ function CalendarView(){
    finally{clearTimeout(timer);setPreparing(false)}
  };
  return <div>
-   <PageHeader title="Kalendorius" subtitle="Dienos, savaitės ir mėnesio valymo grafikas" actions={canCreate?<Button onClick={()=>setCreate(true)}><Plus/> Pridėti darbą</Button>:undefined}/>
+   <PageHeader title="Kalendorius" subtitle="Dienos, savaitės ir mėnesio valymo grafikas" actions={canCreate?<Button disabled={!ready} onClick={()=>setCreate(true)}><Plus/> Pridėti darbą</Button>:undefined}/>
 
-   <CalendarEmployeeFilter {...{workers,personId,setPersonId,printing,preparing}} scheduledCount={scheduled.length} onPrint={canPrint?()=>void print():undefined} printIncludesCodes={fullAddressEdit(session)}/>
-   <CalendarPanel {...{mode,setMode,day,today,setDay,shift,periodTitle,cells,cellStats,selectedStats,periodStats,categories,filteredJobs}}/>
-   <CalendarOutcomeList {...{mode,day,today,selected,selectedStats,categories,outcome,setOutcome}} renderJob={j=><JobRow job={j} showDate inspectionDate={day} calendarOutcome={outcome} calendarToday={today}/>}/>
-   {canCreate&&<JobFormDialog open={create} onOpenChange={setCreate} defaultDate={day} manualSelection/>}
+   {ready?<CalendarEmployeeFilter {...{workers,personId,setPersonId,printing,preparing}} scheduledCount={scheduled.length} onPrint={canPrint?()=>void print():undefined} printIncludesCodes={fullAddressEdit(session)}/>:<p role="status" className="mb-2 text-sm text-muted-foreground">{core?.error||"Darbuotojų ir darbų duomenys užkraunami fone…"}{core?.error&&<Button variant="ghost" size="sm" onClick={core.retry}>Atnaujinti</Button>}</p>}
+   <CalendarPanel dataPending={!ready} {...{mode,setMode,day,today,setDay,shift,periodTitle,cells,cellStats,selectedStats,periodStats,categories,filteredJobs}}/>
+   {ready&&<CalendarOutcomeList {...{mode,day,today,selected,selectedStats,categories,outcome,setOutcome}} renderJob={j=><JobRow job={j} showDate inspectionDate={day} calendarOutcome={outcome} calendarToday={today}/>}/>}
+   {ready&&canCreate&&<JobFormDialog open={create} onOpenChange={setCreate} defaultDate={day} manualSelection/>}
    {printing&&chosen&&<EmployeeSchedulePrint person={chosen} jobs={filteredJobs} addresses={addresses} day={day} initialMode={mode} onClose={()=>setPrinting(false)}/>}
  </div>;
 }

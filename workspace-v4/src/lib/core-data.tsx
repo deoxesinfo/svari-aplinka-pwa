@@ -84,7 +84,7 @@ function CorePending({error,retry,embedded=false}:{error?:string;retry?:()=>void
  const path=useRouterState({select:r=>r.location.pathname});
  const extra:Record<string,string>={"/tabelis":"Tabelis","/paskyru-valdymas":"Paskyrų valdymas","/skelbimai":"Skelbimai","/archyvas":"Personalo archyvas","/siuksliadeze":"Šiukšliadėžė"};
  const title=extra[path]??SA_MODULES.find(m=>m.path===path||m.path!=="/"&&path.startsWith(m.path+"/"))?.name??"Programėlė";
- return <section>{!embedded&&<PageHeader title={title}/>}{error?<div className="card-surface p-5 space-y-3"><p role="alert">{error}</p><Button variant="outline" onClick={retry}>Bandyti dar kartą</Button></div>:<div aria-busy="true" className="space-y-3"><div className="card-surface p-4 space-y-3" aria-hidden="true"><div className="h-4 w-2/5 rounded bg-muted motion-safe:animate-pulse"/><div className="h-4 w-4/5 rounded bg-muted motion-safe:animate-pulse"/></div><LoadingIndicator compact/></div>}</section>;
+ return <section>{!embedded&&<PageHeader title={title}/>}{error?<div className="card-surface p-5 space-y-3"><p role="alert">{error}</p><Button variant="outline" onClick={retry}>Bandyti dar kartą</Button></div>:<div aria-busy="true" className="space-y-3"><div className="card-surface p-4 space-y-3" aria-hidden="true"><div className="h-4 w-2/5 rounded bg-muted motion-safe:animate-pulse"/><div className="h-4 w-4/5 rounded bg-muted motion-safe:animate-pulse"/></div><p role="status" className="text-xs text-muted-foreground">Duomenys atnaujinami fone…</p></div>}</section>;
 }
 export function useCoreOverview(){
  const ctx=useContext(Ctx);
