@@ -33,7 +33,7 @@ test("visual picker preserves form selection and does not change until confirm",
 });
 test("loading uses shared centered indicator and independent bounded fuel filter controls",()=>{
  const loader=read("../src/components/app/LoadingIndicator.tsx"),css=read("../src/styles.css"),route=read("../src/routes/inventory-candidate.tsx");
- assert.ok(loader.includes('role="status"'));assert.ok(loader.includes("motion-safe:animate-spin"));assert.ok(loader.includes("Kraunama..."));assert.ok(css.includes("main .sa-page-loading"));assert.ok(css.includes("place-items:center"));
+ assert.ok(loader.includes('role="status"'));assert.ok(loader.includes("motion-safe:animate-spin"));assert.ok(loader.includes('aria-label="Kraunama"'));assert.doesNotMatch(loader,/>Kraunama/);assert.ok(css.includes("main .sa-page-loading"));assert.ok(css.includes("place-items:center"));
  for(const p of ["../src/components/app/Dashboard.tsx","../src/lib/core-data.tsx","../src/routes/staff-candidate.tsx","../src/routes/history-candidate.tsx","../src/components/app/PagedPhotoGallery.tsx","../src/components/app/StaffInbox.tsx","../src/routes/messages-candidate.tsx","../src/routes/inventory-candidate.tsx"])assert.ok(read(p).includes("LoadingIndicator"),p);
  assert.ok(route.includes('grid grid-cols-2 gap-2'));assert.ok(route.includes('sa-fuel-month min-w-0 overflow-hidden rounded-lg border'));assert.ok(css.includes("::-webkit-date-and-time-value"));assert.ok(route.includes('value={month} onChange={e=>setMonth(e.target.value)}'));assert.ok(route.includes('value={filter} onChange={e=>setFilter(e.target.value)}'));
 });
