@@ -1016,11 +1016,12 @@ check('D1 budget: route grants remain exact, missing table fails closed, no sqli
  f.env.SA_DB.prepare=sql=>{seen.push(sql);return original(sql);};
  const access=async()=>await f.call('access',undefined,{cookie},envCfg,'GET');
  let res=await access();assert.equal(res.status,200);assert.equal((await res.json()).routePermissions.tabelis,'view');
- assert.ok(seen.some(s=>s.includes('SELECT route_key,access FROM sa_user_route_permissions')));
+ const grantReads=seen.filter(s=>s.includes('LEFT JOIN sa_user_route_permissions rp')&&s.includes('AS employeeAccess'));
+ assert.equal(grantReads.length,1);assert.ok(grantReads[0].includes('m.organization_id=? AND m.user_id=? LIMIT 2'));assert.ok(grantReads[0].includes('e.organization_id=m.organization_id'));assert.ok(grantReads[0].includes('e.subject_user_id=m.user_id'));assert.ok(grantReads[0].includes("rp.route_key='tabelis'"));
  assert.ok(!seen.some(s=>s.includes("sqlite_master WHERE type='table' AND name='sa_user_route_permissions'")));
  f.db.prepare("UPDATE sa_user_route_permissions SET access='none' WHERE organization_id=? AND user_id=?").run(actor.organization_id,actor.user_id);
  res=await access();assert.equal((await res.json()).routePermissions.tabelis,'none');
- f.db.exec('DROP TABLE sa_user_route_permissions');res=await access();assert.equal(res.status,200);assert.equal((await res.json()).routePermissions.tabelis,'none');
+ f.db.exec('DROP TABLE sa_user_route_permissions');res=await access();assert.equal(res.status,200);assert.deepEqual((await res.json()).routePermissions,{tabelis:'none',employeeTabelis:'none'});
  await f.call('logout',undefined,{cookie},envCfg);assert.equal((await access()).status,401);
 });
 check('D1 budget: unread counts avoid quick-reply schema scan, other reads retain the drift guard',async f=>{
