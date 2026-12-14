@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, Plus, Printer, Users, ChevronDown, CalendarDays, Clock3, ClipboardList, CheckCircle2, AlertCircle } from "lucide-react";
 import {useRouteToast} from "@/lib/route-toast";
 import { Button } from "@/components/ui/button";
+import {LoadingIndicator} from "@/components/app/LoadingIndicator";
 
 import { JobFormDialog } from "@/components/app/forms";
 import { JobRow } from "@/components/app/JobRow";
@@ -72,7 +73,8 @@ function CalendarView(){
  return <div>
    <PageHeader title="Kalendorius" subtitle="Dienos, savaitės ir mėnesio valymo grafikas" actions={canCreate?<Button disabled={!ready} onClick={()=>setCreate(true)}><Plus/> Pridėti darbą</Button>:undefined}/>
 
-   {ready?<CalendarEmployeeFilter {...{workers,personId,setPersonId,printing,preparing}} scheduledCount={scheduled.length} onPrint={canPrint?()=>void print():undefined} printIncludesCodes={fullAddressEdit(session)}/>:<p role="status" className="mb-2 text-sm text-muted-foreground">{core?.error||"Darbuotojų ir darbų duomenys užkraunami fone…"}{core?.error&&<Button variant="ghost" size="sm" onClick={core.retry}>Atnaujinti</Button>}</p>}
+   {ready&&core?.scheduleNotice&&<p role="alert" className="mb-2 rounded-lg border bg-card p-3 text-sm text-muted-foreground">{core.scheduleNotice}</p>}
+   {ready?<CalendarEmployeeFilter {...{workers,personId,setPersonId,printing,preparing}} scheduledCount={scheduled.length} onPrint={canPrint?()=>void print():undefined} printIncludesCodes={fullAddressEdit(session)}/>:core?.error?<p role="alert" className="mb-2 text-sm text-muted-foreground">{core.error}<Button variant="ghost" size="sm" onClick={core.retry}>Atnaujinti</Button></p>:<LoadingIndicator compact/>}
    <CalendarPanel dataPending={!ready} {...{mode,setMode,day,today,setDay,shift,periodTitle,cells,cellStats,selectedStats,periodStats,categories,filteredJobs}}/>
    {ready&&<CalendarOutcomeList {...{mode,day,today,selected,selectedStats,categories,outcome,setOutcome}} renderJob={j=><JobRow job={j} showDate inspectionDate={day} calendarOutcome={outcome} calendarToday={today}/>}/>}
    {ready&&canCreate&&<JobFormDialog open={create} onOpenChange={setCreate} defaultDate={day} manualSelection/>}

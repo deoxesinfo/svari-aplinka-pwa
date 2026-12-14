@@ -27,6 +27,19 @@ export function missingAutomaticFills(commands,data,today){
   }catch{return true;}
  });
 }
+// Isolate only known, deterministic service-type conflicts in verified automatic plans.
+// Do not modify a rule or infer which service the owner intended. Manual fill retains server validation.
+export function partitionAutomaticServiceConflicts(commands,data){
+ const rules=new Map(data.schedules.map(r=>[r.id,r])),addresses=new Map(data.addresses.map(a=>[a.id,a]));
+ const eligible=[],conflicts=[];
+ for(const command of commands){
+  const rule=rules.get(command.id),address=addresses.get(rule?.address_id);
+  if(rule&&rule.updated_at===command.expectedUpdatedAt&&address&&["laiptine","teritorija","abu"].includes(address.type)&&Array.isArray(rule.service_types)&&rule.service_types.some(t=>["laiptine","teritorija"].includes(t)&&address.type!=="abu"&&address.type!==t)){
+   conflicts.push({id:rule.id,addressId:address.id,street:address.street});
+  }else eligible.push(command);
+ }
+ return {eligible,conflicts};
+}
 export async function runAllFill(commands,send,signal,runFill,shouldPause=()=>false){
  let processed=0,generated=0;
  while(processed<commands.length){
