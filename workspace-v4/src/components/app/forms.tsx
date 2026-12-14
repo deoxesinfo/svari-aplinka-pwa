@@ -14,6 +14,7 @@ import { Field, inputCls, textareaCls, AccessCode } from "./ui-bits";
 import {isStairJob,entranceNumbersFor,selectedEntranceInfo,territoryAccessInfo} from "@/lib/job-entrances.mjs";
 import {hasWorkEvidence} from "@/lib/tabelis-snapshot.mjs";
 import { AddressLocationPicker } from "./AddressLocationPicker";
+import {ObjectPlanGallery} from "./ObjectPlanGallery";
 import { hasConfirmedPin } from "@/lib/address-gps";
 import { isAvailableJobAddress, selectDefaultJobAddressId } from "@/lib/job-address";
 import {splitStreet,joinStreet,cityFields,joinCity} from "@/lib/address-fields.mjs";
@@ -32,6 +33,7 @@ export function AddressFormDialog({
 }: { open: boolean; onOpenChange: (o: boolean) => void; address?: CoreAddress; onSaved?: (a: CoreAddress) => void }) {
  const toast=useRouteToast();
   const {busy,mutate}=useCoreData();
+  const mediaLock=useRef(false),[mediaBusy,setMediaBusy]=useState(false);const mediaChanged=(b:boolean)=>{mediaLock.current=b;setMediaBusy(b)};
   const savingLock=useRef(false),[saving,setSaving]=useState(false);const original=useRef<CoreAddress|undefined>(address);
   const [v, setV] = useState<AddressInput>(emptyAddress);
   const [rows,setRows]=useState<NonNullable<Address["entranceDetails"]>>([]),[rowsEdited,setRowsEdited]=useState(false),[showCodes,setShowCodes]=useState(false),[expanded,setExpanded]=useState<number[]>([]);
@@ -56,14 +58,14 @@ export function AddressFormDialog({
     };
     if(saved.propertyAdministrator==="Kita"&&!saved.propertyAdministratorOther?.trim())return toast.error("Įrašykite administratoriaus pavadinimą");
     if (saved.status === "nebeaptarnaujamas" && !saved.serviceEndedAt) return toast.error("Nurodykite aptarnavimo pabaigos datą");
-    if(busy||savingLock.current)return;savingLock.current=true;setSaving(true);
+    if(busy||savingLock.current||mediaLock.current)return;savingLock.current=true;setSaving(true);
     try{const data=addressPayload(saved);const result=await mutate("addresses",original.current?{action:"update",id:original.current.id,expectedUpdatedAt:original.current.updatedAt,data}:{action:"create",data});
       toast.success(address?"Adresas išsaugotas":"Adresas sukurtas");onSaved?.(result.item);onOpenChange(false);
     }catch{toast.error("Adreso išsaugojimas nepatvirtintas. Patikrinkite duomenis.");}finally{savingLock.current=false;setSaving(false);}
   };
 
   return (
-    <Dialog open={open} onOpenChange={o=>{if(!savingLock.current)onOpenChange(o);}}>
+    <Dialog open={open} onOpenChange={o=>{if(!savingLock.current&&!mediaLock.current)onOpenChange(o);}}>
       <DialogContent className="sa-address-dialog max-h-[90dvh] w-[calc(100vw-1.25rem)] max-w-lg min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6 sm:p-6">
         <DialogHeader>
           <DialogTitle>{address ? "Redaguoti adresą" : "Naujas adresas"}</DialogTitle>
@@ -144,6 +146,7 @@ export function AddressFormDialog({
             <Field label="Teritorijos plotas (m²)"><input type="number" min={0} max={100000000} step="0.01" className={inputCls} value={v.territoryAreaM2??""} placeholder="Nenurodyta" onChange={e=>up("territoryAreaM2",e.target.value?Number(e.target.value):null)}/></Field>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={v.territoryAreaOutdated===true} onChange={e=>up("territoryAreaOutdated",e.target.checked)}/> Senas plotas – reikia atnaujinti</label>
             <Field label="Pastebėjimai"><textarea className={textareaCls} rows={2} maxLength={2000} value={v.territoryObservations??""} onChange={e=>up("territoryObservations",e.target.value)}/></Field>
+            {open&&address&&!address.archivedAt&&<><ObjectPlanGallery key={address.id} addressId={address.id} embedded disabled={saving||busy} onBusyChange={mediaChanged}/><p className="text-xs text-muted-foreground">Plano nuotraukos išsaugomos atskirai iš karto. Atšaukus adreso redagavimą, įkeltos nuotraukos lieka.</p></>}{!address&&<p className="text-xs text-muted-foreground">Pirmiausia išsaugokite naują adresą, tada galėsite pridėti plano nuotraukas.</p>}
             {v.type!=="laiptine"&&<>
             <Field label="Teritorijos prieigos laiptinė"><select className={inputCls} value={v.territoryEntranceNumber??""} onChange={e=>up("territoryEntranceNumber",e.target.value?Number(e.target.value):null)}><option value="">Nenurodyta</option>{territoryEntranceOptions(v,v.type==="teritorija"?(v.entranceDetails??[]):rows).map(n=><option key={n} value={n}>{n} laiptinė</option>)}</select></Field>
             <Field label="Teritorijos įėjimo kodas"><AddressManualInput label="Teritorijos įėjimo kodas" name="sa-object-yard-entry" maxLength={250} value={v.territoryAccessCode??""} masked={!showCodes} onChange={value=>up("territoryAccessCode",value)}/></Field>
@@ -156,8 +159,8 @@ export function AddressFormDialog({
           <Field label="Valymo instrukcijos"><textarea className={textareaCls} value={v.instructions} onChange={(e) => up("instructions", e.target.value)} /></Field>
           <Field label="Pastabos"><textarea className={textareaCls} value={v.notes} onChange={(e) => up("notes", e.target.value)} /></Field>
           <DialogFooter className="mt-3 flex flex-col-reverse gap-4 border-t pt-5 pb-[max(1rem,env(safe-area-inset-bottom))] sm:flex-row sm:gap-4 sm:space-x-0 [&>button]:min-h-11">
-            <Button type="button" variant="outline" disabled={saving} onClick={() => {if(!savingLock.current)onOpenChange(false)}}>Atšaukti</Button>
-            <Button type="submit" disabled={busy||saving}>{saving?"Saugoma…":busy?"Baigiamas duomenų atnaujinimas…":"Išsaugoti"}</Button>
+            <Button type="button" variant="outline" disabled={saving||mediaBusy} onClick={() => {if(!savingLock.current&&!mediaLock.current)onOpenChange(false)}}>Atšaukti</Button>
+            <Button type="submit" disabled={busy||saving||mediaBusy}>{saving||busy||mediaBusy?<LoaderCircle aria-label="Vykdoma" className="size-4 motion-safe:animate-spin"/>:"Išsaugoti"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

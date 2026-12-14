@@ -32,14 +32,14 @@ export async function objectPlanMedia(ctx:any){
  const principal=await db.prepare(CURRENT_ACCESS_SQL).bind(hash).first();
  if(!principal||!mediaId(principal.organizationId)||!mediaId(principal.userId))return fail(403,"PLAN_ACCESS_DENIED");
  const admin=principal.role==="admin";
- if(!admin&&(r.method!=="GET"||u.searchParams.has("trash")||!staffPreviewEnabled(ctx)||!["worker","manager"].includes(principal.role)))return fail(403,"PLAN_ACCESS_DENIED");
+ if(!admin&&(u.searchParams.has("trash")||!staffPreviewEnabled(ctx)||!["worker","manager"].includes(principal.role)))return fail(403,"PLAN_ACCESS_DENIED");
  const staff=admin?null:{ok:true,role:principal.role,user:{id:principal.userId},organization:{id:principal.organizationId},permissions:JSON.parse(principal.permissions_json??"{}")};
- if(staff&&!["view","edit"].includes(staff.permissions.addresses))return fail(403,"PLAN_ACCESS_DENIED");
+ if(staff&&(!["view","edit"].includes(staff.permissions.addresses)||r.method==="POST"&&staff.permissions.addresses!=="edit"))return fail(403,"PLAN_ACCESS_DENIED");
  const org=principal.organizationId,user=principal.userId;
  const ok=(v:any)=>json(200,{ok:true,organizationId:org,...v});
  const authorized=async(address:string,write=false,trash=false)=>{
   if(!mediaId(address))return false;
-  if(staff){if(write||trash)return false;const q=scopedQuery(staff,{kind:"addresses",module:"addresses",presentation:"shared",id:address,after:null},hash,CURRENT_ACCESS_SQL,"");const row=await db.prepare(q.sql).bind(...q.args).first();return row?.id===address;}
+  if(staff){if(trash)return false;const q=scopedQuery(staff,{kind:"addresses",module:"addresses",presentation:"shared",id:address,after:null},hash,CURRENT_ACCESS_SQL,"",write?"edit":"view");const row=await db.prepare(q.sql).bind(...q.args).first();return row?.id===address&&(!write||row.archived_at===null);}
   const row=await db.prepare("SELECT d.id FROM sa_addresses d WHERE d.organization_id=? AND d.id=? "+(trash?"":"AND d.deleted_at IS NULL ")+(write&&!trash?"AND d.archived_at IS NULL ":"")+"AND EXISTS(SELECT 1 FROM ("+CURRENT_ACCESS_SQL+") a WHERE a.organizationId=d.organization_id AND a.userId=? AND a.role='admin')").bind(org,address,hash,user).first();
   return row?.id===address;
  };
@@ -107,7 +107,8 @@ export async function objectPlanMedia(ctx:any){
  }
  if(r.headers.get("content-type")?.split(";")[0]!=="application/json")return fail(400,"PLAN_MEDIA_INVALID");
  let c;try{c=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await bounded(r,4096)));if(!c||Object.keys(c).sort().join(",")!=="action,addressId,confirmed,id"||!["trash","restore","purge"].includes(c.action)||c.confirmed!==true||!mediaId(c.addressId)||!mediaId(c.id))throw Error("INVALID");}catch{return fail(400,"PLAN_MEDIA_INVALID");}
- if(!await authorized(c.addressId,c.action!=="restore",c.action!=="restore"))return fail(404,"NOT_FOUND");
+ if(staff&&c.action!=="trash")return fail(403,"PLAN_ACCESS_DENIED");
+ if(!await authorized(c.addressId,c.action!=="restore",!staff&&c.action!=="restore"))return fail(404,"NOT_FOUND");
  const k=keys(c.addressId,c.id);let meta=await getMeta(c.addressId,c.id);if(!meta)return fail(404,"NOT_FOUND");
  // Explicit purge is the first R2 metadata mutation for an implicitly trashed plan.
  if(c.action==="purge"&&meta.row.state==="active"){
@@ -119,6 +120,7 @@ export async function objectPlanMedia(ctx:any){
  if(c.action==="trash"){
   if(meta.row.state==="trash")return ok({id:c.id});
   if(!planCanTrash(meta.row))return fail(409,"PLAN_MEDIA_CONFLICT");
+  if(!await authorized(c.addressId,true,!staff))return fail(403,"PLAN_ACCESS_DENIED");
   const next=planMeta({...meta.row,trashedAt:new Date().toISOString(),previousState:meta.row.state},"trash");
   if(!await bucket.put(k.meta,JSON.stringify(next),{onlyIf:{etagMatches:meta.object.etag},customMetadata:next}))return fail(409,"PLAN_MEDIA_CONFLICT");
   return ok({id:c.id});

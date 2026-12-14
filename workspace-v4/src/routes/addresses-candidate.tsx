@@ -27,7 +27,7 @@ import { Confirm,EmptyState,PageHeader,inputCls } from "@/components/app/ui-bits
 import {ADDRESS_TYPE_LABEL,OBJECT_STATUS_LABEL} from "@/lib/types";
 type SortKey=keyof typeof ADDRESS_SORTS;
 type ListFilters={city:string;type:string;person:string;code:string;assigned:string;status:string};
-function CountedAddressCard(props:Omit<ComponentProps<typeof AddressCard>,"photoCount"|"onPreview">){const photoCount=usePhotoCount("addresses",props.address.id);const [preview,setPreview]=useState(false);const trigger=useRef<HTMLButtonElement|null>(null);const {session}=useWorkspace();const allowed=applicationView(session,"addresses");return <><AddressCard {...props} photoCount={photoCount} inlineAccess={allowed} showAccessCodes={applicationAddressAction(session,"update")} onPreview={allowed&&!props.selection?button=>{trigger.current=button;setPreview(true)}:undefined}/>{allowed&&preview&&<AddressQuickView addressId={props.address.id} photoCount={photoCount} open={preview} onOpenChange={v=>{setPreview(v);if(!v)requestAnimationFrame(()=>trigger.current?.focus())}}/>}</>;}
+function CountedAddressCard({fullReady,...props}:Omit<ComponentProps<typeof AddressCard>,"photoCount"|"onPreview">&{fullReady:boolean}){const photoCount=usePhotoCount("addresses",props.address.id);const [preview,setPreview]=useState(false);const trigger=useRef<HTMLButtonElement|null>(null);const {session}=useWorkspace();const allowed=applicationView(session,"addresses");return <><AddressCard {...props} photoCount={photoCount} inlineAccess={allowed} showAccessCodes={applicationAddressAction(session,"update")} onPreview={fullReady&&allowed&&!props.selection?button=>{trigger.current=button;setPreview(true)}:undefined}/>{fullReady&&allowed&&preview&&<AddressQuickView addressId={props.address.id} photoCount={photoCount} open={preview} onOpenChange={v=>{setPreview(v);if(!v)requestAnimationFrame(()=>trigger.current?.focus())}}/>}</>;}
 export function AddressesCandidate(){return <Addresses/>;}
 let remembered:{scope:string;term:string;priority:boolean;archived:boolean;sort:SortKey;filters:ListFilters;page:number;scroll:number}|null=null;
 function Addresses(){
@@ -35,7 +35,8 @@ function Addresses(){
  const canEdit=applicationAddressAction(session,"update"),canCreate=applicationAddressAction(session,"create"),canArchive=applicationAddressAction(session,"archive"),canPurge=applicationAddressAction(session,"purge"),canAssign=applicationScheduleEdit(session);
  const restore=remembered?.scope===scope?remembered:null;
  const toast=useRouteToast(),navigate=useNavigate(),ask=useAppConfirm(),pilotLock=useRef(false);
- const {data:{addresses,jobs,people,schedules},busy,foregroundBusy,mutate,ready}=useCoreShell();
+ const {data:{addresses,jobs,people,schedules},busy,foregroundBusy,mutate,ready,readParts}=useCoreShell(true);
+ const addressReady=ready||Array.isArray(readParts.addresses);
  const [term,setTerm]=useState(restore?.term??"");
  const [priorityOnly,setPriorityOnly]=useState(restore?.priority??false);
  const [archived,setArchived]=useState(restore?.archived??false);
@@ -62,8 +63,9 @@ function Addresses(){
  const cities=useMemo(()=>Array.from(new Set(addresses.filter(a=>!a.deletedAt).map(a=>a.city))).sort((a,b)=>a.localeCompare(b,"lt")),[addresses]);
  const workers=useMemo(()=>people.filter(p=>p.role==="darbuotojas").slice().sort((a,b)=>a.name.localeCompare(b.name,"lt")),[people]);
  const filtered=useMemo<CoreAddress[]>(()=>addressListView(addresses,{term,priorityOnly,archived,sort,filters,counts,assignments}),[addresses,term,priorityOnly,archived,sort,filters,counts,assignments]);
+ const listReady=addressReady&&(ready||!filters.person&&!filters.assigned&&sort!=="jobs");
  const w=pageWindow(filtered.length,page,size);
- useEffect(()=>{if(ready&&page!==w.page)setPage(w.page);},[ready,w.page,page]);
+ useEffect(()=>{if(listReady&&page!==w.page)setPage(w.page);},[listReady,w.page,page]);
  useEffect(()=>{if(restore?.scroll)requestAnimationFrame(()=>window.scrollTo(0,restore.scroll));},[]);
  useEffect(()=>{const save=()=>{remembered={scope,term,priority:priorityOnly,archived,sort,filters,page:w.page,scroll:window.scrollY}};save();window.addEventListener("scroll",save,{passive:true});return()=>window.removeEventListener("scroll",save)},[scope,term,priorityOnly,archived,sort,filters,w.page]);
  const submitArchive=async()=>{
@@ -91,7 +93,7 @@ function Addresses(){
 
  };
  return <div>
-  <PageHeader title="Adresai" subtitle={ready?"Objektai: "+active.length+" · Archyve: "+archivedAddresses.length:"Objektų sąrašas"}
+  <PageHeader title="Adresai" subtitle={addressReady?"Objektai: "+active.length+" · Archyve: "+archivedAddresses.length:"Objektų sąrašas"}
    actions={canCreate?<div className="flex flex-wrap gap-2"><Button disabled={!ready} onClick={()=>{setEdit(undefined);setOpen(true)}}><Plus/>Pridėti adresą</Button>{pilotSeedAllowed&&<Button type="button" variant="outline" disabled={busy} onClick={()=>void seedPilot()}>Parengti V. Krėvės pr. 65 TEST</Button>}</div>:undefined}/>
   <div className="mb-3 flex min-w-0 items-center gap-2">
    <div className="relative min-w-0 flex-1"><Search className="absolute left-3 top-3 size-4 text-muted-foreground pointer-events-none"/>
@@ -101,35 +103,35 @@ function Addresses(){
    <Button type="button" size="icon" className="relative size-11 shrink-0" variant={panel==="filter"||filterCount?"default":"outline"} title="Filtruoti adresus" aria-label={"Filtruoti adresus"+(filterCount?", aktyvūs filtrai: "+filterCount:"")} aria-expanded={panel==="filter"} aria-controls="sa-address-filters" onClick={()=>setPanel(p=>p==="filter"?null:"filter")}><SlidersHorizontal className="size-5"/>{filterCount>0&&<span className="absolute -right-1 -top-1 grid size-5 place-items-center rounded-full bg-primary text-[10px] text-primary-foreground ring-1 ring-background">{filterCount}</span>}</Button>
   </div>
   {panel==="sort"&&<section id="sa-address-sort" className="card-surface mb-3 space-y-2 p-3" aria-label="Adresų rikiavimas"><p className="text-sm font-semibold">Rikiuoti pagal</p>
-   <div className="grid gap-1">{Object.entries(ADDRESS_SORTS).map(([key,label])=><label key={key} className="flex min-h-10 cursor-pointer items-center gap-2 text-sm"><input type="radio" name="sa-address-sort" className="size-4 accent-primary" checked={sort===key} onChange={()=>{setSort(key as SortKey);setPage(1);setPanel(null)}}/>{label}</label>)}</div>
+   <div className="grid gap-1">{Object.entries(ADDRESS_SORTS).map(([key,label])=><label key={key} className="flex min-h-10 cursor-pointer items-center gap-2 text-sm"><input type="radio" disabled={!ready&&key==="jobs"} name="sa-address-sort" className="size-4 accent-primary" checked={sort===key} onChange={()=>{setSort(key as SortKey);setPage(1);setPanel(null)}}/>{label}</label>)}</div>
   </section>}
   {panel==="filter"&&<section id="sa-address-filters" className="card-surface mb-3 space-y-3 p-3" aria-label="Adresų filtrai">
    <div className="grid min-w-0 gap-3 sm:grid-cols-2">
     <label className="space-y-1 text-sm"><span>Miestas</span><select className={inputCls+" w-full"} value={filters.city} onChange={e=>updateFilter("city",e.target.value)}><option value="">Visi miestai</option>{cities.map(city=><option key={city} value={city}>{city}</option>)}</select></label>
     <label className="space-y-1 text-sm"><span>Valymo tipas</span><select className={inputCls+" w-full"} value={filters.type} onChange={e=>updateFilter("type",e.target.value)}><option value="">Visi tipai</option>{Object.entries(ADDRESS_TYPE_LABEL).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
-    <label className="space-y-1 text-sm"><span>Darbuotojas</span><select className={inputCls+" w-full"} value={filters.person} onChange={e=>updateFilter("person",e.target.value)}><option value="">Visi darbuotojai</option>{workers.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+    <label className="space-y-1 text-sm"><span>Darbuotojas</span><select disabled={!ready} className={inputCls+" w-full"} value={filters.person} onChange={e=>updateFilter("person",e.target.value)}><option value="">Visi darbuotojai</option>{workers.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
     <label className="space-y-1 text-sm"><span>Laiptinių kodai</span><select className={inputCls+" w-full"} value={filters.code} onChange={e=>updateFilter("code",e.target.value)}><option value="">Visi objektai</option><option value="yes">Yra bent vienas kodas</option><option value="no">Nėra nė vieno kodo</option></select></label>
-    <label className="space-y-1 text-sm"><span>Priskyrimai</span><select className={inputCls+" w-full"} value={filters.assigned} onChange={e=>updateFilter("assigned",e.target.value)}><option value="">Visi objektai</option><option value="yes">Priskirti</option><option value="no">Nepriskirti</option></select></label>
+    <label className="space-y-1 text-sm"><span>Priskyrimai</span><select disabled={!ready} className={inputCls+" w-full"} value={filters.assigned} onChange={e=>updateFilter("assigned",e.target.value)}><option value="">Visi objektai</option><option value="yes">Priskirti</option><option value="no">Nepriskirti</option></select></label>
     <label className="space-y-1 text-sm"><span>Objekto būsena</span><select className={inputCls+" w-full"} value={filters.status} onChange={e=>updateFilter("status",e.target.value)}><option value="">Visos būsenos</option>{Object.entries(OBJECT_STATUS_LABEL).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
    </div>
    <label className="flex min-h-10 w-fit cursor-pointer items-center gap-2 text-sm font-medium"><input type="checkbox" checked={priorityOnly} onChange={e=>{setPriorityOnly(e.target.checked);setPage(1)}} className="size-4 accent-primary"/>Tik prioritetiniai objektai</label>
    <div className="flex flex-wrap gap-2"><Button type="button" size="sm" variant="outline" onClick={()=>{setFilters({...DEFAULT_ADDRESS_FILTERS});setPriorityOnly(false);setPage(1)}}>Išvalyti filtrus</Button><Button type="button" size="sm" onClick={()=>setPanel(null)}>Taikyti ({ready?filtered.length:"—"})</Button></div>
   </section>}
   <div className="mb-3 flex flex-wrap gap-2">
-   <Button type="button" size="sm" variant={archived?"outline":"default"} onClick={()=>{setArchived(false);setPage(1)}}>Aktyvūs ({ready?active.length:"—"})</Button>
-   <Button type="button" size="sm" variant={archived?"default":"outline"} onClick={()=>{setArchived(true);setPage(1)}}>Archyvas ({ready?archivedAddresses.length:"—"})</Button>
+   <Button type="button" size="sm" variant={archived?"outline":"default"} onClick={()=>{setArchived(false);setPage(1)}}>Aktyvūs ({addressReady?active.length:"—"})</Button>
+   <Button type="button" size="sm" variant={archived?"default":"outline"} onClick={()=>{setArchived(true);setPage(1)}}>Archyvas ({addressReady?archivedAddresses.length:"—"})</Button>
   </div>
-  <CoreShellStatus/>
-  {ready&&<><div className="mb-3 flex flex-wrap items-center gap-2">
+  <CoreShellStatus required={listReady?["addresses"]:undefined}/>
+  {listReady&&<><div className="mb-3 flex flex-wrap items-center gap-2">
    <Button type="button" size="sm" variant={selectMode?"default":"outline"} aria-pressed={selectMode} disabled={busy} onClick={()=>selectMode?clearSelection():setSelectMode(true)}>{selectMode?"Atšaukti pasirinkimą":"Pasirinkti"}</Button>
    {selectMode&&<Button type="button" size="sm" variant="outline" disabled={busy||!filtered.length} onClick={()=>setShareIds(shareIds.length===filtered.length?[]:filtered.map(a=>a.id))}>{shareIds.length===filtered.length?"Atžymėti visus":"Pasirinkti visus"}</Button>}
    {selectMode&&<span className="text-sm text-muted-foreground">Pažymėkite korteles, kurias norite valdyti.</span>}
    <span className="ml-auto text-xs text-muted-foreground" role="status">{filterCount||term?filtered.length+" rasta · ":""}{ADDRESS_SORTS[sort]}</span>
   </div>
   {selectMode&&shareOpen&&<RecordShare records={filtered.filter(a=>shareIds.includes(a.id)).map(a=>({id:a.id,title:a.street+", "+a.city,fields:{"Tipas":a.type==="abu"?"Laiptinė ir teritorija":a.type==="laiptine"?"Laiptinė":"Teritorija","Laiptinių skaičius":String(a.entrances??0),"Aptarnavimo pradžia":a.serviceStartedAt||"Nežinoma"}}))} fields={["Tipas","Laiptinių skaičius","Aptarnavimo pradžia"]} defaults={["Tipas","Laiptinių skaičius"]} disabled={busy} onClear={clearSelection}/>}
-  <div className="space-y-3">{filtered.length?filtered.slice(w.offset,w.to).map(a=><div key={a.id}><CountedAddressCard address={a} selection={selectMode?{checked:shareIds.includes(a.id),disabled:busy,onChange:()=>setShareIds(v=>v.includes(a.id)?v.filter(x=>x!==a.id):[...v,a.id])}:undefined}
-   jobCount={counts.get(a.id)||0} assignedNames={cardContext.names.get(a.id)} nextVisit={cardContext.next.get(a.id)}
-   onAssign={canAssign?()=>setAssignTo(a):undefined} onEdit={canEdit?()=>{setEdit(a);setOpen(true)}:undefined} onRemove={(a.archivedAt?canPurge:canArchive)?()=>setRemove(a):undefined} onArchive={canArchive?()=>setArchiveConfirm(a):undefined}/></div>):
+  <div className="space-y-3">{filtered.length?filtered.slice(w.offset,w.to).map(a=><div key={a.id}><CountedAddressCard fullReady={ready} address={a} selection={selectMode?{checked:shareIds.includes(a.id),disabled:busy,onChange:()=>setShareIds(v=>v.includes(a.id)?v.filter(x=>x!==a.id):[...v,a.id])}:undefined}
+   jobCount={ready?(counts.get(a.id)||0):null} assignedNames={ready?cardContext.names.get(a.id):undefined} nextVisit={ready?cardContext.next.get(a.id):undefined}
+   onAssign={ready&&canAssign?()=>setAssignTo(a):undefined} onEdit={ready&&canEdit?()=>{setEdit(a);setOpen(true)}:undefined} onRemove={ready&&(a.archivedAt?canPurge:canArchive)?()=>setRemove(a):undefined} onArchive={ready&&canArchive?()=>setArchiveConfirm(a):undefined}/></div>):
    <EmptyState icon={<Building2 className="size-8"/>} title={archived?"Archyvas tuščias":"Adresų nerasta"}
     text="Pabandykite pakeisti paiešką ar filtrus arba pridėti adresą."/>}</div>
   {selectMode&&<section className="my-3 flex flex-wrap items-center gap-2 rounded-xl border border-primary bg-card p-3" aria-label="Pasirinktų objektų veiksmai">
@@ -140,9 +142,9 @@ function Addresses(){
 
   </section>}
   <Pagination total={filtered.length} page={w.page} size={size} onPage={p=>{setPage(p);window.scrollTo(0,0)}}/>
-  {archived&&canPurge&&<LegacyArchivedRecords kind="addresses"/>}
-  {canEdit&&<AddressFormDialog open={open} onOpenChange={setOpen} address={edit}/>}
-  {canAssign&&<WorkAssignmentDialog address={assignTo} open={Boolean(assignTo)} onOpenChange={v=>!foregroundBusy&&!v&&setAssignTo(null)}/>}
+  {ready&&archived&&canPurge&&<LegacyArchivedRecords kind="addresses"/>}
+  {ready&&canEdit&&<AddressFormDialog open={open} onOpenChange={setOpen} address={edit}/>}
+  {ready&&canAssign&&<WorkAssignmentDialog address={assignTo} open={Boolean(assignTo)} onOpenChange={v=>!foregroundBusy&&!v&&setAssignTo(null)}/>}
   <Confirm open={Boolean(archiveConfirm)} onOpenChange={v=>!foregroundBusy&&!v&&setArchiveConfirm(null)}
    title={archiveConfirm?.archivedAt?"Atkurti adresą?":"Archyvuoti adresą?"}
    text={archiveConfirm?.archivedAt

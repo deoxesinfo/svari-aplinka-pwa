@@ -34,8 +34,8 @@ export function useOptionalCoreData(){return useContext(Ctx);}
 export function useSessionRouteMemory(){const ctx=useContext(Ctx);if(!ctx)throw Error("CORE_DATA_REQUIRED");return ctx.routeMemory;}
 export function useCoreData():State{const ctx=useContext(Ctx);if(!ctx?.data)throw Error("CORE_DATA_REQUIRED");return {...ctx,data:ctx.data};}
 const EMPTY_CORE_SHELL:Data={people:[],addresses:[],jobs:[],recruitmentLinks:[],schedules:[]};
-export function useCoreShell(){const ctx=useContext(Ctx);useEffect(()=>{ctx?.refreshIfStale()},[]);if(!ctx)throw Error("CORE_DATA_REQUIRED");const ready=!!ctx.data;return {...ctx,ready,data:ctx.data??EMPTY_CORE_SHELL,busy:!ready||ctx.busy,foregroundBusy:!ready||ctx.foregroundBusy,mutate:ready?ctx.mutate:async()=>{throw Error("CORE_DATA_REQUIRED")}};}
-export function CoreShellStatus(){const ctx=useContext(Ctx);if(!ctx||ctx.data&&!ctx.error)return null;return <p role="status" className="my-3 rounded-lg border bg-card p-3 text-sm text-muted-foreground">{ctx?.error||"Duomenys atnaujinami fone…"}{ctx?.error&&<Button variant="ghost" size="sm" onClick={ctx.retry}>Atnaujinti</Button>}</p>;}
+export function useCoreShell(progressive=false){const ctx=useContext(Ctx);useEffect(()=>{ctx?.refreshIfStale()},[]);if(!ctx)throw Error("CORE_DATA_REQUIRED");const ready=!!ctx.data;return {...ctx,ready,data:ctx.data??(progressive?{...EMPTY_CORE_SHELL,...ctx.readParts}:EMPTY_CORE_SHELL),busy:!ready||ctx.busy,foregroundBusy:!ready||ctx.foregroundBusy,mutate:ready?ctx.mutate:async()=>{throw Error("CORE_DATA_REQUIRED")}};}
+export function CoreShellStatus({required}:{required?:readonly (keyof Data)[]}={}){const ctx=useContext(Ctx);if(!ctx||!ctx.error&&(ctx.data||required&&hasVerifiedParts(ctx.readParts,required)))return null;return ctx.error?<p role="alert" className="my-3 rounded-lg border bg-card p-3 text-sm text-muted-foreground">{ctx.error}<Button variant="ghost" size="sm" onClick={ctx.retry}>Atnaujinti</Button></p>:<LoadingIndicator compact/>;}
 class ApiError extends Error{constructor(public status:number,public code:string){super(code);}}
 async function api(path:string,signal:AbortSignal,command?:Command){
  const controller=new AbortController(),abort=()=>controller.abort();
@@ -87,7 +87,7 @@ function CorePending({error,retry,embedded=false}:{error?:string;retry?:()=>void
  const path=useRouterState({select:r=>r.location.pathname});
  const extra:Record<string,string>={"/tabelis":"Tabelis","/paskyru-valdymas":"Paskyrų valdymas","/skelbimai":"Skelbimai","/archyvas":"Personalo archyvas","/siuksliadeze":"Šiukšliadėžė"};
  const title=extra[path]??SA_MODULES.find(m=>m.path===path||m.path!=="/"&&path.startsWith(m.path+"/"))?.name??"Programėlė";
- return <section>{!embedded&&<PageHeader title={title}/>}{error?<div className="card-surface p-5 space-y-3"><p role="alert">{error}</p><Button variant="outline" onClick={retry}>Bandyti dar kartą</Button></div>:<div aria-busy="true" className="space-y-3"><div className="card-surface p-4 space-y-3" aria-hidden="true"><div className="h-4 w-2/5 rounded bg-muted motion-safe:animate-pulse"/><div className="h-4 w-4/5 rounded bg-muted motion-safe:animate-pulse"/></div><p role="status" className="text-xs text-muted-foreground">Duomenys atnaujinami fone…</p></div>}</section>;
+ return <section>{!embedded&&<PageHeader title={title}/>}{error?<div className="card-surface p-5 space-y-3"><p role="alert">{error}</p><Button variant="outline" onClick={retry}>Bandyti dar kartą</Button></div>:<LoadingIndicator compact/>}</section>;
 }
 export function useCoreOverview(){
  const ctx=useContext(Ctx);
