@@ -12,7 +12,7 @@ export function namedTemplateCommand(cmd){
  const name=cmd.name.trim().normalize("NFC"),nameKey=name.toLocaleLowerCase("lt");
  if(!name||name.length>80||nameKey.length>160||/[\u0000-\u001f\u007f]/.test(name))throw Error("NAMED_TEMPLATE_INVALID");
  const base=accessTemplate({action:"save_template",role:cmd.role,permissions:cmd.permissions});
- return {...base,routePermissions:normalizeRoutePermissions(cmd.routePermissions??{}),action:cmd.action,id:cmd.id,revision:cmd.revision,name,nameKey};
+ return {...base,routePermissions:{tabelis:normalizeRoutePermissions(cmd.routePermissions??{}).tabelis},action:cmd.action,id:cmd.id,revision:cmd.revision,name,nameKey};
 }
 export function readNamedTemplate(row){
  const cmd=namedTemplateCommand({action:"save_named_template",id:row.id,revision:row.revision,name:row.name,role:row.role,permissions:JSON.parse(row.permissions_json),routePermissions:JSON.parse(row.route_permissions_json??"{}")});
