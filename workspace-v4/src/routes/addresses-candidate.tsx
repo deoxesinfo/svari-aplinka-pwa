@@ -2,7 +2,7 @@
 import {addressRemovalError} from "@/lib/address-removal-message.mjs";
 import {LegacyArchivedRecords} from "@/components/app/RecordTrash";
 import {RecordShare} from "@/components/app/RecordShare";
-import {CoreDataGate,useCoreData,type CoreAddress} from "@/lib/core-data";
+import {useCoreShell,CoreShellStatus,type CoreAddress} from "@/lib/core-data";
 import { useEffect,useMemo,useRef,useState,type ComponentProps } from "react";
 import { Building2,Plus,Search,ArrowDownUp,SlidersHorizontal } from "lucide-react";
 import {ADDRESS_SORTS,DEFAULT_ADDRESS_FILTERS,addressListContext,addressListView} from "@/lib/address-list-view.mjs";
@@ -25,14 +25,14 @@ import {ADDRESS_TYPE_LABEL,OBJECT_STATUS_LABEL} from "@/lib/types";
 type SortKey=keyof typeof ADDRESS_SORTS;
 type ListFilters={city:string;type:string;person:string;code:string;assigned:string;status:string};
 function CountedAddressCard(props:Omit<ComponentProps<typeof AddressCard>,"photoCount"|"onPreview">){const photoCount=usePhotoCount("addresses",props.address.id);const [preview,setPreview]=useState(false);const trigger=useRef<HTMLButtonElement|null>(null);const {session}=useWorkspace();const allowed=applicationView(session,"addresses");return <><AddressCard {...props} photoCount={photoCount} inlineAccess={allowed} showAccessCodes={applicationAddressAction(session,"update")} onPreview={allowed&&!props.selection?button=>{trigger.current=button;setPreview(true)}:undefined}/>{allowed&&preview&&<AddressQuickView addressId={props.address.id} photoCount={photoCount} open={preview} onOpenChange={v=>{setPreview(v);if(!v)requestAnimationFrame(()=>trigger.current?.focus())}}/>}</>;}
-export function AddressesCandidate(){return <CoreDataGate><Addresses/></CoreDataGate>;}
+export function AddressesCandidate(){return <Addresses/>;}
 let remembered:{scope:string;term:string;priority:boolean;archived:boolean;sort:SortKey;filters:ListFilters;page:number;scroll:number}|null=null;
 function Addresses(){
  const {session}=useWorkspace(),scope=session.organization.id+":"+session.user.id;
  const canEdit=applicationAddressAction(session,"update"),canCreate=applicationAddressAction(session,"create"),canArchive=applicationAddressAction(session,"archive"),canPurge=applicationAddressAction(session,"purge"),canAssign=applicationScheduleEdit(session);
  const restore=remembered?.scope===scope?remembered:null;
  const toast=useRouteToast();
- const {data:{addresses,jobs,people,schedules},busy,foregroundBusy,mutate}=useCoreData();
+ const {data:{addresses,jobs,people,schedules},busy,foregroundBusy,mutate,ready}=useCoreShell();
  const [term,setTerm]=useState(restore?.term??"");
  const [priorityOnly,setPriorityOnly]=useState(restore?.priority??false);
  const [archived,setArchived]=useState(restore?.archived??false);
@@ -57,7 +57,7 @@ function Addresses(){
  const workers=useMemo(()=>people.filter(p=>p.role==="darbuotojas").slice().sort((a,b)=>a.name.localeCompare(b.name,"lt")),[people]);
  const filtered=useMemo<CoreAddress[]>(()=>addressListView(addresses,{term,priorityOnly,archived,sort,filters,counts,assignments}),[addresses,term,priorityOnly,archived,sort,filters,counts,assignments]);
  const w=pageWindow(filtered.length,page,size);
- useEffect(()=>{if(page!==w.page)setPage(w.page);},[w.page,page]);
+ useEffect(()=>{if(ready&&page!==w.page)setPage(w.page);},[ready,w.page,page]);
  useEffect(()=>{if(restore?.scroll)requestAnimationFrame(()=>window.scrollTo(0,restore.scroll));},[]);
  useEffect(()=>{const save=()=>{remembered={scope,term,priority:priorityOnly,archived,sort,filters,page:w.page,scroll:window.scrollY}};save();window.addEventListener("scroll",save,{passive:true});return()=>window.removeEventListener("scroll",save)},[scope,term,priorityOnly,archived,sort,filters,w.page]);
  const submitArchive=async()=>{
@@ -85,8 +85,8 @@ function Addresses(){
 
  };
  return <div>
-  <PageHeader title="Adresai" subtitle={"Objektai: "+active.length+" · Archyve: "+archivedAddresses.length}
-   actions={canCreate?<div className="flex flex-wrap gap-2"><Button onClick={()=>{setEdit(undefined);setOpen(true)}}><Plus/>Pridėti adresą</Button></div>:undefined}/>
+  <PageHeader title="Adresai" subtitle={ready?"Objektai: "+active.length+" · Archyve: "+archivedAddresses.length:"Objektų sąrašas"}
+   actions={canCreate?<div className="flex flex-wrap gap-2"><Button disabled={!ready} onClick={()=>{setEdit(undefined);setOpen(true)}}><Plus/>Pridėti adresą</Button></div>:undefined}/>
   <div className="mb-3 flex min-w-0 items-center gap-2">
    <div className="relative min-w-0 flex-1"><Search className="absolute left-3 top-3 size-4 text-muted-foreground pointer-events-none"/>
     <input aria-label="Ieškoti adresų" className={inputCls+" pl-10 w-full min-w-0"} placeholder="Ieškoti pagal gatvę arba miestą…"
@@ -107,13 +107,14 @@ function Addresses(){
     <label className="space-y-1 text-sm"><span>Objekto būsena</span><select className={inputCls+" w-full"} value={filters.status} onChange={e=>updateFilter("status",e.target.value)}><option value="">Visos būsenos</option>{Object.entries(OBJECT_STATUS_LABEL).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
    </div>
    <label className="flex min-h-10 w-fit cursor-pointer items-center gap-2 text-sm font-medium"><input type="checkbox" checked={priorityOnly} onChange={e=>{setPriorityOnly(e.target.checked);setPage(1)}} className="size-4 accent-primary"/>Tik prioritetiniai objektai</label>
-   <div className="flex flex-wrap gap-2"><Button type="button" size="sm" variant="outline" onClick={()=>{setFilters({...DEFAULT_ADDRESS_FILTERS});setPriorityOnly(false);setPage(1)}}>Išvalyti filtrus</Button><Button type="button" size="sm" onClick={()=>setPanel(null)}>Taikyti ({filtered.length})</Button></div>
+   <div className="flex flex-wrap gap-2"><Button type="button" size="sm" variant="outline" onClick={()=>{setFilters({...DEFAULT_ADDRESS_FILTERS});setPriorityOnly(false);setPage(1)}}>Išvalyti filtrus</Button><Button type="button" size="sm" onClick={()=>setPanel(null)}>Taikyti ({ready?filtered.length:"—"})</Button></div>
   </section>}
   <div className="mb-3 flex flex-wrap gap-2">
-   <Button type="button" size="sm" variant={archived?"outline":"default"} onClick={()=>{setArchived(false);setPage(1)}}>Aktyvūs ({active.length})</Button>
-   <Button type="button" size="sm" variant={archived?"default":"outline"} onClick={()=>{setArchived(true);setPage(1)}}>Archyvas ({archivedAddresses.length})</Button>
+   <Button type="button" size="sm" variant={archived?"outline":"default"} onClick={()=>{setArchived(false);setPage(1)}}>Aktyvūs ({ready?active.length:"—"})</Button>
+   <Button type="button" size="sm" variant={archived?"default":"outline"} onClick={()=>{setArchived(true);setPage(1)}}>Archyvas ({ready?archivedAddresses.length:"—"})</Button>
   </div>
-  <div className="mb-3 flex flex-wrap items-center gap-2">
+  <CoreShellStatus/>
+  {ready&&<><div className="mb-3 flex flex-wrap items-center gap-2">
    <Button type="button" size="sm" variant={selectMode?"default":"outline"} aria-pressed={selectMode} disabled={busy} onClick={()=>selectMode?clearSelection():setSelectMode(true)}>{selectMode?"Atšaukti pasirinkimą":"Pasirinkti"}</Button>
    {selectMode&&<Button type="button" size="sm" variant="outline" disabled={busy||!filtered.length} onClick={()=>setShareIds(shareIds.length===filtered.length?[]:filtered.map(a=>a.id))}>{shareIds.length===filtered.length?"Atžymėti visus":"Pasirinkti visus"}</Button>}
    {selectMode&&<span className="text-sm text-muted-foreground">Pažymėkite korteles, kurias norite valdyti.</span>}
@@ -149,6 +150,6 @@ function Addresses(){
   <Confirm open={Boolean(remove)} onOpenChange={v=>!foregroundBusy&&!v&&setRemove(null)}
    title={remove?.archivedAt?"Ištrinti adresą visam laikui?":"Archyvuoti adresą?"}
    text={remove?.archivedAt?"Adresas ir jo darbai bus pašalinti iš sąrašų, grafikai sustabdyti. Nuotraukos perkeliamos į nuotraukų šiukšliadėžę. Reikalingi techniniai ryšiai lieka duomenų bazėje; šis adreso pašalinimas neatšaukiamas.":"Adresas bus perkeltas į archyvą. Susijusi istorija išliks."}
-   busy={busy} closeBusy={foregroundBusy} confirmLabel="Ištrinti" onConfirm={()=>void submitDelete()}/>
+   busy={busy} closeBusy={foregroundBusy} confirmLabel="Ištrinti" onConfirm={()=>void submitDelete()}/></>}
  </div>;
 }

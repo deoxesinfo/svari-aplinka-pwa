@@ -2,12 +2,12 @@ import {JOB_TYPE_LABEL} from "@/lib/types";
 import {inputCls} from "./ui-bits";
 export type JobListView="today"|"done"|"all"|"archive"|"removed";
 export type JobDateRange="today"|"yesterday"|"week"|"custom"|"all";
-export function JobListControls({tabs,view,setView,doneRange,setDoneRange,from,setFrom,to,setTo,q,setQ,type,setType}:{tabs:{id:JobListView;title:string;count:number}[];view:JobListView;setView:(v:JobListView)=>void;doneRange:JobDateRange;setDoneRange:(v:JobDateRange)=>void;from:string;setFrom:(v:string)=>void;to:string;setTo:(v:string)=>void;q:string;setQ:(v:string)=>void;type:string;setType:(v:string)=>void}){return <>
+export function JobListControls({dataPending=false,tabs,view,setView,doneRange,setDoneRange,from,setFrom,to,setTo,q,setQ,type,setType}:{dataPending?:boolean;tabs:{id:JobListView;title:string;count:number}[];view:JobListView;setView:(v:JobListView)=>void;doneRange:JobDateRange;setDoneRange:(v:JobDateRange)=>void;from:string;setFrom:(v:string)=>void;to:string;setTo:(v:string)=>void;q:string;setQ:(v:string)=>void;type:string;setType:(v:string)=>void}){return <>
     <div className="mb-4 grid grid-cols-3 gap-2" role="tablist" aria-label="Darbų sąrašai">
       {tabs.map(t=><button key={t.id} type="button" role="tab" aria-selected={view===t.id}
         onClick={()=>setView(t.id)}
         className={`min-h-14 rounded-lg border px-1.5 py-2 text-center text-xs font-semibold sm:text-sm ${view===t.id?"border-primary bg-primary text-primary-foreground":"border-input bg-card text-foreground"}`}>
-        <span className="block">{t.title}</span><span className="block text-xs font-normal opacity-85">{t.count}</span>
+        <span className="block">{t.title}</span><span className="block text-xs font-normal opacity-85">{dataPending?"—":t.count}</span>
       </button>)}
     </div>
     {view==="done"&&<div className="mb-3 space-y-2">

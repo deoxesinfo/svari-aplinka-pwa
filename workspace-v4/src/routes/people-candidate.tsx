@@ -3,7 +3,7 @@ import {applicationPersonnelAction,applicationScheduleEdit} from "@/lib/applicat
 import {DriverDocumentsCard} from "@/components/app/DriverDocumentsCard";
 import {LegacyArchivedRecords} from "@/components/app/RecordTrash";
 import {RecordShare} from "@/components/app/RecordShare";
-import { CoreDataGate, useCoreData, type CorePerson } from "@/lib/core-data";
+import { useCoreShell, CoreShellStatus, type CorePerson } from "@/lib/core-data";
 import { useEffect,useMemo,useRef, useState, type FormEvent } from "react";
 import { Archive, BriefcaseBusiness, CalendarDays, ExternalLink, Eye, History, House, Link2, Mail, Pencil, Phone, Plus, RotateCcw, Search, Trash2, Users } from "lucide-react";
 import {AdReminderCards} from "@/components/app/AdReminderCards";
@@ -26,9 +26,9 @@ import { EmployeeAssignments } from "@/components/app/EmployeeAssignments";
 import { PERSON_POSITION_LABEL, PERSON_ROLE_LABEL, personPositionLabel, personGroupLabel, type Person, type PersonRole, type PersonStatus, type PersonPosition } from "@/lib/types";
 
 // Original personnel UI, staged on the V4 branch. Registered in isolated V4.1 Preview candidate.
-export function PeopleCandidate(){return <CoreDataGate><PeoplePage/></CoreDataGate>;}
-export function AnnouncementsCandidate(){return <CoreDataGate><PeoplePage key="announcements" fixedTab="skelbimai"/></CoreDataGate>;}
-export function PersonnelArchiveCandidate(){return <CoreDataGate><PeoplePage key="archive" fixedTab="archyvas"/></CoreDataGate>;}
+export function PeopleCandidate(){return <PeoplePage/>;}
+export function AnnouncementsCandidate(){return <PeoplePage key="announcements" fixedTab="skelbimai"/>;}
+export function PersonnelArchiveCandidate(){return <PeoplePage key="archive" fixedTab="archyvas"/>;}
 const ROLES = PERSON_ROLE_LABEL;
 const STATUSES: Record<PersonStatus,string>={
   aktyvus:"Aktyvus", atostogos:"Atostogauja", nebedirba:"Nebedirba", kandidatas:"Kandidatas"
@@ -40,10 +40,10 @@ const newPerson=():PersonInput=>({
 });
 function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
  const toast=useRouteToast(),{session}=useWorkspace();const privateAdmin=session.role==="admin",canEdit=applicationPersonnelAction(session,"update"),canCreate=applicationPersonnelAction(session,"create"),canArchive=applicationPersonnelAction(session,"archive"),canAssign=applicationScheduleEdit(session);
-  const {data:{people,jobs,addresses,recruitmentLinks,schedules:workAssignments},busy,foregroundBusy,mutate}=useCoreData();
+  const {data:{people,jobs,addresses,recruitmentLinks,schedules:workAssignments},busy,foregroundBusy,mutate,ready}=useCoreShell();
   // This page is behind the admin-only CoreDataGate; the account API independently checks admin access.
   const [accountEmails,setAccountEmails]=useState<Record<string,string>|null>(null),[accountInfo,setAccountInfo]=useState<Record<string,{role:string;state:string;active:boolean}>|null>(null),[emailError,setEmailError]=useState(false);
-  useEffect(()=>{if(!privateAdmin){setAccountEmails({});setAccountInfo({});return;}const c=new AbortController();let live=true;const load=async()=>{try{const r=await fetch("/api/workspace/accounts",{signal:c.signal,credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer"});const v=await r.json();if(!r.ok||v?.ok!==true||!Array.isArray(v.accounts))throw Error("ACCOUNT_EMAIL_UNCONFIRMED");if(live){setAccountEmails(Object.fromEntries(v.accounts.filter((a:any)=>a?.state!=="deleted"&&typeof a.personId==="string"&&typeof a.email==="string"&&a.email).map((a:any)=>[a.personId,a.email])));setAccountInfo(Object.fromEntries(v.accounts.filter((a:any)=>a?.state!=="deleted"&&typeof a.personId==="string"&&["admin","manager","worker"].includes(a.role)&&["active","pending","suspended"].includes(a.state)&&typeof a.active==="boolean").map((a:any)=>[a.personId,{role:a.role,state:a.state,active:a.active}])));setEmailError(false);}}catch{if(live){setAccountEmails(null);setAccountInfo(null);setEmailError(true);}}};void load();return()=>{live=false;c.abort();};},[]);
+  useEffect(()=>{if(!privateAdmin){setAccountEmails({});setAccountInfo({});return;}if(!ready)return;const c=new AbortController();let live=true;const load=async()=>{try{const r=await fetch("/api/workspace/accounts",{signal:c.signal,credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer"});const v=await r.json();if(!r.ok||v?.ok!==true||!Array.isArray(v.accounts))throw Error("ACCOUNT_EMAIL_UNCONFIRMED");if(live){setAccountEmails(Object.fromEntries(v.accounts.filter((a:any)=>a?.state!=="deleted"&&typeof a.personId==="string"&&typeof a.email==="string"&&a.email).map((a:any)=>[a.personId,a.email])));setAccountInfo(Object.fromEntries(v.accounts.filter((a:any)=>a?.state!=="deleted"&&typeof a.personId==="string"&&["admin","manager","worker"].includes(a.role)&&["active","pending","suspended"].includes(a.state)&&typeof a.active==="boolean").map((a:any)=>[a.personId,{role:a.role,state:a.state,active:a.active}])));setEmailError(false);}}catch{if(live){setAccountEmails(null);setAccountInfo(null);setEmailError(true);}}};void load();return()=>{live=false;c.abort();};},[ready]);
   const accountState=(p:CorePerson)=>{if(!privateAdmin)return "Prieiga nesuteikta";const a=accountInfo?.[p.id];return p.role==="kandidatas"?"Netaikoma":a?({active:"Aktyvi",pending:"Laukia aktyvavimo",suspended:"Sustabdyta"} as Record<string,string>)[a.state]:emailError?"Patikra nepasiekiama":accountInfo===null?"Tikrinama…":"Paskyra nesukurta";};
   const accountRole=(p:CorePerson)=>{const a=accountInfo?.[p.id];return a?({admin:"Administratorius",manager:"Vadybininkas / direktorė",worker:"Darbuotojas"} as Record<string,string>)[a.role]:"—";};
   const registeredEmail=(p:CorePerson)=>accountEmails?.[p.id]??(emailError?"El. pašto patikra nepasiekiama":accountEmails===null?"Tikrinama…":"Paskyra nesukurta");
@@ -170,6 +170,7 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
     setOpened(true);
   };
 
+  if(!ready)return <div><PageHeader title={tab==="skelbimai"?"Skelbimai":fixedTab==="archyvas"?"Personalo archyvas":"Darbuotojai"} subtitle="Personalas, priskirti objektai ir darbo laikotarpių istorija"/>{!fixedTab&&tab!=="skelbimai"&&<div className="mb-4 grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">{([["personalas","Personalas",Users],["archyvas","Archyvas",Archive]] as const).map(([v,l,Icon])=><button type="button" key={v} onClick={()=>setTab(v)} className={"flex items-center justify-center gap-1 rounded-md p-3 text-sm font-semibold "+(tab===v?"bg-card shadow":"text-muted-foreground")}><Icon className="size-4"/>{l}</button>)}</div>}{tab!=="skelbimai"&&<input className={inputCls} placeholder="Ieškoti darbuotojo…" aria-label="Ieškoti darbuotojo" value={search} onChange={e=>setSearch(e.target.value)}/>}<CoreShellStatus/></div>;
   return <div>
     {tab==="skelbimai"?<PageHeader title="Skelbimai" subtitle="Darbo skelbimų nuorodos ir priminimai"/>:<><PageHeader title={fixedTab==="archyvas"?"Personalo archyvas":"Darbuotojai"} subtitle="Personalas, priskirti objektai ir darbo laikotarpių istorija"
       actions={canCreate?<div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy} onClick={()=>{setImportError("");setImportOpen(true)}}>Importuoti</Button><Button disabled={busy} onClick={()=>openForm()}><Plus/> Pridėti asmenį</Button></div>:undefined}/>

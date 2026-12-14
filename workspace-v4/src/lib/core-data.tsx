@@ -33,6 +33,9 @@ const Ctx=createContext<ProviderState|null>(null);
 export function useOptionalCoreData(){return useContext(Ctx);}
 export function useSessionRouteMemory(){const ctx=useContext(Ctx);if(!ctx)throw Error("CORE_DATA_REQUIRED");return ctx.routeMemory;}
 export function useCoreData():State{const ctx=useContext(Ctx);if(!ctx?.data)throw Error("CORE_DATA_REQUIRED");return {...ctx,data:ctx.data};}
+const EMPTY_CORE_SHELL:Data={people:[],addresses:[],jobs:[],recruitmentLinks:[],schedules:[]};
+export function useCoreShell(){const ctx=useContext(Ctx);useEffect(()=>{ctx?.refreshIfStale()},[]);if(!ctx)throw Error("CORE_DATA_REQUIRED");const ready=!!ctx.data;return {...ctx,ready,data:ctx.data??EMPTY_CORE_SHELL,busy:!ready||ctx.busy,foregroundBusy:!ready||ctx.foregroundBusy,mutate:ready?ctx.mutate:async()=>{throw Error("CORE_DATA_REQUIRED")}};}
+export function CoreShellStatus(){const ctx=useContext(Ctx);if(!ctx||ctx.data&&!ctx.error)return null;return <p role="status" className="my-3 rounded-lg border bg-card p-3 text-sm text-muted-foreground">{ctx?.error||"Duomenys atnaujinami fone…"}{ctx?.error&&<Button variant="ghost" size="sm" onClick={ctx.retry}>Atnaujinti</Button>}</p>;}
 class ApiError extends Error{constructor(public status:number,public code:string){super(code);}}
 async function api(path:string,signal:AbortSignal,command?:Command){
  const controller=new AbortController(),abort=()=>controller.abort();

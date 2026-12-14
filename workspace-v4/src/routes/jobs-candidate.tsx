@@ -1,5 +1,5 @@
 import {RemovedJobs} from "@/components/app/RecordTrash";
-import {CoreDataGate,useCoreData} from "@/lib/core-data";
+import {useCoreShell,CoreShellStatus} from "@/lib/core-data";
 import {useWorkspace} from "@/lib/workspace";
 import {applicationJobAction} from "@/lib/application-access.mjs";
 import { useState } from "react";
@@ -16,7 +16,7 @@ import {JobListControls} from "@/components/app/SharedJobListControls";
 import { JobFormDialog } from "@/components/app/forms";
 import { EmptyState, PageHeader, inputCls } from "@/components/app/ui-bits";
 
-export function JobsCandidate(){return <CoreDataGate><Jobs/></CoreDataGate>;}
+export function JobsCandidate(){return <Jobs/>;}
 type View = "today" | "done" | "all" | "archive" | "removed";
 type DateRange = "today" | "yesterday" | "week" | "custom" | "all";
 export function finishedInRange(completedAt: string | undefined, range: DateRange, today: string, from: string, to: string): boolean {
@@ -32,7 +32,7 @@ export function finishedInRange(completedAt: string | undefined, range: DateRang
 }
 function Jobs() {
  const toast=useRouteToast();
-  const {data:{jobs,addresses},busy,mutate}=useCoreData();
+  const {data:{jobs,addresses},busy,mutate,ready}=useCoreShell();
   const {session}=useWorkspace();const employee=!applicationJobAction(session,"create"),canRestoreDeleted=applicationJobAction(session,"restoreDeleted");
   const [q, setQ] = useState("");
   const [type, setType] = useState("");
@@ -66,10 +66,11 @@ function Jobs() {
     : view==="removed"?filtered.sort((a,b)=>(b.deletedAt||"").localeCompare(a.deletedAt||""))
     : sortJobs(filtered,today);
   return <div>
-    <PageHeader title="Darbai" subtitle={`Šiandien liko: ${pending.length} · Atlikta: ${done.length}`}
-      actions={!employee?<Button onClick={() => setOpen(true)}><Plus /> Naujas darbas</Button>:undefined}/>
-    <JobListControls {...{tabs,view,setView,doneRange,setDoneRange,from,setFrom,to,setTo,q,setQ,type,setType}}/>
-    <div className="space-y-2">
+    <PageHeader title="Darbai" subtitle={ready?`Šiandien liko: ${pending.length} · Atlikta: ${done.length}`:"Darbų sąrašas"}
+      actions={!employee?<Button disabled={!ready} onClick={() => setOpen(true)}><Plus /> Naujas darbas</Button>:undefined}/>
+    <JobListControls dataPending={!ready} {...{tabs,view,setView,doneRange,setDoneRange,from,setFrom,to,setTo,q,setQ,type,setType}}/>
+    <CoreShellStatus/>
+    {ready&&<><div className="space-y-2">
       {list.length ? list.map(j=>view==="removed"?<div key={j.id} className="card-surface space-y-2 p-4">
           <p className="font-semibold">{addresses.find(a=>a.id===j.addressId)?.street||"Nežinomas adresas"}</p>
           <p className="text-sm text-muted-foreground">{JOB_TYPE_LABEL[j.type]} · {j.date} · {j.worker||"Nepriskirta"}</p>
@@ -86,6 +87,6 @@ function Jobs() {
 
     </div>
     {view==="archive"&&canRestoreDeleted&&jobs.some(j=>j.deletedAt)&&<RemovedJobs/>}
-    {!employee&&<JobFormDialog open={open} onOpenChange={setOpen}/>}
+    {!employee&&<JobFormDialog open={open} onOpenChange={setOpen}/>}</>}
   </div>;
 }
