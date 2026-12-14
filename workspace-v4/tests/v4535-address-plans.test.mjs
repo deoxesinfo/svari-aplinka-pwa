@@ -50,7 +50,7 @@ test("plan photo references bounded and plan gallery filter requires active same
 test("date wrapper, individual masks and separate plan viewer with legacy reference compatibility",()=>{
  const f=read("../src/components/app/forms.tsx"),css=read("../src/styles.css"),detail=read("../src/routes/address-detail-candidate.tsx"),gallery=read("../src/components/app/PagedPhotoGallery.tsx"),write=read("../server/write-core.ts");
  assert.match(f,/sa-address-entrance-row/);assert.match(f,/sa-address-date-field/);assert.match(css,/\.sa-address-dates \.sa-address-date-field input\[type=date\]/);
- assert.match(detail,/AccessCode code=\{row.code\}/);assert.match(detail,/ObjectPlanGallery/);
+ assert.match(detail,/AccessCode code=\{row.code\}/);assert.match(detail,/TerritoryPlanToggle/);
  assert.doesNotMatch(gallery,/Priskirti objekto planui/);assert.doesNotMatch(gallery,/AddressPhotoHistory/);assert.match(gallery,/PhotoViewer photos=\{photos\.filter\(p=>!p\.purgePending\)\}/);
  assert.match(write,/m.organization_id=\? AND m.address_id=\? AND m.trashed_at IS NULL/);
 });

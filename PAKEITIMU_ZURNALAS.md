@@ -1,3 +1,10 @@
+### 2026-12-14 — V4.5.81 SMART TERRITORY AREA IMPORT (TEST kandidatas)
+- Bazė: V4.5.80 LIVE d69b29b9a4f39eac381f937db8d6d2294c05ae91; rollback deployment 1a0cef4a-4f68-4fcf-85dd-5355db299181.
+- Adresų kortelės ir redagavimas: Administratorius (Bustas, Santermita, Kita su pavadinimu), teritorijos plotas nepriklausomai nuo valymo tipo, seno ploto žyma ir atskiri pastebėjimai. Esamos instrukcijos, laiptinės, grafikai ir duomenys išlaikyti.
+- Teritorijų galerija atidaroma tik paspaudus Peržiūrėti plotą. Esamą R2 saugyklą skaito autorizuotos adresų peržiūros paskyros; įkėlimas ir šalinimas lieka administratoriui. Nuotraukų įrašymas naudoja esamą WebP procesą.
+- Vienam bandomajam V. Krėvės pr. 65, Kaunas adresui parengtas patikrintos kontrolinės sumos importo paketas: Bustas, 6337 m², senas plotas, pastebėjimas ir originalus dokumento vaizdas. Nėra automatinių LIVE įrašų; importas iš patvirtinto administratoriaus seanso, sustoja dėl nesutampančių esamų laukų, kitų adresų neliečia. 0 migracijų, 0 naujų Connections.
+- PDF 2 psl., vaizdas 599×501 PNG, SHA-256 1c891a2d17022f3138091987198805c8bab6c028838fb8c470c51286ae925a2c; atskiras failas neįtraukiamas į viešą build. R2 ir D1 nėra viena transakcija; po dalinio rezultato patikrinti būseną, nekartoti aklai. Senas skaitytuvas neišlaiko naujų laukų, todėl rollback tik suderinamas. LIVE ir TEST faktiniai duomenys iki atskiro patvirtinimo nekeisti.
+
 ### 2026-12-14 — V4.5.80 papildymas M / K (TEST kandidatas)
 - Pridėti M – Mamadienis / tėvadienis ir K – Kita su privalomu iki 160 simbolių paaiškinimu. Leidžiama planuoti ateityje; M ir K sumuojami atskirai, Dirbta = D + PD. K paaiškinimai matomi langelyje, CSV/XLSX ir PDF priede. Esamas įvykių JSON, be migracijų ir papildomų periodinių užklausų.
 - Senesnis V4.5.79 skaitytuvas neatpažįsta M/K įvykių; po pirmo M/K įrašo negalima aklai grąžinti seno skaitytuvo. LIVE nekeista.

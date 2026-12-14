@@ -29,26 +29,26 @@ function usePlanPicture(addressId:string,photo:PlanPhoto|undefined,revision:numb
  },[addressId,photo?.id,revision,trash]);
  return state;
 }
-export function TerritoryPlanToggle({addressId,archived=false}:{addressId:string;archived?:boolean}){
+export function TerritoryPlanToggle({addressId,archived=false,readOnly=false}:{addressId:string;archived?:boolean;readOnly?:boolean}){
  const {session}=useWorkspace(),[open,setOpen]=useState(false);
  if(!applicationView(session,"addresses"))return null;
- return <div className="space-y-2"><Button type="button" variant="outline" className="w-full text-primary" aria-expanded={open} onClick={()=>setOpen(v=>!v)}><Eye className="size-4"/>{open?"Uždaryti teritorijos planus":"Peržiūrėti plotą"}</Button>{open&&<ObjectPlanGallery addressId={addressId} archived={archived}/>}</div>;
+ return <div className="space-y-2"><Button type="button" variant="outline" className="w-full text-primary" aria-expanded={open} onClick={()=>setOpen(v=>!v)}><Eye className="size-4"/>{open?"Uždaryti teritorijos planus":"Peržiūrėti plotą"}</Button>{open&&<ObjectPlanGallery addressId={addressId} archived={archived} readOnly={readOnly} autoOpen/>}</div>;
 }
-export function ObjectPlanGallery({addressId,archived=false}:{addressId:string;archived?:boolean}){
+export function ObjectPlanGallery({addressId,archived=false,readOnly=false,autoOpen=false}:{addressId:string;archived?:boolean;readOnly?:boolean;autoOpen?:boolean}){
  const {session}=useWorkspace();
  if(!applicationView(session,"addresses"))return null;
- return <PlanGallery key={session.organization.id+":"+session.user.id+":"+addressId} org={session.organization.id} addressId={addressId} archived={archived} canManage={session.role==="admin"}/>;
+ return <PlanGallery key={session.organization.id+":"+session.user.id+":"+addressId} org={session.organization.id} addressId={addressId} archived={archived} canManage={session.role==="admin"&&!readOnly} autoOpen={autoOpen}/>;
 }
-function PlanGallery({org,addressId,archived,canManage}:{org:string;addressId:string;archived:boolean;canManage:boolean}){
+function PlanGallery({org,addressId,archived,canManage,autoOpen}:{org:string;addressId:string;archived:boolean;canManage:boolean;autoOpen:boolean}){
  const {data:{addresses},mutate,busy:coreBusy}=useCoreData();
  const target=addresses.find(a=>a.id===addressId);
- const pilot=canManage&&!archived&&isPilotAddress(target)&&addresses.filter(isPilotAddress).length===1&&(target?.id===PILOT_ADDRESS.id||location.hostname.startsWith("feat-sa-v4-photo-ui."));
+ const pilot=canManage&&!archived&&isPilotAddress(target)&&addresses.filter(isPilotAddress).length===1&&(target?.id===PILOT_ADDRESS.id||location.hostname==="feat-sa-v4-photo-ui.svari-aplinka-pwa.pages.dev");
 
  const ask=useAppConfirm(),[rows,setRows]=useState<PlanPhoto[]>([]),[rev,setRev]=useState(0),[pictureRev,setPictureRev]=useState(0),[selected,setSelected]=useState<string>(),[error,setError]=useState(""),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[progress,setProgress]=useState(""),[shareIds,setShareIds]=useState<string[]>([]);
- const lock=useRef(false),alive=useRef(true);
+ const lock=useRef(false),alive=useRef(true),firstList=useRef(true);
  useEffect(()=>{alive.current=true;const changed=()=>setRev(n=>n+1);window.addEventListener("sa-photos-changed",changed);return()=>{alive.current=false;window.removeEventListener("sa-photos-changed",changed)}},[]);
  useEffect(()=>{const c=new AbortController(),timer=setTimeout(()=>{if(!c.signal.aborted){setError("Plano sąrašas nepatvirtintas.");setLoading(false);}c.abort();},20000);setLoading(true);
-  void request(org,url(addressId),undefined,c.signal).then(v=>{if(!Array.isArray(v.items))throw Error("Nepatvirtintas sąrašas");if(!c.signal.aborted){setRows(v.items);setLoading(false);}}).catch(e=>{if(!c.signal.aborted){setError(e.message);setLoading(false)}}).finally(()=>clearTimeout(timer));return()=>{c.abort();clearTimeout(timer)};
+  void request(org,url(addressId),undefined,c.signal).then(v=>{if(!Array.isArray(v.items))throw Error("Nepatvirtintas sąrašas");if(!c.signal.aborted){setRows(v.items);setLoading(false);if(firstList.current){firstList.current=false;if(autoOpen){const first=v.items.find((p:PlanPhoto)=>p.state==="active");if(first)setSelected(first.id);}}}}).catch(e=>{if(!c.signal.aborted){setError(e.message);setLoading(false)}}).finally(()=>clearTimeout(timer));return()=>{c.abort();clearTimeout(timer)};
  },[org,addressId,rev]);
  const active=rows.filter(p=>p.state==="active"),photo=active.find(p=>p.id===selected),picture=usePlanPicture(addressId,photo,pictureRev);
  async function upload(files:FileList|null){
@@ -60,15 +60,15 @@ function PlanGallery({org,addressId,archived,canManage}:{org:string;addressId:st
  async function importPilot(file:File|undefined){
   if(!pilot||!target||!file||lock.current||coreBusy||loading||error)return;
   if(file.size>1100000){setError("Importo paketas per didelis.");return;}
-  lock.current=true;setBusy(true);setError("");const release=holdPhoto();let saved=false;
+  lock.current=true;setBusy(true);setError("");const release=holdUpdate();let releasePhoto:undefined|(()=>void),saved=false;setProgress("");
   try{const m=pilotManifest(JSON.parse(await file.text())),patch=pilotPatch(target),bytes=Uint8Array.from(atob(m.imageBase64),c=>c.charCodeAt(0));const hash=async(b:Uint8Array)=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",b))).map(n=>n.toString(16).padStart(2,"0")).join("");if(await hash(bytes)!==PILOT_IMAGE_SHA)throw Error("Nuotraukos kontrolinė suma nesutampa.");
    if(!await ask({title:"Importuoti vieną teritorijos planą?",text:target.street+", "+target.city+" · 6 337 m² · Bustas · senas plotas. Kitų adresų nekeisime.",confirmLabel:"Importuoti"}))return;
    if(!alive.current)return;setProgress("Tikrinama nuotrauka…");const p=await processImage(new File([bytes],"V-Kreves-65.png",{type:"image/png"}));const list=await request(org,url(addressId));if(!Array.isArray(list.items))throw Error("Plano sąrašas nepatvirtintas");const existing=list.items.find((x:PlanPhoto)=>x.id===PILOT_PHOTO_ID);
    if(existing){if(existing.state!=="active")throw Error("Ankstesnis importas nebaigtas; patikrinkite galeriją.");const r=await fetch(url(addressId,PILOT_PHOTO_ID,"full"),{credentials:"same-origin",cache:"no-store",redirect:"error"});if(!r.ok||await hash(new Uint8Array(await r.arrayBuffer()))!==await hash(new Uint8Array(await p.full.arrayBuffer())))throw Error("Esamas planas nesutampa; neperrašyta.");}
    if(Object.keys(patch).length){setProgress("Saugoma teritorijos informacija…");const result=await mutate("addresses",{action:"update",id:target.id,expectedUpdatedAt:target.updatedAt,data:addressPayload({...target,...patch})});if(result.item?.id!==target.id||Object.entries(patch).some(([k,v])=>result.item[k]!==v))throw Error("Adreso išsaugojimas nepatvirtintas.");}saved=true;
-   if(!existing){setProgress("Įkeliama teritorijos nuotrauka…");const form=new FormData();form.append("full",p.full,"full.webp");form.append("thumb",p.thumb,"thumb.webp");form.append("meta",JSON.stringify({id:PILOT_PHOTO_ID,addressId,width:p.width,height:p.height}));const v=await request(org,endpoint,form);if(v.id!==PILOT_PHOTO_ID)throw Error("Plano nuotrauka nepatvirtinta.");}
+   if(!existing){releasePhoto=holdPhoto();setProgress("Įkeliama teritorijos nuotrauka…");const form=new FormData();form.append("full",p.full,"full.webp");form.append("thumb",p.thumb,"thumb.webp");form.append("meta",JSON.stringify({id:PILOT_PHOTO_ID,addressId,width:p.width,height:p.height}));const v=await request(org,endpoint,form);if(v.id!==PILOT_PHOTO_ID)throw Error("Plano nuotrauka nepatvirtinta.");}
    const check=await request(org,url(addressId));if(!check.items?.some((x:PlanPhoto)=>x.id===PILOT_PHOTO_ID&&x.state==="active"))throw Error("Nuotraukos patikra nepatvirtinta.");setProgress("Importas patvirtintas.");setSelected(PILOT_PHOTO_ID);
-  }catch(e){if(alive.current)setError((saved?"Adreso duomenys išsaugoti; nuotrauka nepatvirtinta. ":"")+(e instanceof Error?e.message:"Importas nepatvirtintas."));}finally{release();lock.current=false;if(alive.current){setBusy(false);setRev(v=>v+1);window.dispatchEvent(new Event("sa-photos-changed"));}}
+  }catch(e){if(alive.current)setError((saved?"Adreso duomenys išsaugoti; nuotrauka nepatvirtinta. ":"")+(e instanceof Error?e.message:"Importas nepatvirtintas."));}finally{releasePhoto?.();release();lock.current=false;if(alive.current){setBusy(false);setRev(v=>v+1);window.dispatchEvent(new Event("sa-photos-changed"));}}
  }
  async function remove(selection:string|string[]){
   const ids=Array.isArray(selection)?selection:[selection];if(!ids.length||lock.current||archived||!canManage||!await ask({title:"Perkelti plano nuotraukas į šiukšliadėžę ("+ids.length+")?",text:"Nuotraukas galėsite atkurti į šio objekto planą.",confirmLabel:"Perkelti"}))return;

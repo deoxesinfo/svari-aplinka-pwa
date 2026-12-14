@@ -75,7 +75,7 @@ export async function objectPlanMedia(ctx:any){
     if(page>=8)throw Error("PLAN_LIST_LIMIT");
     const result=await bucket.list({prefix,limit:500,include:["customMetadata"],...(cursor?{cursor}:{})});
     if(!Array.isArray(result?.objects)||typeof result.truncated!=="boolean")throw Error("PLAN_LIST_UNCONFIRMED");
-    for(const obj of result.objects){const key=obj.key;if(typeof key!=="string"||!key.startsWith(prefix)||seen.has(key))throw Error("PLAN_LIST_UNCONFIRMED");seen.add(key);const row=parsePlanMeta(key.slice(prefix.length),obj.customMetadata);if(row.state==="active"||row.state==="pending"&&planCanTrash(row))items.push(planPublic(row));}
+    for(const obj of result.objects){const key=obj.key;if(typeof key!=="string"||!key.startsWith(prefix)||seen.has(key))throw Error("PLAN_LIST_UNCONFIRMED");seen.add(key);const row=parsePlanMeta(key.slice(prefix.length),obj.customMetadata);if(row.state==="active"||admin&&row.state==="pending"&&planCanTrash(row))items.push(planPublic(row));}
     if(!result.truncated)break;if(typeof result.cursor!=="string"||!result.cursor||result.cursor===cursor)throw Error("PLAN_LIST_UNCONFIRMED");cursor=result.cursor;
    }
    if(!await authorized(address!,false,trash))return fail(404,"NOT_FOUND");
