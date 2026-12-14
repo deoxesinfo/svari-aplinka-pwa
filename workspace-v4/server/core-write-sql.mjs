@@ -43,7 +43,11 @@ export function buildWriteBatch(plan,context,accessSQL){
  const {id,updatedAt,status,archivedAt,deletedAt,addressId,date,assignedPersonId,assignedPersonIds,scheduleId,scheduleService,occurrenceDate,...data}=r;
  const payload=JSON.stringify(data);
  if(entity==="addresses"){
-  statements.push(creating?{kind:"write",sql:"INSERT INTO sa_addresses(id,organization_id,data_json,status,updated_at,archived_at,deleted_at) SELECT ?,?,?,?,?,?,? WHERE "+auditExists,args:[id,org,payload,status,updatedAt,archivedAt??null,deletedAt??null,...auditArgs]}:{kind:"write",sql:"UPDATE sa_addresses SET data_json=?,status=?,updated_at=?,archived_at=?,deleted_at=? WHERE organization_id=? AND id=? AND updated_at=? AND "+auditExists,args:[payload,status,updatedAt,archivedAt??null,deletedAt??null,org,id,expectedUpdatedAt,...auditArgs]});
+  if(plan.territoryPatch){
+   const entries=Object.entries(plan.territoryPatch);
+   if(action!=="update"||!entries.length||entries.some(([k,v])=>!["territoryAreaM2","propertyAdministrator","propertyAdministratorOther","territoryAreaOutdated","territoryObservations"].includes(k)||v===undefined))throw Error("CORE_PLAN_INVALID");
+   statements.push({kind:"write",sql:"UPDATE sa_addresses SET data_json=json_set(data_json,"+entries.map(()=> "?,json(?)").join(",")+"),updated_at=? WHERE organization_id=? AND id=? AND updated_at=? AND archived_at IS NULL AND deleted_at IS NULL AND "+auditExists,args:[...entries.flatMap(([k,v])=>["$."+k,JSON.stringify(v)]),updatedAt,org,id,expectedUpdatedAt,...auditArgs]});
+  }else statements.push(creating?{kind:"write",sql:"INSERT INTO sa_addresses(id,organization_id,data_json,status,updated_at,archived_at,deleted_at) SELECT ?,?,?,?,?,?,? WHERE "+auditExists,args:[id,org,payload,status,updatedAt,archivedAt??null,deletedAt??null,...auditArgs]}:{kind:"write",sql:"UPDATE sa_addresses SET data_json=?,status=?,updated_at=?,archived_at=?,deleted_at=? WHERE organization_id=? AND id=? AND updated_at=? AND "+auditExists,args:[payload,status,updatedAt,archivedAt??null,deletedAt??null,org,id,expectedUpdatedAt,...auditArgs]});
   if(cascadeWhere){
    const c=plan.cascade;
    const appended="json_set(data_json,'$.history',json(json_insert(COALESCE(json_extract(data_json,'$.history'),'[]'),'$[#]',json_object('at',?,'text',?))))";

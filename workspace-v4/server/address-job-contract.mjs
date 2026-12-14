@@ -89,14 +89,14 @@ export function prepareAddress(cmd,addresses,id,now,today){
  if(!create)checkRevision(previous,cmd);
  if(!create&&Boolean(previous.deletedAt)!==(cmd.action==="restoreDeleted"))throw Error("ADDRESS_DELETED");
  const updatedAt=timeOf(now,previous);
- let a,cascade=null;
+ let a,cascade=null,territoryPatch;
  // Metadata-only territory update: retain the complete authoritative record, including legacy fields.
  const territoryKeys=["territoryAreaM2","propertyAdministrator","propertyAdministratorOther","territoryAreaOutdated","territoryObservations"];
  if(cmd.action==="update"&&obj(cmd.data)&&Object.keys(cmd.data).length>0&&Object.keys(cmd.data).every(k=>territoryKeys.includes(k))){
   if(previous.archivedAt)throw Error("ADDRESS_STATE_INVALID");
   const patch=normalizeTerritoryInfo(cmd.data);
   if(Object.keys(patch).length!==Object.keys(cmd.data).length)throw Error("CORE_FIELD_INVALID");
-  a={...previous,...patch};
+  territoryPatch=patch;a={...previous,...patch};
   if(a.propertyAdministrator==="Kita"&&!a.propertyAdministratorOther?.trim())throw Error("ADDRESS_ADMINISTRATOR_INVALID");
  }else if(create||cmd.action==="update"){
   a={...addressDraft(cmd.data),id:create?id:previous.id,createdAt:previous?.createdAt??now};
@@ -123,7 +123,7 @@ export function prepareAddress(cmd,addresses,id,now,today){
   cascade={mode:"suspend",at:updatedAt,today};
  }
  if(typeof a.id!=="string"||!a.id||create&&addresses.some(x=>x.id===a.id))throw Error("CORE_ID_INVALID");
- return {entity:"addresses",action:cmd.action,expectedUpdatedAt:previous?.updatedAt??null,record:{...a,updatedAt},cascade};
+ return {entity:"addresses",action:cmd.action,expectedUpdatedAt:previous?.updatedAt??null,record:{...a,updatedAt},cascade,...(territoryPatch?{territoryPatch}:{})};
 }
 export function prepareJob(cmd,state,id,now,author=null){
  assertCommand(cmd,["create","update","archive","restore","delete","restoreDeleted","status","comment","inspection","missed","transfer","cancelOverdue","undoOutcome"]);
