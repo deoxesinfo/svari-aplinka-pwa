@@ -27,7 +27,7 @@ export type CoreSchedule={id:string;address_id:string;person_id:string;recurrenc
 export type CoreOverview={ok:true;date:string;jobs?:{id:string;date:string;type:string;status:"laukia"|"atlikta";priority?:string;street?:string;city?:string;worker?:string}[];summary:{all:number;done:number;pending:number;overdue:number}};
 type Data={people:CorePerson[];addresses:CoreAddress[];jobs:CoreJob[];recruitmentLinks:RecruitmentLink[];schedules:CoreSchedule[];overview?:CoreOverview;analytics?:{addresses:CoreAddress[];jobs:CoreJob[];people:CorePerson[]};analyticsError?:boolean};
 type Command={action:string;id?:string;expectedUpdatedAt?:string;data?:unknown;[key:string]:unknown};
-type State={data:Data;fastBusy:boolean;jobPending:(id:string)=>boolean;mutateJobOutcome:(job:CoreJob,command:Command)=>Promise<any>;busy:boolean;foregroundBusy:boolean;refresh:()=>void;mutate:(kind:string,command:Command)=>Promise<any>;fillSchedules:(today:string,offset?:number)=>Promise<{processed:number;generated:number;remaining:number;nextOffset:number|null}>};
+type State={data:Data;fastBusy:boolean;jobPending:(id:string)=>boolean;mutateJobOutcome:(job:CoreJob,command:Command)=>Promise<any>;busy:boolean;foregroundBusy:boolean;refresh:()=>void;mutate:(kind:string,command:Command,onConfirmed?:(result:any)=>void)=>Promise<any>;fillSchedules:(today:string,offset?:number)=>Promise<{processed:number;generated:number;remaining:number;nextOffset:number|null}>};
 type ProviderState=Omit<State,"data">&{routeMemory:ReturnType<typeof createSessionRouteMemory>;data:Data|null;readParts:Partial<Data>;error:string;retry:()=>void;refreshIfStale:()=>void};
 const Ctx=createContext<ProviderState|null>(null);
 export function useOptionalCoreData(){return useContext(Ctx);}
@@ -136,13 +136,13 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
  const readSnapshot=()=>{
   const mode=coreReadMode(session,routeRef.current);
   if(mode==="none"||lock.current||reader.current)return;
-  const current=epoch.current,seq=++readSequence.current,c=new AbortController();reader.current=c;readerMode.current=mode;setError("");setReadParts({});
+  const current=epoch.current,seq=++readSequence.current,c=new AbortController();reader.current=c;readerMode.current=mode;setError("");
   const valid=()=>current===epoch.current&&seq===readSequence.current&&!c.signal.aborted;
   void readAll(c.signal,session,undefined,mode==="overview"?["overview"]:undefined,{path:()=>routeRef.current,onPart:(kind,value)=>{if(!data&&valid())setReadParts(old=>({...old,[kind]:value}));}}).then(d=>{if(valid()){
    if(d.overview)overviewAt.current=Date.now();
    if(mode==="full"){loadedAt.current=Date.now();setData(d);setReadParts({});setScheduleFailure(old=>old&&!old.recovered?{...old,recovered:true}:old); }
    else{setData(old=>old?{...old,overview:d.overview}:old);setReadParts(d.overview?{overview:d.overview}:{});}
-  }}).catch(()=>{if(valid()){setReadParts({});setError(loadedAt.current?"Naujausių duomenų patvirtinti nepavyko. Rodomi paskutiniai patvirtinti duomenys.":"Nepavyko įkelti duomenų. Atnaujinkite.");}}).finally(()=>{if(reader.current===c){reader.current=null;readerMode.current=null;}});
+  }}).catch(e=>{if(valid()){if(e instanceof ApiError&&[401,403].includes(e.status)){setReadParts({});setData(null);}setError(loadedAt.current?"Naujausių duomenų patvirtinti nepavyko. Rodomi paskutiniai patvirtinti duomenys.":"Nepavyko įkelti duomenų. Atnaujinkite.");}}).finally(()=>{if(reader.current===c){reader.current=null;readerMode.current=null;}});
  };
  useEffect(()=>{++epoch.current;readSnapshot();return()=>{++epoch.current;routeMemory.clear();cancelRead();controller.current?.abort();fastController.current?.abort();fastRelease.current?.();fastRelease.current=null;fastController.current=null;fastIds.current.clear();lock.current=false;};},[]);
  // Entering an editing/core route must obtain the original complete snapshot.
@@ -186,15 +186,18 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
   fastQueue.current=settled.then(()=>{},()=>{});
   return settled;
  }
- async function mutate(kind:string,command:Command){
+ async function mutate(kind:string,command:Command,onConfirmed?:(result:any)=>void){
   await waitForBackgroundFill();
   if(lock.current||pendingPhotos()||!data||!Object.hasOwn(writePath,kind))throw Error("CORE_BUSY");
   cancelRead();setReadParts({});const current=epoch.current,c=new AbortController();controller.current=c;lock.current=true;setBusy(true);setForegroundBusy(true);
   const release=holdUpdate();let acknowledged=false;
   try{
    const result=confirmMutation(kind,command,await api("/api/workspace/"+writePath[kind],c.signal,command));acknowledged=true;
+   // The address endpoint has already verified the atomic D1 write and its readback.
+   // Close only the address editor; the global write lock remains until the full refresh finishes.
+   if(kind==="addresses"&&["create","update"].includes(command.action)&&current===epoch.current&&!c.signal.aborted&&onConfirmed){try{onConfirmed(result);}catch{/* UI notification cannot invalidate a confirmed write. */}}
    try{const scope=mutationReadScope(kind,command.action);const updated=await readAll(c.signal,session,data,scope??undefined);if(current===epoch.current&&!c.signal.aborted){if(!scope)loadedAt.current=Date.now();setData(updated);}}
-   catch{if(current===epoch.current&&!c.signal.aborted){setData(null);setError("Pakeitimas išsaugotas, bet naujausių D1 duomenų patvirtinti nepavyko. Atnaujinkite. Nekartokite įrašymo.");}}
+   catch(e){if(current===epoch.current&&!c.signal.aborted){setData(null);setReadParts(e instanceof ApiError&&[401,403].includes(e.status)?{}:{addresses:data.addresses});setError("Pakeitimas išsaugotas, bet naujausių D1 duomenų patvirtinti nepavyko. Atnaujinkite. Nekartokite įrašymo.");}}
    return result;
   }catch(e){
    if(current===epoch.current&&!c.signal.aborted&&!(e instanceof ApiError&&[400,409].includes(e.status)&&e.code!=="CORE_RESPONSE_INVALID")){setData(null);setError(acknowledged?"Pakeitimas išsaugotas. Atnaujinkite duomenis.":"Įrašymo rezultatas nepatvirtintas. Patikrinkite D1 duomenis prieš kartodami veiksmą.");}

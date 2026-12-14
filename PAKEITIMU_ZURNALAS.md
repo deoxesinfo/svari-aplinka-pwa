@@ -1,8 +1,8 @@
 ### 2026-12-14 — V4.5.83 SMART TERRITORY PLAN & LOADING UX (kandidatas)
 - Teritorijos planų galerija atidaryta tiesiai esamo adreso redagavimo lange. Nuotraukos išsaugomos atskirai, WebP ir miniatiūros; adresų redagavimo leidimas suteikia įkėlimą ir perkėlimą į šiukšliadėžę, negrįžtamas šalinimas lieka administratoriui.
 - Plano peržiūra atidaroma dialoge, įskaitant laukimą, tuščią būseną ir klaidas; esamas PhotoViewer leidžia padidinti ir perjungti nuotraukas.
-- Adresai rodomi iš patvirtintos dalinės kolekcijos nelaukiant viso paketo. Rašymas ir priklausomi filtrai lieka apsaugoti. Vienas besisukantis indikatorius vietoje foninio atnaujinimo teksto.
-- Bazė: 247efb99506a1a6d514d3653e5c98e57083dfb03. Jokios migracijos, DC pakeitimai, TEST arba LIVE vykdymas. Pilna regresija ir reali paskyrų validacija dar reikalingos. Išsaugojimo readback optimizavimas dar nebaigtas.
+- Adresai rodomi iš patvirtintos dalinės kolekcijos nelaukiant viso paketo. Rašymas ir priklausomi filtrai lieka apsaugoti. Vienas besisukantis indikatorius vietoje foninio atnaujinimo teksto. Adreso redagavimo langas uždaromas po patvirtinto serverio įrašymo ir D1 readback; viso paketo patikra tęsiama su esama rašymo apsauga. Klaidos rodomos, patvirtinti duomenys išlaikomi tik to paties autorizuoto seanso ribose.
+- Bazė: 247efb99506a1a6d514d3653e5c98e57083dfb03. Jokios migracijos, DC pakeitimai, TEST arba LIVE vykdymas. Pilna regresija ir reali paskyrų validacija dar reikalingos. Išsaugojimo trukmės realūs matavimai dar reikalingi. Viso paketo readback nepašalintas.
 
 ### 2026-12-14 — V4.5.82 SMART TERRITORY PLAN (TEST kandidatas)
 - Kortelėje po teritorijos informacija nedidelė akytė Peržiūrėti planą. Nuotrauka atidaroma tiesiogiai esamoje peržiūros funkcijoje, užkraunama tik paspaudus; laiptinė, kodas ir kitos funkcijos nekeičiamos.

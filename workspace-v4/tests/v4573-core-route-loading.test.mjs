@@ -28,7 +28,7 @@ test("partial projection is read-only and invalidation is bounded by the current
  assert.match(s,/key=\{applicationSessionKey\(session\)\}/);
  assert.match(s,/seq===readSequence.current&&!c.signal.aborted/);
  assert.match(s,/if\(!data&&valid\(\)\)setReadParts/);
- assert.match(s,/if\(valid\(\)\)\{setReadParts\(\{\}\);setError/);
+ assert.match(s,/if\(valid\(\)\)\{if\(e instanceof ApiError&&\[401,403\].includes\(e.status\)\)\{setReadParts\(\{\}\);setData\(null\);\}setError/);
  assert.match(s,/if\(!ctx.data\)return <CorePending/);
  assert.match(read("src/components/app/Dashboard.tsx"),/useCoreOverview\(\)/);
  assert.match(read("src/routes/analytics-candidate.tsx"),/<CoreReadGate required=/);

@@ -59,8 +59,8 @@ export function AddressFormDialog({
     if(saved.propertyAdministrator==="Kita"&&!saved.propertyAdministratorOther?.trim())return toast.error("Įrašykite administratoriaus pavadinimą");
     if (saved.status === "nebeaptarnaujamas" && !saved.serviceEndedAt) return toast.error("Nurodykite aptarnavimo pabaigos datą");
     if(busy||savingLock.current||mediaLock.current)return;savingLock.current=true;setSaving(true);
-    try{const data=addressPayload(saved);const result=await mutate("addresses",original.current?{action:"update",id:original.current.id,expectedUpdatedAt:original.current.updatedAt,data}:{action:"create",data});
-      toast.success(address?"Adresas išsaugotas":"Adresas sukurtas");onSaved?.(result.item);onOpenChange(false);
+    try{const data=addressPayload(saved);let notified=false;const confirmed=()=>{if(notified)return;notified=true;toast.success(address?"Adresas išsaugotas":"Adresas sukurtas");onOpenChange(false);};const result=await mutate("addresses",original.current?{action:"update",id:original.current.id,expectedUpdatedAt:original.current.updatedAt,data}:{action:"create",data},confirmed);
+      confirmed();onSaved?.(result.item);
     }catch{toast.error("Adreso išsaugojimas nepatvirtintas. Patikrinkite duomenis.");}finally{savingLock.current=false;setSaving(false);}
   };
 
@@ -160,7 +160,7 @@ export function AddressFormDialog({
           <Field label="Pastabos"><textarea className={textareaCls} value={v.notes} onChange={(e) => up("notes", e.target.value)} /></Field>
           <DialogFooter className="mt-3 flex flex-col-reverse gap-4 border-t pt-5 pb-[max(1rem,env(safe-area-inset-bottom))] sm:flex-row sm:gap-4 sm:space-x-0 [&>button]:min-h-11">
             <Button type="button" variant="outline" disabled={saving||mediaBusy} onClick={() => {if(!savingLock.current&&!mediaLock.current)onOpenChange(false)}}>Atšaukti</Button>
-            <Button type="submit" disabled={busy||saving||mediaBusy}>{saving||busy||mediaBusy?<LoaderCircle aria-label="Vykdoma" className="size-4 motion-safe:animate-spin"/>:"Išsaugoti"}</Button>
+            <Button type="submit" aria-label="Išsaugoti adresą" disabled={busy||saving||mediaBusy}>{saving||busy||mediaBusy?<LoaderCircle aria-label="Vykdoma" className="size-4 motion-safe:animate-spin"/>:"Išsaugoti"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
