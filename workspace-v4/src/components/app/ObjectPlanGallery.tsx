@@ -34,9 +34,10 @@ export function TerritoryPlanToggle({addressId,archived=false,readOnly=false}:{a
  if(!applicationView(session,"addresses"))return null;
  return <div className="space-y-2"><Button type="button" variant="outline" className="w-full text-primary" aria-expanded={open} onClick={()=>setOpen(v=>!v)}><Eye className="size-4"/>{open?"Uždaryti teritorijos planus":"Peržiūrėti plotą"}</Button>{open&&<ObjectPlanGallery addressId={addressId} archived={archived} readOnly={readOnly} autoOpen/>}</div>;
 }
-export function ObjectPlanGallery({addressId,archived=false,readOnly=false,autoOpen=false}:{addressId:string;archived?:boolean;readOnly?:boolean;autoOpen?:boolean}){
+export function ObjectPlanGallery({addressId,archived=false,readOnly=false,autoOpen=false,lazy=false}:{addressId:string;archived?:boolean;readOnly?:boolean;autoOpen?:boolean;lazy?:boolean}){
  const {session}=useWorkspace();
  if(!applicationView(session,"addresses"))return null;
+ if(lazy)return <TerritoryPlanToggle addressId={addressId} archived={archived} readOnly={readOnly}/>;
  return <PlanGallery key={session.organization.id+":"+session.user.id+":"+addressId} org={session.organization.id} addressId={addressId} archived={archived} canManage={session.role==="admin"&&!readOnly} autoOpen={autoOpen}/>;
 }
 function PlanGallery({org,addressId,archived,canManage,autoOpen}:{org:string;addressId:string;archived:boolean;canManage:boolean;autoOpen:boolean}){
