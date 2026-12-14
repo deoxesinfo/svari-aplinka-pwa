@@ -21,7 +21,7 @@ test("hot path fingerprints match exact legacy SQL",()=>{
  assert.equal(hash("SELECT (SELECT count(*) FROM sa_schema_versions WHERE version='0014') AS marker,("+schema+") AS valid,"+col+" AS present,(SELECT count(*) FROM sqlite_master WHERE name='sa_quick_answer_sender_gc') AS gc"),"5b04c000f2ce47a328354227e5c2db5a3df70e760f9b249f044a14a16918f272");
 });
 test("session direct route grant read is fail-closed and not schema-cached",()=>{
- const s=read("../../server/sa-v3-current-access.ts");assert.doesNotMatch(s,/routePermissionsReady/);assert.match(s,/readRoutePermissions\(ctx.env.SA_DB,row.organizationId,row.userId\)/);assert.match(s,/routePermissions=\{tabelis:"none"\}/);assert.match(s,/WHERE s.session_token_hash=\?/);assert.match(s,/s.revoked_at IS NULL/);
+ const s=read("../../server/sa-v3-current-access.ts");assert.doesNotMatch(s,/routePermissionsReady/);assert.match(s,/readRoutePermissions\(ctx.env.SA_DB,row.organizationId,row.userId\)/);assert.match(s,/routePermissions=\{tabelis:"none",employeeTabelis:"none"\}/);assert.match(s,/WHERE s.session_token_hash=\?/);assert.match(s,/s.revoked_at IS NULL/);
 });
 test("unread count skips quick reply schema scan; every other message path retains strict gate",()=>{
  const s=read("../server/messages.ts");const count=s.indexOf('if(q.action==="unread_count")'),gate=s.indexOf("const quick=await quickReplyReady(db)");assert.ok(count>0&&gate>count);assert.ok(s.indexOf("return ok({count,incoming,sent})",count)<gate);assert.ok(s.indexOf('if(q.action==="recipients")')>gate);assert.match(s,/staffEligibilityFromAccess/);assert.match(s,/CURRENT_ACCESS_SQL/);
