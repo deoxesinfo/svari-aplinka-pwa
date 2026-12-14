@@ -1,7 +1,11 @@
+### 2026-12-14 — V4.5.78 SMART AUTOMATIC ATTENDANCE V1.0 (papildomas TEST kandidatas)
+- Bazė: patvirtintas TEST commit 49603d0b02d8312f9e0767113290a5b60456687e. LIVE V4.5.77 nekeičiama. D* išvedamas iš patvirtintų darbų ir jų įvykių, be periodinių D1 rašymų, naujų lentelių ar migracijų. Galiojantys vėluojantys darbai ir dalinis atlikimas blokuoja automatinį D; perleidimai vertinami pagal jų datą. Rankiniai įvykiai išlaikomi, null atkuria automatiką.
+- 14 tikslinių sintetinių patikrų sėkmingos; pilna regresija ir Build turi būti vykdomi nauju TEST. Automatiniai įrašai perskaičiuojami pakitus darbų faktams, o rankiniai įrašai išlieka. Esami personalo ir adresų moduliai neperrašomi.
+
 ### 2026-12-14 — V4.5.78 (TEST kandidatas)
 - DATA PROTECTION FIRST: LIVE f627d297ee2b59138257e3a98ee6e64353b5b16e, rollback 486bd557-7682-41ea-9b81-980d8d8b9d10, atskiros TEST/LIVE D1 ir R2 patikrintos. Nauji atskirai identifikuoti lankomumo įvykiai esamoje sa_activity_log, tik naudotojo patvirtinti langeliai, CAS ir aktualios teisės. Senų darbuotojų, darbų, kodų ir grafiko duomenų nepakeista; be migracijų.
-- Darbuotojų tabelis: D/A/L/N/G/AT, mėnesiai, filtrai, lankomumo dienų sumos, darbų faktas ir perleidimai, Excel/CSV/PDF, darbuotojų darbo laikotarpiai ir archyvas.
-- Nėra Excel istorijos importo ar automatinio darbo dienų žymėjimo. Būsenos išsaugomos kaip atskiri esamos veiksmų apskaitos įrašai; naudojamos jau suteiktos personalo, darbų ir tabelio teisės. Kalendoriaus datos, adresų ir darbų filtrai, personalo navigacija bei patikrinimų antraštė pasiekiami nelaukiant pilno paketo; nepatvirtinti duomenys nerodomi kaip nuliniai, rašymas apsaugotas.
+- Darbuotojų tabelis: D/PD/A/L/N/G/AT, mėnesiai, filtrai, lankomumo dienų sumos, darbų faktas ir perleidimai, Excel/CSV/PDF, darbuotojų darbo laikotarpiai ir archyvas.
+- Excel istorija neimportuojama. D* automatiškai apskaičiuojamas, jei bent vienas darbas visiškai atliktas ir neliko galiojančių neatliktų ar dalinai atliktų darbų; PD = 0,5 dienos. Rankinis statusas visada turi pirmenybę, grąžinus automatinį režimą perskaičiuojama pagal darbus. Būsenos išsaugomos kaip atskiri esamos veiksmų apskaitos įrašai; naudojamos jau suteiktos personalo, darbų ir tabelio teisės. Kalendoriaus datos, adresų ir darbų filtrai, personalo navigacija bei patikrinimų antraštė pasiekiami nelaukiant pilno paketo; nepatvirtinti duomenys nerodomi kaip nuliniai, rašymas apsaugotas.
 - Nauja jautri lankomumo peržiūra tik administratoriui arba vadybininkui su esamomis personalo, darbų, adresų ir tabelio teisėmis. LIVE iki realaus TEST patikrinimo nekeisti. Pilnas visų modulių foninis užkrovimas dar nepatvirtintas.
 
 ### 2026-12-12 — V4.5.77 SMART ADDRESS CARD V3.0 (TEST kandidatas)
