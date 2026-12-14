@@ -1,3 +1,10 @@
+### 2026-12-14 — V4.5.79 SMART TABELIS ACCESS FIX (TEST kandidatas)
+- Bazė: V4.5.78 LIVE 11245b4b020f75aa5a9f5d66cec6a81f013da172; rollback deployment 4b57113f-8160-42b2-96bb-c7c566c34dcc. 0022 schema leidžia tik tabelis route_key; darbuotojų grantas atskirame esamo atominiame paskyros lifecycle snapshot, 0 migracijų.
+- Darbuotojų tabelis turi savarankišką Nėra / Peržiūrėti / Redaguoti leidimą. Vienoda navigacija ir serverio autorizacija abiem personalo paskyrų rolėms; reikia esamų Darbuotojų ir Darbų peržiūros teisių, redaguoti reikia Darbuotojų redagavimo.
+- Esama Adresų tabelio teisė išsaugota. Patvirtintos vienos direktorės paskyros pradinė teisė, kol administratorius aiškiai ją pakeis; kitoms paskyroms papildomos teisės nesuteikiamos. Ankstesnė teisėta vadybininkų prieiga išsaugoma iki individualaus pasirinkimo.
+- Nauja reikšmė išsaugoma atominiame paskyros teisių istorijos įraše, nekeičiant esamos 0022 D1 lentelės. Rankiniai statusai, automatinis D, PD, darbo istorija ir eksportai nepakeisti.
+- LIVE ir paskyrų įrašai iki patvirtinimo nekeisti. Praktinis sesijų, individualaus leidimo įrašymo, atšaukimo ir eksportų patikrinimas būtinas TEST.
+
 ### 2026-12-14 — V4.5.78 SMART AUTOMATIC ATTENDANCE V1.0 (papildomas TEST kandidatas)
 - Bazė: patvirtintas TEST commit 49603d0b02d8312f9e0767113290a5b60456687e. LIVE V4.5.77 nekeičiama. D* išvedamas iš patvirtintų darbų ir jų įvykių, be periodinių D1 rašymų, naujų lentelių ar migracijų. Galiojantys vėluojantys darbai ir dalinis atlikimas blokuoja automatinį D; perleidimai vertinami pagal jų datą. Rankiniai įvykiai išlaikomi, null atkuria automatiką.
 - 14 tikslinių sintetinių patikrų sėkmingos; pilna regresija ir Build turi būti vykdomi nauju TEST. Automatiniai įrašai perskaičiuojami pakitus darbų faktams, o rankiniai įrašai išlieka. Esami personalo ir adresų moduliai neperrašomi.

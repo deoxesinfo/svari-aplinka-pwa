@@ -3,7 +3,7 @@ import {Button} from "@/components/ui/button";
 import {useAppConfirm} from "@/components/app/AppConfirmProvider";
 import {Copy,Save,Trash2} from "lucide-react";
 import {SA_MODULES,type SAPermissionMap} from "@/lib/sa-access";
-export type RouteRights={tabelis?:"none"|"view"|"edit"};
+export type RouteRights={tabelis?:"none"|"view"|"edit";employeeTabelis?:"none"|"view"|"edit"};
 export type NamedPermissionTemplate={id:string;revision:string;name:string;role:"worker"|"manager";permissions:SAPermissionMap;routePermissions?:RouteRights;updatedAt:string};
 type SaveCommand={action:"save_named_template";id:string|null;revision:string|null;name:string;role:"worker"|"manager";permissions:SAPermissionMap;routePermissions:RouteRights};
 type DeleteCommand={action:"delete_named_template";id:string;revision:string};
