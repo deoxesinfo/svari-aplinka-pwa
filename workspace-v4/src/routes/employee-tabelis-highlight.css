@@ -7,6 +7,10 @@
   background-image: linear-gradient(rgba(22, 101, 52, .20), rgba(22, 101, 52, .20));
 }
 @media (hover: hover) and (pointer: fine) {
+  /* When a mouse moves to another row, show just that row; restore the pin on exit. */
+  .employee-attendance-table:has(.employee-attendance-row:hover) .employee-attendance-row[data-highlighted="true"]:not(:hover) > :is(th, td) {
+    background-image: none;
+  }
   .employee-attendance-table .employee-attendance-row:hover > :is(th, td) {
     background-image: linear-gradient(rgba(22, 101, 52, .12), rgba(22, 101, 52, .12));
   }
