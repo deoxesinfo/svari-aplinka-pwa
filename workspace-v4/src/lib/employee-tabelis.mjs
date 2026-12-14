@@ -4,7 +4,7 @@ import {effectiveRouteAccess} from "./route-permissions.mjs";
 export const ATTENDANCE_CODES=Object.freeze({D:"Dirba",PD:"Pusė darbo dienos (0,5)",A:"Atostogos",L:"Liga",N:"Nėra darbe be pateisinamos priežasties",G:"Buvo darbe neblaivus",AT:"Atleistas"});
 export const ATTENDANCE_COLORS=Object.freeze({D:"#d0efde",PD:"#e1f1e7",A:"#dbeafe",L:"#fff1b7",N:"#fbe4e9",G:"#eadcf7",AT:"#e5e7eb"});
 export const FIRST_MONTH="2026-12";
-export function employeeTabelisAccess(s){if(s?.role==="admin")return "edit";if(s?.role!=="manager"||!["view","edit"].includes(s.permissions?.people)||!["view","edit"].includes(s.permissions?.jobs))return "none";const level=effectiveRouteAccess(s,"tabelis");return level==="edit"&&s.permissions.people==="edit"?"edit":level==="none"?"none":"view";}
+export function employeeTabelisAccess(s){return effectiveRouteAccess(s,"employeeTabelis");}
 export function validAttendanceMonth(month){return typeof month==="string"&&month>=FIRST_MONTH&&monthDays(month).length>0;}
 export function attendanceDay(value){return typeof value==="string"&&/^20\d{2}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value+"T00:00:00Z"))&&new Date(value+"T00:00:00Z").toISOString().slice(0,10)===value;}
 export function employmentPeriods(p){const periods=Array.isArray(p.employmentPeriods)?p.employmentPeriods.filter(x=>x&&(!x.startedAt||attendanceDay(x.startedAt))&&(!x.endedAt||attendanceDay(x.endedAt))&&(!x.startedAt||!x.endedAt||x.startedAt<=x.endedAt)):[];if(periods.length)return periods;return p.startedAt||p.endedAt?[{startedAt:p.startedAt||null,endedAt:p.endedAt||null}]:[];}

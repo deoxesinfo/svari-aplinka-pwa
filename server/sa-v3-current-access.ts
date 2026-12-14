@@ -15,7 +15,7 @@ export async function currentAccess(ctx:SAContext):Promise<Response>{
  const map=JSON.parse(row.permissions_json) as Record<string,unknown>;
  const permissions=Object.fromEntries(SA_API_MODULES.map(module=>[module,row.role==="admin"||module==="account"?"edit":map[module]==="edit"?"edit":map[module]==="view"?"view":"none"]));
  let privateVehicles=false;try{privateVehicles=await vehicleGrant(ctx.env.SA_DB,row.organizationId,row.userId);}catch{}
- let routePermissions={tabelis:"none"};try{routePermissions=await readRoutePermissions(ctx.env.SA_DB,row.organizationId,row.userId);}catch{/* Subroute access fails closed independently of existing modules. */}
+ let routePermissions={tabelis:"none",employeeTabelis:"none"};try{routePermissions=await readRoutePermissions(ctx.env.SA_DB,row.organizationId,row.userId);}catch{/* Subroute access fails closed independently of existing modules. */}
  return json(200,{ok:true,privateVehicles,routePermissions,user:{id:row.userId,email:row.email,displayName:row.displayName},organization:{id:row.organizationId,name:row.organizationName},role:row.role,permissions});
  }catch{return json(503,{ok:false,code:"ACCESS_UNAVAILABLE"});}
 }
