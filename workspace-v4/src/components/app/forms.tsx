@@ -2,7 +2,7 @@ import {useAppConfirm} from "./AppConfirmProvider";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import {CalendarDays,Plus,Trash2,LoaderCircle,CheckCircle2,AlertCircle,ChevronDown,ChevronUp} from "lucide-react";
-import {initialAddressEntranceRows,entranceDraftForSave,normalizeEntranceDetails,commonBuildingFloors,territoryEntranceOptions} from "@/lib/address-extensions.mjs";
+import {initialAddressEntranceRows,entranceDraftForSave,normalizeEntranceDetails,commonBuildingFloors,territoryEntranceOptions,PROPERTY_ADMINISTRATORS} from "@/lib/address-extensions.mjs";
 import {useRouteToast} from "@/lib/route-toast";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -54,6 +54,7 @@ export function AddressFormDialog({
       stairwellVisitsPerWeek: v.type === "teritorija" ? undefined : v.stairwellVisitsPerWeek,
       territoryVisitsPerWeek: v.type === "laiptine" ? undefined : v.territoryVisitsPerWeek
     };
+    if(saved.propertyAdministrator==="Kita"&&!saved.propertyAdministratorOther?.trim())return toast.error("Įrašykite administratoriaus pavadinimą");
     if (saved.status === "nebeaptarnaujamas" && !saved.serviceEndedAt) return toast.error("Nurodykite aptarnavimo pabaigos datą");
     if(busy||savingLock.current)return;savingLock.current=true;setSaving(true);
     try{const data=addressPayload(saved);const result=await mutate("addresses",original.current?{action:"update",id:original.current.id,expectedUpdatedAt:original.current.updatedAt,data}:{action:"create",data});
@@ -136,15 +137,20 @@ export function AddressFormDialog({
   </div>
   <p className="mt-2 text-xs text-muted-foreground">Tik informacinis dažnumas – automatinio darbų grafiko dar nesukuria.</p>
 </div>
-          {v.type!=="laiptine"&&<section className="space-y-3 rounded-lg border p-3">
+          <section className="space-y-3 rounded-lg border p-3">
             <h3 className="text-sm font-semibold">Teritorijos informacija</h3>
+            <Field label="Administratorius"><select className={inputCls} value={v.propertyAdministrator??""} onChange={e=>up("propertyAdministrator",e.target.value as AddressInput["propertyAdministrator"])}><option value="">Nepasirinkta</option>{PROPERTY_ADMINISTRATORS.map(k=><option key={k} value={k}>{k}</option>)}</select></Field>
+            {v.propertyAdministrator==="Kita"&&<Field label="Administratoriaus pavadinimas"><input className={inputCls} maxLength={250} required value={v.propertyAdministratorOther??""} onChange={e=>up("propertyAdministratorOther",e.target.value)}/></Field>}
             <Field label="Teritorijos plotas (m²)"><input type="number" min={0} max={100000000} step="0.01" className={inputCls} value={v.territoryAreaM2??""} placeholder="Nenurodyta" onChange={e=>up("territoryAreaM2",e.target.value?Number(e.target.value):null)}/></Field>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={v.territoryAreaOutdated===true} onChange={e=>up("territoryAreaOutdated",e.target.checked)}/> Senas plotas – reikia atnaujinti</label>
+            <Field label="Pastebėjimai"><textarea className={textareaCls} rows={2} maxLength={2000} value={v.territoryObservations??""} onChange={e=>up("territoryObservations",e.target.value)}/></Field>
+            {v.type!=="laiptine"&&<>
             <Field label="Teritorijos prieigos laiptinė"><select className={inputCls} value={v.territoryEntranceNumber??""} onChange={e=>up("territoryEntranceNumber",e.target.value?Number(e.target.value):null)}><option value="">Nenurodyta</option>{territoryEntranceOptions(v,v.type==="teritorija"?(v.entranceDetails??[]):rows).map(n=><option key={n} value={n}>{n} laiptinė</option>)}</select></Field>
             <Field label="Teritorijos įėjimo kodas"><AddressManualInput label="Teritorijos įėjimo kodas" name="sa-object-yard-entry" maxLength={250} value={v.territoryAccessCode??""} masked={!showCodes} onChange={value=>up("territoryAccessCode",value)}/></Field>
             <p className="text-xs text-muted-foreground">Individualus teritorijos kodas turi pirmenybę. Jei jis tuščias, naudojamas pasirinktos laiptinės kodas (jei įvestas).</p>
             <Field label="Teritorijos įrankių vieta"><input className={inputCls} maxLength={2000} value={v.territoryToolsLocation??""} onChange={e=>up("territoryToolsLocation",e.target.value)}/></Field>
             <Field label="Teritorijos instrukcijos"><textarea className={textareaCls} rows={3} maxLength={8000} value={v.territoryInstructions??""} onChange={e=>up("territoryInstructions",e.target.value)}/></Field>
-          </section>}
+          </>}</section>
           <section className="space-y-3 rounded-lg border p-3"><h3 className="text-sm font-semibold">Bendra objekto informacija</h3><Field label="Vandens vieta"><input className={inputCls} maxLength={2000} value={v.waterLocation??""} onChange={e=>up("waterLocation",e.target.value)}/></Field><Field label="Įrankių laikymo vieta"><input className={inputCls} maxLength={2000} value={v.toolLocation??""} onChange={e=>up("toolLocation",e.target.value)}/></Field></section>
           <AddressLocationPicker value={v} onChange={patchGps}/>
           <Field label="Valymo instrukcijos"><textarea className={textareaCls} value={v.instructions} onChange={(e) => up("instructions", e.target.value)} /></Field>

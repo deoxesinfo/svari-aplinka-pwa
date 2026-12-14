@@ -25,7 +25,14 @@ export function normalizePlanPhotoIds(value){
 export function nextEntranceNumber(rows){const used=new Set(rows.map(r=>r.number));for(let n=1;n<=10000;n++)if(!used.has(n))return n;throw Error("ADDRESS_ENTRANCES_INVALID");}
 
 function optionalInfo(v,max){if(typeof v!=="string"||v.length>max||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(v))throw Error("ADDRESS_INFO_INVALID");return v.trim();}
+export const PROPERTY_ADMINISTRATORS=Object.freeze(["Bustas","Santermita","Kita"]);
+export function propertyAdministratorLabel(a){return a.propertyAdministrator==="Kita"?a.propertyAdministratorOther?.trim()||"Kita":PROPERTY_ADMINISTRATORS.includes(a.propertyAdministrator)?a.propertyAdministrator:"";}
 export function normalizeTerritoryInfo(input){const out={};
+ if(Object.hasOwn(input,"propertyAdministrator")&&input.propertyAdministrator!==undefined){const v=input.propertyAdministrator;if(v!==""&&!PROPERTY_ADMINISTRATORS.includes(v))throw Error("ADDRESS_ADMINISTRATOR_INVALID");out.propertyAdministrator=v;}
+ if(Object.hasOwn(input,"propertyAdministratorOther")&&input.propertyAdministratorOther!==undefined)out.propertyAdministratorOther=optionalInfo(input.propertyAdministratorOther,250);
+ if(Object.hasOwn(input,"territoryObservations")&&input.territoryObservations!==undefined)out.territoryObservations=optionalInfo(input.territoryObservations,2000);
+ if(Object.hasOwn(input,"territoryAreaOutdated")&&input.territoryAreaOutdated!==undefined){if(typeof input.territoryAreaOutdated!=="boolean")throw Error("ADDRESS_AREA_INVALID");out.territoryAreaOutdated=input.territoryAreaOutdated;}
+
  for(const [key,max] of [["buildingFloorCount",200],["territoryEntranceNumber",10000]])if(Object.hasOwn(input,key)&&input[key]!==undefined){const v=input[key];if(v!==null&&(!Number.isSafeInteger(v)||v<1||v>max))throw Error("ADDRESS_INFO_INVALID");out[key]=v;}
  if(Object.hasOwn(input,"territoryAreaM2")&&input.territoryAreaM2!==undefined){const v=input.territoryAreaM2;if(v!==null&&(typeof v!=="number"||!Number.isFinite(v)||v<0||v>100000000||Math.abs(v*100-Math.round(v*100))>0.00001))throw Error("ADDRESS_AREA_INVALID");out.territoryAreaM2=v;}
  for(const [k,max] of [["territoryAccessCode",250],["territoryInstructions",8000],["territoryToolsLocation",2000],["waterLocation",2000],["toolLocation",2000]])if(Object.hasOwn(input,k)&&input[k]!==undefined)out[k]=optionalInfo(input[k],max);

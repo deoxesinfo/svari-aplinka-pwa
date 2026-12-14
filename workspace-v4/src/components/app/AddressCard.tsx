@@ -6,6 +6,7 @@ import { Pill } from "./ui-bits";
 import {AddressIdentity,AddressService} from "./SharedRecordPresentation";
 import { MapsLink,MapPinLink } from "./MapsLink";
 import { OBJECT_STATUS_LABEL,type Address } from "@/lib/types";
+import {propertyAdministratorLabel} from "@/lib/address-extensions.mjs";
 import {addressCardAccess} from "@/lib/address-card-access.mjs";
 
 export function AddressCard({address:a,jobCount,photoCount,onAssign,onEdit,onRemove,onArchive,onPreview,selection,inlineAccess=false,showAccessCodes=false,assignedNames=[],nextVisit}:{
@@ -50,6 +51,8 @@ export function AddressCard({address:a,jobCount,photoCount,onAssign,onEdit,onRem
        {selection&&<label className="flex size-11 shrink-0 cursor-pointer items-center justify-center"><input type="checkbox" className="size-6 accent-primary" aria-label={"Pažymėti objektą "+a.street} checked={selection.checked} disabled={selection.disabled} onChange={selection.onChange}/></label>}
        <AddressIdentity street={a.street} city={a.city} title={<Link to="/adresai/$addressId" params={{addressId:a.id}} className="block break-words text-base font-semibold text-foreground hover:text-primary hover:underline">{a.street}</Link>}/>
       </div>
+      {propertyAdministratorLabel(a)&&<p className="text-xs text-muted-foreground">Administratorius: {propertyAdministratorLabel(a)}</p>}
+      {a.territoryAreaM2!=null&&<div className="flex flex-wrap items-center gap-2 text-xs"><strong>Teritorijos plotas: {a.territoryAreaM2.toLocaleString("lt-LT")} m²</strong>{a.territoryAreaOutdated&&<Pill tone="warning">Reikia atnaujinti</Pill>}</div>}
       <div className="flex flex-wrap items-center gap-1.5 text-xs">
        <AddressService type={a.type}/>
        {a.isPriority&&<Pill tone="warning"><Star className="size-3"/>Prioritetinis objektas</Pill>}

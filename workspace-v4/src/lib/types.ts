@@ -92,6 +92,10 @@ export interface Address {
   buildingFloorCount?: number|null;
   territoryEntranceNumber?: number|null;
   territoryAreaM2?: number|null;
+  propertyAdministrator?: ""|"Bustas"|"Santermita"|"Kita";
+  propertyAdministratorOther?: string;
+  territoryAreaOutdated?: boolean;
+  territoryObservations?: string;
   territoryAccessCode?: string;
   territoryInstructions?: string;
   territoryToolsLocation?: string;
