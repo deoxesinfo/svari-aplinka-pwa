@@ -1,3 +1,9 @@
+### 2026-12-14 — V4.5.82 SMART TERRITORY PLAN (TEST kandidatas)
+- Kortelėje po teritorijos informacija nedidelė akytė Peržiūrėti planą. Nuotrauka atidaroma tiesiogiai esamoje peržiūros funkcijoje, užkraunama tik paspaudus; laiptinė, kodas ir kitos funkcijos nekeičiamos.
+- Pašalintas atskiras vieno adreso importavimo laukelis. Patvirtintas paketas priimamas per esamą administratoriaus plano nuotraukos įkėlimą; R2 ir D1 išlieka autorizuoti ir atskirti.
+- Teritorijos metaduomenų atnaujinimas saugo pilną ankstesnį įrašą, keičia tik aiškiai nurodytus laukus. Vienam patvirtintam V. Krėvės pr. 65 objektui leidžiama pakeisti savininko pavyzdinį 556 m² į 6337 m², kiti konfliktai blokuojami.
+- Faktinis R2 importas dar neatliktas. LIVE nekeista.
+
 ### 2026-12-14 — V4.5.81 SMART TERRITORY AREA IMPORT (TEST kandidatas)
 - Bazė: V4.5.80 LIVE d69b29b9a4f39eac381f937db8d6d2294c05ae91; rollback deployment 1a0cef4a-4f68-4fcf-85dd-5355db299181.
 - Adresų kortelės ir redagavimas: Administratorius (Bustas, Santermita, Kita su pavadinimu), teritorijos plotas nepriklausomai nuo valymo tipo, seno ploto žyma ir atskiri pastebėjimai. Esamos instrukcijos, laiptinės, grafikai ir duomenys išlaikyti.

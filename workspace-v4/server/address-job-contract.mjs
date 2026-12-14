@@ -90,7 +90,15 @@ export function prepareAddress(cmd,addresses,id,now,today){
  if(!create&&Boolean(previous.deletedAt)!==(cmd.action==="restoreDeleted"))throw Error("ADDRESS_DELETED");
  const updatedAt=timeOf(now,previous);
  let a,cascade=null;
- if(create||cmd.action==="update"){
+ // Metadata-only territory update: retain the complete authoritative record, including legacy fields.
+ const territoryKeys=["territoryAreaM2","propertyAdministrator","propertyAdministratorOther","territoryAreaOutdated","territoryObservations"];
+ if(cmd.action==="update"&&obj(cmd.data)&&Object.keys(cmd.data).length>0&&Object.keys(cmd.data).every(k=>territoryKeys.includes(k))){
+  if(previous.archivedAt)throw Error("ADDRESS_STATE_INVALID");
+  const patch=normalizeTerritoryInfo(cmd.data);
+  if(Object.keys(patch).length!==Object.keys(cmd.data).length)throw Error("CORE_FIELD_INVALID");
+  a={...previous,...patch};
+  if(a.propertyAdministrator==="Kita"&&!a.propertyAdministratorOther?.trim())throw Error("ADDRESS_ADMINISTRATOR_INVALID");
+ }else if(create||cmd.action==="update"){
   a={...addressDraft(cmd.data),id:create?id:previous.id,createdAt:previous?.createdAt??now};
   if(previous?.entranceDetails!==undefined&&cmd.data.entranceDetails===undefined){a.entranceDetails=previous.entranceDetails;a.entrances=previous.entranceDetails.length;}
   if(previous?.entranceDetails!==undefined&&cmd.data.entranceDetails!==undefined)a.entranceDetails=preserveEntranceInfo(previous.entranceDetails,a.entranceDetails);
