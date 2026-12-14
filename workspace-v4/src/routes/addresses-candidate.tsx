@@ -1,4 +1,7 @@
 // Address import UI intentionally hidden; existing import implementations and API remain intact.
+import {useNavigate} from "@tanstack/react-router";
+import {useAppConfirm} from "@/components/app/AppConfirmProvider";
+import {PILOT_ADDRESS,PILOT_TEST_HOST} from "@/lib/territory-pilot.mjs";
 import {addressRemovalError} from "@/lib/address-removal-message.mjs";
 import {LegacyArchivedRecords} from "@/components/app/RecordTrash";
 import {RecordShare} from "@/components/app/RecordShare";
@@ -31,7 +34,7 @@ function Addresses(){
  const {session}=useWorkspace(),scope=session.organization.id+":"+session.user.id;
  const canEdit=applicationAddressAction(session,"update"),canCreate=applicationAddressAction(session,"create"),canArchive=applicationAddressAction(session,"archive"),canPurge=applicationAddressAction(session,"purge"),canAssign=applicationScheduleEdit(session);
  const restore=remembered?.scope===scope?remembered:null;
- const toast=useRouteToast();
+ const toast=useRouteToast(),navigate=useNavigate(),ask=useAppConfirm(),pilotLock=useRef(false);
  const {data:{addresses,jobs,people,schedules},busy,foregroundBusy,mutate,ready}=useCoreShell();
  const [term,setTerm]=useState(restore?.term??"");
  const [priorityOnly,setPriorityOnly]=useState(restore?.priority??false);
@@ -47,6 +50,9 @@ function Addresses(){
  const [remove,setRemove]=useState<CoreAddress|null>(null),[batchRemove,setBatchRemove]=useState<CoreAddress[]>([]),[batchBusy,setBatchBusy]=useState(false);const batchLock=useRef(false);
  const [archiveConfirm,setArchiveConfirm]=useState<CoreAddress|null>(null);
  const [assignTo,setAssignTo]=useState<CoreAddress|null>(null);
+ const pilotSeedAllowed=ready&&session.role==="admin"&&location.hostname===PILOT_TEST_HOST&&!addresses.some(a=>a.street===PILOT_ADDRESS.street&&a.city===PILOT_ADDRESS.city);
+ const seedPilot=async()=>{if(!pilotSeedAllowed||busy||pilotLock.current)return;pilotLock.current=true;try{if(!await ask({title:"Sukurti izoliuotą TEST adresą?",text:"V. Krėvės pr. 65, Kaunas. Tik bandomasis objektas, be darbuotojų, laiptinių kodų ir grafikų. LIVE nepaveikiamas.",confirmLabel:"Sukurti TEST adresą"}))return;
+ const result=await mutate("addresses",{action:"create",data:{street:PILOT_ADDRESS.street,city:PILOT_ADDRESS.city,type:"abu",status:"aktyvus",entrances:0,instructions:"",accessCode:"",notes:""}});if(result.item?.street!==PILOT_ADDRESS.street||result.item?.city!==PILOT_ADDRESS.city)throw Error("TEST adresas nepatvirtintas");toast.success("TEST adresas parengtas");navigate({to:"/adresai/$addressId",params:{addressId:result.item.id}});}catch(e){toast.error("TEST adresas nepatvirtintas. Patikrinkite sąrašą prieš kartodami.")}finally{pilotLock.current=false;}};
  const active=addresses.filter(a=>!a.archivedAt&&!a.deletedAt);
  const archivedAddresses=addresses.filter(a=>a.archivedAt&&!a.deletedAt);
  const today=todayISO();
@@ -86,7 +92,7 @@ function Addresses(){
  };
  return <div>
   <PageHeader title="Adresai" subtitle={ready?"Objektai: "+active.length+" · Archyve: "+archivedAddresses.length:"Objektų sąrašas"}
-   actions={canCreate?<div className="flex flex-wrap gap-2"><Button disabled={!ready} onClick={()=>{setEdit(undefined);setOpen(true)}}><Plus/>Pridėti adresą</Button></div>:undefined}/>
+   actions={canCreate?<div className="flex flex-wrap gap-2"><Button disabled={!ready} onClick={()=>{setEdit(undefined);setOpen(true)}}><Plus/>Pridėti adresą</Button>{pilotSeedAllowed&&<Button type="button" variant="outline" disabled={busy} onClick={()=>void seedPilot()}>Parengti V. Krėvės pr. 65 TEST</Button>}</div>:undefined}/>
   <div className="mb-3 flex min-w-0 items-center gap-2">
    <div className="relative min-w-0 flex-1"><Search className="absolute left-3 top-3 size-4 text-muted-foreground pointer-events-none"/>
     <input aria-label="Ieškoti adresų" className={inputCls+" pl-10 w-full min-w-0"} placeholder="Ieškoti pagal gatvę arba miestą…"
