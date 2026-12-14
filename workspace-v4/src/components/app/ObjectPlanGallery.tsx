@@ -4,6 +4,9 @@ import {Layers,Images,UploadCloud,Trash2,Eye,RotateCcw} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {useWorkspace} from "@/lib/workspace";
 import {useCoreData} from "@/lib/core-data";
+import {applicationView} from "@/lib/application-access.mjs";
+import {addressPayload} from "@/lib/core-form-payload.mjs";
+import {isPilotAddress,pilotPatch,pilotManifest,PILOT_PHOTO_ID,PILOT_IMAGE_SHA,PILOT_ADDRESS} from "@/lib/territory-pilot.mjs";
 import {fmtDateTime} from "@/lib/dates";
 import {useAppConfirm} from "@/components/app/AppConfirmProvider";
 import {PhotoViewer,type ViewerPhoto} from "./PhotoViewer";
@@ -26,12 +29,21 @@ function usePlanPicture(addressId:string,photo:PlanPhoto|undefined,revision:numb
  },[addressId,photo?.id,revision,trash]);
  return state;
 }
+export function TerritoryPlanToggle({addressId,archived=false}:{addressId:string;archived?:boolean}){
+ const {session}=useWorkspace(),[open,setOpen]=useState(false);
+ if(!applicationView(session,"addresses"))return null;
+ return <div className="space-y-2"><Button type="button" variant="outline" className="w-full text-primary" aria-expanded={open} onClick={()=>setOpen(v=>!v)}><Eye className="size-4"/>{open?"Uždaryti teritorijos planus":"Peržiūrėti plotą"}</Button>{open&&<ObjectPlanGallery addressId={addressId} archived={archived}/>}</div>;
+}
 export function ObjectPlanGallery({addressId,archived=false}:{addressId:string;archived?:boolean}){
  const {session}=useWorkspace();
- if(session.role!=="admin")return null;
- return <PlanGallery key={session.organization.id+":"+session.user.id+":"+addressId} org={session.organization.id} addressId={addressId} archived={archived}/>;
+ if(!applicationView(session,"addresses"))return null;
+ return <PlanGallery key={session.organization.id+":"+session.user.id+":"+addressId} org={session.organization.id} addressId={addressId} archived={archived} canManage={session.role==="admin"}/>;
 }
-function PlanGallery({org,addressId,archived}:{org:string;addressId:string;archived:boolean}){
+function PlanGallery({org,addressId,archived,canManage}:{org:string;addressId:string;archived:boolean;canManage:boolean}){
+ const {data:{addresses},mutate,busy:coreBusy}=useCoreData();
+ const target=addresses.find(a=>a.id===addressId);
+ const pilot=canManage&&!archived&&isPilotAddress(target)&&addresses.filter(isPilotAddress).length===1&&(target?.id===PILOT_ADDRESS.id||location.hostname.startsWith("feat-sa-v4-photo-ui."));
+
  const ask=useAppConfirm(),[rows,setRows]=useState<PlanPhoto[]>([]),[rev,setRev]=useState(0),[pictureRev,setPictureRev]=useState(0),[selected,setSelected]=useState<string>(),[error,setError]=useState(""),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[progress,setProgress]=useState(""),[shareIds,setShareIds]=useState<string[]>([]);
  const lock=useRef(false),alive=useRef(true);
  useEffect(()=>{alive.current=true;const changed=()=>setRev(n=>n+1);window.addEventListener("sa-photos-changed",changed);return()=>{alive.current=false;window.removeEventListener("sa-photos-changed",changed)}},[]);
@@ -40,13 +52,26 @@ function PlanGallery({org,addressId,archived}:{org:string;addressId:string;archi
  },[org,addressId,rev]);
  const active=rows.filter(p=>p.state==="active"),photo=active.find(p=>p.id===selected),picture=usePlanPicture(addressId,photo,pictureRev);
  async function upload(files:FileList|null){
-  if(!files?.length||lock.current||archived)return;const inputs=Array.from(files);lock.current=true;setBusy(true);setError("");const release=holdPhoto();let n=0;
+  if(!files?.length||lock.current||archived||!canManage)return;const inputs=Array.from(files);lock.current=true;setBusy(true);setError("");const release=holdPhoto();let n=0;
   try{for(const file of inputs){if(!alive.current)break;setProgress("Įkeliama "+(n+1)+" iš "+inputs.length+"…");const p=await processImage(file),id=crypto.randomUUID(),form=new FormData();form.append("full",p.full,"full.webp");form.append("thumb",p.thumb,"thumb.webp");form.append("meta",JSON.stringify({id,addressId,width:p.width,height:p.height}));const v=await request(org,endpoint,form);if(v.id!==id)throw Error("Plano nuotrauka nepatvirtinta");n++;}}
   catch(e){if(alive.current)setError("Įkelta "+n+" iš "+inputs.length+". "+(e instanceof Error?e.message:"Veiksmas nepatvirtintas."))}
   finally{release();lock.current=false;if(alive.current){setBusy(false);setProgress("");setRev(v=>v+1);window.dispatchEvent(new Event("sa-photos-changed"));}}
  }
+ async function importPilot(file:File|undefined){
+  if(!pilot||!target||!file||lock.current||coreBusy||loading||error)return;
+  if(file.size>1100000){setError("Importo paketas per didelis.");return;}
+  lock.current=true;setBusy(true);setError("");const release=holdPhoto();let saved=false;
+  try{const m=pilotManifest(JSON.parse(await file.text())),patch=pilotPatch(target),bytes=Uint8Array.from(atob(m.imageBase64),c=>c.charCodeAt(0));const hash=async(b:Uint8Array)=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",b))).map(n=>n.toString(16).padStart(2,"0")).join("");if(await hash(bytes)!==PILOT_IMAGE_SHA)throw Error("Nuotraukos kontrolinė suma nesutampa.");
+   if(!await ask({title:"Importuoti vieną teritorijos planą?",text:target.street+", "+target.city+" · 6 337 m² · Bustas · senas plotas. Kitų adresų nekeisime.",confirmLabel:"Importuoti"}))return;
+   if(!alive.current)return;setProgress("Tikrinama nuotrauka…");const p=await processImage(new File([bytes],"V-Kreves-65.png",{type:"image/png"}));const list=await request(org,url(addressId));if(!Array.isArray(list.items))throw Error("Plano sąrašas nepatvirtintas");const existing=list.items.find((x:PlanPhoto)=>x.id===PILOT_PHOTO_ID);
+   if(existing){if(existing.state!=="active")throw Error("Ankstesnis importas nebaigtas; patikrinkite galeriją.");const r=await fetch(url(addressId,PILOT_PHOTO_ID,"full"),{credentials:"same-origin",cache:"no-store",redirect:"error"});if(!r.ok||await hash(new Uint8Array(await r.arrayBuffer()))!==await hash(new Uint8Array(await p.full.arrayBuffer())))throw Error("Esamas planas nesutampa; neperrašyta.");}
+   if(Object.keys(patch).length){setProgress("Saugoma teritorijos informacija…");const result=await mutate("addresses",{action:"update",id:target.id,expectedUpdatedAt:target.updatedAt,data:addressPayload({...target,...patch})});if(result.item?.id!==target.id||Object.entries(patch).some(([k,v])=>result.item[k]!==v))throw Error("Adreso išsaugojimas nepatvirtintas.");}saved=true;
+   if(!existing){setProgress("Įkeliama teritorijos nuotrauka…");const form=new FormData();form.append("full",p.full,"full.webp");form.append("thumb",p.thumb,"thumb.webp");form.append("meta",JSON.stringify({id:PILOT_PHOTO_ID,addressId,width:p.width,height:p.height}));const v=await request(org,endpoint,form);if(v.id!==PILOT_PHOTO_ID)throw Error("Plano nuotrauka nepatvirtinta.");}
+   const check=await request(org,url(addressId));if(!check.items?.some((x:PlanPhoto)=>x.id===PILOT_PHOTO_ID&&x.state==="active"))throw Error("Nuotraukos patikra nepatvirtinta.");setProgress("Importas patvirtintas.");setSelected(PILOT_PHOTO_ID);
+  }catch(e){if(alive.current)setError((saved?"Adreso duomenys išsaugoti; nuotrauka nepatvirtinta. ":"")+(e instanceof Error?e.message:"Importas nepatvirtintas."));}finally{release();lock.current=false;if(alive.current){setBusy(false);setRev(v=>v+1);window.dispatchEvent(new Event("sa-photos-changed"));}}
+ }
  async function remove(selection:string|string[]){
-  const ids=Array.isArray(selection)?selection:[selection];if(!ids.length||lock.current||archived||!await ask({title:"Perkelti plano nuotraukas į šiukšliadėžę ("+ids.length+")?",text:"Nuotraukas galėsite atkurti į šio objekto planą.",confirmLabel:"Perkelti"}))return;
+  const ids=Array.isArray(selection)?selection:[selection];if(!ids.length||lock.current||archived||!canManage||!await ask({title:"Perkelti plano nuotraukas į šiukšliadėžę ("+ids.length+")?",text:"Nuotraukas galėsite atkurti į šio objekto planą.",confirmLabel:"Perkelti"}))return;
   if(lock.current||!alive.current)return;lock.current=true;setBusy(true);setError("");const release=holdUpdate();
   try{for(const id of ids){const v=await request(org,endpoint,{action:"trash",addressId,id,confirmed:true});if(v.id!==id)throw Error("Pašalinimas nepatvirtintas");}setShareIds([]);setSelected(undefined);window.dispatchEvent(new Event("sa-photos-changed"));}
   catch(e){if(alive.current)setError(e instanceof Error?e.message:"Pašalinimas nepatvirtintas.")}
@@ -55,10 +80,13 @@ function PlanGallery({org,addressId,archived}:{org:string;addressId:string;archi
  if(archived&&!active.length&&!loading&&!error)return null;
  return <section className="card-surface min-w-0 space-y-3 p-4 sm:p-5" aria-label="Objekto planas">
   <div className="flex items-center justify-between gap-2"><h2 className="flex items-center gap-2 text-lg font-semibold"><Layers className="size-5"/> Objekto planas</h2>{active.length>0&&<span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-1 text-xs text-primary"><Images className="size-4"/>{active.length} nuotr.</span>}</div>
-  {!archived&&<label className="flex min-h-24 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-primary/60 bg-primary/5 p-3 text-center text-sm font-medium text-primary"><UploadCloud className="size-6"/>{busy?progress||"Vykdoma…":"Įkelti plano nuotraukas"}<input type="file" accept="image/*" multiple disabled={busy} className="sr-only" onChange={e=>{void upload(e.target.files);e.target.value="";}}/><span className="text-xs font-normal text-muted-foreground">Pastato, aukšto ar teritorijos planas</span></label>}
+  {canManage&&!archived&&<label className="flex min-h-24 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-primary/60 bg-primary/5 p-3 text-center text-sm font-medium text-primary"><UploadCloud className="size-6"/>{busy?progress||"Vykdoma…":"Įkelti plano nuotraukas"}<input type="file" accept="image/*" multiple disabled={busy} className="sr-only" onChange={e=>{void upload(e.target.files);e.target.value="";}}/><span className="text-xs font-normal text-muted-foreground">Pastato, aukšto ar teritorijos planas</span></label>}
+  {pilot&&<label className="flex cursor-pointer flex-col gap-1 rounded-lg border p-3 text-sm font-medium text-primary">Importuoti V. Krėvės pr. 65 paketą<input type="file" accept=".json,application/json" disabled={busy||coreBusy||loading||!!error} onChange={e=>{void importPilot(e.target.files?.[0]);e.target.value="";}}/><span className="text-xs font-normal text-muted-foreground">Vienas tiksliai susietas adresas, plotas ir originali nuotrauka.</span></label>}
+  {progress&&!busy&&<p role="status" className="text-sm text-primary">{progress}</p>}
   {loading&&<p className="text-xs text-muted-foreground" role="status">Įkeliami planai…</p>}{error&&<p className="text-xs text-destructive" role="alert">{error} <button type="button" className="underline" disabled={busy} onClick={()=>{setError("");setRev(n=>n+1)}}>Bandyti dar kartą</button></p>}
-  {active.length>0&&<>{shareIds.length>0&&<div className="flex flex-wrap gap-2"><NativeShare count={shareIds.length} selectionKey={shareIds.join(",")+":"+rev} disabled={busy||loading||!!error} prepare={signal=>{const selected=active.filter(p=>shareIds.includes(p.id));if(selected.length!==shareIds.length)throw Error("SHARE_CHANGED");return loadShareSources(selected.map(p=>({url:url(addressId,p.id,"full"),name:"SA-planas-"+p.id,bytes:p.byteSize})),signal)}}/>{!archived&&<Button size="sm" variant="outline" className="text-destructive" disabled={busy||loading} onClick={()=>void remove(shareIds)}><Trash2/> Ištrinti ({shareIds.length})</Button>}<Button variant="ghost" size="sm" onClick={()=>setShareIds([])}>Atšaukti</Button></div>}<div className="grid grid-cols-3 gap-2 sm:grid-cols-4">{active.map(p=><div key={p.id} className="relative min-w-0 overflow-hidden rounded-lg border bg-muted/40"><label className="sa-gallery-photo-check"><input type="checkbox" aria-label="Pažymėti plano nuotrauką" checked={shareIds.includes(p.id)} disabled={busy||loading} onChange={()=>setShareIds(old=>old.includes(p.id)?old.filter(id=>id!==p.id):[...old,p.id])}/></label><button type="button" className="block aspect-square w-full" aria-label="Peržiūrėti objekto planą" onClick={()=>setSelected(p.id)}><img className="h-full w-full object-contain" src={url(addressId,p.id,"thumb")} loading="lazy" decoding="async" referrerPolicy="no-referrer" alt="Objekto planas"/></button>{!archived&&<button type="button" disabled={busy} className="absolute right-1 top-1 rounded-md bg-card/90 p-1.5 text-muted-foreground shadow-sm" aria-label="Perkelti plano nuotrauką į šiukšliadėžę" onClick={()=>void remove(p.id)}><Trash2 className="size-4"/></button>}</div>)}</div><Button type="button" variant="outline" className="w-full text-primary" onClick={()=>setSelected(active[0].id)}><Eye className="size-4"/> Peržiūrėti</Button></>}
-  {!archived&&rows.filter(p=>p.state!=="active").map(p=><div key={p.id} className="flex items-center justify-between gap-2 text-xs text-muted-foreground"><span>Nebaigta plano operacija</span><Button variant="outline" size="sm" disabled={busy} onClick={()=>void remove(p.id)}>Pašalinti</Button></div>)}
+  {!loading&&!error&&!active.length&&!canManage&&<p className="text-sm text-muted-foreground">Teritorijos planų nėra.</p>}
+  {active.length>0&&<>{canManage&&shareIds.length>0&&<div className="flex flex-wrap gap-2"><NativeShare count={shareIds.length} selectionKey={shareIds.join(",")+":"+rev} disabled={busy||loading||!!error} prepare={signal=>{const selected=active.filter(p=>shareIds.includes(p.id));if(selected.length!==shareIds.length)throw Error("SHARE_CHANGED");return loadShareSources(selected.map(p=>({url:url(addressId,p.id,"full"),name:"SA-planas-"+p.id,bytes:p.byteSize})),signal)}}/>{!archived&&<Button size="sm" variant="outline" className="text-destructive" disabled={busy||loading} onClick={()=>void remove(shareIds)}><Trash2/> Ištrinti ({shareIds.length})</Button>}<Button variant="ghost" size="sm" onClick={()=>setShareIds([])}>Atšaukti</Button></div>}<div className="grid grid-cols-3 gap-2 sm:grid-cols-4">{active.map(p=><div key={p.id} className="relative min-w-0 overflow-hidden rounded-lg border bg-muted/40">{canManage&&<label className="sa-gallery-photo-check"><input type="checkbox" aria-label="Pažymėti plano nuotrauką" checked={shareIds.includes(p.id)} disabled={busy||loading} onChange={()=>setShareIds(old=>old.includes(p.id)?old.filter(id=>id!==p.id):[...old,p.id])}/></label>}<button type="button" className="block aspect-square w-full" aria-label="Peržiūrėti objekto planą" onClick={()=>setSelected(p.id)}><img className="h-full w-full object-contain" src={url(addressId,p.id,"thumb")} loading="lazy" decoding="async" referrerPolicy="no-referrer" alt="Objekto planas"/></button>{canManage&&!archived&&<button type="button" disabled={busy} className="absolute right-1 top-1 rounded-md bg-card/90 p-1.5 text-muted-foreground shadow-sm" aria-label="Perkelti plano nuotrauką į šiukšliadėžę" onClick={()=>void remove(p.id)}><Trash2 className="size-4"/></button>}</div>)}</div><Button type="button" variant="outline" className="w-full text-primary" onClick={()=>setSelected(active[0].id)}><Eye className="size-4"/> Peržiūrėti</Button></>}
+  {canManage&&!archived&&rows.filter(p=>p.state!=="active").map(p=><div key={p.id} className="flex items-center justify-between gap-2 text-xs text-muted-foreground"><span>Nebaigta plano operacija</span><Button variant="outline" size="sm" disabled={busy} onClick={()=>void remove(p.id)}>Pašalinti</Button></div>)}
   {photo&&<PhotoViewer photos={active.map(p=>viewer(addressId,p))} selected={viewer(addressId,photo)} onSelect={p=>setSelected(p.id)} onClose={()=>setSelected(undefined)} fullUrl={picture.url} failed={picture.failed} onRetry={()=>setPictureRev(n=>n+1)}/>}
  </section>;
 }

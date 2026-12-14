@@ -1,5 +1,7 @@
 import {json,cookieValue,sha256} from "../../server/sa-v3-access.ts";
 import {CURRENT_ACCESS_SQL} from "../../server/sa-v3-current-access.ts";
+import {staffPreviewEnabled} from "./staff-preview-guard.ts";
+import {scopedQuery} from "./scoped-core-contract.mjs";
 import {sameOriginPost} from "../../server/security/request-origin.ts";
 import {resolveMediaContext,mediaId} from "./media-environment.mjs";
 import {planPrefix,planOrgPrefix,planKeys,parsePlanMetaKey,parsePlanMeta,planMeta,planPublic,planCanPurge,planCanTrash,planCanRestore,retainedPlanTrash} from "./object-plan-contract.mjs";
@@ -28,11 +30,16 @@ export async function objectPlanMedia(ctx:any){
  const token=cookieValue(r);if(!token)return fail(401,"LOGIN_REQUIRED");
  const hash=await sha256(token),{db,bucket,mode}=media;
  const principal=await db.prepare(CURRENT_ACCESS_SQL).bind(hash).first();
- if(principal?.role!=="admin"||!mediaId(principal.organizationId)||!mediaId(principal.userId))return fail(403,"PLAN_ACCESS_DENIED");
+ if(!principal||!mediaId(principal.organizationId)||!mediaId(principal.userId))return fail(403,"PLAN_ACCESS_DENIED");
+ const admin=principal.role==="admin";
+ if(!admin&&(r.method!=="GET"||u.searchParams.has("trash")||!staffPreviewEnabled(ctx)||!["worker","manager"].includes(principal.role)))return fail(403,"PLAN_ACCESS_DENIED");
+ const staff=admin?null:{ok:true,role:principal.role,user:{id:principal.userId},organization:{id:principal.organizationId},permissions:JSON.parse(principal.permissions_json??"{}")};
+ if(staff&&!["view","edit"].includes(staff.permissions.addresses))return fail(403,"PLAN_ACCESS_DENIED");
  const org=principal.organizationId,user=principal.userId;
  const ok=(v:any)=>json(200,{ok:true,organizationId:org,...v});
  const authorized=async(address:string,write=false,trash=false)=>{
   if(!mediaId(address))return false;
+  if(staff){if(write||trash)return false;const q=scopedQuery(staff,{kind:"addresses",module:"addresses",presentation:"shared",id:address,after:null},hash,CURRENT_ACCESS_SQL,"");const row=await db.prepare(q.sql).bind(...q.args).first();return row?.id===address;}
   const row=await db.prepare("SELECT d.id FROM sa_addresses d WHERE d.organization_id=? AND d.id=? "+(trash?"":"AND d.deleted_at IS NULL ")+(write&&!trash?"AND d.archived_at IS NULL ":"")+"AND EXISTS(SELECT 1 FROM ("+CURRENT_ACCESS_SQL+") a WHERE a.organizationId=d.organization_id AND a.userId=? AND a.role='admin')").bind(org,address,hash,user).first();
   return row?.id===address;
  };
