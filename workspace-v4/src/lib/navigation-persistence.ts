@@ -6,7 +6,7 @@
 export const SA_LAST_ROUTE_KEY="sa-pwa-last-route-v1";
 export const SA_ACCOUNT_TAB_KEY="sa-pwa-account-tab-v1";
 const NAV_PATHS = new Set([
-  "kalendorius","darbai","adresai","darbuotojai","pranesimai",
+  "kalendorius","darbai","adresai","darbuotojai","tabelis","darbuotoju-tabelis","pranesimai",
   "analitika","nuotraukos","saugykla","patikrinimai",
   "pakeitimai","istorija","paskyra","nustatymai","inventorius",
 ]);

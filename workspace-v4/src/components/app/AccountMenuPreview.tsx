@@ -3,6 +3,7 @@ import {Button} from "@/components/ui/button";
 import {Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle,DialogFooter} from "@/components/ui/dialog";
 import {Eye} from "lucide-react";
 import {visibleNavForSession} from "./AppShell";
+import {employeeTabelisAccess} from "@/lib/employee-tabelis.mjs";
 import {NAV_PERMISSION_TREE} from "@/lib/navigation-groups.mjs";
 import {effectiveRouteAccess} from "@/lib/route-permissions.mjs";
 import {type RouteRights} from "./NamedPermissionTemplates";
@@ -13,7 +14,7 @@ export function AccountMenuPreview({userId,name,role,saved,draft,savedRoutes,dra
  const permissions=mode==="draft"?draft:saved;
  const routePermissions=mode==="draft"?draftRoutes:savedRoutes;
  const visible=visibleNavForSession({role,permissions,routePermissions,privateVehicles:privateVehicles===true});
- const renderRow=(path:string)=>{const n=visible.find(item=>item.to===path);if(!n)return null;const Icon=n.icon,m=SA_MODULES.find(m=>m.path===n.to);return <div key={n.to} className="flex min-h-10 items-center gap-2 rounded-lg px-2 py-1 text-sm"><Icon className="size-4 shrink-0"/><span className="flex-1">{n.label}</span><span className="text-xs opacity-70">{n.to==="/tabelis"?effectiveRouteAccess({role,permissions,routePermissions},"tabelis")==="edit"?"Redaguoti":"Peržiūrėti":m?.key==="account"||m&&permissions[m.key]==="edit"?"Redaguoti":m?"Peržiūrėti":"Atskira prieiga"}</span></div>;};
+ const renderRow=(path:string)=>{const n=visible.find(item=>item.to===path);if(!n)return null;const Icon=n.icon,m=SA_MODULES.find(m=>m.path===n.to);return <div key={n.to} className="flex min-h-10 items-center gap-2 rounded-lg px-2 py-1 text-sm"><Icon className="size-4 shrink-0"/><span className="flex-1">{n.label}</span><span className="text-xs opacity-70">{n.to==="/darbuotoju-tabelis"?employeeTabelisAccess({role,permissions,routePermissions})==="edit"?"Redaguoti":"Peržiūrėti":n.to==="/tabelis"?effectiveRouteAccess({role,permissions,routePermissions},"tabelis")==="edit"?"Redaguoti":"Peržiūrėti":m?.key==="account"||m&&permissions[m.key]==="edit"?"Redaguoti":m?"Peržiūrėti":"Atskira prieiga"}</span></div>;};
  return <><Button type="button" variant="outline" disabled={disabled} onClick={()=>{setMode("draft");setOpen(true)}}><Eye className="size-4"/> Peržiūrėti paskyros meniu</Button>
  <Dialog open={open} onOpenChange={setOpen}><DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-md"><DialogHeader><DialogTitle>Peržiūra: {name}</DialogTitle><DialogDescription>Tik navigacijos peržiūra. Prisijungimo sesija nekeičiama, paskyros duomenys neatidaromi, veiksmai nevykdomi.</DialogDescription></DialogHeader>
  <div className="flex flex-wrap gap-2"><Button type="button" size="sm" variant={mode==="draft"?"default":"outline"} onClick={()=>setMode("draft")}>Juodraštis</Button><Button type="button" size="sm" variant={mode==="saved"?"default":"outline"} onClick={()=>setMode("saved")}>Išsaugotos teisės</Button></div>
