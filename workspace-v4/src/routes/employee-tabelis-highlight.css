@@ -1,0 +1,16 @@
+/* A translucent background-image keeps every original background-color,
+   sticky cell, badge and number intact; no overlay intercepts cell clicks. */
+.employee-attendance-table .employee-attendance-row[data-highlighted="true"] > :is(th, td) {
+  background-image: linear-gradient(rgba(22, 101, 52, .12), rgba(22, 101, 52, .12));
+}
+.employee-attendance-table .employee-attendance-row[data-highlighted="true"] > th {
+  background-image: linear-gradient(rgba(22, 101, 52, .20), rgba(22, 101, 52, .20));
+}
+@media (hover: hover) and (pointer: fine) {
+  .employee-attendance-table .employee-attendance-row:hover > :is(th, td) {
+    background-image: linear-gradient(rgba(22, 101, 52, .12), rgba(22, 101, 52, .12));
+  }
+  .employee-attendance-table .employee-attendance-row:hover > th {
+    background-image: linear-gradient(rgba(22, 101, 52, .20), rgba(22, 101, 52, .20));
+  }
+}

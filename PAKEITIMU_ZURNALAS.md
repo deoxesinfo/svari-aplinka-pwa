@@ -1,3 +1,10 @@
+### 2026-12-14 — V4.5.80 SMART TABELIS ROW HIGHLIGHT (TEST kandidatas)
+- Bazė: V4.5.79 LIVE c4483ea105712882fd358690628dd8c922deccfe; rollback deployment f3bab4ce-0f55-49d7-9870-c841c7bfa262.
+- Darbuotojų tabelyje užvedus pelę švelniai paryškinama visa eilutė nuo fiksuoto vardo iki paskutinės suvestinės reikšmės. Vardo langelis turi stipresnį atspalvį.
+- Paspaudus arba palietus vardą paryškinimas fiksuojamas; pakartotinis paspaudimas panaikina, pakeitus filtrą ar mėnesį išvalomas. Veikia ir klaviatūra.
+- Dabartinės dienos, savaitgalių ir statusų spalvos, slinkimas, darbo dienų sumos, eksportas ir redagavimas išsaugoti. Vien tik vietinė UI būsena: 0 papildomų D1 užklausų, migracijų ar teisių pakeitimų.
+- Nauji tiksliniai UI sutarties testai; vizualinis desktop/mobile patikrinimas būtinas TEST. LIVE nekeista.
+
 ### 2026-12-14 — V4.5.79 SMART TABELIS ACCESS FIX (TEST kandidatas)
 - Bazė: V4.5.78 LIVE 11245b4b020f75aa5a9f5d66cec6a81f013da172; rollback deployment 4b57113f-8160-42b2-96bb-c7c566c34dcc. 0022 schema leidžia tik tabelis route_key; darbuotojų grantas atskirame esamo atominiame paskyros lifecycle snapshot, 0 migracijų.
 - Darbuotojų tabelis turi savarankišką Nėra / Peržiūrėti / Redaguoti leidimą. Vienoda navigacija ir serverio autorizacija abiem personalo paskyrų rolėms; reikia esamų Darbuotojų ir Darbų peržiūros teisių, redaguoti reikia Darbuotojų redagavimo.
