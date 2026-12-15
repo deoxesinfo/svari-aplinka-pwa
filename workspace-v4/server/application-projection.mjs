@@ -2,9 +2,9 @@ import {applicationView,fullAddressEdit,companyWorkEdit} from "../src/lib/applic
 import {selectedEntranceInfo,isStairJob,territoryAccessInfo} from "../src/lib/job-entrances.mjs";
 const pick=(v,keys)=>Object.fromEntries(keys.filter(k=>Object.hasOwn(v??{},k)).map(k=>[k,v[k]]));
 const jobKeys=["id","addressId","type","priority","status","date","startTime","instructions","gpsRequired","gpsRadiusMeters","completedAt","updatedAt","assignedPersonId","worker","managerId","createdAt","archivedAt","deletedAt","entranceNumbers","scheduleId","scheduleService","occurrenceDate","parentJobId","archivedByAddressAt"];
-const addressKeys=["id","street","city","type","entrances","status","instructions","latitude","longitude","gpsReference","gpsLocationConfirmed","gpsProtectionEnabled","isPriority","stairwellVisitsPerWeek","territoryVisitsPerWeek","updatedAt","createdAt","archivedAt","serviceStartedAt","serviceEndedAt","assignedPersonIds","buildingFloorCount","territoryEntranceNumber","territoryAreaM2","propertyAdministrator","propertyAdministratorOther","territoryAreaOutdated","territoryObservations","territoryInstructions","territoryToolsLocation","waterLocation","toolLocation","notes"];
+const addressKeys=["id","street","city","type","entrances","status","instructions","latitude","longitude","gpsReference","gpsLocationConfirmed","gpsProtectionEnabled","isPriority","stairwellVisitsPerWeek","territoryVisitsPerWeek","updatedAt","createdAt","archivedAt","serviceStartedAt","serviceEndedAt","assignedPersonIds","buildingFloorCount","stairMultiplier","territoryEntranceNumber","territoryAreaM2","propertyAdministrator","propertyAdministratorOther","territoryAreaOutdated","territoryObservations","territoryInstructions","territoryToolsLocation","waterLocation","toolLocation","notes"];
 const personKeys=["id","name","role","status","position","positionTitle","employeeCode","updatedAt","createdAt","startedAt","endedAt","employmentPeriods","temporaryWorker","showPersonnelGroup"];
-const factKeys=["version","addressId","addressName","type","personId","personName","stairs","territory","entranceNumbers","partialEntrances","partialTerritory","capturedAt","verifiedAt"];
+const factKeys=["version","addressId","addressName","type","personId","personName","stairs","territory","entranceNumbers","stairWeights","partialEntrances","partialTerritory","capturedAt","verifiedAt"];
 export function applicationProjection(kind,item,principal,module,row={}){
  if(kind==="jobs"){
   const operational=applicationView(principal,"jobs")||applicationView(principal,"calendar");
@@ -32,7 +32,7 @@ export function applicationProjection(kind,item,principal,module,row={}){
   // Explicit company-wide address editing receives the complete editable address, avoiding destructive redacted-form writes.
   const codes=fullAddressEdit(principal);
   out.accessCode=codes?item.accessCode??"":"";
-  if(Array.isArray(item.entranceDetails))out.entranceDetails=item.entranceDetails.map(r=>({...pick(r,["number","floorCount","notes","waterLocation","toolLocation","instructions"]),code:codes?r.code??"":""}));
+  if(Array.isArray(item.entranceDetails))out.entranceDetails=item.entranceDetails.map(r=>({...pick(r,["number","floorCount","notes","waterLocation","toolLocation","instructions","stairMultiplier"]),code:codes?r.code??"":""}));
   if(codes)Object.assign(out,pick(item,["territoryAccessCode","planPhotoIds"]));
   return out;
  }

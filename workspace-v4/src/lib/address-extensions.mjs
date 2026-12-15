@@ -11,11 +11,12 @@ export function normalizeEntranceDetails(value){
  if(!Array.isArray(value)||value.length>MAX_ENTRANCE_ROWS)throw Error("ADDRESS_ENTRANCES_INVALID");
  const seen=new Set();
  return value.map(row=>{
-  if(!row||typeof row!=="object"||Array.isArray(row)||Object.keys(row).some(k=>!["number","code","floorCount","notes","waterLocation","toolLocation","instructions"].includes(k))||!Number.isInteger(row.number)||row.number<1||row.number>10000||seen.has(row.number)||typeof row.code!=="string"||row.code.length>250||/[\u0000-\u001f\u007f]/.test(row.code))throw Error("ADDRESS_ENTRANCES_INVALID");
+  if(!row||typeof row!=="object"||Array.isArray(row)||Object.keys(row).some(k=>!["number","code","floorCount","notes","waterLocation","toolLocation","instructions","stairMultiplier"].includes(k))||!Number.isInteger(row.number)||row.number<1||row.number>10000||seen.has(row.number)||typeof row.code!=="string"||row.code.length>250||/[\u0000-\u001f\u007f]/.test(row.code))throw Error("ADDRESS_ENTRANCES_INVALID");
   seen.add(row.number);const out={number:row.number,code:row.code.trim()};
   if(Object.hasOwn(row,"floorCount")){if(row.floorCount!==null&&(!Number.isInteger(row.floorCount)||row.floorCount<1||row.floorCount>200))throw Error("ADDRESS_ENTRANCES_INVALID");out.floorCount=row.floorCount;}
   for(const k of ["notes","waterLocation","toolLocation"])if(Object.hasOwn(row,k))out[k]=optionalInfo(row[k],2000);
   if(Object.hasOwn(row,"instructions"))out.instructions=optionalInfo(row.instructions,8000);
+  if(Object.hasOwn(row,"stairMultiplier"))out.stairMultiplier=normalizeStairMultiplier(row.stairMultiplier);
   return out;
  });
 }
@@ -28,7 +29,9 @@ export function nextEntranceNumber(rows){const used=new Set(rows.map(r=>r.number
 function optionalInfo(v,max){if(typeof v!=="string"||v.length>max||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(v))throw Error("ADDRESS_INFO_INVALID");return v.trim();}
 export const PROPERTY_ADMINISTRATORS=Object.freeze(["Bustas","Santermita","Kita"]);
 export function propertyAdministratorLabel(a){return a.propertyAdministrator==="Kita"?a.propertyAdministratorOther?.trim()||"Kita":PROPERTY_ADMINISTRATORS.includes(a.propertyAdministrator)?a.propertyAdministrator:"";}
+export function normalizeStairMultiplier(value){if(value!==null&&![1,2,3].includes(value))throw Error("ADDRESS_STAIR_MULTIPLIER_INVALID");return value;}
 export function normalizeTerritoryInfo(input){const out={};
+ if(Object.hasOwn(input,"stairMultiplier")&&input.stairMultiplier!==undefined)out.stairMultiplier=normalizeStairMultiplier(input.stairMultiplier);
  if(Object.hasOwn(input,"propertyAdministrator")&&input.propertyAdministrator!==undefined){const v=input.propertyAdministrator;if(v!==""&&!PROPERTY_ADMINISTRATORS.includes(v))throw Error("ADDRESS_ADMINISTRATOR_INVALID");out.propertyAdministrator=v;}
  if(Object.hasOwn(input,"propertyAdministratorOther")&&input.propertyAdministratorOther!==undefined)out.propertyAdministratorOther=optionalInfo(input.propertyAdministratorOther,250);
  if(Object.hasOwn(input,"territoryObservations")&&input.territoryObservations!==undefined)out.territoryObservations=optionalInfo(input.territoryObservations,2000);

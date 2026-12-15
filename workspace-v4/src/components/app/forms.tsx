@@ -17,6 +17,7 @@ import { AddressLocationPicker } from "./AddressLocationPicker";
 import {ObjectPlanGallery,PendingObjectPlanPicker,uploadObjectPlanFile} from "./ObjectPlanGallery";
 import {useWorkspace} from "@/lib/workspace";
 import {holdPhoto} from "@/lib/pwa-update-contract.mjs";
+import {floorOptions,stairMultiplierFor} from "@/lib/stair-multiplier.mjs";
 import { hasConfirmedPin } from "@/lib/address-gps";
 import { isAvailableJobAddress, selectDefaultJobAddressId } from "@/lib/job-address";
 import {splitStreet,joinStreet,cityFields,joinCity} from "@/lib/address-fields.mjs";
@@ -30,6 +31,11 @@ function AddressManualInput({value,onChange,label,name,placeholder,maxLength,mas
  const [active,setActive]=useState(false);
  return <input type="text" aria-label={label} name={name} className={inputCls} value={masked&&!active&&value?"••••••":value} placeholder={placeholder} maxLength={maxLength} autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} data-lpignore="true" data-1p-ignore="true" data-bwignore="true" readOnly={!active} onFocus={()=>setActive(true)} onBlur={()=>setActive(false)} onChange={e=>{if(active)onChange(e.target.value);}}/>;
 }
+function StairCountControls({floors,override,onFloors,onOverride,common,individual=false}:{floors?:number|null;override?:1|2|3|null;onFloors:(n:number|null)=>void;onOverride:(n:1|2|3|null)=>void;common?:AddressInput;individual?:boolean}){
+ const factor=individual?stairMultiplierFor(common,{floorCount:floors,stairMultiplier:override}):stairMultiplierFor({buildingFloorCount:floors,stairMultiplier:override});
+ return <div className="grid min-w-0 items-start gap-2 sm:grid-cols-2"><Field label={individual?"Individualus aukštų skaičius (jei skiriasi)":"Aukštų skaičius (bendras namo)"}><select className={inputCls} value={floors??""} onChange={e=>{onFloors(e.target.value?Number(e.target.value):null);onOverride(null);}}><option value="">{individual?"Pagal namą":"Nenurodyta"}</option>{floorOptions(floors).map(n=><option key={n} value={n}>{n}</option>)}</select></Field><div className="space-y-1 text-sm"><p className="font-medium">Laiptinių apskaita</p>{([2,3] as const).map(n=><label key={n} className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={factor===n} onChange={e=>onOverride(e.target.checked?n:1)}/>Skaičiuoti kaip {n} laiptines</label>)}<button type="button" className="text-xs text-primary underline" onClick={()=>onOverride(null)}>{override==null?"Automatinis / pagal namą":"Grąžinti automatinį"}</button></div></div>;
+}
+
 export function AddressFormDialog({
   open, onOpenChange, address, onSaved,
 }: { open: boolean; onOpenChange: (o: boolean) => void; address?: CoreAddress; onSaved?: (a: CoreAddress) => void }) {
@@ -114,7 +120,7 @@ export function AddressFormDialog({
       </select>
     </Field>
 <p className="text-xs text-muted-foreground">Dažnumas informacinis – grafiko nesukuria.</p>
-              <Field label="Aukštų skaičius (bendras namo)"><input type="number" min={1} max={200} step={1} className={inputCls} value={v.buildingFloorCount===undefined?(commonBuildingFloors({...v,entranceDetails:rows})??""):(v.buildingFloorCount??"")} placeholder="Nenurodyta" onChange={e=>up("buildingFloorCount",e.target.value?Number(e.target.value):null)}/></Field>
+              <StairCountControls floors={v.buildingFloorCount===undefined?commonBuildingFloors({...v,entranceDetails:rows}):v.buildingFloorCount} override={v.stairMultiplier} onFloors={n=>up("buildingFloorCount",n)} onOverride={n=>up("stairMultiplier",n)}/>
               <p className="text-xs text-muted-foreground">Taikoma laiptinėms be individualaus aukštų skaičiaus.</p>
 <div className="flex flex-wrap items-center gap-1.5" aria-label="Pasirinkite laiptinę" data-testid="address-entrance-toolbar">{rows.map(r=><div key={r.number} className="inline-flex items-center gap-0.5"><Button type="button" size="sm" className="min-h-11" variant={activeEntrance?.number===r.number?"default":"outline"} aria-expanded={activeEntrance?.number===r.number} onClick={()=>setSelectedEntrance(r.number)}>{r.number} laiptinė</Button>{activeEntrance?.number===r.number&&<Button type="button" size="icon" variant="outline" className="size-11 shrink-0 text-muted-foreground" aria-label={`Pašalinti ${r.number} laiptinę`} title={`Pašalinti ${r.number} laiptinę`} onClick={()=>{setRowsEdited(true);setSelectedEntrance(rows.find(x=>x.number!==r.number)?.number??null);setRows(old=>old.filter(x=>x.number!==r.number));}}><Trash2 className="size-4"/></Button>}</div>)}<Button type="button" variant="outline" size="icon" className="size-11 shrink-0 text-primary" aria-label="Pridėti laiptinę" title="Pridėti laiptinę" disabled={Array.from({length:10},(_,j)=>j+1).every(n=>rows.some(r=>r.number===n))} onClick={()=>{setRowsEdited(true);const number=Array.from({length:10},(_,j)=>j+1).find(n=>!rows.some(r=>r.number===n));if(number!==undefined){setRows(old=>[...old,{number,code:""}]);setSelectedEntrance(number);}}}><Plus className="size-5"/></Button></div>
               {address&&address.entranceDetails===undefined&&address.entrances>0&&!rowsEdited&&<p className="text-xs text-muted-foreground">Ankstesnis laiptinių skaičius: {address.entrances}. Pridėkite konkrečias laiptines; išsaugojus sąrašą skaičius bus atnaujintas.</p>}
@@ -125,7 +131,7 @@ export function AddressFormDialog({
 </div><Field label="Laiptinės kodas"><AddressManualInput label={`Laiptinės kodas ${row.number}`} name={`sa-object-entry-${row.number}`} value={row.code} maxLength={250} placeholder="Kodas" masked={!showCodes} onChange={code=>{setRowsEdited(true);setRows(old=>old.map((x,j)=>j===i?{...x,code}:x));}}/>
 </Field>
                 <div className="grid gap-2">
-                <Field label="Individualus aukštų skaičius (jei skiriasi)"><input type="number" min={1} max={200} step={1} className={inputCls} value={row.floorCount??""} placeholder="Nenurodyta" onChange={e=>{setRowsEdited(true);const value=e.target.value?Number(e.target.value):null;setRows(old=>old.map((x,j)=>j===i?{...x,floorCount:value}:x));}}/></Field>
+                <StairCountControls individual common={{...v,entranceDetails:rows}} floors={row.floorCount} override={row.stairMultiplier} onFloors={floorCount=>{setRowsEdited(true);setRows(old=>old.map((x,j)=>j===i?{...x,floorCount}:x));}} onOverride={stairMultiplier=>{setRowsEdited(true);setRows(old=>old.map((x,j)=>j===i?{...x,stairMultiplier}:x));}}/>
                 <Field label="Laiptinės vandens vieta"><input className={inputCls} maxLength={2000} value={row.waterLocation??""} onChange={e=>{setRowsEdited(true);const value=e.target.value;setRows(old=>old.map((x,j)=>j===i?{...x,waterLocation:value}:x));}}/></Field>
                 <Field label="Laiptinės įrankių vieta"><input className={inputCls} maxLength={2000} value={row.toolLocation??""} onChange={e=>{setRowsEdited(true);const value=e.target.value;setRows(old=>old.map((x,j)=>j===i?{...x,toolLocation:value}:x));}}/></Field>
                 <Field label="Laiptinės instrukcijos"><textarea className={textareaCls} rows={3} maxLength={8000} value={row.instructions??""} onChange={e=>{setRowsEdited(true);const value=e.target.value;setRows(old=>old.map((x,j)=>j===i?{...x,instructions:value}:x));}}/></Field>

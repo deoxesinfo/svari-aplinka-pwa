@@ -85,11 +85,12 @@ export interface Address {
 
   type: AddressType;
   entrances: number;
-  entranceDetails?: {number:number;code:string;floorCount?:number|null;notes?:string;waterLocation?:string;toolLocation?:string;instructions?:string}[];
+  entranceDetails?: {number:number;code:string;floorCount?:number|null;notes?:string;waterLocation?:string;toolLocation?:string;instructions?:string;stairMultiplier?:1|2|3|null}[];
   planPhotoIds?: string[];
   stairwellVisitsPerWeek?: number;
   territoryVisitsPerWeek?: number;
   buildingFloorCount?: number|null;
+  stairMultiplier?:1|2|3|null;
   territoryEntranceNumber?: number|null;
   territoryAreaM2?: number|null;
   propertyAdministrator?: ""|"Bustas"|"Santermita"|"Kita";
@@ -132,7 +133,7 @@ export interface Comment {
   authorRole?: "admin" | "manager" | "worker";
 }
 
-export type TabelisFact={version:1;addressId:string;addressName:string;type:JobType;personId:string|null;personName:string;stairs:number|null;territory:number|null;entranceNumbers?:number[];partialEntrances?:boolean;partialTerritory?:boolean;capturedAt:string;verifiedAt?:string;verifiedBy?:string};
+export type TabelisFact={version:1;addressId:string;addressName:string;type:JobType;personId:string|null;personName:string;stairs:number|null;territory:number|null;entranceNumbers?:number[];stairWeights?:{number:number;units:number}[];partialEntrances?:boolean;partialTerritory?:boolean;capturedAt:string;verifiedAt?:string;verifiedBy?:string};
 export interface Job {
   /** Explicit job-specific entrance numbers; legacy jobs may omit this. */
   entranceNumbers?:number[];

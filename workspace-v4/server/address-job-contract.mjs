@@ -1,9 +1,9 @@
-import {captureTabelis,captureCompletion,hasWorkEvidence} from "../src/lib/tabelis-snapshot.mjs";
+import {captureTabelis,captureCompletion,hasWorkEvidence,currentStairPlan} from "../src/lib/tabelis-snapshot.mjs";
 import {isStairJob,normalizeJobEntrances,sameEntranceSelection} from "../src/lib/job-entrances.mjs";
 import {normalizeEntranceDetails,normalizePlanPhotoIds,normalizeTerritoryInfo,preserveEntranceInfo} from "../src/lib/address-extensions.mjs";
 import {workDay,dayOutcome,canActOnDay,undoTarget} from "../src/lib/job-day-outcomes.mjs";
 // V4.1 address/job commands. Candidate, never accepts tenant or authentication data from the caller.
-const addressesFields=["street","city","type","entrances","entranceDetails","planPhotoIds","status","isPriority","stairwellVisitsPerWeek","territoryVisitsPerWeek","buildingFloorCount","territoryEntranceNumber","territoryAreaM2","propertyAdministrator","propertyAdministratorOther","territoryAreaOutdated","territoryObservations","territoryAccessCode","territoryInstructions","territoryToolsLocation","waterLocation","toolLocation","instructions","accessCode","notes","serviceStartedAt","serviceEndedAt","latitude","longitude","gpsLocationConfirmed","gpsReference","gpsProtectionEnabled"],jobFields=["addressId","type","worker","assignedPersonId","managerId","date","priority","instructions","status","notes","gpsRequired","gpsRadiusMeters","entranceNumbers"];
+const addressesFields=["street","city","type","entrances","entranceDetails","planPhotoIds","status","isPriority","stairwellVisitsPerWeek","territoryVisitsPerWeek","buildingFloorCount","stairMultiplier","territoryEntranceNumber","territoryAreaM2","propertyAdministrator","propertyAdministratorOther","territoryAreaOutdated","territoryObservations","territoryAccessCode","territoryInstructions","territoryToolsLocation","waterLocation","toolLocation","instructions","accessCode","notes","serviceStartedAt","serviceEndedAt","latitude","longitude","gpsLocationConfirmed","gpsReference","gpsProtectionEnabled"],jobFields=["addressId","type","worker","assignedPersonId","managerId","date","priority","instructions","status","notes","gpsRequired","gpsRadiusMeters","entranceNumbers"];
 function obj(v){return v!==null&&typeof v==="object"&&!Array.isArray(v);}
 function day(v){if(typeof v!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;const d=new Date(v+"T00:00:00Z");return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===v;}
 function dateOpt(v){if(v==null||v==="")return undefined;if(!day(v))throw Error("CORE_DATE_INVALID");return v;}
@@ -102,7 +102,7 @@ export function prepareAddress(cmd,addresses,id,now,today){
   a={...addressDraft(cmd.data),id:create?id:previous.id,createdAt:previous?.createdAt??now};
   if(previous?.entranceDetails!==undefined&&cmd.data.entranceDetails===undefined){a.entranceDetails=previous.entranceDetails;a.entrances=previous.entranceDetails.length;}
   if(previous?.entranceDetails!==undefined&&cmd.data.entranceDetails!==undefined)a.entranceDetails=preserveEntranceInfo(previous.entranceDetails,a.entranceDetails);
-  for(const k of ["buildingFloorCount","territoryEntranceNumber","territoryAreaM2","propertyAdministrator","propertyAdministratorOther","territoryAreaOutdated","territoryObservations","territoryAccessCode","territoryInstructions","territoryToolsLocation","waterLocation","toolLocation"])if(previous?.[k]!==undefined&&cmd.data[k]===undefined)a[k]=previous[k];
+  for(const k of ["buildingFloorCount","stairMultiplier","territoryEntranceNumber","territoryAreaM2","propertyAdministrator","propertyAdministratorOther","territoryAreaOutdated","territoryObservations","territoryAccessCode","territoryInstructions","territoryToolsLocation","waterLocation","toolLocation"])if(previous?.[k]!==undefined&&cmd.data[k]===undefined)a[k]=previous[k];
   if(a.propertyAdministrator==="Kita"&&!a.propertyAdministratorOther?.trim())throw Error("ADDRESS_ADMINISTRATOR_INVALID");
   if(previous?.planPhotoIds!==undefined&&cmd.data.planPhotoIds===undefined)a.planPhotoIds=previous.planPhotoIds;
   if(previous?.archivedAt)a={...a,status:"sustabdytas",archivedAt:previous.archivedAt,preArchiveStatus:previous.preArchiveStatus};
@@ -194,6 +194,7 @@ export function prepareJob(cmd,state,id,now,author=null){
  const accountAddress=state.addresses.find(a=>a.id===j.addressId);
  if(create||cmd.action==="update"&&previous&&!hasWorkEvidence(previous)&&previous.date>=workDay(now)&&(["addressId","date","type","assignedPersonId"].some(k=>previous[k]!==j[k])||!sameEntranceSelection(previous.entranceNumbers,j.entranceNumbers)))j.tabelisPlan=captureTabelis(j,accountAddress,updatedAt)??undefined;
  if(j.status==="atlikta"&&(!previous||previous.status!=="atlikta")){
+  if(previous?.status==="laukia"&&j.tabelisPlan===previous.tabelisPlan)j.tabelisPlan=currentStairPlan(previous,accountAddress,workDay(now));
   j.tabelisCompletion=captureCompletion(j,accountAddress,updatedAt,cmd.completedEntranceNumbers,cmd.territoryCompleted)??undefined;
   if(j.tabelisCompletion&&j.history?.length){const extra={workAction:"completed",workDay:workDay(updatedAt),personId:j.assignedPersonId??null,personName:j.worker,originalDate:j.date,tabelis:j.tabelisCompletion};if(create)j=history(j,updatedAt,"Darbas užbaigtas",extra);else j.history=j.history.map((h,i)=>i===j.history.length-1?{...h,...extra}:h);}
  }
