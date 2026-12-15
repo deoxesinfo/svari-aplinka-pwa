@@ -18,7 +18,7 @@ test("V4.5.35 all cleaning types share editable entrance rows; legacy helper rem
  const f=read("../src/components/app/forms.tsx");
  assert.doesNotMatch(f,/disabled=\{v\.type==="teritorija"\}/);
  assert.match(f,/Pridėti laiptinę/);
- assert.match(f,/className="sa-address-pair sa-address-dates"/);
+ assert.match(f,/className="sa-address-dates grid min-w-0 gap-2"/);assert.match(f,/Aptarnavimo pradžia/);assert.match(f,/Aptarnavimo pabaiga/);
  assert.match(f,/normalizeEntranceDetails\(rows\)/);
  assert.match(read("../src/lib/types.ts"),/teritorija: "Teritorija"/);
 });
