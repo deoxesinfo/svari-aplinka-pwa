@@ -1,4 +1,4 @@
-import { useRef,useState,type TouchEvent } from "react";
+import { useEffect,useRef,useState,type TouchEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import { Archive,ArchiveRestore,ArrowLeftRight,Building2,CalendarDays,Eye,Image,MoreHorizontal,Pencil,Plus,Star,Trash2,TreeDeciduous,UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -23,7 +23,10 @@ export function AddressCard({address:a,jobCount,photoCount,onAssign,onEdit,onRem
  inlineAccess?:boolean;showAccessCodes?:boolean;serviceContext?:ServiceContext;assignmentsReady?:boolean;assignmentsRestricted?:boolean;
 }&ServiceActions){
  const summary=addressCardAccess(a,false);
- const [shown,setShown]=useState(false);const actionCount=Number(!!onArchive)+Number(!!onEdit)+Number(!!onRemove),swipeWidth=actionCount*62;
+ const [shown,setShown]=useState(false);const actionCount=Number(!!onArchive)+Number(!!onEdit)+Number(!!onRemove);
+ const menu=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null);
+ useEffect(()=>{if(!shown)return;const close=(e:PointerEvent)=>{if(!menu.current?.contains(e.target as Node))setShown(false);};const key=(e:KeyboardEvent)=>{if(e.key==="Escape"){setShown(false);trigger.current?.focus();}};document.addEventListener("pointerdown",close);document.addEventListener("keydown",key);return()=>{document.removeEventListener("pointerdown",close);document.removeEventListener("keydown",key);};},[shown]);
+ useEffect(()=>{if(selection||!actionCount)setShown(false);},[!!selection,actionCount]);
  const touch=useRef<{x:number;y:number}|null>(null);
  const justSwiped=useRef(false);
  const start=(e:TouchEvent<HTMLElement>)=>{if(selection||!actionCount)return;const p=e.changedTouches[0];if(p)touch.current={x:p.clientX,y:p.clientY}};
@@ -36,22 +39,8 @@ export function AddressCard({address:a,jobCount,photoCount,onAssign,onEdit,onRem
    window.setTimeout(()=>{justSwiped.current=false},250);
   }
  };
- return <article className="relative min-w-0 overflow-hidden rounded-xl" onTouchStart={start} onTouchEnd={end}>
-  {actionCount>0&&<div aria-hidden={!shown||Boolean(selection)} style={{width:swipeWidth}} className="absolute inset-y-0 right-0 flex items-stretch justify-end gap-px bg-muted/80 p-1">
-   {onArchive&&<button type="button" tabIndex={shown&&!selection?0:-1} onClick={()=>{onArchive();setShown(false)}}
-     className="flex w-[61px] flex-col items-center justify-center gap-1 rounded-lg bg-card px-1 text-[11px] font-semibold text-primary"
-     aria-label={a.archivedAt?"Atkurti adresą":"Archyvuoti adresą"}>
-     {a.archivedAt?<ArchiveRestore className="size-5"/>:<Archive className="size-5"/>}{a.archivedAt?"Atkurti":"Archyvas"}
-   </button>}
-   {onEdit&&<button type="button" tabIndex={shown&&!selection?0:-1} onClick={()=>{onEdit();setShown(false)}}
-    className="flex w-[61px] flex-col items-center justify-center gap-1 rounded-lg bg-card px-1 text-[11px] font-semibold text-primary"
-    aria-label={"Redaguoti "+a.street}><Pencil className="size-5"/>Redaguoti</button>}
-   {onRemove&&<button type="button" tabIndex={shown&&!selection?0:-1} onClick={()=>{onRemove();setShown(false)}}
-     className="flex w-[61px] flex-col items-center justify-center gap-1 rounded-lg bg-destructive/10 px-1 text-[11px] font-semibold text-destructive"
-     aria-label={"Ištrinti "+a.street}><Trash2 className="size-5"/>Ištrinti</button>}
-  </div>}
-  <div className="relative min-w-0 bg-card transition-transform duration-200 ease-out"
-   style={{transform:shown&&!selection&&actionCount?`translateX(-${swipeWidth}px)`:"translateX(0)"}}>
+ return <article className={"relative min-w-0 rounded-xl"+(shown?" z-20":"")} onTouchStart={start} onTouchEnd={end}>
+  <div className="relative min-w-0 bg-card">
    <div className={"card-surface min-w-0 p-3 sm:p-4"+(selection?.checked?" border-primary bg-primary/5 ring-1 ring-primary":"")}>
     <div className="min-w-0 space-y-2.5">
       <div className="flex items-start gap-2 pr-9">
@@ -80,9 +69,14 @@ export function AddressCard({address:a,jobCount,photoCount,onAssign,onEdit,onRem
      {onEdit&&<Button size="icon" variant="outline" className="size-10 shrink-0 rounded-lg" title="Redaguoti" aria-label={"Redaguoti "+a.street} onClick={onEdit}><Pencil className="size-4"/></Button>}
     </div>
    </div>
-   {actionCount>0&&<button type="button" className="absolute right-2 top-2 grid size-10 place-items-center rounded-lg text-muted-foreground hover:bg-muted"
-    aria-label={shown?"Uždaryti adreso veiksmus":"Rodyti adreso veiksmus"} aria-expanded={shown&&!selection}
-    disabled={Boolean(selection)} onClick={()=>setShown(v=>!v)}><MoreHorizontal className="size-5"/></button>}
+   {actionCount>0&&<div ref={menu} className="absolute right-2 top-2 z-20">
+    <button ref={trigger} type="button" className="ml-auto grid size-10 place-items-center rounded-lg text-muted-foreground hover:bg-muted" aria-label={shown?"Uždaryti adreso veiksmus":"Rodyti adreso veiksmus"} aria-expanded={shown&&!selection} disabled={Boolean(selection)} onClick={()=>setShown(v=>!v)}><MoreHorizontal className="size-5"/></button>
+    {shown&&!selection&&<div className="absolute right-0 top-full mt-1 w-44 max-w-[calc(100vw-2rem)] space-y-0.5 rounded-lg border bg-card p-1 shadow-lg" aria-label="Adreso veiksmai">
+      {onEdit&&<button type="button" className="flex min-h-11 w-full items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-muted" onClick={()=>{setShown(false);onEdit()}}><Pencil className="size-4 shrink-0 text-primary"/>Redaguoti</button>}
+      {onArchive&&<button type="button" className="flex min-h-11 w-full items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-muted" onClick={()=>{setShown(false);onArchive()}}>{a.archivedAt?<ArchiveRestore className="size-4 shrink-0"/>:<Archive className="size-4 shrink-0"/>}{a.archivedAt?"Atkurti":"Archyvuoti"}</button>}
+      {onRemove&&<button type="button" className="flex min-h-11 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-destructive hover:bg-destructive/10" onClick={()=>{setShown(false);onRemove()}}><Trash2 className="size-4 shrink-0"/>Ištrinti</button>}
+    </div>}
+   </div>}
   </div>
  </article>;
 }
