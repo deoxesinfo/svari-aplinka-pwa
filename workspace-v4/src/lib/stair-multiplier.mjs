@@ -3,6 +3,7 @@ const valid=v=>[1,2,3].includes(v);
 export const automaticStairMultiplier=floors=>Number.isSafeInteger(floors)&&floors>=9?2:1;
 export function stairMultiplierFor(address,row){
  if(valid(row?.stairMultiplier))return row.stairMultiplier;
+ if(row?.stairMultiplier===null&&Number.isSafeInteger(row?.floorCount))return automaticStairMultiplier(row.floorCount);
  if(valid(address?.stairMultiplier))return address.stairMultiplier;
  return automaticStairMultiplier(Number.isSafeInteger(row?.floorCount)?row.floorCount:commonBuildingFloors(address));
 }

@@ -1,3 +1,9 @@
+### 2026-12-15 — V4.5.92 SMART PERSONNEL, JOB ACTIONS & STAIRCASE ACCOUNTING (TEST kandidatas)
+- Vairuotojo pažymėjimo abi pusės redaguojamos personalo profilyje; administratorius mato mėlyną Teisės žymą, kai abi pusės patvirtintos saugykloje. Esama privati R2 saugykla ir dokumento tikrinimas išsaugoti.
+- Istorinių ir neaktyvių grafikų valdymo ikonėlės matomos su paaiškinimu, aktyvus būsimas grafikas redaguojamas atskirai. Naujo priskyrimo pradinis valymo tipas pagal darbuotojo pareigas; rankinis pasirinkimas ir esamų grafikų redagavimas nekinta.
+- Aukštų pasirinkimas 1–16, esami didesni skaičiai išsaugomi. Nuo 9 aukštų automatiškai 2 apskaitos vienetai, rankiniu būdu 1/2/3 bendram namui arba konkrečiai laiptinei. Tabelio faktas išsaugo apskaitos svorius, dalinis atlikimas skaičiuoja tik pasirinktas laiptines; istorija neperrašoma.
+- Bazė: 4a33868865311b8c2e27a44ae5b815df12b67cc7; STOP BEFORE TEST/LIVE. Reali naršyklės ir įkėlimo validacija laukia TEST.
+
 ### 2026-12-15 — V4.5.91 SMART TERRITORY PLAN UPLOAD (TEST kandidatas)
 - Teritorijos plano nuotraukų pasirinkimas matomas ir kuriant naują adresą. Galima pasirinkti kelias nuotraukas, pašalinti pasirinkimą ir išsaugoti kartu su adresu.
 - Pirma patvirtinamas naujas adresas, tada jo ID naudojamas esamam WebP įkėlimo endpointui. Dalinis įkėlimas aiškiai pranešamas, naujas adresas nekuriamas pakartotinai; neaiškus įkėlimas automatiškai nekartojamas.
