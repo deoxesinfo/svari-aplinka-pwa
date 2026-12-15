@@ -1,3 +1,5 @@
+import {groupCommand,planServiceAssignment} from "./service-assignment-contract.mjs";
+import {serviceOccurrenceRead,serviceAssignmentBatch,confirmServiceAssignment} from "./service-assignment-sql.mjs";
 import {staircaseSchemaReady} from "./schedule-entrances-schema.mjs";
 import {json} from "../../server/sa-v3-access.ts";
 import {rowOf,CORE_QUERIES} from "./core-contract.mjs";
@@ -14,6 +16,7 @@ export async function activeAddressRules(db,org,addressId){
 }
 export {assertNoOverlap};
 export async function changeSchedule({db,command,org,actor,sessionHash,accessSQL,today,now}){
+ if(command?.scope==="assignment")return changeServiceAssignment({db,command,org,actor,sessionHash,accessSQL,today,now});
  let c;try{c=validateChangeCommand(command);}catch{return json(400,{ok:false,code:"SCHEDULE_COMMAND_INVALID"});}
  let plan;
  try{
@@ -33,5 +36,29 @@ export async function changeSchedule({db,command,org,actor,sessionHash,accessSQL
   const result=confirmScheduleChange(plan,batch,out);
   if(result.conflict)return json(409,{ok:false,code:"SCHEDULE_CONFLICT"});
   return json(200,{ok:true,schedule:rowOf("schedules",result.row),replacement:result.replacement?rowOf("schedules",result.replacement):null,generated:result.generated,...(result.retained?{retained:rowOf("schedules",result.retained)}:{}),affected:result.affected,merged:plan.mergedRules?.length??0});
+ }catch{return json(503,{ok:false,code:"SCHEDULE_WRITE_UNCONFIRMED"});}
+}
+
+async function changeServiceAssignment({db,command,org,actor,sessionHash,accessSQL,today,now}){
+ let c;try{c=groupCommand(command);}catch{return json(400,{ok:false,code:"SCHEDULE_COMMAND_INVALID"});}
+ let p,entranceSchema;
+ try{
+  const rule=await targetRow(db,"schedules",org,c.id);
+  if(!rule||rule.updated_at!==c.expectedUpdatedAt)return json(409,{ok:false,code:"SCHEDULE_GROUP_CHANGED"});
+  const [address,source,target,others]=await Promise.all([targetRow(db,"addresses",org,rule.address_id),targetRow(db,"people",org,rule.person_id),c.operation==="transfer"?targetRow(db,"people",org,c.person_id):Promise.resolve(null),activeAddressRules(db,org,rule.address_id)]);
+  if(address?.gpsProtectionEnabled&&!pin(address)&&c.operation!=="remove")return json(409,{ok:false,code:"SCHEDULE_GPS_PIN_REQUIRED"});
+  entranceSchema=await staircaseSchemaReady(db);
+  const selected=others.filter(r=>c.groupRules.some(x=>x.id===r.id));
+  if(!entranceSchema&&(c.data?.stair_entrance_numbers!=null||selected.some(r=>r.stair_entrance_numbers!=null)))return json(409,{ok:false,code:"SCHEDULE_ENTRANCES_SCHEMA_REQUIRED"});
+  if(c.operation!=="remove"&&[c.data?.recurrence,...selected.map(r=>r.recurrence)].some(x=>["monthly","biweekly"].includes(x))){const marker=await db.prepare("SELECT version FROM sa_schema_versions WHERE version='0019' LIMIT 1").first();if(marker?.version!=="0019")return json(409,{ok:false,code:"SCHEDULE_CADENCE_SCHEMA_REQUIRED"});}
+  const q=serviceOccurrenceRead(org,c.groupRules.map(r=>r.id),c.service,plusDay(today,1)),read=await db.prepare(q.sql).bind(...q.args).all();
+  if(read.success!==true||!Array.isArray(read.results)||read.results.length>500)return json(409,{ok:false,code:"SCHEDULE_GROUP_LIMIT"});
+  p=planServiceAssignment({command:c,rule,address,source,target,others,rows:read.results,today,now,id:()=>crypto.randomUUID()});
+ }catch(e){return json(409,{ok:false,code:e instanceof Error&&/^SCHEDULE_[A-Z_]+$/.test(e.message)?e.message:"SCHEDULE_PLAN_INVALID"});}
+ try{
+  const batch=serviceAssignmentBatch(p,{org,actor,sessionHash,auditId:crypto.randomUUID(),entranceSchema},accessSQL),out=await db.batch(batch.map(s=>db.prepare(s.sql).bind(...s.args))),v=confirmServiceAssignment(p,batch,out);
+  if(v.conflict)return json(409,{ok:false,code:"SCHEDULE_GROUP_CHANGED"});
+  const originals=v.originals.map(r=>rowOf("schedules",r)),replacements=v.replacements.map(r=>rowOf("schedules",r));
+  return json(200,{ok:true,schedule:originals.find(r=>r.id===c.id),originals,replacements,generated:v.generated,affected:v.affected,preserved:v.preserved});
  }catch{return json(503,{ok:false,code:"SCHEDULE_WRITE_UNCONFIRMED"});}
 }
