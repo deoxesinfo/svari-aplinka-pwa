@@ -89,10 +89,9 @@ export function StaffInbox({targetMessageId,view="gauti",onBusyChange}:{targetMe
  const quickAnswer=async(item:InboxMessage,choice:"yes"|"no")=>{if(!fresh||!org||busy||busyRef.current||!isQuickKind(item.message.kind))return;memory.drop(memoryKey);const release=holdUpdate();busyRef.current=true;setBusy(item.receipt.id);setError("");try{await answerQuickMessage(org,item.receipt.id,item.message.kind,choice);await refreshed();}catch(e){setError(e instanceof Error?e.message:"Atsakymas nepatvirtintas");}finally{busyRef.current=false;setBusy("");release();}};
  const hide=async()=>{
   if(!fresh||!canModify||!org||!toHide||busy)return;memory.drop(memoryKey);
-  const entry=toHide;setBusy(entry.receipt.id);setError("");
+  const entry=toHide;setBusy(entry.receipt.id);setToHide(null);setSwiped(null);setError("");
   try{
    await hideStaffMessage(org,entry.receipt.id);
-   setToHide(null);setSwiped(null);
    setUndo({id:entry.receipt.id,title:entry.message.title});
    await refreshed();
   }catch(e){setError(e instanceof Error?e.message:"Nepavyko pašalinti iš sąrašo")}
@@ -107,7 +106,7 @@ export function StaffInbox({targetMessageId,view="gauti",onBusyChange}:{targetMe
  };
  const moveSelectedToTrash=async()=>{
   if(!fresh||!canModify||!org||busy||!selectedReceived.length)return;memory.drop(memoryKey);
-  setBusy("move-bulk");setError("");
+  setBusy("move-bulk");setConfirmBulkHide(false);setError("");
   const ids=[...selectedReceived];let moved=0;
   try{
    for(const id of ids){await hideStaffMessage(org,id);moved++;}
@@ -129,7 +128,7 @@ export function StaffInbox({targetMessageId,view="gauti",onBusyChange}:{targetMe
  const permanentlyRemove=async()=>{
   if(!fresh||!canModify||!org||busy||busyRef.current)return;memory.drop(memoryKey);
   const ids=items.map(x=>x.receipt.id).filter(id=>marked.includes(id));if(!ids.length)return;
-  const release=holdUpdate();busyRef.current=true;setBusy("purging");setError("");setSuccess("");
+  const release=holdUpdate();busyRef.current=true;setBusy("purging");setPurgeConfirm(false);setError("");setSuccess("");
   let removed=0;
   try{
    for(let i=0;i<ids.length;i+=50){const chunk=ids.slice(i,i+50);await purgeReceivedStaffMessages(org,chunk);removed+=chunk.length;}

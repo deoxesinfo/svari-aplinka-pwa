@@ -101,7 +101,7 @@ export function MessagesCandidate({trashOnly=false}:{trashOnly?:boolean}={}){
  const navigate=(next:"gauti"|"kurti"|"issiusti"|"trash")=>{if(inboxBusy||hidingSent||sending||tab===next)return;if(next==="trash"){if(tab!=="trash")previousTab.current=tab;setTrashSide(tab==="issiusti"?"issiusti":"gauti");changeSentView("trash");}else changeSentView("sent");setTab(next);};
  const hideSent=async(restore=false)=>{
   if(!canSend||hideLock.current||!marked.length)return;
-  const release=holdUpdate();hideLock.current=true;setHidingSent(true);setError("");setSuccess("");
+  const release=holdUpdate();hideLock.current=true;setHidingSent(true);setConfirmSent(false);setError("");setSuccess("");
   try{if(restore)await restoreSentStaffMessages(org,marked);else if(sentView==="trash")await purgeSentStaffMessages(org,marked);else await hideSentStaffMessages(org,marked);setSuccess((restore?"Atkurta: ":sentView==="trash"?"Visam laikui pašalinta tik jūsų paskyroje: ":"Perkelta į jūsų šiukšlinę: ")+marked.length);setMarkedSent([]);await refresh();window.dispatchEvent(new Event("sa-message-updated"));}
   catch(e){await refresh();setError(e instanceof Error?e.message:"Pašalinimas nepatvirtintas");}
   finally{hideLock.current=false;setHidingSent(false);setConfirmSent(false);release();}

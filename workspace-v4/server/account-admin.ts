@@ -1,3 +1,4 @@
+import {matchesCoreSession} from "../src/lib/core-session-fence.mjs";
 import {inventoryRights} from "../src/lib/inventory-permissions.mjs";
 import {dispatch} from "../../server/sa-v4-auth.ts";
 import {json,cookieValue,sha256} from "../../server/sa-v3-access.ts";
@@ -27,7 +28,7 @@ export async function accountAdmin(ctx){
  const token=cookieValue(r);if(!token)return json(401,{ok:false,code:"LOGIN_REQUIRED"});
  const access=await dispatch({...ctx,request:new Request(r.url,{method:"GET",headers:{cookie:r.headers.get("cookie")||""}})},"access");
  if(access.status!==200)return access;
- const p=await access.json();if(p.ok!==true||p.role!=="admin"||p.permissions?.account!=="edit"||typeof p.organization?.id!=="string"||typeof p.user?.id!=="string")return json(403,{ok:false,code:"ACCOUNT_ACCESS_DENIED"});
+ const p=await access.json();if(!matchesCoreSession(r,p))return json(403,{ok:false,code:"CORE_SESSION_CHANGED"});if(p.ok!==true||p.role!=="admin"||p.permissions?.account!=="edit"||typeof p.organization?.id!=="string"||typeof p.user?.id!=="string")return json(403,{ok:false,code:"ACCOUNT_ACCESS_DENIED"});
  const org=p.organization.id,actor=p.user.id,db=e.SA_DB;
  const templateAuth="EXISTS(SELECT 1 FROM ("+CURRENT_ACCESS_SQL+") a WHERE a.organizationId=? AND a.userId=? AND a.role='admin')";
  try{

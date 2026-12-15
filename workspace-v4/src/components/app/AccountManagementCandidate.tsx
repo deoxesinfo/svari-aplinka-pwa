@@ -1,3 +1,5 @@
+import {useWorkspace} from "@/lib/workspace";
+import {coreSessionHeader} from "@/lib/core-session-fence.mjs";
 import {StaffSharePermission} from "./StaffSharePermission";
 import {NamedPermissionTemplates,type NamedPermissionTemplate} from "./NamedPermissionTemplates";
 import {AccountMenuPreview} from "./AccountMenuPreview";
@@ -61,6 +63,7 @@ function PermissionMenu({rights,busy,supported,limitNote,onChange,routeReady,rou
 
 // Original account management card and permission layout, staged; no public route yet.
 export function AccountManagementCandidate(){
+ const {session}=useWorkspace(),scopeHeader=coreSessionHeader(session);
  const ask=useAppConfirm();
  const toast=useRouteToast();
   const {data:{people},mutate,refresh,busy:coreBusy}=useCoreData();
@@ -81,19 +84,19 @@ export function AccountManagementCandidate(){
   const invoke=useCallback(async(command?:Record<string,unknown>):Promise<ApiResponse>=>{
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000),release=command?holdUpdate():()=>{};
     try{
-     const response=await fetch("/api/workspace/accounts",{method:command?"POST":"GET",...(command?{headers:{"content-type":"application/json"},body:JSON.stringify(command)}:{}),signal:controller.signal,cache:"no-store",credentials:"same-origin",redirect:"error",referrerPolicy:"no-referrer"});
+     const response=await fetch("/api/workspace/accounts",{method:command?"POST":"GET",headers:{...(command?{"content-type":"application/json"}:{}),"x-sa-core-session":scopeHeader},...(command?{body:JSON.stringify(command)}:{}),signal:controller.signal,cache:"no-store",credentials:"same-origin",redirect:"error",referrerPolicy:"no-referrer"});
      if(response.status===401){location.replace("/");throw Error("LOGIN_REQUIRED");}
      const result=await response.json();
      if(!response.ok||result?.ok!==true||result.deliveryEnabled!==false)throw Error(typeof result?.code==="string"?result.code:"ACCOUNT_UNCONFIRMED");
      if(command?.action==="runtime_kdf_probe"?(!result.probe||typeof result.probe.pass!=="boolean"):command?.action==="save_template"?(result.template?.role!==command.role||!result.template?.permissions):command?.action==="save_named_template"?(!result.namedTemplate||result.namedTemplate.role!==command.role||command.id&&result.namedTemplate.id!==command.id||typeof result.namedTemplate.revision!=="string"):command?.action==="delete_named_template"?(result.deletedId!==command.id):command?(!result.account||typeof result.account.revision!=="string"||(command.userId&&result.account.userId!==command.userId)):!Array.isArray(result.accounts))throw Error("ACCOUNT_UNCONFIRMED");
      return result;
     }finally{clearTimeout(timer);release();}
-  },[]);
+  },[scopeHeader]);
   const reload=useCallback(async()=>{
-    setLoading(true);setError("");setAccounts([]);setDrafts({});
+    setLoading(true);setError("");
     try{const data=await invoke();const list=data.accounts!;setManualEnabled(data.manualLinksEnabled===true);setLivePermissions(data.livePermissionsEnabled===true);
       setAccounts(list);setRouteReady(data.routeReady===true);setRouteDrafts(Object.fromEntries(list.map(a=>[a.userId,{...a.routePermissions}])));setTemplates(data.templates??{});setNamedReady(data.namedReady===true&&Array.isArray(data.namedTemplates));setNamedTemplates(Array.isArray(data.namedTemplates)?data.namedTemplates:[]);setDrafts(Object.fromEntries(list.map(a=>[a.userId,{...a.permissions}])));
-    }catch{setError("Paskyrų duomenys nepatvirtinti. Atnaujinkite.");}
+    }catch{setAccounts([]);setDrafts({});setRouteDrafts({});setError("Paskyrų duomenys nepatvirtinti. Atnaujinkite.");}
     finally{setLoading(false);}
   },[invoke]);
   useEffect(()=>{void reload()},[reload]);

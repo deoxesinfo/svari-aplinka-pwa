@@ -42,7 +42,7 @@ class ApiError extends Error{constructor(public status:number,public code:string
 async function api(path:string,signal:AbortSignal,command?:Command,session?:ReturnType<typeof useWorkspace>["session"]){
  const controller=new AbortController(),abort=()=>controller.abort();
  if(signal.aborted)controller.abort();else signal.addEventListener("abort",abort,{once:true});
- const timer=setTimeout(abort,20000);
+ const timer=setTimeout(abort,command?.action==="purge"?90000:20000);
  try{
  const r=await fetch(path,{method:command?"POST":"GET",headers:{...(command?{"content-type":"application/json"}:{}),...(session?{"x-sa-core-session":coreSessionHeader(session)}:{})},...(command?{body:JSON.stringify(command)}:{}),signal:controller.signal,credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer"});
  if(r.status===401){location.replace(loginRedirectForNotification(location.hash));throw new ApiError(401,"LOGIN_REQUIRED");}
@@ -171,6 +171,7 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
  // server response, scoped readback and optimistic overlay never become a permission grant.
  function enqueueMutation(kind:string,command:Command,onConfirmed?:(result:any)=>void,onQueued?:()=>void,preview?:CoreJob){
   if(!dataRef.current||pendingPhotos()||!Object.hasOwn(writePath,kind)||lock.current&&!queue.size&&!backgroundFill.current)return Promise.reject(Error("CORE_BUSY"));
+  command=JSON.parse(JSON.stringify(command));
   const current=epoch.current,key=coreActionKey(kind,command),release=holdUpdate();
   lastInteraction.current=Date.now();
   let accepted=false;
@@ -205,8 +206,8 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
       queue.halt();setReadParts({});setData(null);loadedAt.current=0;
       setError(acknowledged?"Pakeitimas išsaugotas, bet naujausi duomenys nepatvirtinti. Atnaujinkite. Nekartokite įrašymo.":"Įrašymo rezultatas nepatvirtintas. Patikrinkite duomenis prieš kartodami veiksmą.");
      }
-     if(definite&&e instanceof ApiError&&e.status===409&&c){try{const updated=await readAll(c.signal,session,dataRef.current??undefined,mutationReadScope(kind,command.action)??undefined);if(current===epoch.current&&!c.signal.aborted)setData(updated);}catch{if(current===epoch.current&&!c.signal.aborted){queue.halt();setData(null);setReadParts({});loadedAt.current=0;setError("Konfliktas. Atnaujinkite duomenis prieš kartodami veiksmą.");}}}
-     setOperationNotice(definite?"Veiksmas neatliktas. Patikrinkite įrašo būseną.":acknowledged?"Įrašyta, tačiau reikia atnaujinti duomenis.":"Veiksmas nepatvirtintas. Automatiškai nekartojamas.");
+     if(definite&&e instanceof ApiError&&[404,409].includes(e.status)&&c){try{const updated=await readAll(c.signal,session,dataRef.current??undefined,mutationReadScope(kind,command.action)??undefined);if(current===epoch.current&&!c.signal.aborted)setData(updated);}catch{if(current===epoch.current&&!c.signal.aborted){queue.halt();setData(null);setReadParts({});loadedAt.current=0;setError("Konfliktas. Atnaujinkite duomenis prieš kartodami veiksmą.");}}}
+     setOperationNotice(definite?"Veiksmas nepatvirtintas. Patikrinkite įrašo būseną"+(e instanceof ApiError&&/^[A-Z_]{1,70}$/.test(e.code)?" ("+e.code+")":"")+".":acknowledged?"Įrašyta, tačiau reikia atnaujinti duomenis.":"Veiksmas nepatvirtintas. Automatiškai nekartojamas.");
     }
     // Preserve the original caller contract: a confirmed write is not reported as failed solely by refresh.
     if(acknowledged&&current===epoch.current&&!c?.signal.aborted)return result;
@@ -278,6 +279,8 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
  useEffect(()=>{const wake=()=>{if(document.visibilityState!=="visible")return;if(Date.now()-lastWake.current>=60000&&!lock.current&&!updateHeld()&&!pendingPhotos()&&!document.querySelector('[role="dialog"],[aria-modal="true"],[data-sa-editing="true"]')&&!document.activeElement?.matches("input,textarea,select,[contenteditable=true]")){lastWake.current=Date.now();const mode=coreReadMode(session,routeRef.current),at=mode==="overview"?Math.max(overviewAt.current,loadedAt.current):loadedAt.current;if(mode!=="none"&&(!at||Date.now()-at>=15000))latestRetry.current();}setTick(n=>n+1);};const timer=setInterval(()=>{if(document.visibilityState==="visible"){const mode=coreReadMode(session,routeRef.current);if(mode!=="none"){const at=mode==="overview"?Math.max(overviewAt.current,loadedAt.current):loadedAt.current;if(!at)wake();else setTick(n=>n+1);}}},30000);window.addEventListener("focus",wake);document.addEventListener("visibilitychange",wake);return()=>{clearInterval(timer);window.removeEventListener("focus",wake);document.removeEventListener("visibilitychange",wake);};},[]);
  useEffect(()=>{if(session.role!=="admin"||!data||busy||queue.size||lock.current||reader.current||autoRunning.current||updateHeld()||pauseAuto())return;const today=todayISO(),commands=fillPlan(data.schedules,data.addresses,data.people,today),key=scheduleFillKey(today,commands,data);if(!mayAutoFill(key,autoKey.current,autoFailureKey.current))return;if(!commands.length){autoKey.current=key;autoFailureKey.current="";setScheduleFailure(null);return;}autoRunning.current=true;const task=fillSchedules(today,0,true);backgroundFill.current=task;void task.catch(()=>{/* CoreDataGate reports an unconfirmed result, not a false success. */}).finally(()=>{autoRunning.current=false;if(backgroundFill.current===task)backgroundFill.current=null;});},[data,busy,tick,queuedCount]);
  const refreshIfStale=()=>{const mode=coreReadMode(session,routeRef.current);const at=mode==="overview"?Math.max(overviewAt.current,loadedAt.current):loadedAt.current;if(mode!=="none"&&!updateHeld()&&shouldRefreshCore(at,Date.now(),lock.current,mode==="overview"?!!(data?.overview??readParts.overview):!!data))retryLoad();};
+ // An independent write must not leave the core shell waiting for the next polling tick.
+ useEffect(()=>{if(!queuedCount&&!lock.current&&!dataRef.current&&!error&&coreReadMode(session,routeRef.current)!=="none")readSnapshot();},[queuedCount,path]);
  const presented=data&&optimistic.size?{...data,jobs:data.jobs.map(j=>optimistic.get(j.id)??j)}:data;
  return <Ctx.Provider value={{routeMemory,runInventoryAction,inventoryRevision,data:presented,readParts,busy,fastBusy:fastBusy||optimistic.size>0,recordPending:(kind,id)=>queue.has(kind+":"+id),jobPending:id=>queue.has("jobs:"+id)||optimistic.has(id),mutateJobOutcome,foregroundBusy,refresh:retryLoad,mutate,fillSchedules,scheduleNotice,error:error||(scheduleFailure&&!scheduleFailure.recovered?scheduleWarning:""),retry:retryLoad,refreshIfStale}}>{children}{(queuedCount>0||operationNotice)&&<div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-3 z-40 flex max-w-[calc(100vw-1.5rem)] items-center gap-2 rounded-xl border bg-card px-3 py-2 text-xs shadow-sm" role="status" aria-live="polite">{queuedCount>0?<><span className="size-4 shrink-0 animate-spin rounded-full border-2 border-primary/25 border-t-primary"/><span>Vykdomi veiksmai: {queuedCount}</span></>:<><span>{operationNotice}</span><button type="button" className="rounded px-2 py-1" aria-label="Uždaryti pranešimą" onClick={()=>setOperationNotice("")}>×</button></>}</div>}</Ctx.Provider>;
 }
