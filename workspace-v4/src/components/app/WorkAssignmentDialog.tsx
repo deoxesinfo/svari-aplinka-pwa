@@ -7,7 +7,7 @@ import { Field, inputCls,textareaCls } from "./ui-bits";
 import {useCoreData,type CoreSchedule} from "@/lib/core-data";
 import {DAYS} from "@/lib/assignment-labels";
 import {entranceNumbersFor} from "@/lib/job-entrances.mjs";
-import {classifyScheduleConversion,conversionRefs} from "@/lib/schedule-conversion.mjs";
+import {classifyScheduleConversion,conversionRefs,scheduleConversionToday} from "@/lib/schedule-conversion.mjs";
 import {weekDate} from "@/lib/employee-schedule-view.mjs";
 type CleaningService="laiptine"|"teritorija";type TransportMode="self"|"public"|"company";type AssignmentDraft=Omit<CoreSchedule,"id"|"active"|"created_at"|"updated_at">;
 import { todayISO } from "@/lib/dates";
@@ -21,7 +21,7 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
  const savingLock=useRef(false),[saving,setSaving]=useState(false);
  const workers=people.filter(p=>p.role==="darbuotojas"&&p.status==="aktyvus");
  const [draft,setDraft]=useState<AssignmentDraft|null>(null),[approvedMerge,setApprovedMerge]=useState("");
- const cutoff=weekDate(todayISO(),1);
+ const cutoff=weekDate(scheduleConversionToday(),1);
  const normalizedDraft=draft?{...draft,company_pass:draft.travel_mode==="public"&&draft.company_pass,pass_valid_until:draft.travel_mode==="public"&&draft.company_pass?draft.pass_valid_until:null,notes:draft.notes.trim().slice(0,2000),start_time:draft.start_time||null}:null;
  // Incomplete form fields may not describe a valid cadence yet; the server always rechecks.
  const conversion=(()=>{try{return editRule&&normalizedDraft?classifyScheduleConversion(editRule,{...normalizedDraft,active:true},schedules,cutoff,address):{merge:[],blocked:[]};}catch{return {merge:[],blocked:[]};}})();

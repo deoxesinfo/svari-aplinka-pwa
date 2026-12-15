@@ -41,3 +41,9 @@ export function classifyScheduleConversion(original,replacement,others,cutoff,ad
 }
 export function conversionRefs(rules){return rules.map(r=>({id:r.id,revision:r.updated_at})).sort((a,b)=>a.id.localeCompare(b.id));}
 export const conversionConfirmed=(refs,rules)=>JSON.stringify([...(refs??[])].sort((a,b)=>a.id.localeCompare(b.id)).map(r=>({id:r.id,revision:r.revision})))===JSON.stringify(conversionRefs(rules));
+
+// Match the existing server business-day convention even when a device is abroad.
+export function scheduleConversionToday(now=new Date()){
+ const parts=Object.fromEntries(new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Vilnius",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(now).map(p=>[p.type,p.value]));
+ return parts.year+"-"+parts.month+"-"+parts.day;
+}

@@ -1,5 +1,6 @@
 import {validateScheduleDraft,planOccurrences,plusDay} from "./schedule-contract.mjs";
 import {ruleDates} from "../src/lib/employee-schedule-view.mjs";
+import {captureTabelis} from "../src/lib/tabelis-snapshot.mjs";
 import {schedulesOverlap,classifyScheduleConversion,conversionConfirmed,MAX_CONVERSION_RULES} from "../src/lib/schedule-conversion.mjs";
 export {schedulesOverlap};
 const fields=["address_id","person_id","recurrence","service_types","stair_days","yard_days","single_date","start_date","start_time","travel_mode","company_pass","pass_valid_until","notes","stair_entrance_numbers"];
@@ -51,7 +52,7 @@ export function planScheduleChange({command,rule,address,source,target,others,ro
   if(c.operation==="transfer"&&j.person_id===target.id)fail("SCHEDULE_WORKER_UNAVAILABLE");
   return {c,rule,address,source,target,others,rows,cutoff,now,replacement:null,occurrences:[],assignmentId};
  }
- if(rows.some(j=>!pendingSafe(j,true)||j.person_id!==rule.person_id))fail("SCHEDULE_HISTORY_PROTECTED");
+ if(rows.some(j=>!pendingSafe(j,true)||j.person_id!==rule.person_id||j.manager_user_id!=null))fail("SCHEDULE_HISTORY_PROTECTED");
  let replacement=null,occurrences=[],mergedRules=[];
  if(c.operation!=="remove"){
   const raw=c.operation==="edit"?c.data:{...Object.fromEntries(fields.map(k=>[k,rule[k]])),person_id:target.id};
@@ -69,7 +70,14 @@ export function planScheduleChange({command,rule,address,source,target,others,ro
   const mergedIds=new Set(mergedRules.map(r=>r.id));
   for(const j of rows)if(mergedIds.has(j.schedule_id)){
    const r=mergedRules.find(r=>r.id===j.schedule_id);
-   if(j.work_date!==r.single_date||!r.service_types.includes(j.service)||!occurrences.some(o=>o.work_date===j.work_date&&o.service===j.service))fail("SCHEDULE_HISTORY_PROTECTED");
+   const next=occurrences.find(o=>o.work_date===j.work_date&&o.service===j.service);
+   if(j.work_date!==r.single_date||!r.service_types.includes(j.service)||!next)fail("SCHEDULE_HISTORY_PROTECTED");
+   const before=JSON.parse(j.data_json),fact=before.tabelisPlan;
+   const after=captureTabelis({type:next.service,addressId:address.id,assignedPersonId:source.id,worker:source.name,entranceNumbers:next.entranceNumbers},address,now);
+   // Do not silently discard individual planned metadata or replace a captured quantity/entrance scope.
+   if((before.notes??"")!==next.notes||(before.startTime??null)!==(next.startTime??null)||(before.instructions??"")!==next.instructions||
+      before.entranceNumbers!==undefined&&JSON.stringify(before.entranceNumbers)!==JSON.stringify(next.entranceNumbers)||
+      fact&&["addressId","type","personId","stairs","territory","entranceNumbers"].some(k=>JSON.stringify(fact[k]??null)!==JSON.stringify(after?.[k]??null)))fail("SCHEDULE_HISTORY_PROTECTED");
   }
   if(rows.some(j=>j.schedule_id!==undefined&&j.schedule_id!==rule.id&&!mergedIds.has(j.schedule_id)))fail("SCHEDULE_CONFLICT");
  }
