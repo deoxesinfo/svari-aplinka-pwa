@@ -60,7 +60,7 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
   const viewedPerson=people.find(p=>p.id===viewPersonId);
   useEffect(()=>setShareIds([]),[tab,filter,search]);
   const [editing,setEditing]=useState<CorePerson|null>(null);
-  const [driverBusy,setDriverBusy]=useState(false),[driverComplete,setDriverComplete]=useState<string[]>([]);
+  const [driverBusy,setDriverBusy]=useState(false),[driverComplete,setDriverComplete]=useState<string[]>([]),driverSaveRef=useRef<(()=>Promise<boolean>)|null>(null);
   useEffect(()=>{setDriverComplete([]);if(!privateAdmin||!ready)return;const c=new AbortController();let sequence=0;
    const load=async()=>{const n=++sequence;try{const r=await fetch("/api/workspace/driver-document?summary=1",{credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",signal:c.signal});const v=await r.json();if(!r.ok||v?.ok!==true||v.organizationId!==session.organization.id||!Array.isArray(v.completePersonIds))throw Error("DRIVER_SUMMARY_UNCONFIRMED");if(!c.signal.aborted&&n===sequence)setDriverComplete(v.completePersonIds.filter((x:unknown)=>typeof x==="string"));}catch{if(!c.signal.aborted&&n===sequence)setDriverComplete([]);}};
    void load();window.addEventListener("sa-driver-document-changed",load);return()=>{c.abort();window.removeEventListener("sa-driver-document-changed",load);};
@@ -148,10 +148,11 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
     }
     if(draft.homeCity==="Kitas"&&!draft.homeCityOther?.trim()){toast.error("Įrašykite miestą arba gyvenvietę");return;}
     const input={...draft,name,phone,employeeCode,positionTitle};
-    if(busy||avatarPreparing||submitLock.current)return;
+    if(busy||avatarPreparing||driverBusy||submitLock.current)return;
     submitLock.current=true;setAvatarSaving(true);const release=holdUpdate();
     try{const saved=await mutate("people",editing?{action:"update",id:editing.id,expectedUpdatedAt:editing.updatedAt,data:input}:{action:"create",data:input});
       if(privateAdmin&&avatarDraft!==null){try{await savePersonAvatar(saved.person.id,avatarDraft);setAvatarRevision(v=>({...v,[saved.person.id]:(v[saved.person.id]||0)+1}));}catch{setAvatarRevision(v=>({...v,[saved.person.id]:(v[saved.person.id]||0)+1}));toast.error("Profilis išsaugotas, bet nuotraukos išsaugojimas nepatvirtintas. Atidarykite profilį ir patikrinkite nuotrauką.");setAvatarDraft(null);setOpened(false);return;}}
+      if(privateAdmin&&editing&&driverSaveRef.current&&!await driverSaveRef.current()){toast.error("Profilis išsaugotas, bet pažymėjimas nepatvirtintas. Patikrinkite dokumentą redagavimo lange.");setAvatarDraft(null);setOpened(false);return;}
       toast.success(editing?"Darbuotojo istorija išsaugota":"Asmuo įtrauktas į registrą");setAvatarDraft(null);setOpened(false);
     }catch(error){toast.error(relationMessage(error,"Išsaugojimas nepatvirtintas. Patikrinkite duomenis."));}finally{release();submitLock.current=false;setAvatarSaving(false);}
   };
@@ -301,7 +302,7 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
               onChange={date=>setDraft(d=>({...d,endedAt:date}))} clearable/>
           </div>
           </details>
-          {privateAdmin&&editing&&editing.role!=="kandidatas"&&<DriverDocumentsCard key={editing.id} personId={editing.id} name={editing.name} editOpen onBusyChange={setDriverBusy}/>}
+          {privateAdmin&&editing&&editing.role!=="kandidatas"&&<DriverDocumentsCard key={editing.id} personId={editing.id} name={editing.name} editOpen onBusyChange={setDriverBusy} saveRef={driverSaveRef}/>}
           {privateAdmin&&editing&&editing.role!=="kandidatas"&&<Field label="Registruotas el. paštas"><input readOnly className={inputCls} value={registeredEmail(editing)}/><p className="text-xs text-muted-foreground">El. pašto adresas valdomas paskyrų valdymo skiltyje.</p></Field>}
           {editing&&<p className="text-xs text-muted-foreground">Profilis sukurtas: {editing.createdAt.slice(0,10)}. Šios datos keisti negalima. Ankstesni darbo laikotarpiai lieka istorijoje.</p>}
           {privateAdmin&&<details className="space-y-3 rounded-lg border p-3">
