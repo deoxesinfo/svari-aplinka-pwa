@@ -70,3 +70,10 @@ test("biweekly and monthly conversion classify exact covered dates and keep past
  const cmd={action:"change",operation:"edit",scope:"rule",id:"r",mergeRules:mergeRefs},reply={ok:true,schedule:{id:"r",active:false,address_id:"a",person_id:"p"},replacement:{id:"new",active:true,address_id:"a",person_id:"p"},generated:4,affected:1};
  assert.throws(()=>confirmMutation("schedules",cmd,reply),/CORE_MUTATION_UNCONFIRMED/);assert.equal(confirmMutation("schedules",cmd,{...reply,merged:1}).merged,1);
 });
+
+test("conversion refuses existing or concurrently assigned manager without deleting any job",()=>{for(const beforePlan of [true,false]){const f=fixture(true);try{
+ f.db.exec("INSERT INTO sa_memberships(organization_id,user_id,role,active) VALUES('o','mgr','manager',1)");
+ const assign=()=>f.db.exec("UPDATE sa_job_account_assignments SET manager_user_id='mgr' WHERE job_id='j'");
+ if(beforePlan){assign();assert.throws(()=>f.plan(f.edit(mergeRefs)),/SCHEDULE_HISTORY_PROTECTED/);}else{const p=f.plan(f.edit(mergeRefs));assign();assert.equal(f.execute(p).conflict,true);}
+ assert.equal(f.get("j").archived_at,null);assert.equal(f.activeRules().length,2);
+ }finally{f.db.close();}}});
