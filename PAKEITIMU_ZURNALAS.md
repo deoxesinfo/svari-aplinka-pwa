@@ -1,3 +1,9 @@
+### 2026-12-15 — V4.5.91 SMART TERRITORY PLAN UPLOAD (TEST kandidatas)
+- Teritorijos plano nuotraukų pasirinkimas matomas ir kuriant naują adresą. Galima pasirinkti kelias nuotraukas, pašalinti pasirinkimą ir išsaugoti kartu su adresu.
+- Pirma patvirtinamas naujas adresas, tada jo ID naudojamas esamam WebP įkėlimo endpointui. Dalinis įkėlimas aiškiai pranešamas, naujas adresas nekuriamas pakartotinai; neaiškus įkėlimas automatiškai nekartojamas.
+- Esama redagavimo galerija, teisių, aplinkos ir saugyklos apsaugos išsaugotos. Jokių migracijų ar naujų integracijų.
+- Bazė: 2057333a9420abeb5ad3fd402f91c064c8297884; STOP BEFORE TEST/LIVE. TEST media konfigūracijos parengtis tikrinama atskirai.
+
 ### 2026-12-15 — V4.5.90 SMART ADDRESS FORM UX (TEST kandidatas)
 - Aptarnavimo datos prie adreso viršuje; valymo dažnumas atskirai Laiptinių ir Teritorijos blokuose. Informacinis dažnumas nekuria grafiko.
 - Laiptinių juostoje pliusas iškart po paskutinės laiptinės, pasirinktos laiptinės šalinimo mygtukas šalia numerio. Numerio keitimas, individualūs laukai, ankstesnis pridėjimo ir šalinimo mechanizmas išsaugoti.

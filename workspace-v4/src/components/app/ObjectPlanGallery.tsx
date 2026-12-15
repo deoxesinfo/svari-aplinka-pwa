@@ -19,8 +19,25 @@ const url=(addressId:string,id?:string,kind?:"full"|"thumb",trash=false)=>endpoi
 const viewer=(addressId:string,p:PlanPhoto):ViewerPhoto=>({id:p.id,jobId:"",addressId,tag:"po",displayLabel:"Objekto planas",createdAt:p.createdAt,trashedAt:null,width:p.width,height:p.height,byteSize:p.byteSize,thumbByteSize:p.thumbByteSize,mimeType:"image/webp",thumbMimeType:"image/webp"});
 async function request(org:string,path:string,body?:FormData|Record<string,unknown>,signal?:AbortSignal){
  const r=await fetch(path,{method:body?"POST":"GET",...(body?{body:body instanceof FormData?body:JSON.stringify(body),...(body instanceof FormData?{}:{headers:{"content-type":"application/json"}})}:{}),credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:body?"strict-origin":"no-referrer",signal:signal??AbortSignal.timeout(90000)});
- const v=await r.json();if(!r.ok||v?.ok!==true||v.organizationId!==org)throw Error("Plano veiksmas nepatvirtintas ("+r.status+").");return v;
+ const v=await r.json();if(!r.ok||v?.ok!==true||v.organizationId!==org)throw Error(v?.code==="MEDIA_DISABLED"?"Šioje aplinkoje plano nuotraukų paslauga neįjungta.":"Plano veiksmas nepatvirtintas ("+r.status+").");return v;
 }
+
+// Shared upload: only an already confirmed address ID, original bytes never sent.
+export async function uploadObjectPlanFile(org:string,addressId:string,file:File,stillCurrent:()=>boolean=()=>true){
+ if(!stillCurrent())throw Error("Plano įkėlimas nutrauktas.");
+ const p=await processImage(file);if(p.full.type!=="image/webp"||p.thumb.type!=="image/webp")throw Error("Nuotrauka nekonvertuota į WebP.");
+ if(!stillCurrent())throw Error("Plano įkėlimas nutrauktas.");
+ const id=crypto.randomUUID(),form=new FormData();form.append("full",p.full,"full.webp");form.append("thumb",p.thumb,"thumb.webp");form.append("meta",JSON.stringify({id,addressId,width:p.width,height:p.height}));const v=await request(org,endpoint,form);if(v.id!==id)throw Error("Plano nuotrauka nepatvirtinta");return id;
+}
+export function PendingObjectPlanPicker({files,onChange,disabled=false,progress=""}:{files:File[];onChange:(files:File[])=>void;disabled?:boolean;progress?:string}){
+ return <section className="min-w-0 space-y-3 rounded-lg border p-3" aria-label="Teritorijos planas" data-testid="new-address-plan-picker">
+ <h2 className="flex items-center gap-2 text-base font-semibold"><Layers className="size-5"/> Teritorijos planas</h2>
+ <label className="flex min-h-24 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-primary/60 bg-primary/5 p-3 text-center text-sm font-medium text-primary"><UploadCloud className="size-6"/>{progress||"Įkelti plano nuotraukas"}<input type="file" accept="image/*" multiple disabled={disabled} className="sr-only" onChange={e=>{onChange([...files,...Array.from(e.target.files??[])]);e.target.value="";}}/><span className="text-xs font-normal text-muted-foreground">Viena arba kelios nuotraukos · automatiškai WebP</span></label>
+ {files.map((file,i)=><div key={i} className="flex min-w-0 items-center gap-2 rounded-md border p-2 text-sm"><Images className="size-4 shrink-0"/><span className="min-w-0 flex-1 truncate">{file.name}</span><Button type="button" size="icon" variant="ghost" disabled={disabled} aria-label={"Pašalinti "+file.name} onClick={()=>onChange(files.filter((_,j)=>j!==i))}><Trash2/></Button></div>)}
+ <p className="text-xs text-muted-foreground">Pasirinktos nuotraukos bus įkeltos išsaugojus adresą. Atšaukus, jos nebus įkeltos.</p>{progress&&<p role="status" className="text-sm text-primary">{progress}</p>}
+ </section>;
+}
+
 function usePlanPicture(addressId:string,photo:PlanPhoto|undefined,revision:number,trash=false){
  const [state,setState]=useState<{url?:string;failed:boolean}>({failed:false});
  useEffect(()=>{setState({failed:false});if(!photo)return;
@@ -69,7 +86,7 @@ function PlanGallery({org,addressId,archived,canManage,autoOpen,embedded,disable
  async function upload(files:FileList|null){
   if(!files?.length||lock.current||archived||!canManage||disabled||coreBusy)return;const inputs=Array.from(files);if(inputs.some(f=>f.name.toLowerCase().endsWith(".json")||f.type==="application/json")){if(pilot&&inputs.length===1){await importPilot(inputs[0]);return;}setError("Pasirinkite vieną patvirtintą plano failą.");return;}
   lock.current=true;onBusyChange?.(true);setBusy(true);setError("");const release=holdPhoto();let n=0;
-  try{for(const file of inputs){if(!alive.current)break;setProgress("Įkeliama "+(n+1)+" iš "+inputs.length+"…");const p=await processImage(file);if(p.full.type!=="image/webp"||p.thumb.type!=="image/webp")throw Error("Nuotrauka nekonvertuota į WebP.");if(!alive.current)break;const id=crypto.randomUUID(),form=new FormData();form.append("full",p.full,"full.webp");form.append("thumb",p.thumb,"thumb.webp");form.append("meta",JSON.stringify({id,addressId,width:p.width,height:p.height}));const v=await request(org,endpoint,form);if(v.id!==id)throw Error("Plano nuotrauka nepatvirtinta");n++;}if(alive.current&&n===inputs.length)setProgress("Įkelta "+n+" iš "+inputs.length+" nuotraukų · WebP.");}
+  try{for(const file of inputs){if(!alive.current)break;setProgress("Įkeliama "+(n+1)+" iš "+inputs.length+"…");await uploadObjectPlanFile(org,addressId,file,()=>alive.current);n++;}if(alive.current&&n===inputs.length)setProgress("Įkelta "+n+" iš "+inputs.length+" nuotraukų · WebP.");}
   catch(e){if(alive.current){setProgress("");setError("Įkelta "+n+" iš "+inputs.length+". "+(e instanceof Error?e.message:"Veiksmas nepatvirtintas."));}}
   finally{release();lock.current=false;onBusyChange?.(false);if(alive.current){setBusy(false);window.dispatchEvent(new Event("sa-plans-changed"));}}
  }

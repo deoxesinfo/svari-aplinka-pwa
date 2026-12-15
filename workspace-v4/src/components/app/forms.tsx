@@ -14,7 +14,9 @@ import { Field, inputCls, textareaCls, AccessCode } from "./ui-bits";
 import {isStairJob,entranceNumbersFor,selectedEntranceInfo,territoryAccessInfo} from "@/lib/job-entrances.mjs";
 import {hasWorkEvidence} from "@/lib/tabelis-snapshot.mjs";
 import { AddressLocationPicker } from "./AddressLocationPicker";
-import {ObjectPlanGallery} from "./ObjectPlanGallery";
+import {ObjectPlanGallery,PendingObjectPlanPicker,uploadObjectPlanFile} from "./ObjectPlanGallery";
+import {useWorkspace} from "@/lib/workspace";
+import {holdPhoto} from "@/lib/pwa-update-contract.mjs";
 import { hasConfirmedPin } from "@/lib/address-gps";
 import { isAvailableJobAddress, selectDefaultJobAddressId } from "@/lib/job-address";
 import {splitStreet,joinStreet,cityFields,joinCity} from "@/lib/address-fields.mjs";
@@ -32,6 +34,10 @@ export function AddressFormDialog({
   open, onOpenChange, address, onSaved,
 }: { open: boolean; onOpenChange: (o: boolean) => void; address?: CoreAddress; onSaved?: (a: CoreAddress) => void }) {
  const toast=useRouteToast();
+  const {session}=useWorkspace();
+  const scope=session.organization.id+":"+session.user.id,scopeRef=useRef(scope),alive=useRef(true);scopeRef.current=scope;
+  useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[]);
+  const [planFiles,setPlanFiles]=useState<File[]>([]),[planProgress,setPlanProgress]=useState("");
   const {busy,mutate,recordPending}=useCoreData();
   const mediaLock=useRef(false),[mediaBusy,setMediaBusy]=useState(false);const mediaChanged=(b:boolean)=>{mediaLock.current=b;setMediaBusy(b)};
   const savingLock=useRef(false),[saving,setSaving]=useState(false);const original=useRef<CoreAddress|undefined>(address);
@@ -39,8 +45,8 @@ export function AddressFormDialog({
   const [rows,setRows]=useState<NonNullable<Address["entranceDetails"]>>([]),[rowsEdited,setRowsEdited]=useState(false),[showCodes,setShowCodes]=useState(false),[selectedEntrance,setSelectedEntrance]=useState<number|null>(null);
   const [parts,setParts]=useState(()=>splitStreet("")),[city,setCity]=useState(()=>cityFields("Kaunas"));
   useEffect(() => {
-    if (open){original.current=address;const initial=address?{...address}:{...emptyAddress};setV(initial);const initialRows=initialAddressEntranceRows(address);setRows(initialRows);setRowsEdited(false);setShowCodes(false);setSelectedEntrance(initialRows[0]?.number??null);setParts(splitStreet(initial.street));setCity(cityFields(initial.city));}
-  }, [open, address?.id]);
+    if (open){setPlanFiles([]);setPlanProgress("");original.current=address;const initial=address?{...address}:{...emptyAddress};setV(initial);const initialRows=initialAddressEntranceRows(address);setRows(initialRows);setRowsEdited(false);setShowCodes(false);setSelectedEntrance(initialRows[0]?.number??null);setParts(splitStreet(initial.street));setCity(cityFields(initial.city));}
+  }, [open, address?.id,scope]);
   const up = <K extends keyof AddressInput>(k: K, val: AddressInput[K]) => setV((s) => ({
     ...s,[k]:val,
     ...((k==="street"||k==="city")&&s[k]!==val?{latitude:undefined,longitude:undefined,gpsLocationConfirmed:false,gpsReference:undefined}:{}),
@@ -60,9 +66,19 @@ export function AddressFormDialog({
     if(saved.propertyAdministrator==="Kita"&&!saved.propertyAdministratorOther?.trim())return toast.error("Įrašykite administratoriaus pavadinimą");
     if (saved.status === "nebeaptarnaujamas" && !saved.serviceEndedAt) return toast.error("Nurodykite aptarnavimo pabaigos datą");
     if(busy||savingLock.current||mediaLock.current||original.current&&recordPending("addresses",original.current.id))return;savingLock.current=true;setSaving(true);
-    try{const data=addressPayload(saved);let notified=false;const confirmed=()=>{if(notified)return;notified=true;toast.success(address?"Adresas išsaugotas":"Adresas sukurtas");onOpenChange(false);};const result=await mutate("addresses",original.current?{action:"update",id:original.current.id,expectedUpdatedAt:original.current.updatedAt,data}:{action:"create",data},confirmed);
-      confirmed();onSaved?.(result.item);
-    }catch{toast.error("Adreso išsaugojimas nepatvirtintas. Patikrinkite duomenis.");}finally{savingLock.current=false;setSaving(false);}
+    const files=original.current?[]:[...planFiles],sameSession=()=>alive.current&&scopeRef.current===scope;let created:CoreAddress|undefined;
+    try{const data=addressPayload(saved);let notified=false;const confirmed=(result?:{item?:CoreAddress})=>{if(files.length){created=result?.item??created;return;}if(notified||!sameSession())return;notified=true;toast.success(address?"Adresas išsaugotas":"Adresas sukurtas");onOpenChange(false);};const result=await mutate("addresses",original.current?{action:"update",id:original.current.id,expectedUpdatedAt:original.current.updatedAt,data}:{action:"create",data},confirmed);
+      if(!sameSession())return;
+      if(files.length){
+        created=result.item;if(!created?.id)throw Error("ADDRESS_CREATE_UNCONFIRMED");
+        const release=holdPhoto();let n=0;try{
+          for(const file of files){if(!sameSession())return;setPlanProgress("Įkeliama "+(n+1)+" iš "+files.length+"…");await uploadObjectPlanFile(session.organization.id,created.id,file,sameSession);n++;}
+          if(sameSession())toast.success("Adresas sukurtas. Įkelta "+n+" plano nuotraukų.");
+        }catch(e){if(sameSession())toast.error("Adresas sukurtas. Patvirtinta "+n+" iš "+files.length+" plano nuotraukų. "+(e instanceof Error?e.message:"Įkėlimas nepatvirtintas.")+" Patikrinkite išsaugoto adreso planus prieš kartodami įkėlimą.");}
+        finally{release();if(sameSession())window.dispatchEvent(new Event("sa-plans-changed"));}
+        if(!sameSession())return;setPlanFiles([]);setPlanProgress("");onOpenChange(false);
+      }else confirmed();onSaved?.(result.item);
+    }catch{if(sameSession()){toast.error(created?.id?"Adresas sukurtas, tačiau duomenų patikra nebaigta. Atidarykite esamą adresą ir patikrinkite planus. Nekartokite adreso kūrimo.":"Adreso išsaugojimas nepatvirtintas. Patikrinkite duomenis prieš kartodami veiksmą.");if(created?.id)onOpenChange(false);}}finally{savingLock.current=false;if(sameSession())setSaving(false);}
   };
 
   return (
@@ -137,7 +153,7 @@ export function AddressFormDialog({
             <Field label="Teritorijos plotas (m²)"><input type="number" min={0} max={100000000} step="0.01" className={inputCls} value={v.territoryAreaM2??""} placeholder="Nenurodyta" onChange={e=>up("territoryAreaM2",e.target.value?Number(e.target.value):null)}/></Field>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={v.territoryAreaOutdated===true} onChange={e=>up("territoryAreaOutdated",e.target.checked)}/> Senas plotas – reikia atnaujinti</label>
             <Field label="Pastebėjimai"><textarea className={textareaCls} rows={2} maxLength={2000} value={v.territoryObservations??""} onChange={e=>up("territoryObservations",e.target.value)}/></Field>
-            {open&&address&&!address.archivedAt&&<><ObjectPlanGallery key={address.id} addressId={address.id} embedded disabled={saving||busy} onBusyChange={mediaChanged}/><p className="text-xs text-muted-foreground">Plano nuotraukos išsaugomos atskirai iš karto. Atšaukus adreso redagavimą, įkeltos nuotraukos lieka.</p></>}{!address&&<p className="text-xs text-muted-foreground">Pirmiausia išsaugokite naują adresą, tada galėsite pridėti plano nuotraukas.</p>}
+            {open&&address&&!address.archivedAt&&<><ObjectPlanGallery key={address.id} addressId={address.id} embedded disabled={saving||busy} onBusyChange={mediaChanged}/><p className="text-xs text-muted-foreground">Plano nuotraukos išsaugomos atskirai iš karto. Atšaukus adreso redagavimą, įkeltos nuotraukos lieka.</p></>}{!address&&<PendingObjectPlanPicker files={planFiles} onChange={setPlanFiles} disabled={saving||busy} progress={planProgress}/>}
 </div></section>
 </div>            {address?.accessCode&&<Field label="Ankstesnis bendras durų kodas"><AddressManualInput label="Ankstesnis bendras durų kodas" name="sa-object-legacy-access" value={v.accessCode??""} maxLength={250} masked={!showCodes} onChange={value=>up("accessCode",value)}/></Field>}
 </div>
