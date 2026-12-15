@@ -1,3 +1,7 @@
+### 2026-12-15 — V4.5.97 SMART SCHEDULE SYNC (TEST kandidatas)
+- Darbuotojo grafiko kortelės periodiškumas ir savaitės dienos skaitomi iš to paties aktualaus aktyvaus priskyrimo kaip redagavimo lange. Visi keturi periodiškumai; laiptinės ir teritorija atskiriamos.
+- Kai aktyvaus priskyrimo nėra, rodoma istorinio grafiko informacija. Atlikto darbo data ir būsena, GPS, nuotraukos, pavadavimai ir tabelis nekeičiami. Esamas patvirtintas duomenų atnaujinimas, be naujų užklausų ar migracijų.
+
 ### 2026-12-15 — V4.5.96 SMART FULL MONTH TABELIS (atskiras TEST kandidatas)
 - Adresų tabelis pagal nutylėjimą rodo visą pasirinktą mėnesį nuo pirmos dienos. Keičiant mėnesį atkuriama pilno mėnesio peržiūra.
 - Išlieka rankinis dalinio laikotarpio pasirinkimas, istorija, skaičiavimai, eksportas ir darbuotojų tabelis. TEST duomenys ir QA infrastruktūra į LIVE neperkeliami.
