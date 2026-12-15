@@ -1,6 +1,6 @@
 import { useRef,useState,type TouchEvent } from "react";
 import { Link } from "@tanstack/react-router";
-import { Archive,ArchiveRestore,Building2,CalendarDays,Eye,Image,MoreHorizontal,Pencil,Plus,Star,Trash2,TreeDeciduous,UserRound } from "lucide-react";
+import { Archive,ArchiveRestore,ArrowLeftRight,Building2,CalendarDays,Eye,Image,MoreHorizontal,Pencil,Plus,Star,Trash2,TreeDeciduous,UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Pill } from "./ui-bits";
 import {AddressIdentity,AddressService} from "./SharedRecordPresentation";
@@ -9,13 +9,19 @@ import { OBJECT_STATUS_LABEL,type Address } from "@/lib/types";
 import {propertyAdministratorLabel} from "@/lib/address-extensions.mjs";
 import {TerritoryPlanLink} from "./ObjectPlanGallery";
 import {addressCardAccess} from "@/lib/address-card-access.mjs";
+import type {CoreSchedule} from "@/lib/core-data";
+import {formatRecurrence} from "@/lib/assignment-labels";
+type Service="laiptine"|"teritorija";
+type ServiceInfo={rules:{rule:CoreSchedule;name:string}[];workers:{id:string;name:string}[];next:{date:string;time:string}|null};
+type ServiceContext=Record<Service,ServiceInfo>;
+type ServiceActions={onServiceAssign?:(s:Service)=>void;onServiceEdit?:(s:Service,r:CoreSchedule)=>void;onServiceTransfer?:(s:Service,r:CoreSchedule)=>void};
 
-export function AddressCard({address:a,jobCount,photoCount,onAssign,onEdit,onRemove,onArchive,onPreview,selection,inlineAccess=false,showAccessCodes=false,assignedNames=[],nextVisit}:{
+export function AddressCard({address:a,jobCount,photoCount,onAssign,onEdit,onRemove,onArchive,onPreview,selection,inlineAccess=false,showAccessCodes=false,serviceContext,assignmentsReady=false,assignmentsRestricted=false,onServiceAssign,onServiceEdit,onServiceTransfer}:{
  address:Pick<Address,"id"|"street"|"city"|"type">&Partial<Address>;jobCount:number|null;photoCount:number|null;
  onAssign?:()=>void;onEdit?:()=>void;onRemove?:()=>void;onArchive?:()=>void;onPreview?:(trigger:HTMLButtonElement)=>void;
  selection?:{checked:boolean;disabled?:boolean;onChange:()=>void};
- inlineAccess?:boolean;showAccessCodes?:boolean;assignedNames?:string[];nextVisit?:{date:string;time:string};
-}){
+ inlineAccess?:boolean;showAccessCodes?:boolean;serviceContext?:ServiceContext;assignmentsReady?:boolean;assignmentsRestricted?:boolean;
+}&ServiceActions){
  const summary=addressCardAccess(a,false);
  const [shown,setShown]=useState(false);const actionCount=Number(!!onArchive)+Number(!!onEdit)+Number(!!onRemove),swipeWidth=actionCount*62;
  const touch=useRef<{x:number;y:number}|null>(null);
@@ -46,7 +52,7 @@ export function AddressCard({address:a,jobCount,photoCount,onAssign,onEdit,onRem
   </div>}
   <div className="relative min-w-0 bg-card transition-transform duration-200 ease-out"
    style={{transform:shown&&!selection&&actionCount?`translateX(-${swipeWidth}px)`:"translateX(0)"}}>
-   <div className={"card-surface min-w-0 p-4 sm:p-5"+(selection?.checked?" border-primary bg-primary/5 ring-1 ring-primary":"")}>
+   <div className={"card-surface min-w-0 p-3 sm:p-4"+(selection?.checked?" border-primary bg-primary/5 ring-1 ring-primary":"")}>
     <div className="min-w-0 space-y-2.5">
       <div className="flex items-start gap-2 pr-9">
        {selection&&<label className="flex size-11 shrink-0 cursor-pointer items-center justify-center"><input type="checkbox" className="size-6 accent-primary" aria-label={"Pažymėti objektą "+a.street} checked={selection.checked} disabled={selection.disabled} onChange={selection.onChange}/></label>}
@@ -62,16 +68,8 @@ export function AddressCard({address:a,jobCount,photoCount,onAssign,onEdit,onRem
       </div>
       <div className="min-w-0 space-y-1 rounded-lg bg-muted/35 px-3 py-2 text-xs text-muted-foreground">
        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><Building2 className="size-4 shrink-0" aria-hidden="true"/>{summary.buildingFloors!==null&&<strong className="text-foreground">Namas: {summary.buildingFloors} aukšt.</strong>}{a.type!=="teritorija"&&<span>{a.entranceDetails?.length??a.entrances??0} laipt.</span>}<span>{jobCount===null?"Darbai –":jobCount+" darbai"}</span><span className="ml-auto flex items-center gap-1"><Image className="size-3.5" aria-hidden="true"/>{photoCount===null?"Nuotr. –":photoCount+" nuotr."}</span></div>
-       <div className="flex flex-wrap gap-x-3 gap-y-1">
-       {a.type!=="teritorija"&&a.stairwellVisitsPerWeek!=null&&<span>Laiptinės: {a.stairwellVisitsPerWeek} k./sav.</span>}
-       {a.type!=="laiptine"&&a.territoryVisitsPerWeek!=null&&<span>Teritorija: {a.territoryVisitsPerWeek} k./sav.</span>}
-       </div>
       </div>
-      {inlineAccess&&!selection&&!a.archivedAt&&(assignedNames.length>0||nextVisit)&&<div className={"grid min-w-0 gap-2 "+(assignedNames.length>0&&nextVisit?"grid-cols-2":"grid-cols-1")}>
-       {assignedNames.length>0&&<div className="flex min-w-0 items-start gap-1.5 rounded-lg border px-2 py-2"><UserRound className="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden="true"/><div className="min-w-0"><p className="text-[10px] leading-tight text-muted-foreground">Priskirti darbuotojai</p><p className="break-words text-xs font-semibold">{assignedNames.join(", ")}</p></div></div>}
-       {nextVisit&&<div className="flex min-w-0 items-start gap-1.5 rounded-lg border px-2 py-2"><CalendarDays className="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden="true"/><div className="min-w-0"><p className="text-[10px] leading-tight text-muted-foreground">Artimiausias darbas</p><strong className="break-words text-xs text-primary">{nextVisit.date}{nextVisit.time?" · "+nextVisit.time:""}</strong></div></div>}
-      </div>}
-      {inlineAccess&&!selection&&<AddressAccessSummary address={a} showAccessCodes={showAccessCodes}/>}
+      {inlineAccess&&!selection&&<AddressAccessSummary address={a} showAccessCodes={showAccessCodes} context={serviceContext} ready={assignmentsReady} restricted={assignmentsRestricted} onServiceAssign={onServiceAssign} onServiceEdit={onServiceEdit} onServiceTransfer={onServiceTransfer}/>}
     </div>
     <div className="mt-4 flex min-w-0 flex-nowrap items-center gap-1 border-t pt-3 sm:gap-2">
      {!a.archivedAt&&onAssign&&<Button type="button" size="sm" className="min-h-10 min-w-0 shrink gap-1 rounded-lg px-1.5 text-[11px] sm:gap-2 sm:px-3 sm:text-xs" onClick={onAssign} aria-label="Sukurti darbą"><Plus className="size-4"/><span className="truncate">Sukurti darbą</span></Button>}
@@ -89,20 +87,44 @@ export function AddressCard({address:a,jobCount,photoCount,onAssign,onEdit,onRem
  </article>;
 }
 
- // Compact original-card extension; no request, extra dialog, export or mutation.
-function AddressAccessSummary({address,showAccessCodes}:{address:Partial<Address>;showAccessCodes:boolean}){
+// Compact service groups use the same authorized data and original card actions.
+function AddressAccessSummary({address,showAccessCodes,context,ready,restricted,onServiceAssign,onServiceEdit,onServiceTransfer}:{address:Partial<Address>;showAccessCodes:boolean;context?:ServiceContext;ready:boolean;restricted:boolean}&ServiceActions){
  const info=addressCardAccess(address,showAccessCodes);
- const code=(v:string)=><code className="min-w-0 break-all rounded bg-primary/10 px-2 py-0.5 font-mono text-sm font-semibold text-primary">{v}</code>;
- const field=(label:string,v:string)=>v?<p className="min-w-0 break-words"><span className="text-muted-foreground">{label}: </span><span className="font-medium">{v}</span></p>:null;
- const rows=info.stairs;
- if(!rows.length&&!info.legacyCode&&!info.water&&!info.tools&&!info.notes&&!info.territory&&address.territoryAreaM2==null&&!address.id)return null;
- return <section className="min-w-0 space-y-2 border-t pt-3 text-xs" aria-label="Objekto prieiga ir darbo informacija">
- {rows.map(r=><details key={r.number} className="group min-w-0 rounded-lg border bg-card px-3 py-2">
- <summary className="flex min-h-8 cursor-pointer list-none flex-wrap items-center gap-2"><strong className="flex-1">{r.number} laiptinė</strong>{r.code&&code(r.code)}<span aria-hidden="true" className="text-muted-foreground transition-transform group-open:rotate-180">⌄</span></summary>
- <div className="mt-2 grid min-w-0 gap-1 border-t pt-2 sm:grid-cols-2">{r.floorCount!==null&&r.floorCount!==info.buildingFloors&&<p><span className="text-muted-foreground">Aukštų skaičius: </span><strong>{r.floorCount}</strong></p>}{field("Vanduo",r.water)}{field("Įrankiai",r.tools)}{field("Instrukcijos",r.instructions??"")}{field("Pastabos",r.notes)}</div>
- </details>)}
- {info.legacyCode&&<div className="flex flex-wrap items-center justify-between gap-2"><span className="text-muted-foreground">Bendras durų kodas</span>{code(info.legacyCode)}</div>}
- {info.territory&&<div className="flex min-w-0 items-start gap-2 rounded-lg border px-3 py-2"><TreeDeciduous className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true"/><div className="min-w-0 flex-1 space-y-1"><strong>Teritorija{info.territory.area!==null?" · "+info.territory.area.toLocaleString("lt-LT")+" m²":""}</strong>{address.territoryAreaOutdated&&<span className="ml-1.5 text-[11px] text-amber-700 dark:text-amber-300">· Senas plotas – reikia atnaujinti</span>}{field("Pastebėjimai",address.territoryObservations??"")}{field("Įrankiai",info.territory.tools)}<div className="flex min-w-0 flex-wrap items-center justify-between gap-1">{info.territory.entranceNumber!==null&&field("Laiptinė",info.territory.entranceNumber+" laiptinė")}{info.territory.code&&code(info.territory.code)}</div>{address.id&&<TerritoryPlanLink addressId={address.id}/>}</div></div>}{!info.territory&&address.id&&<div className="space-y-1">{field("Pastebėjimai",address.territoryObservations??"")}<TerritoryPlanLink addressId={address.id}/></div>}
- {field("Bendra vandens vieta",info.water)}{field("Bendra įrankių vieta",info.tools)}{field("Objekto pastabos",info.notes)}
+ const code=(v:string)=><code className="min-w-0 break-all rounded bg-primary/10 px-2 py-0.5 font-mono text-xs font-semibold text-primary">{v}</code>;
+ const field=(label:string,v:string)=>v?<p className="min-w-0 whitespace-pre-wrap break-words"><span className="text-muted-foreground">{label}: </span><span className="font-medium">{v}</span></p>:null;
+ const editable=ready&&!address.archivedAt&&!address.deletedAt&&!(["sustabdytas","nebeaptarnaujamas"] as string[]).includes(address.status??"");
+ const rows=info.stairs.length?info.stairs:Array.from({length:Math.min(100,Math.max(0,address.entrances??0))},(_,i)=>({number:i+1,code:"",water:"",tools:"",notes:"",instructions:"",floorCount:null}));
+ const assignments=(service:Service)=>{
+  const data=context?.[service],rules=data?.rules??[],workers=data?.workers??[],other=workers.filter(p=>!rules.some(r=>r.rule.person_id===p.id));
+  const serviceLabel=service==="laiptine"?"laiptinių":"teritorijos";
+  return <div className="space-y-1.5 border-y py-2"><p className="text-xs text-muted-foreground">Priskirti darbuotojai</p>
+   {!ready?<p className="text-xs text-muted-foreground">{restricted?"Priskyrimų peržiūra neprieinama":"Tikrinami priskyrimai…"}</p>:<>
+   {rules.map(({rule,name})=><div key={rule.id} className="flex min-w-0 items-center gap-1.5"><UserRound className="size-4 shrink-0 text-primary"/><div className="min-w-0 flex-1"><p className="break-words font-semibold">{name}</p><p className="break-words text-[11px] text-muted-foreground">{formatRecurrence({...rule,service_types:[service]})}{service==="laiptine"&&rule.stair_entrance_numbers?.length?" · Laiptinės: "+rule.stair_entrance_numbers.join(", "):""}</p></div>
+   {editable&&onServiceTransfer&&<Button type="button" size="icon" variant="outline" className="size-9 shrink-0 text-primary" title="Pakeisti darbuotoją" aria-label={"Pakeisti "+serviceLabel+" darbuotoją "+name} onClick={()=>onServiceTransfer(service,rule)}><ArrowLeftRight className="size-4"/></Button>}
+   {editable&&onServiceEdit&&<Button type="button" size="icon" variant="outline" className="size-9 shrink-0 text-primary" title="Redaguoti grafiką" aria-label={"Redaguoti "+serviceLabel+" grafiką "+name} onClick={()=>onServiceEdit(service,rule)}><Pencil className="size-4"/></Button>}</div>)}
+   {other.map(p=><div key={p.id} className="flex items-start gap-1.5"><UserRound className="size-4 shrink-0 text-primary"/><div><p className="font-semibold">{p.name}</p><p className="text-[11px] text-muted-foreground">Priskirtas laukiantis darbas</p></div></div>)}
+   {!rules.length&&!workers.length&&<div className="flex items-center gap-2"><UserRound className="size-4 shrink-0 text-amber-700"/><span className="flex-1 font-medium text-amber-700 dark:text-amber-300">Nepriskirta</span>{editable&&onServiceAssign&&<Button type="button" size="icon" className="size-9 shrink-0" aria-label={"Priskirti "+serviceLabel+" darbuotoją"} title="Priskirti darbuotoją" onClick={()=>onServiceAssign(service)}><Plus className="size-4"/></Button>}</div>}
+   </>}
+   {ready&&<div className="flex flex-wrap items-center gap-1.5 text-muted-foreground"><CalendarDays className="size-3.5 shrink-0"/><span>Artimiausias darbas:</span><strong className="text-primary">{data?.next?data.next.date+(data.next.time?" · "+data.next.time:""):"—"}</strong></div>}
+  </div>;
+ };
+ return <section className="min-w-0 space-y-2 border-t pt-2 text-xs" aria-label="Objekto prieiga ir darbo informacija">
+ <div className={"grid min-w-0 items-start gap-2 "+(address.type==="abu"?"md:grid-cols-2":"grid-cols-1")} data-testid="compact-address-services">
+ {address.type!=="teritorija"&&<section className="min-w-0 space-y-2 rounded-lg border p-2.5" aria-label="Laiptinės">
+  <div className="flex flex-wrap items-center gap-1.5"><Building2 className="size-4 shrink-0 text-primary"/><strong className="text-sm">Laiptinės</strong>{address.stairwellVisitsPerWeek!=null&&<span className="ml-auto text-muted-foreground">{address.stairwellVisitsPerWeek} k./sav.</span>}</div>
+  {assignments("laiptine")}
+  {rows.map(r=><div key={r.number} className="min-w-0 space-y-1 rounded-md bg-muted/35 px-2 py-1.5"><div className="flex min-w-0 flex-wrap items-center gap-1.5"><strong className="flex-1">{r.number} laiptinė</strong>{r.code&&code(r.code)}</div>{field("Vanduo",r.water)}{field("Įrankiai",r.tools)}{field("Instrukcijos",r.instructions??"")}{field("Pastabos",r.notes)}</div>)}
+  {info.legacyCode&&<div className="flex flex-wrap items-center justify-between gap-2"><span className="text-muted-foreground">Bendras durų kodas</span>{code(info.legacyCode)}</div>}
+ </section>}
+ {info.territory&&<section className="min-w-0 space-y-2 rounded-lg border p-2.5" aria-label="Teritorija">
+  <div className="flex flex-wrap items-center gap-1.5"><TreeDeciduous className="size-4 shrink-0 text-primary"/><strong className="text-sm">Teritorija{info.territory.area!==null?" · "+info.territory.area.toLocaleString("lt-LT")+" m²":""}</strong>{address.territoryVisitsPerWeek!=null&&<span className="ml-auto text-muted-foreground">{address.territoryVisitsPerWeek} k./sav.</span>}</div>
+  {assignments("teritorija")}
+  {address.territoryAreaOutdated&&<span className="text-amber-700 dark:text-amber-300">Senas plotas – reikia atnaujinti</span>}
+  <div className="flex min-w-0 flex-wrap items-center justify-between gap-1">{info.territory.entranceNumber!==null&&field("Prieiga",info.territory.entranceNumber+" laiptinė")}{info.territory.code&&code(info.territory.code)}</div>
+  {field("Įrankiai",info.territory.tools)}{field("Instrukcijos",address.territoryInstructions??"")}{field("Pastebėjimai",address.territoryObservations??"")}{address.id&&<TerritoryPlanLink addressId={address.id} thumbnail/>}
+ </section>}
+ </div>
+ {!info.territory&&address.id&&(address.territoryAreaM2!=null||address.territoryObservations||address.planPhotoIds?.length)?<div className="space-y-1">{field("Pastebėjimai",address.territoryObservations??"")}<TerritoryPlanLink addressId={address.id} thumbnail/></div>:null}
+ {(info.water||info.tools||info.notes||address.instructions||address.serviceStartedAt||address.serviceEndedAt)&&<div className="space-y-1 rounded-md bg-muted/35 px-2 py-2"><strong>Bendra informacija</strong>{field("Bendra vandens vieta",info.water)}{field("Bendra įrankių vieta",info.tools)}{field("Bendros valymo instrukcijos",address.instructions??"")}{field("Objekto pastabos",info.notes)}{field("Aptarnavimo pradžia",address.serviceStartedAt??"")}{field("Aptarnavimo pabaiga",address.serviceEndedAt??"")}</div>}
  </section>;
 }
