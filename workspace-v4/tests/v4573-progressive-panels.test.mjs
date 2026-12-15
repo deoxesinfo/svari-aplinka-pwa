@@ -24,7 +24,7 @@ test("photo selection requires verified job/address dependencies and retains ind
 });
 test("automatic schedule maintenance never cancels a useful active read or starts a no-op fill",()=>{
  const s=read("src/lib/core-data.tsx");
- assert.match(s,/busy\|\|lock.current\|\|reader.current\|\|autoRunning.current/);
+ assert.match(s,/busy\|\|queue.size\|\|lock.current\|\|reader.current\|\|autoRunning.current/);
  assert.ok(s.indexOf("if(automatic&&!commands.length)")<s.indexOf("cancelRead();setReadParts({});",s.indexOf("const commands=automatic?")));
  assert.match(s,/if\(!ctx.data\)return <CorePending embedded/);
 });

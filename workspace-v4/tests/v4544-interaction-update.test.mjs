@@ -21,7 +21,7 @@ test("manual and automatic update checks use verified build and never override a
 });
 test("dialog dismissal uses local submit lock and preserves opened address revision; background still cannot overlap writes",()=>{
  const forms=read("components/app/forms.tsx"),assignment=read("components/app/WorkAssignmentDialog.tsx"),core=read("lib/core-data.tsx");
- assert.match(forms,/if\(!savingLock.current&&!mediaLock.current\)onOpenChange\(o\)/);assert.match(forms,/if\(busy\|\|savingLock.current\|\|mediaLock.current\)return/);assert.match(forms,/expectedUpdatedAt:original.current.updatedAt/);assert.match(forms,/const close=async\(\)=>\{if\(lock.current\)return/);
- assert.match(assignment,/if\(!savingLock.current\)onOpenChange\(o\)/);assert.match(core,/if\(lock.current\|\|pendingPhotos\(\)/);assert.match(core,/automatic\?pauseAuto:undefined/);assert.match(core,/autoDone.current.add/);
+ assert.match(forms,/if\(!savingLock.current&&!mediaLock.current\)onOpenChange\(o\)/);assert.match(forms,/if\(busy\|\|savingLock.current\|\|mediaLock.current\|\|original.current&&recordPending\("addresses",original.current.id\)\)return/);assert.match(forms,/expectedUpdatedAt:original.current.updatedAt/);assert.match(forms,/const close=async\(\)=>\{if\(lock.current\)return/);
+ assert.match(assignment,/if\(!savingLock.current\)onOpenChange\(o\)/);assert.match(core,/if\(current!==epoch.current\|\|!dataRef.current\|\|pendingPhotos\(\)\|\|lock.current\)throw/);assert.match(core,/await waitForBackgroundFill\(\)/);assert.match(core,/const pauseAuto=\(\)=>queue.size>0/);assert.match(core,/if\(lock.current\|\|queue.size\|\|!data/);assert.match(core,/automatic\?pauseAuto:undefined/);assert.match(core,/autoDone.current.add/);
  assert.match(read("routes/settings-candidate.tsx"),/<PwaUpdateCard\/>/);assert.match(read("components/app/PwaUpdate.tsx"),/cache:"no-store"/);
 });
