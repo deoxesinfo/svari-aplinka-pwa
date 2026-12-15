@@ -58,7 +58,8 @@ test("schedule dependency key invalidates on changed address or personnel revisi
 });
 test("staff report uses exact scoped data only on report route, no hidden duplicate collections",()=>{
  const c=read("../src/lib/core-data.tsx"),a=read("../src/routes/analytics-candidate.tsx");const normal=c.slice(c.indexOf("async function readAll"),c.indexOf("export async function readScopedAnalytics"));assert.doesNotMatch(normal,/module:"analytics"/);
- assert.match(c,/module:"analytics"/);assert.match(a,/readScopedAnalytics\(c.signal,session\)/);assert.match(a,/applicationSessionKey\(session\)/);assert.match(a,/c.abort\(\)/);assert.match(a,/<AnalyticsPage source=/);
+ assert.match(c,/module:"analytics"/);assert.match(a,/useSessionRead<ChartData>\("analytics:scoped",signal=>readScopedAnalytics\(signal,session\)/);assert.match(a,/applicationSessionKey\(session\)/);assert.match(a,/<AnalyticsPage source=/);
+ const hook=read("../src/lib/session-read.ts"),memory=read("../src/lib/session-route-memory.mjs");assert.match(hook,/return\(\)=>\{alive=false;\}/);assert.match(hook,/if\(alive\)\{memory.recordTiming/);assert.match(memory,/p.controller.abort\(\)/);assert.match(memory,/controller.signal.aborted\|\|pending.get\(key\)!==entry/);assert.match(c,/<ApplicationCoreDataProvider key=\{applicationSessionKey\(session\)\}/);assert.match(c,/routeMemory.clear\(\)/);
 });
 
 test("GPS-protected schedule always retains authoritative server validation even when all dates exist",()=>{
