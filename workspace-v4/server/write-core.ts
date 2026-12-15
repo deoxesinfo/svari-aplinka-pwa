@@ -12,7 +12,7 @@ import {dayOutcome,workDay} from "../src/lib/job-day-outcomes.mjs";
 import {prepareAddress,prepareJob} from "./address-job-contract.mjs";
 import {applicationWriteAllowed,applicationWriteGuard} from "./application-write-contract.mjs";
 import {applicationProjection} from "./application-projection.mjs";
-import {companyWorkEdit} from "../src/lib/application-access.mjs";
+import {calendarWorkEdit} from "../src/lib/application-access.mjs";
 import {staffPreviewEnabled} from "./staff-preview-guard.ts";
 import {buildWriteBatch,validateWriteResults} from "./core-write-sql.mjs";
 import {purgeCoreRecord} from "./core-record-purge.mjs";
@@ -62,7 +62,7 @@ export async function writeCore(ctx,entity){
   const state=await loadMutationState(db,org,entity,command);
   if(newPerson)state.people.push({...newPerson.data,id:newPerson.id,status:newPerson.status,updatedAt:newPerson.updatedAt});
   let plan;
-  try{plan=entity==="addresses"?prepareAddress(command,state.addresses,crypto.randomUUID(),now,overviewDate(new Date(now))):prepareJob(command,state,crypto.randomUUID(),now,{id:actor,displayName:principal.user.displayName,role:principal.role,management:scoped&&companyWorkEdit(principal)});}
+  try{plan=entity==="addresses"?prepareAddress(command,state.addresses,crypto.randomUUID(),now,overviewDate(new Date(now))):prepareJob(command,state,crypto.randomUUID(),now,{id:actor,displayName:principal.user.displayName,role:principal.role,management:scoped&&calendarWorkEdit(principal)});}
   catch(e){const code=e instanceof Error?e.message:"CORE_COMMAND_INVALID";return json(code==="CORE_CONFLICT"?409:400,{ok:false,code:/^(CORE_|JOB_|ADDRESS_)[A-Z_]+$/.test(code)?code:"CORE_COMMAND_INVALID"});}
   if(entity==="addresses"&&["create","update"].includes(command.action)&&command.data.planPhotoIds!==undefined){
    const old=state.addresses.find(x=>x.id===plan.record.id)?.planPhotoIds??[];

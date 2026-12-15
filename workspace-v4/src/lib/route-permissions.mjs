@@ -14,6 +14,6 @@ export function effectiveRouteAccess(session,key){
  if(!levels.includes(level)||level==="none")return "none";
  if(INVENTORY_PERMISSION_KEYS.includes(key))return level;
  if(key==="tabelis")return ["view","edit"].includes(session.permissions?.addresses)?level:"none";
- if(!["view","edit"].includes(session.permissions?.people)||!["view","edit"].includes(session.permissions?.jobs))return "none";
+ if(!["view","edit"].includes(session.permissions?.people))return "none";
  return level==="edit"&&session.permissions.people!=="edit"?"view":level;
 }

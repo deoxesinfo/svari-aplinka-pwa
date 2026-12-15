@@ -14,20 +14,24 @@ export function applicationReadPlan(s){
 // The explicit combination of job and calendar edit grants is the management capability,
 // not the technical role label. Existing admin-only irreversible actions remain protected.
 export const companyWorkEdit=s=>applicationEdit(s,"jobs")&&applicationEdit(s,"calendar");
+// A manager explicitly granted calendar edit may manage its jobs without the Jobs route grant.
+// Ordinary worker completion and address archive retain their original independent gates.
+export const calendarWorkEdit=s=>companyWorkEdit(s)||s?.role==="manager"&&applicationEdit(s,"calendar");
 export const fullAddressEdit=s=>applicationEdit(s,"addresses");
 export function applicationJobAction(s,action){
  if(s?.role==="admin")return true;
- if(!applicationEdit(s,"jobs"))return false;
- if(action==="comment")return companyWorkEdit(s)||s.role==="manager";
- if(action==="inspection")return applicationEdit(s,"inspections")&&(companyWorkEdit(s)||s.role==="manager");
- if(!companyWorkEdit(s))return false;
+ const manage=calendarWorkEdit(s);
+ if(!applicationEdit(s,"jobs")&&!manage)return false;
+ if(action==="comment")return manage||s.role==="manager";
+ if(action==="inspection")return applicationEdit(s,"inspections")&&(manage||s.role==="manager");
+ if(!manage)return false;
  if(["status","missed","undoOutcome","cancelOverdue","archive","restore"].includes(action))return true;
  if(action==="transfer")return applicationView(s,"people");
  if(action==="temporaryTransfer")return applicationEdit(s,"people");
  if(["create","update"].includes(action))return applicationView(s,"people")&&applicationView(s,"addresses");
  return false;
 }
-export const applicationScheduleEdit=s=>applicationEdit(s,"addresses")&&applicationView(s,"people")&&companyWorkEdit(s);
+export const applicationScheduleEdit=s=>applicationEdit(s,"addresses")&&applicationView(s,"people")&&calendarWorkEdit(s);
 export function applicationPersonnelAction(s,action){return s?.role==="admin"||applicationEdit(s,"people")&&["create","createBatch","update"].includes(action);}
 export function applicationAddressAction(s,action){return s?.role==="admin"||fullAddressEdit(s)&&(["create","update"].includes(action)||companyWorkEdit(s)&&["archive","restore"].includes(action));}
 export function applicationCanPrint(s){return applicationView(s,"calendar")&&applicationView(s,"people")&&applicationView(s,"addresses");}

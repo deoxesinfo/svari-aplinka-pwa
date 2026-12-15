@@ -1,3 +1,9 @@
+### 2026-12-15 — V4.5.88 SMART INDEPENDENT MODULE ACCESS (TEST kandidatas)
+- Darbuotojų tabelio aiški peržiūros ir redagavimo teisė nepriklauso nuo Darbų meniu prieigos. Išlaikyta Darbuotojų peržiūros / redagavimo sąlyga, aktyvios paskyros, įmonės ir individualaus įrašo kontrolė.
+- Vadybininko Kalendoriaus redagavimo teisė leidžia kurti, priskirti, redaguoti ir valdyti darbų būsenas be Darbų meniu. Kalendoriaus peržiūra nesuteikia rašymo teisės; eilinio darbuotojo užduočių atlikimo ir administratoriaus negrįžtamų veiksmų apsaugos išlaikytos. Esamų paskyrų nustatymai nekeičiami.
+- Bendras darbų šaltinis ir patvirtintų įrašų atnaujinimas išsaugoti. Tabelis grįžus į programėlę patikrina naujausius duomenis ne dažniau kaip po 15 sekundžių, be papildomo periodinio nuskaitymo. Migracijų ar naujų integracijų nereikia.
+- Bazė: 37d2e6302467679af9ce04b1da22ff29ffe29154; STOP BEFORE TEST/LIVE. Pilna regresija ir realių paskyrų patikra laukia TEST.
+
 ### 2026-12-15 — V4.5.87 UNIVERSAL SPEED & BACKGROUND LOADING PRO (TEST kandidatas)
 - Patvirtintų inventoriaus sąrašų, kortelių, nuotraukų metaduomenų ir ribotos analitikos skaitymai naudoja esamą izoliuotą sesijos atmintį. 30 sekundžių TTL, ne daugiau kaip 6 saugomi rinkiniai ir 6 vykdomi skaitymai; iki 5 sekundžių šviežias rezultatas nekartoja užklausos. Vienodos vykdomos užklausos sujungiamos, nepatvirtintas rezultatas pašalinamas. Teisių ar sesijos pasikeitimas pakeičia bendrą duomenų tiekėją.
 - Pagrindinių kolekcijų pirmasis prioritetinis skaitymas atskiras, likusios nepriklausomos kolekcijos skaitomos po dvi. Inventoriaus nepriklausomi SQL skaitymai lygiagretinami mažomis grupėmis; esamos užklausos, autorizacija, rašymas, GPS, PUSH ir R2 nekinta.
