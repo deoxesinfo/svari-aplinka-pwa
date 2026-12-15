@@ -15,6 +15,7 @@ export function validateChangeCommand(c){
   if(Object.hasOwn(c,"mergeRules")){keys.push("mergeRules");if(!Array.isArray(c.mergeRules)||!c.mergeRules.length||c.mergeRules.length>MAX_CONVERSION_RULES||c.mergeRules.some(r=>!r||Object.keys(r).sort().join(",")!=="id,revision"||!validId(r.id)||r.id===c.id||!stamp(r.revision))||new Set(c.mergeRules.map(r=>r.id)).size!==c.mergeRules.length)fail("SCHEDULE_COMMAND_INVALID");}
  }
  if(c.operation==="transfer"){if(!validId(c.person_id))fail("SCHEDULE_COMMAND_INVALID");keys.push("person_id");}
+ if(c.scope==="rule"&&Object.hasOwn(c,"service")){if(!["edit","transfer"].includes(c.operation)||!["laiptine","teritorija"].includes(c.service))fail("SCHEDULE_COMMAND_INVALID");keys.push("service");}
  if(c.scope==="date"){if(!day(c.date)||!["laiptine","teritorija"].includes(c.service)||!validId(c.jobId)||!stamp(c.expectedJobUpdatedAt))fail("SCHEDULE_COMMAND_INVALID");keys.push("date","service","jobId","expectedJobUpdatedAt");}
  if(Object.keys(c).sort().join(",")!==keys.sort().join(","))fail("SCHEDULE_COMMAND_INVALID");
  return c;
@@ -39,7 +40,7 @@ export function pendingSafe(j,pristine){
  if(pristine&&((data.history||[]).length!==1||data.history[0].text!=="Darbas sukurtas pagal grafiką"))return false;
  return true;
 }
-export function planScheduleChange({command,rule,address,source,target,others,rows,today,now,newId,jobId,assignmentId}){
+export function planScheduleChange({command,rule,address,source,target,others,rows,today,now,newId,jobId,assignmentId,retainedId,retainedAssignmentId}){
  const c=validateChangeCommand(command);
  if(!rule||rule.id!==c.id||rule.updated_at!==c.expectedUpdatedAt||!isAddress(address)||!isWorker(source))fail("SCHEDULE_CONFLICT");
  const cutoff=c.scope==="rule"?plusDay(today,1):c.date;
@@ -53,9 +54,14 @@ export function planScheduleChange({command,rule,address,source,target,others,ro
   return {c,rule,address,source,target,others,rows,cutoff,now,replacement:null,occurrences:[],assignmentId};
  }
  if(rows.some(j=>!pendingSafe(j,true)||j.person_id!==rule.person_id||j.manager_user_id!=null))fail("SCHEDULE_HISTORY_PROTECTED");
- let replacement=null,occurrences=[],mergedRules=[];
+ let replacement=null,occurrences=[],mergedRules=[],retained=null,retainedOccurrences=[];
+ const narrow=(d,service)=>({...d,service_types:[service],stair_days:service==="laiptine"?d.stair_days:[],yard_days:service==="teritorija"?d.yard_days:[],stair_entrance_numbers:service==="laiptine"?d.stair_entrance_numbers:undefined});
+ const split=!!c.service&&rule.service_types.length===2;
+ if(c.service&&!rule.service_types.includes(c.service))fail("SCHEDULE_COMMAND_INVALID");
  if(c.operation!=="remove"){
-  const raw=c.operation==="edit"?c.data:{...Object.fromEntries(fields.map(k=>[k,rule[k]])),person_id:target.id};
+  const base=Object.fromEntries(fields.map(k=>[k,rule[k]]));
+  const raw=c.operation==="edit"?c.data:{...(c.service?narrow(base,c.service):base),person_id:target.id};
+  if(c.service&&(raw.service_types?.length!==1||raw.service_types[0]!==c.service))fail("SCHEDULE_COMMAND_INVALID");
   if(raw.address_id!==rule.address_id||raw.person_id!==(c.operation==="edit"?rule.person_id:target.id)||c.operation==="transfer"&&target.id===rule.person_id)fail("SCHEDULE_COMMAND_INVALID");
   const state={addresses:[address],people:[c.operation==="edit"?source:target]};
   const draft=freshStart(validateScheduleDraft(raw,state,today),cutoff);
@@ -66,6 +72,14 @@ export function planScheduleChange({command,rule,address,source,target,others,ro
    if(!conversionConfirmed(c.mergeRules,merge))fail(merge.length&&!c.mergeRules?"SCHEDULE_MERGE_CONFIRM_REQUIRED":"SCHEDULE_MERGE_CHANGED");
    mergedRules=merge;
   }else assertNoOverlap(replacement,others.filter(r=>r.id!==rule.id),cutoff);
+  if(split){
+   if(!validId(retainedId)||!validId(retainedAssignmentId)||retainedId===newId)fail("SCHEDULE_COMMAND_INVALID");
+   const service=rule.service_types.find(s=>s!==c.service),keepState={addresses:[address],people:[source]};
+   const keep=freshStart(validateScheduleDraft(narrow(base,service),keepState,today),cutoff);
+   retained={...keep,id:retainedId,active:true,created_at:now,updated_at:now};
+   assertNoOverlap(retained,others.filter(r=>r.id!==rule.id),cutoff);
+   retainedOccurrences=planOccurrences(retained,keepState,[],cutoff,27).map(o=>({...o,id:jobId()}));
+  }
   occurrences=planOccurrences(replacement,state,[],cutoff,27).map(o=>({...o,id:jobId()})); // tomorrow through today+27
   const mergedIds=new Set(mergedRules.map(r=>r.id));
   for(const j of rows)if(mergedIds.has(j.schedule_id)){
@@ -81,5 +95,5 @@ export function planScheduleChange({command,rule,address,source,target,others,ro
   }
   if(rows.some(j=>j.schedule_id!==undefined&&j.schedule_id!==rule.id&&!mergedIds.has(j.schedule_id)))fail("SCHEDULE_CONFLICT");
  }
- return {c,rule,address,source,target,others,rows,cutoff,now,replacement,occurrences,assignmentId,mergedRules};
+ return {c,rule,address,source,target,others,rows,cutoff,now,replacement,occurrences,assignmentId,mergedRules,...(retained?{retained,retainedOccurrences,retainedAssignmentId}:{})};
 }

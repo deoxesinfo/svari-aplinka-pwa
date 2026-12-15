@@ -20,7 +20,7 @@ const q=(kind,sql,args)=>({kind,sql,args});
 const accountSQL="(SELECT pa.user_id FROM sa_person_accounts pa JOIN sa_memberships m ON m.organization_id=pa.organization_id AND m.user_id=pa.user_id JOIN sa_account_directory d ON d.organization_id=m.organization_id AND d.user_id=m.user_id JOIN sa_users u ON u.id=m.user_id WHERE pa.organization_id=? AND pa.person_id=? AND m.role='worker' AND m.active=1 AND d.suspended_at IS NULL AND d.deleted_at IS NULL AND (d.activation_required=0 OR d.activation_completed_at IS NOT NULL) AND u.suspended_at IS NULL AND u.deleted_at IS NULL LIMIT 1)";
 const workerGuard="EXISTS(SELECT 1 FROM sa_people WHERE organization_id=? AND id=? AND updated_at=? AND deleted_at IS NULL AND status='aktyvus' AND json_extract(data_json,'$.role')='darbuotojas')";
 export function scheduleChangeBatch(plan,ctx,accessSQL){
- const {org,actor,sessionHash,auditId,replacementAuditId}=ctx,{c,rule,address,source,target,others,rows,cutoff,now,replacement,occurrences,assignmentId,mergedRules=[]}=plan;
+ const {org,actor,sessionHash,auditId,replacementAuditId,retainedAuditId}=ctx,{c,rule,address,source,target,others,rows,cutoff,now,replacement,occurrences,assignmentId,mergedRules=[],retained,retainedOccurrences,retainedAssignmentId}=plan;
  const replacedIds=[rule.id,...mergedRules.map(r=>r.id)],replacedJSON=JSON.stringify(replacedIds);
  const aa=[auditId,org,actor,rule.id],audit="EXISTS(SELECT 1 FROM sa_activity_log l WHERE l.id=? AND l.organization_id=? AND l.actor_id=? AND l.subject_type='schedule' AND l.subject_id=?)";
  const revisions=JSON.stringify(rows.map(j=>({id:j.id,revision:j.updated_at,date:j.work_date,service:j.service,person:j.person_id,schedule:j.schedule_id??rule.id}))),ids=JSON.stringify(rows.map(j=>j.id));
@@ -57,6 +57,13 @@ export function scheduleChangeBatch(plan,ctx,accessSQL){
     // A denied secondary audit must roll back prior archival, not commit half a change.
     batch.push(q("atomicCheck","SELECT CASE WHEN "+audit+" AND NOT EXISTS(SELECT 1 FROM sa_activity_log WHERE id=? AND organization_id=? AND subject_id=?) THEN json('invalid schedule change') ELSE 1 END AS ok",[...aa,replacementAuditId,org,replacement.id]));
    }
+   if(retained){
+    const keep=scheduleBatch({rule:retained,creating:true,occurrences:retainedOccurrences,now,addressAssignmentId:retainedAssignmentId},{org,actor,sessionHash,auditId:retainedAuditId,state:{addresses:[address],people:[source]}},accessSQL);
+    guardNewSchedule(keep,org,address.id,[...others.filter(r=>!replacedIds.includes(r.id)),replacement],retainedOccurrences);
+    keep[0].sql+=" AND "+audit;keep[0].args.push(...aa);
+    batch.push(...keep.map(s=>({...s,kind:"keep:"+s.kind})));
+    batch.push(q("atomicCheckRetained","SELECT CASE WHEN "+audit+" AND NOT EXISTS(SELECT 1 FROM sa_activity_log WHERE id=? AND organization_id=? AND subject_id=?) THEN json('invalid schedule split') ELSE 1 END AS ok",[...aa,retainedAuditId,org,retained.id]));
+   }
    if(!replacement||replacement.person_id!==rule.person_id)batch.push(q("releaseAssignment","DELETE FROM sa_address_assignments WHERE organization_id=? AND address_id=? AND person_id=? AND NOT EXISTS(SELECT 1 FROM sa_schedule_rules r WHERE r.organization_id=? AND r.address_id=? AND r.person_id=? AND r.active=1 AND (r.recurrence<>'once' OR r.single_date>=?)) AND NOT EXISTS(SELECT 1 FROM sa_jobs j JOIN sa_job_account_assignments a ON a.organization_id=j.organization_id AND a.job_id=j.id WHERE j.organization_id=? AND j.address_id=? AND a.person_id=? AND j.status='laukia' AND j.archived_at IS NULL AND j.deleted_at IS NULL AND j.scheduled_date>=?) AND "+audit,[org,address.id,rule.person_id,org,address.id,rule.person_id,cutoff,org,address.id,rule.person_id,cutoff,...aa]));
   }
  }
@@ -78,5 +85,7 @@ export function confirmScheduleChange(plan,batch,out){
  else if(n("archiveJobs")!==plan.rows.length)throw Error("SCHEDULE_WRITE_UNCONFIRMED");
  let generated=0,replacement=null;
  if(plan.replacement){const indices=batch.map((s,i)=>s.kind.startsWith("new:")?i:-1).filter(i=>i>=0);const v=confirmScheduleBatch(indices.map(i=>({...batch[i],kind:batch[i].kind.slice(4)})),indices.map(i=>out[i]));if(v.conflict||v.generated!==plan.occurrences.length)throw Error("SCHEDULE_WRITE_UNCONFIRMED");generated=v.generated;replacement=v.row;}
- return {conflict:false,row:old,replacement,generated,affected:plan.rows.length};
+ let retained=null;
+ if(plan.retained){const indices=batch.map((s,i)=>s.kind.startsWith("keep:")?i:-1).filter(i=>i>=0);const v=confirmScheduleBatch(indices.map(i=>({...batch[i],kind:batch[i].kind.slice(5)})),indices.map(i=>out[i]));if(v.conflict||v.generated!==plan.retainedOccurrences.length)throw Error("SCHEDULE_WRITE_UNCONFIRMED");generated+=v.generated;retained=v.row;}
+ return {conflict:false,row:old,replacement,generated,affected:plan.rows.length,...(retained?{retained}:{})};
 }
