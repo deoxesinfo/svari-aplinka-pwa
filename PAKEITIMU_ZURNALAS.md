@@ -1,3 +1,10 @@
+### 2026-12-15 — V4.5.84 SMART UNIVERSAL PERMISSIONS (TEST kandidatas)
+- Automobiliams, kuro apskaitai, valymo priemonėms ir įrankiams suteikiamos atskiros Nėra prieigos, Peržiūrėti ir Redaguoti teisės. Naujos teisės pagal nutylėjimą nesuteikiamos; privačių automobilių prieiga lieka atskira.
+- Bendras inventoriaus dizainas, meniu, šablonai, paskyrų teisių istorija ir peržiūra. Naujas navigacijos įrašas atsispindi teisių medyje, nepatvirtintas modulis lieka užrakintas.
+- Serveris tikrina įmonę, aktyvią sesiją, darbuotoją, modulį, konkretų įrašą ir veiksmą. Kuro čekiai atskiriami nuo kitų dokumentų. Nuolatinis trynimas ir vairuotojų jautrių dokumentų valdymas lieka administratoriui; esami privačių automobilių savininkų leidimai išsaugoti.
+- Esamas PUSH mechanizmas papildytas tik individualiais inventoriaus priminimais pagal leidimą. Teisės saugomos esamame atominiame paskyros įvykyje, be naujos migracijos ar infrastruktūros.
+- Bazė: b010cd2d4a557ff5f393e6a1d6920b0ec071ccdf. Patvirtintos atskiros TEST/LIVE D1 ir R2 jungtys; jokių migracijų, naujų jungčių, cron, DC arba LIVE pakeitimų. TEST vykdymas tik po MASTER TEST APPROVE. Reali naršyklės sesijų ir R2 patikra dar būtina; esamos TEST medijos ir paskyrų teisių rašymo konfigūracijos išjungtos.
+
 - V4.5.83 SMART SCHEDULE RECOVERY: 102 LIVE grafikų skaitymo patikra nustatė 4 paslaugos tipo konfliktus 2 adresuose. Konfliktai atskiriami tik automatiniam papildymui, jokių taisyklių ar darbų pakeitimų LIVE. Pirminės FILL_UNCONFIRMED užklausos kodas nepatvirtintas. Automatinis grafikų papildymas atskiria patvirtintus valymo tipo neatitikimus ir tęsia kitus grafikus; nesuderinti įrašai nekeičiami, kalendoriuje rodomas aiškus perspėjimas. Neaiškus įrašymas vis dar stabdomas be pakartojimo.
 
 ### 2026-12-14 — V4.5.83 SMART TERRITORY PLAN & LOADING UX (kandidatas)
