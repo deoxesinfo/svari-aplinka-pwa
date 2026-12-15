@@ -5,18 +5,19 @@ import {PILOT_ADDRESS,PILOT_TEST_HOST} from "@/lib/territory-pilot.mjs";
 import {addressRemovalError} from "@/lib/address-removal-message.mjs";
 import {LegacyArchivedRecords} from "@/components/app/RecordTrash";
 import {RecordShare} from "@/components/app/RecordShare";
-import {useCoreShell,CoreShellStatus,type CoreAddress} from "@/lib/core-data";
+import {useCoreShell,CoreShellStatus,type CoreAddress,type CoreSchedule} from "@/lib/core-data";
 import { useEffect,useMemo,useRef,useState,type ComponentProps } from "react";
 import { Building2,Plus,Search,ArrowDownUp,SlidersHorizontal } from "lucide-react";
 import {ADDRESS_SORTS,DEFAULT_ADDRESS_FILTERS,addressListContext,addressListView} from "@/lib/address-list-view.mjs";
 import {todayISO} from "@/lib/dates";
-import {addressCardContext} from "@/lib/address-card-access.mjs";
+import {addressServiceContext} from "@/lib/address-card-access.mjs";
 import {useRouteToast} from "@/lib/route-toast";
 import { Button } from "@/components/ui/button";
 import { AddressFormDialog } from "@/components/app/forms";
 import { WorkAssignmentDialog } from "@/components/app/WorkAssignmentDialog";
 import {AddressQuickView} from "@/components/app/AddressQuickView";
 import { AddressCard } from "@/components/app/AddressCard";
+import {AddressScheduleTransferDialog} from "@/components/app/AddressScheduleTransferDialog";
 import {Pagination,usePageSize} from "@/components/app/Pagination";
 import {pageWindow} from "@/lib/pagination-contract.mjs";
 import {useWorkspace} from "@/lib/workspace";
@@ -50,7 +51,8 @@ function Addresses(){
  const [edit,setEdit]=useState<CoreAddress|undefined>();
  const [remove,setRemove]=useState<CoreAddress|null>(null),[batchRemove,setBatchRemove]=useState<CoreAddress[]>([]),[batchBusy,setBatchBusy]=useState(false);const batchLock=useRef(false);
  const [archiveConfirm,setArchiveConfirm]=useState<CoreAddress|null>(null);
- const [assignTo,setAssignTo]=useState<CoreAddress|null>(null);
+ const [assignTo,setAssignTo]=useState<CoreAddress|null>(null),[assignService,setAssignService]=useState<"laiptine"|"teritorija"|undefined>(),[editRule,setEditRule]=useState<CoreSchedule|null>(null),[transfer,setTransfer]=useState<{address:CoreAddress;rule:CoreSchedule;service:"laiptine"|"teritorija"}|null>(null);
+ const startAssignment=(a:CoreAddress,service?:"laiptine"|"teritorija",rule?:CoreSchedule)=>{if(busy)return;setAssignService(service);setEditRule(rule??null);setAssignTo(a);};
  const pilotSeedAllowed=ready&&session.role==="admin"&&location.hostname===PILOT_TEST_HOST&&!addresses.some(a=>a.street===PILOT_ADDRESS.street&&a.city===PILOT_ADDRESS.city);
  const seedPilot=async()=>{if(!pilotSeedAllowed||busy||pilotLock.current)return;pilotLock.current=true;try{if(!await ask({title:"Sukurti izoliuotą TEST adresą?",text:"V. Krėvės pr. 65, Kaunas. Tik bandomasis objektas, be darbuotojų, laiptinių kodų ir grafikų. LIVE nepaveikiamas.",confirmLabel:"Sukurti TEST adresą"}))return;
  const result=await mutate("addresses",{action:"create",data:{street:PILOT_ADDRESS.street,city:PILOT_ADDRESS.city,type:"abu",status:"aktyvus",entrances:0,instructions:"",accessCode:"",notes:""}});if(result.item?.street!==PILOT_ADDRESS.street||result.item?.city!==PILOT_ADDRESS.city)throw Error("TEST adresas nepatvirtintas");toast.success("TEST adresas parengtas");navigate({to:"/adresai/$addressId",params:{addressId:result.item.id}});}catch(e){toast.error("TEST adresas nepatvirtintas. Patikrinkite sąrašą prieš kartodami.")}finally{pilotLock.current=false;}};
@@ -59,7 +61,7 @@ function Addresses(){
  const today=todayISO();
  const {counts,assignments}=useMemo(()=>addressListContext(addresses,jobs,schedules,today),[addresses,jobs,schedules,today]);
  const showPeople=applicationView(session,"people"),showJobs=applicationView(session,"jobs")||applicationView(session,"calendar");
- const cardContext=useMemo(()=>addressCardContext(people,jobs,assignments,today,{showPeople,showJobs}),[people,jobs,assignments,today,showPeople,showJobs]);
+ const cardContext=useMemo(()=>addressServiceContext(people,jobs,schedules,today,{showPeople,showJobs}),[people,jobs,schedules,today,showPeople,showJobs]);
  const cities=useMemo(()=>Array.from(new Set(addresses.filter(a=>!a.deletedAt).map(a=>a.city))).sort((a,b)=>a.localeCompare(b,"lt")),[addresses]);
  const workers=useMemo(()=>people.filter(p=>p.role==="darbuotojas").slice().sort((a,b)=>a.name.localeCompare(b.name,"lt")),[people]);
  const filtered=useMemo<CoreAddress[]>(()=>addressListView(addresses,{term,priorityOnly,archived,sort,filters,counts,assignments}),[addresses,term,priorityOnly,archived,sort,filters,counts,assignments]);
@@ -128,8 +130,8 @@ function Addresses(){
   </div>
   {selectMode&&shareOpen&&<RecordShare records={filtered.filter(a=>shareIds.includes(a.id)).map(a=>({id:a.id,title:a.street+", "+a.city,fields:{"Tipas":a.type==="abu"?"Laiptinė ir teritorija":a.type==="laiptine"?"Laiptinė":"Teritorija","Laiptinių skaičius":String(a.entrances??0),"Aptarnavimo pradžia":a.serviceStartedAt||"Nežinoma"}}))} fields={["Tipas","Laiptinių skaičius","Aptarnavimo pradžia"]} defaults={["Tipas","Laiptinių skaičius"]} disabled={busy} onClear={clearSelection}/>}
   <div className="space-y-3">{filtered.length?filtered.slice(w.offset,w.to).map(a=><div key={a.id}>{recordPending("addresses",a.id)&&<p role="status" className="mb-1 text-xs text-muted-foreground">Vykdomas veiksmas…</p>}<CountedAddressCard fullReady={ready} address={a} selection={selectMode?{checked:shareIds.includes(a.id),disabled:busy,onChange:()=>setShareIds(v=>v.includes(a.id)?v.filter(x=>x!==a.id):[...v,a.id])}:undefined}
-   jobCount={ready?(counts.get(a.id)||0):null} assignedNames={ready?cardContext.names.get(a.id):undefined} nextVisit={ready?cardContext.next.get(a.id):undefined}
-   onAssign={ready&&canAssign&&!recordPending("addresses",a.id)?()=>{if(!busy)setAssignTo(a)}:undefined} onEdit={ready&&canEdit&&!recordPending("addresses",a.id)?()=>{if(!busy){setEdit(a);setOpen(true)}}:undefined} onRemove={ready&&!recordPending("addresses",a.id)&&(a.archivedAt?canPurge:canArchive)?()=>setRemove(a):undefined} onArchive={ready&&canArchive&&!recordPending("addresses",a.id)?()=>setArchiveConfirm(a):undefined}/></div>):
+   jobCount={ready?(counts.get(a.id)||0):null} serviceContext={ready?cardContext.get(a.id):undefined} assignmentsReady={ready&&showPeople&&showJobs} assignmentsRestricted={!showPeople||!showJobs} onServiceAssign={ready&&canAssign&&!a.archivedAt&&!recordPending("addresses",a.id)?service=>startAssignment(a,service):undefined} onServiceEdit={ready&&canAssign&&!a.archivedAt&&!recordPending("addresses",a.id)?(service,rule)=>startAssignment(a,service,rule):undefined} onServiceTransfer={ready&&canAssign&&!a.archivedAt&&!recordPending("addresses",a.id)?(service,rule)=>{if(!busy)setTransfer({address:a,rule,service});}:undefined}
+   onAssign={ready&&canAssign&&!recordPending("addresses",a.id)?()=>startAssignment(a):undefined} onEdit={ready&&canEdit&&!recordPending("addresses",a.id)?()=>{if(!busy){setEdit(a);setOpen(true)}}:undefined} onRemove={ready&&!recordPending("addresses",a.id)&&(a.archivedAt?canPurge:canArchive)?()=>setRemove(a):undefined} onArchive={ready&&canArchive&&!recordPending("addresses",a.id)?()=>setArchiveConfirm(a):undefined}/></div>):
    <EmptyState icon={<Building2 className="size-8"/>} title={archived?"Archyvas tuščias":"Adresų nerasta"}
     text="Pabandykite pakeisti paiešką ar filtrus arba pridėti adresą."/>}</div>
   {selectMode&&<section className="my-3 flex flex-wrap items-center gap-2 rounded-xl border border-primary bg-card p-3" aria-label="Pasirinktų objektų veiksmai">
@@ -142,7 +144,8 @@ function Addresses(){
   <Pagination total={filtered.length} page={w.page} size={size} onPage={p=>{setPage(p);window.scrollTo(0,0)}}/>
   {ready&&archived&&canPurge&&<LegacyArchivedRecords kind="addresses"/>}
   {ready&&canEdit&&<AddressFormDialog open={open} onOpenChange={setOpen} address={edit}/>}
-  {ready&&canAssign&&<WorkAssignmentDialog address={assignTo} open={Boolean(assignTo)} onOpenChange={v=>!foregroundBusy&&!v&&setAssignTo(null)}/>}
+  {ready&&canAssign&&transfer&&<AddressScheduleTransferDialog key={transfer.rule.id+":"+transfer.service} {...transfer} onClose={()=>setTransfer(null)}/>}
+  {ready&&canAssign&&<WorkAssignmentDialog address={assignTo} open={Boolean(assignTo)} service={assignService} editRule={editRule} onOpenChange={v=>{if(!foregroundBusy&&!v){setAssignTo(null);setAssignService(undefined);setEditRule(null);}}}/>}
   <Confirm open={Boolean(archiveConfirm)} onOpenChange={v=>!foregroundBusy&&!v&&setArchiveConfirm(null)}
    title={archiveConfirm?.archivedAt?"Atkurti adresą?":"Archyvuoti adresą?"}
    text={archiveConfirm?.archivedAt

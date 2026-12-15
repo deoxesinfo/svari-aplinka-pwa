@@ -14,8 +14,8 @@ type CleaningService="laiptine"|"teritorija";type TransportMode="self"|"public"|
 import { todayISO } from "@/lib/dates";
 import type { Address } from "@/lib/types";
 
-export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialPersonId,initialDay,editRule}:{
- address:Address|null;open:boolean;onOpenChange:(open:boolean)=>void;onSaved?:()=>void;initialPersonId?:string;initialDay?:number;editRule?:CoreSchedule|null
+export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialPersonId,initialDay,editRule,service}:{
+ address:Address|null;open:boolean;onOpenChange:(open:boolean)=>void;onSaved?:()=>void;initialPersonId?:string;initialDay?:number;editRule?:CoreSchedule|null;service?:CleaningService
 }){
  const toast=useRouteToast();
  const {data:{people,schedules},busy,mutate}=useCoreData();
@@ -30,9 +30,9 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
  const mergeApproved=mergeRefs.length>0&&approvedMerge===mergeSignature;
  useEffect(()=>{
    if(!open||!address)return;setApprovedMerge("");
-   if(editRule){const {id,active,created_at,updated_at,...data}=editRule;setDraft({...data});return;}
+   if(editRule){const {id,active,created_at,updated_at,...data}=editRule;setDraft(service?{...data,service_types:[service],stair_days:service==="laiptine"?data.stair_days:[],yard_days:service==="teritorija"?data.yard_days:[],stair_entrance_numbers:service==="laiptine"?data.stair_entrance_numbers:undefined}:{...data});return;}
    const available:CleaningService[]=address.type==="abu"?["laiptine","teritorija"]:[address.type];
-   const types=defaultCleaningServices(available,people.find(p=>p.id===initialPersonId)?.position) as CleaningService[];
+   const types=service&&available.includes(service)?[service]:defaultCleaningServices(available,people.find(p=>p.id===initialPersonId)?.position) as CleaningService[];
    setDraft({
     address_id:address.id,person_id:initialPersonId||"",
     service_types:types,recurrence:"weekly",
@@ -40,7 +40,7 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
     start_date:todayISO(),start_time:null,
     travel_mode:"self",company_pass:false,pass_valid_until:null,notes:""
    });
- },[open,address?.id,initialPersonId,initialDay,editRule?.id]);
+ },[open,address?.id,initialPersonId,initialDay,editRule?.id,service]);
  const update=(patch:Partial<AssignmentDraft>)=>{setApprovedMerge("");setDraft(d=>d?{...d,...patch}:d);};
  const setRecurrence=(recurrence:AssignmentDraft["recurrence"])=>{
   if(!draft)return;
@@ -68,7 +68,7 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
    if(busy||savingLock.current)return;savingLock.current=true;setSaving(true);
    try{
      const data={...draft,company_pass:draft.travel_mode==="public"&&draft.company_pass,pass_valid_until:draft.travel_mode==="public"&&draft.company_pass?draft.pass_valid_until:null,notes:draft.notes.trim().slice(0,2000)};
-     const result=await mutate("schedules",editRule?{action:"change",operation:"edit",scope:"rule",id:editRule.id,expectedUpdatedAt:editRule.updated_at,confirmed:true,data,...(mergeApproved?{mergeRules:mergeRefs}:{})}:{action:"create",data},()=>onOpenChange(false));
+     const result=await mutate("schedules",editRule?{action:"change",operation:"edit",scope:"rule",id:editRule.id,expectedUpdatedAt:editRule.updated_at,confirmed:true,data,...(service?{service}:{}),...(mergeApproved?{mergeRules:mergeRefs}:{})}:{action:"create",data},()=>onOpenChange(false));
      const count=result.generated;
      toast.success((editRule?"Grafikas atnaujintas.":"Priskyrimas sukurtas.")+" Nauji darbai: "+count+"."+(result.merged?" Sujungta vienkartinių grafikų: "+result.merged+".":""));
      onSaved?.();
@@ -84,9 +84,9 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
      {draft&&<form onSubmit={e=>void save(e)} className="space-y-4">
        <div className="space-y-2">
          <p className="text-sm font-semibold">Valymo tipai</p>
-         {(["laiptine","teritorija"] as const).filter(type=>address?.type==="abu"||address?.type===type)
+         {(["laiptine","teritorija"] as const).filter(type=>(!service||type===service)&&(address?.type==="abu"||address?.type===type))
            .map(type=><label key={type} className="flex items-center gap-2 rounded-lg border p-3 text-sm">
-           <input type="checkbox" className="size-4 accent-primary" checked={draft.service_types.includes(type)}
+           <input type="checkbox" className="size-4 accent-primary" checked={draft.service_types.includes(type)} disabled={!!service}
              onChange={()=>toggleService(type)}/>{type==="laiptine"?"Laiptinių valymas":"Teritorijos valymas"}
            </label>)}
        </div>
@@ -179,6 +179,7 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
          Darbai sugeneruojami artimiausioms 4 savaitėms. Atidarant programėlę grafikas bus papildomas.
          Atliekami darbai išsaugomi atskirai, jų istorija lieka.
        </p>}
+       {editRule&&service&&editRule.service_types.length===2&&<p className="text-xs text-muted-foreground">Keičiamas tik pasirinktas valymo tipas; kitas lieka ankstesniam darbuotojui.</p>}
        {editRule&&<p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900">Visas grafikas keičiamas nuo rytojaus. Ankstesni ir šiandienos darbai išsaugomi; būsimi nepakeisti darbai archyvuojami ir generuojami iš naujo. Darbai su nuotraukomis, pakeitimais ar pavadavimais blokuos pakeitimą. Paspaudę „Išsaugoti grafiką“ patvirtinsite pakeitimą.</p>}
        {editRule&&conversion.blocked.length>0&&<section className="space-y-2 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-900"><strong>Nesuderinami grafikai – automatiškai nekeičiami</strong>{conversion.blocked.map(r=><p key={r.id}>{r.single_date||r.start_date} · {people.find(p=>p.id===r.person_id)?.name||"Kitas priskyrimas"} · {r.service_types.map(s=>s==="laiptine"?"Laiptinės":"Teritorija").join(", ")} · {r.recurrence==="once"?"Skiriasi darbuotojas, valymo apimtis arba grafiko nustatymai":"Jau yra pasikartojantis grafikas"}</p>)}</section>}
        {editRule&&mergeRefs.length>0&&<section className="space-y-2 rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm"><strong>Sujungti būsimus vienkartinius grafikus ({mergeRefs.length})</strong><p>Šie darbai sutampa su nauju periodiškumu. Ankstesnė istorija išliks; nepakeisti būsimi darbai bus archyvuojami ir sugeneruojami be dublikatų.</p>{conversion.merge.map(r=><p key={r.id}>{r.single_date} · {r.service_types.map(s=>s==="laiptine"?"Laiptinių valymas":"Teritorijos valymas").join(", ")}</p>)}<label className="flex items-start gap-2"><input type="checkbox" className="mt-1 size-4 accent-primary" checked={mergeApproved} onChange={e=>setApprovedMerge(e.target.checked?mergeSignature:"")}/>Patvirtinu išvardytų grafikų sujungimą.</label></section>}
