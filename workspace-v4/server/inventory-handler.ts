@@ -1,3 +1,4 @@
+import {matchesCoreSession} from "../src/lib/core-session-fence.mjs";
 import {readRoutePermissions} from "./route-permissions.mjs";
 import {companyScope,companyRelatedTarget,companyInventoryGranted} from "./inventory-company-scope.mjs";
 import {companyInventoryAccess} from "../src/lib/inventory-permissions.mjs";
@@ -20,7 +21,7 @@ export async function inventoryActor(ctx:any){
  const token=cookieValue(ctx.request);if(!token)return null;
  const hash=await sha256(token),db=ctx.env.SA_DB;
  const a=await db.prepare(CURRENT_ACCESS_SQL).bind(hash).first();
- if(!a||!["admin","worker","manager"].includes(a.role)||!inventoryId(a.organizationId)||!inventoryId(a.userId))return null;
+ if(!a||!["admin","worker","manager"].includes(a.role)||!inventoryId(a.organizationId)||!inventoryId(a.userId)||!matchesCoreSession(ctx.request,{organization:{id:a.organizationId},user:{id:a.userId}}))return null;
  const ready=await vehicleSchemaReady(db),canPrivate=ready&&await vehicleGrant(db,a.organizationId,a.userId);
  let routePermissions={};if(a.role!=="admin")try{routePermissions=await readRoutePermissions(db,a.organizationId,a.userId);}catch{/* Company inventory fails closed; existing private grant remains independent. */}
  if(a.role!=="admin"){

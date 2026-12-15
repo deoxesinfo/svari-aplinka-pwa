@@ -30,7 +30,7 @@ export type CoreOverview={ok:true;date:string;jobs?:{id:string;date:string;type:
 type Data={people:CorePerson[];addresses:CoreAddress[];jobs:CoreJob[];recruitmentLinks:RecruitmentLink[];schedules:CoreSchedule[];overview?:CoreOverview;analytics?:{addresses:CoreAddress[];jobs:CoreJob[];people:CorePerson[]};analyticsError?:boolean};
 type Command={action:string;id?:string;expectedUpdatedAt?:string;data?:unknown;[key:string]:unknown};
 type State={data:Data;fastBusy:boolean;recordPending:(kind:string,id:string)=>boolean;jobPending:(id:string)=>boolean;mutateJobOutcome:(job:CoreJob,command:Command)=>Promise<any>;busy:boolean;foregroundBusy:boolean;refresh:()=>void;mutate:(kind:string,command:Command,onConfirmed?:(result:any)=>void,onQueued?:()=>void)=>Promise<any>;fillSchedules:(today:string,offset?:number)=>Promise<{processed:number;generated:number;remaining:number;nextOffset:number|null}>};
-type ProviderState=Omit<State,"data">&{routeMemory:ReturnType<typeof createSessionRouteMemory>;data:Data|null;readParts:Partial<Data>;scheduleNotice:string;error:string;retry:()=>void;refreshIfStale:()=>void};
+type ProviderState=Omit<State,"data">&{runInventoryAction:(run:(signal:AbortSignal)=>Promise<void>,onQueued?:()=>void)=>Promise<void>;inventoryRevision:number;routeMemory:ReturnType<typeof createSessionRouteMemory>;data:Data|null;readParts:Partial<Data>;scheduleNotice:string;error:string;retry:()=>void;refreshIfStale:()=>void};
 const Ctx=createContext<ProviderState|null>(null);
 export function useOptionalCoreData(){return useContext(Ctx);}
 export function useSessionRouteMemory(){const ctx=useContext(Ctx);if(!ctx)throw Error("CORE_DATA_REQUIRED");return ctx.routeMemory;}
@@ -129,7 +129,7 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
  const reader=useRef<AbortController|null>(null),readerMode=useRef<"full"|"overview"|null>(null),overviewAt=useRef(0),readSequence=useRef(0),backgroundFill=useRef<Promise<unknown>|null>(null);
  const cancelRead=()=>{++readSequence.current;reader.current?.abort();reader.current=null;readerMode.current=null;};
  const waitForBackgroundFill=async()=>{if(backgroundFill.current){lastInteraction.current=Date.now();await backgroundFill.current;}};
- const [queuedCount,setQueuedCount]=useState(0),[operationNotice,setOperationNotice]=useState("");
+ const [queuedCount,setQueuedCount]=useState(0),[operationNotice,setOperationNotice]=useState(""),[inventoryRevision,setInventoryRevision]=useState(0);
  const queueRef=useRef<ReturnType<typeof createBackgroundQueue>|null>(null);
  if(!queueRef.current)queueRef.current=createBackgroundQueue({onChange:setQueuedCount});
  const queue=queueRef.current;
@@ -225,6 +225,24 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
  async function mutate(kind:string,command:Command,onConfirmed?:(result:any)=>void,onQueued?:()=>void){
   return enqueueMutation(kind,command,onConfirmed,onQueued);
  }
+ // Inventory uses the same session-owned queue, but not the core D1 readback.
+ // Every individual inventory request retains its existing server authorization and revision guard.
+ function runInventoryAction(run:(signal:AbortSignal)=>Promise<void>,onQueued?:()=>void){
+  if(pendingPhotos()||lock.current&&!queue.size&&!backgroundFill.current)return Promise.reject(Error("CORE_BUSY"));
+  const current=epoch.current,release=holdUpdate();lastInteraction.current=Date.now();
+  return queue.enqueue("inventory:operation",async()=>{
+   let c:AbortController|null=null;
+   try{
+    await waitForBackgroundFill();
+    if(current!==epoch.current||lock.current||pendingPhotos())throw Error("CORE_REVIEW_REQUIRED");
+    c=new AbortController();controller.current=c;lock.current=true;
+    await run(c.signal);
+    if(current!==epoch.current||c.signal.aborted)throw Error("CORE_SESSION_CHANGED");
+    setOperationNotice(old=>old.includes("nepatvirtint")||old.includes("neatliktas")?old:"Inventoriaus veiksmas patvirtintas.");
+   }catch(e){if(current===epoch.current&&!c?.signal.aborted)setOperationNotice("Inventoriaus veiksmas nepatvirtintas. Patikrinkite sąrašą.");throw e;}
+   finally{if(current===epoch.current){if(c&&controller.current===c){controller.current=null;lock.current=false;}setInventoryRevision(v=>v+1);}}
+  },()=>{setOperationNotice(old=>queue.size===1?"":old);onQueued?.();}).finally(release);
+ }
  async function fillSchedules(today:string,offset=0,automatic=false){
   if(lock.current||queue.size||!data||!Number.isInteger(offset)||offset<0)throw Error("CORE_BUSY");
   const allCommands=fillPlan(data.schedules,data.addresses,data.people,today);if(autoDay.current!==today){autoDone.current.clear();autoDay.current=today;}
@@ -261,5 +279,5 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
  useEffect(()=>{if(session.role!=="admin"||!data||busy||queue.size||lock.current||reader.current||autoRunning.current||updateHeld()||pauseAuto())return;const today=todayISO(),commands=fillPlan(data.schedules,data.addresses,data.people,today),key=scheduleFillKey(today,commands,data);if(!mayAutoFill(key,autoKey.current,autoFailureKey.current))return;if(!commands.length){autoKey.current=key;autoFailureKey.current="";setScheduleFailure(null);return;}autoRunning.current=true;const task=fillSchedules(today,0,true);backgroundFill.current=task;void task.catch(()=>{/* CoreDataGate reports an unconfirmed result, not a false success. */}).finally(()=>{autoRunning.current=false;if(backgroundFill.current===task)backgroundFill.current=null;});},[data,busy,tick,queuedCount]);
  const refreshIfStale=()=>{const mode=coreReadMode(session,routeRef.current);const at=mode==="overview"?Math.max(overviewAt.current,loadedAt.current):loadedAt.current;if(mode!=="none"&&!updateHeld()&&shouldRefreshCore(at,Date.now(),lock.current,mode==="overview"?!!(data?.overview??readParts.overview):!!data))retryLoad();};
  const presented=data&&optimistic.size?{...data,jobs:data.jobs.map(j=>optimistic.get(j.id)??j)}:data;
- return <Ctx.Provider value={{routeMemory,data:presented,readParts,busy,fastBusy:fastBusy||optimistic.size>0,recordPending:(kind,id)=>queue.has(kind+":"+id),jobPending:id=>queue.has("jobs:"+id)||optimistic.has(id),mutateJobOutcome,foregroundBusy,refresh:retryLoad,mutate,fillSchedules,scheduleNotice,error:error||(scheduleFailure&&!scheduleFailure.recovered?scheduleWarning:""),retry:retryLoad,refreshIfStale}}>{children}{(queuedCount>0||operationNotice)&&<div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-3 z-40 flex max-w-[calc(100vw-1.5rem)] items-center gap-2 rounded-xl border bg-card px-3 py-2 text-xs shadow-sm" role="status" aria-live="polite">{queuedCount>0?<><span className="size-4 shrink-0 animate-spin rounded-full border-2 border-primary/25 border-t-primary"/><span>Vykdomi veiksmai: {queuedCount}</span></>:<><span>{operationNotice}</span><button type="button" className="rounded px-2 py-1" aria-label="Uždaryti pranešimą" onClick={()=>setOperationNotice("")}>×</button></>}</div>}</Ctx.Provider>;
+ return <Ctx.Provider value={{routeMemory,runInventoryAction,inventoryRevision,data:presented,readParts,busy,fastBusy:fastBusy||optimistic.size>0,recordPending:(kind,id)=>queue.has(kind+":"+id),jobPending:id=>queue.has("jobs:"+id)||optimistic.has(id),mutateJobOutcome,foregroundBusy,refresh:retryLoad,mutate,fillSchedules,scheduleNotice,error:error||(scheduleFailure&&!scheduleFailure.recovered?scheduleWarning:""),retry:retryLoad,refreshIfStale}}>{children}{(queuedCount>0||operationNotice)&&<div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-3 z-40 flex max-w-[calc(100vw-1.5rem)] items-center gap-2 rounded-xl border bg-card px-3 py-2 text-xs shadow-sm" role="status" aria-live="polite">{queuedCount>0?<><span className="size-4 shrink-0 animate-spin rounded-full border-2 border-primary/25 border-t-primary"/><span>Vykdomi veiksmai: {queuedCount}</span></>:<><span>{operationNotice}</span><button type="button" className="rounded px-2 py-1" aria-label="Uždaryti pranešimą" onClick={()=>setOperationNotice("")}>×</button></>}</div>}</Ctx.Provider>;
 }
