@@ -97,6 +97,6 @@ const totals=Object.fromEntries(["PASS","FAIL","BLOCKED","SKIP"].map(s=>[s,resul
 const groupSummary={};for(const r of results){const g=groupSummary[r.group]??={PASS:0,FAIL:0,BLOCKED:0,SKIP:0};g[r.status]++}
 console.log("SA_QA_SUMMARY "+JSON.stringify({total:results.length,totals,groups:groupSummary,scope:"synthetic contracts only; no provider runtime claim"}));
 for(const r of results.filter(x=>x.status!=="PASS"))console.log("SA_QA_FINDING "+JSON.stringify(r));
-for(const [g] of Object.entries(groupSummary))console.log("SA_QA_CASES "+g+" "+results.filter(r=>r.group===g).map(r=>r.id+":"+r.status).join(","));
+for(const [g] of Object.entries(groupSummary))console.log("SA_QA_CASES "+g+" "+JSON.stringify(results.filter(r=>r.group===g).map(({id,label,status,evidence,ms})=>({id,label,status,evidence,ms}))));
 if(process.env.QA_REPORT_PATH)writeFileSync(process.env.QA_REPORT_PATH,JSON.stringify({totals,groupSummary,results},null,2));
 if(totals.FAIL)process.exitCode=1;
