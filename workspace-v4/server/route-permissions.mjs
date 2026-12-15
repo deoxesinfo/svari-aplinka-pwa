@@ -1,4 +1,5 @@
 import {normalizeRoutePermissions} from "../src/lib/route-permissions.mjs";
+import {INVENTORY_PERMISSION_KEYS,inventoryRights} from "../src/lib/inventory-permissions.mjs";
 // Migration 0022 constrains route_key to 'tabelis'. The employee grant is stored in
 // the existing atomic account lifecycle permission snapshot, not an incompatible row.
 const levels=["none","view","edit"];
@@ -12,14 +13,17 @@ export async function approvedEmployeeInitialGrant(userId){
  return Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,"0")).join("")===approvedInitialFingerprint;
 }
 const employeeGrantSQL=(org,user)=>"(SELECT json_extract(e.details_json,'$.employeeTabelisAccess') FROM sa_account_lifecycle_events e WHERE e.organization_id="+org+" AND e.subject_user_id="+user+" AND e.event_type IN ('account_prepare','account_permissions') AND json_type(e.details_json,'$.employeeTabelisAccess') IS NOT NULL ORDER BY e.rowid DESC LIMIT 1)";
-const projection="SELECT m.user_id,m.role,rp.access AS tabelis,(SELECT p.access FROM sa_user_permissions p WHERE p.organization_id=m.organization_id AND p.user_id=m.user_id AND p.module='addresses') AS addressAccess,"+employeeGrantSQL("m.organization_id","m.user_id")+" AS employeeAccess FROM sa_memberships m LEFT JOIN sa_user_route_permissions rp ON rp.organization_id=m.organization_id AND rp.user_id=m.user_id AND rp.route_key='tabelis'";
+// Existing atomic account lifecycle snapshot, as for employeeTabelis. Legacy events do not erase grants.
+export const inventorySnapshotSQL=(org,user)=>"(SELECT json_extract(e.details_json,'$.inventoryAccess') FROM sa_account_lifecycle_events e WHERE e.organization_id="+org+" AND e.subject_user_id="+user+" AND e.event_type IN ('account_prepare','account_permissions') AND json_type(e.details_json,'$.inventoryAccess') IS NOT NULL ORDER BY e.rowid DESC LIMIT 1)";
+export function inventoryGrantSQL(org,user,key){if(!INVENTORY_PERMISSION_KEYS.includes(key))throw Error("ROUTE_PERMISSIONS_INVALID");return "json_extract("+inventorySnapshotSQL(org,user)+",'$."+key+"')";}
+const projection="SELECT m.user_id,m.role,rp.access AS tabelis,(SELECT p.access FROM sa_user_permissions p WHERE p.organization_id=m.organization_id AND p.user_id=m.user_id AND p.module='addresses') AS addressAccess,"+employeeGrantSQL("m.organization_id","m.user_id")+" AS employeeAccess,"+inventorySnapshotSQL("m.organization_id","m.user_id")+" AS inventoryAccess FROM sa_memberships m LEFT JOIN sa_user_route_permissions rp ON rp.organization_id=m.organization_id AND rp.user_id=m.user_id AND rp.route_key='tabelis'";
 export function resolveEmployeeGrant(row,initial=false){
  if(row.employeeAccess!=null)return levels.includes(row.employeeAccess)?row.employeeAccess:"none";
  if(initial)return "edit";
  // Preserve precisely the old manager access until an explicit new grant is saved.
  return row.role==="manager"&&["view","edit"].includes(row.addressAccess)&&levels.includes(row.tabelis)?row.tabelis:"none";
 }
-async function fromRow(row){return normalizeRoutePermissions({tabelis:row.tabelis??"none",employeeTabelis:resolveEmployeeGrant(row,row.employeeAccess==null&&await approvedEmployeeInitialGrant(row.user_id))});}
+async function fromRow(row){let extra={};if(row.inventoryAccess!=null){try{extra=inventoryRights(JSON.parse(row.inventoryAccess));}catch{extra=inventoryRights();}}return normalizeRoutePermissions({tabelis:row.tabelis??"none",employeeTabelis:resolveEmployeeGrant(row,row.employeeAccess==null&&await approvedEmployeeInitialGrant(row.user_id)),...extra});}
 export async function routePermissionsReady(db){
  const row=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='sa_user_route_permissions'").first();
  return row?.name==="sa_user_route_permissions";

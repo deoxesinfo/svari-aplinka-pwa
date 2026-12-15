@@ -1,3 +1,4 @@
+import {hasInventoryRights,inventoryRights} from "../src/lib/inventory-permissions.mjs";
 import {accessTemplate} from "./account-contract.mjs";
 import {normalizeRoutePermissions} from "../src/lib/route-permissions.mjs";
 const uuid=x=>typeof x==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(x);
@@ -12,7 +13,7 @@ export function namedTemplateCommand(cmd){
  const name=cmd.name.trim().normalize("NFC"),nameKey=name.toLocaleLowerCase("lt");
  if(!name||name.length>80||nameKey.length>160||/[\u0000-\u001f\u007f]/.test(name))throw Error("NAMED_TEMPLATE_INVALID");
  const base=accessTemplate({action:"save_template",role:cmd.role,permissions:cmd.permissions});
- return {...base,routePermissions:{tabelis:normalizeRoutePermissions(cmd.routePermissions??{}).tabelis},action:cmd.action,id:cmd.id,revision:cmd.revision,name,nameKey};
+ return {...base,routePermissions:{tabelis:normalizeRoutePermissions(cmd.routePermissions??{}).tabelis,...(hasInventoryRights(cmd.routePermissions)?inventoryRights(cmd.routePermissions):{})},action:cmd.action,id:cmd.id,revision:cmd.revision,name,nameKey};
 }
 export function readNamedTemplate(row){
  const cmd=namedTemplateCommand({action:"save_named_template",id:row.id,revision:row.revision,name:row.name,role:row.role,permissions:JSON.parse(row.permissions_json),routePermissions:JSON.parse(row.route_permissions_json??"{}")});
