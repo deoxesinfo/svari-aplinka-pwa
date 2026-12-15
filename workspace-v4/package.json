@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test --test-reporter=dot tests/*.test.mjs",
+    "test": "node --test --test-reporter=dot tests/*.test.mjs && node qa/qa-300.mjs",
+    "qa:300": "node qa/qa-300.mjs",
     "build": "vite build"
   },
   "dependencies": {
