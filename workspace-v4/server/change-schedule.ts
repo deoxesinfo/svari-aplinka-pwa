@@ -23,7 +23,7 @@ export async function changeSchedule({db,command,org,actor,sessionHash,accessSQL
   if(address?.gpsProtectionEnabled&&!pin(address)&&c.operation!=="remove")return json(409,{ok:false,code:"SCHEDULE_GPS_PIN_REQUIRED"});
   if(["monthly","biweekly"].includes(c.data?.recurrence||rule.recurrence)){const marker=await db.prepare("SELECT version FROM sa_schema_versions WHERE version='0019' LIMIT 1").first();if(marker?.version!=="0019")return json(409,{ok:false,code:"SCHEDULE_CADENCE_SCHEMA_REQUIRED"});}
   if(c.scope==="rule"&&c.operation!=="remove"&&(c.data?.stair_entrance_numbers??rule.stair_entrance_numbers)!=null){if(!await staircaseSchemaReady(db))return json(409,{ok:false,code:"SCHEDULE_ENTRANCES_SCHEMA_REQUIRED"});}
-  const q=occurrenceRead(org,rule.id,c.scope==="date"?c.date:plusDay(today,1),c),read=await db.prepare(q.sql).bind(...q.args).all();
+  const q=occurrenceRead(org,rule.id,c.scope==="date"?c.date:plusDay(today,1),c,c.mergeRules?.map(r=>r.id)??[]),read=await db.prepare(q.sql).bind(...q.args).all();
   if(read.success!==true||!Array.isArray(read.results)||read.results.length>56)return json(409,{ok:false,code:"SCHEDULE_HISTORY_PROTECTED"});
   plan=planScheduleChange({command:c,rule,address,source,target,others,rows:read.results,today,now,newId:crypto.randomUUID(),jobId:()=>crypto.randomUUID(),assignmentId:crypto.randomUUID()});
  }catch(e){return json(409,{ok:false,code:e instanceof Error&&/^SCHEDULE_[A-Z_]+$/.test(e.message)?e.message:"SCHEDULE_PLAN_INVALID"});}
@@ -32,6 +32,6 @@ export async function changeSchedule({db,command,org,actor,sessionHash,accessSQL
   const out=await db.batch(batch.map(s=>db.prepare(s.sql).bind(...s.args)));
   const result=confirmScheduleChange(plan,batch,out);
   if(result.conflict)return json(409,{ok:false,code:"SCHEDULE_CONFLICT"});
-  return json(200,{ok:true,schedule:rowOf("schedules",result.row),replacement:result.replacement?rowOf("schedules",result.replacement):null,generated:result.generated,affected:result.affected});
+  return json(200,{ok:true,schedule:rowOf("schedules",result.row),replacement:result.replacement?rowOf("schedules",result.replacement):null,generated:result.generated,affected:result.affected,merged:plan.mergedRules?.length??0});
  }catch{return json(503,{ok:false,code:"SCHEDULE_WRITE_UNCONFIRMED"});}
 }
