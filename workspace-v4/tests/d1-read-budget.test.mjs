@@ -10,7 +10,10 @@ test("coalesce periodic and focus reads without extending freshness interval",()
 });
 test("only proven independent writes use scoped readback",()=>{
  assert.deepEqual(mutationReadScope("recruitmentLinks","create"),["recruitmentLinks"]);
- for(const kind of ["people","jobs","addresses","schedules","unknown"])assert.equal(mutationReadScope(kind,"update"),null);
+ assert.deepEqual(mutationReadScope("people","update"),["people","jobs","addresses","schedules","overview"]);
+ assert.deepEqual(mutationReadScope("jobs","update"),["jobs","addresses","people","overview"]);
+ assert.deepEqual(mutationReadScope("addresses","update"),["addresses","jobs","schedules","overview"]);
+ for(const kind of ["schedules","unknown"])assert.equal(mutationReadScope(kind,"update"),null);
  assert.equal(mutationReadScope("recruitmentLinks","unknown"),null);
 });
 test("hot path fingerprints match exact legacy SQL",()=>{

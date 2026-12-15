@@ -1,3 +1,9 @@
+### 2026-12-15 — V4.5.86 UNIVERSAL BACKGROUND ENGINE V1.0 (TEST kandidatas)
+- Bendra sesijos operacijų eilė pagrindiniams duomenims ir inventoriui, atskirų įrašų apsauga, patvirtintų veiksmų rodymas ir nepatvirtintų rezultatų stabdymas. Pagrindiniai šalinimo langai uždaromi priėmus operaciją, navigacija neblokuojama.
+- Kalendorius rodo patvirtintus darbų duomenis nelaukdamas viso rinkinio. Žinomų įrašymų susijusių kolekcijų atnaujinimas; nežinomoms operacijoms pilna patikra. Esama autorizacija išlaikoma; papildoma sesijos tapatybės patikra.
+- Paskyrų saugos operacijos, medijos įkėlimas ir sudėtingos formos išlaiko atskiras patvirtinimo ribas. Pranešimų šalinimo dialogai uždaromi anksčiau. Visiškas naršyklės uždarymas nėra garantuotas foninis vykdymas.
+- 26 izoliuotos kodo patikros sėkmingos. Pilna regresija, naršyklės, greičio ir D1 apkrovos matavimai laukia TEST.
+
 ### 2026-12-15 — V4.5.85 SMART SCHEDULE CONVERSION (TEST kandidatas)
 - Esamas grafikas redaguojamas nekeičiant darbuotojo ir adreso priskyrimo. Vienkartiniam darbui keičiant periodiškumą į savaitinį arba kas dvi savaites iš anksto pasiūloma ankstesnė savaitės diena; mėnesinis periodas naudoja esamą datos taisyklę.
 - Redagavimo lange išvardijami suderinami būsimi vienkartiniai grafikai ir reikalaujama aiškaus sujungimo patvirtinimo. Tiksliai tikrinami ID, revizijos, darbuotojas, paslaugos, laikas, transportas, pastabos ir laiptinių pasirinkimas. Kito darbuotojo, nesuderinami ar pasikartojantys konfliktai automatiškai nekeičiami.
