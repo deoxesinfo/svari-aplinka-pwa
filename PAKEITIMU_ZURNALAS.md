@@ -1,3 +1,7 @@
+### 2026-12-15 — V4.5.96 SMART FULL MONTH TABELIS (atskiras TEST kandidatas)
+- Adresų tabelis pagal nutylėjimą rodo visą pasirinktą mėnesį nuo pirmos dienos. Keičiant mėnesį atkuriama pilno mėnesio peržiūra.
+- Išlieka rankinis dalinio laikotarpio pasirinkimas, istorija, skaičiavimai, eksportas ir darbuotojų tabelis. TEST duomenys ir QA infrastruktūra į LIVE neperkeliami.
+
 ### 2026-12-15 — V4.5.95 SMART EMPLOYEE & SCHEDULE MANAGEMENT (TEST kandidatas)
 - Vienas darbuotojas viename valymo bloke; savaitės dienos sujungtos be pasikartojančių tekstų. Nepriskirta – pliusas; priskirta – tik pakeisti, redaguoti ir pašalinti. Vienodas laiptinių ir teritorijos valdymas.
 - Vienu patvirtintu atominiu veiksmu tvarkomas visas konkretaus darbuotojo ir valymo tipo priskyrimas. Suderinami pasikartojantys grafikai konsoliduojami, neprarandant kitų valymo tipų ar darbo istorijos.
