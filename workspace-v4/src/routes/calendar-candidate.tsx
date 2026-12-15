@@ -26,7 +26,9 @@ import { calendarRange,employeeJobs,jobsWithinRange,shiftCalendarMonth,type Cale
 export function CalendarCandidate(){return <CalendarView/>;}
 function CalendarView(){
  const toast=useRouteToast(),{session}=useWorkspace();const canCreate=applicationJobAction(session,"create"),canPrint=applicationCanPrint(session);
- const core=useOptionalCoreData(),ready=!!core?.data;const jobs=core?.data?.jobs??[],people=core?.data?.people??[],addresses=core?.data?.addresses??[];
+ const core=useOptionalCoreData(),ready=!!core?.data;
+ const jobsReady=ready||Array.isArray(core?.readParts.jobs),peopleReady=ready||Array.isArray(core?.readParts.people);
+ const jobs=core?.data?.jobs??core?.readParts.jobs??[],people=core?.data?.people??core?.readParts.people??[],addresses=core?.data?.addresses??core?.readParts.addresses??[];
  useEffect(()=>{core?.refreshIfStale()},[]);
  const today=workDay();
  const [day,setDay]=useState(today);
@@ -74,9 +76,9 @@ function CalendarView(){
    <PageHeader title="Kalendorius" subtitle="Dienos, savaitės ir mėnesio valymo grafikas" actions={canCreate?<Button disabled={!ready} onClick={()=>setCreate(true)}><Plus/> Pridėti darbą</Button>:undefined}/>
 
    {ready&&core?.scheduleNotice&&<p role="alert" className="mb-2 rounded-lg border bg-card p-3 text-sm text-muted-foreground">{core.scheduleNotice}</p>}
-   {ready?<CalendarEmployeeFilter {...{workers,personId,setPersonId,printing,preparing}} scheduledCount={scheduled.length} onPrint={canPrint?()=>void print():undefined} printIncludesCodes={fullAddressEdit(session)}/>:core?.error?<p role="alert" className="mb-2 text-sm text-muted-foreground">{core.error}<Button variant="ghost" size="sm" onClick={core.retry}>Atnaujinti</Button></p>:<LoadingIndicator compact/>}
-   <CalendarPanel dataPending={!ready} {...{mode,setMode,day,today,setDay,shift,periodTitle,cells,cellStats,selectedStats,periodStats,categories,filteredJobs}}/>
-   {ready&&<CalendarOutcomeList {...{mode,day,today,selected,selectedStats,categories,outcome,setOutcome}} renderJob={j=><JobRow job={j} showDate inspectionDate={day} calendarOutcome={outcome} calendarToday={today}/>}/>}
+   {jobsReady&&peopleReady?<CalendarEmployeeFilter {...{workers,personId,setPersonId,printing,preparing}} scheduledCount={scheduled.length} onPrint={ready&&canPrint?()=>void print():undefined} printIncludesCodes={fullAddressEdit(session)}/>:core?.error?<p role="alert" className="mb-2 text-sm text-muted-foreground">{core.error}<Button variant="ghost" size="sm" onClick={core.retry}>Atnaujinti</Button></p>:<LoadingIndicator compact/>}
+   <CalendarPanel dataPending={!jobsReady||!!personId&&!peopleReady} {...{mode,setMode,day,today,setDay,shift,periodTitle,cells,cellStats,selectedStats,periodStats,categories,filteredJobs}}/>
+   {jobsReady&&(!personId||peopleReady)&&<CalendarOutcomeList {...{mode,day,today,selected,selectedStats,categories,outcome,setOutcome}} renderJob={j=>ready?<JobRow job={j} showDate inspectionDate={day} calendarOutcome={outcome} calendarToday={today}/>:<div className="card-surface space-y-1 p-3"><strong>{addresses.find(a=>a.id===j.addressId)?.street||j.street||JOB_TYPE_LABEL[j.type as JobType]}</strong><p className="text-sm text-muted-foreground">{j.worker||" " } · {j.date}</p></div>}/>}
    {ready&&canCreate&&<JobFormDialog open={create} onOpenChange={setCreate} defaultDate={day} manualSelection/>}
    {printing&&chosen&&<EmployeeSchedulePrint person={chosen} jobs={filteredJobs} addresses={addresses} day={day} initialMode={mode} onClose={()=>setPrinting(false)}/>}
  </div>;
