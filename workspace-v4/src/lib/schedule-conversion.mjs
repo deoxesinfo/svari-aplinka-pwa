@@ -20,20 +20,48 @@ export function schedulesOverlap(a,b,today){
 export const MAX_CONVERSION_RULES=27;
 const sorted=v=>[...(v??[])].sort();
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
-// Only absorb a complete once-only rule when every service is covered and its non-cadence terms match.
+// A duplicate visit is the same worker, address, overlapping service and date, with no distinct confirmed time/entrances.
+export function sameVisitOverlap(a,b,today){
+ if(!a.active||!b.active||a.address_id!==b.address_id||a.person_id!==b.person_id||a.start_time&&b.start_time&&a.start_time!==b.start_time)return false;
+ return a.service_types.some(service=>{
+  if(!b.service_types.includes(service))return false;
+  if(service==="laiptine"&&a.stair_entrance_numbers?.length&&b.stair_entrance_numbers?.length&&!a.stair_entrance_numbers.some(n=>b.stair_entrance_numbers.includes(n)))return false;
+  const aa={...a,service_types:[service]},bb={...b,service_types:[service]};
+  if(a.recurrence==="monthly"||b.recurrence==="monthly"){
+   if(a.recurrence==="once"||b.recurrence==="once")return schedulesOverlap(aa,bb,today);
+   const from=[today,a.start_date,b.start_date].sort().at(-1),d=new Date(from+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+400);const to=d.toISOString().slice(0,10);
+   const dates=new Set(ruleDates(aa,service,from,to));return ruleDates(bb,service,from,to).some(x=>dates.has(x));
+  }
+  return schedulesOverlap(aa,bb,today);
+ });
+}
+const sameTerms=(a,b)=>a.address_id===b.address_id&&a.person_id===b.person_id&&same(a.start_time??null,b.start_time??null)&&a.travel_mode===b.travel_mode&&a.company_pass===b.company_pass&&same(a.pass_valid_until??null,b.pass_valid_until??null)&&String(a.notes??"").trim()===String(b.notes??"").trim()&&(a.stair_entrance_numbers==null)===(b.stair_entrance_numbers==null)&&same(sorted(a.stair_entrance_numbers),sorted(b.stair_entrance_numbers));
+const containsWeekly=(replacement,r,cutoff)=>replacement.recurrence==="weekly"&&r.recurrence==="weekly"&&replacement.start_date<=([r.start_date,cutoff].sort().at(-1))&&r.service_types.every(service=>replacement.service_types.includes(service)&&(service==="laiptine"?r.stair_days:r.yard_days).every(d=>(service==="laiptine"?replacement.stair_days:replacement.yard_days).includes(d)));
+// Read-only proposal. Never delete or combine incompatible jobs; server validates all evidence and revisions.
+export function weeklyDuplicateProposal(rules,selectedId,today){
+ const active=rules.filter(r=>r.active&&r.recurrence==="weekly"),base=active.find(r=>r.id===selectedId);if(!base)return null;
+ const compatible=active.filter(r=>sameTerms(base,r)&&r.start_date===base.start_date),group=[base];
+ for(let i=0;i<group.length;i++)for(const r of compatible)if(!group.some(x=>x.id===r.id)&&sameVisitOverlap(group[i],r,today))group.push(r);
+ if(group.length<2||group.length>MAX_CONVERSION_RULES+1)return null;
+ const rule=[...group].sort((a,b)=>a.created_at.localeCompare(b.created_at)||a.id.localeCompare(b.id))[0],{id,active:ignored,created_at,updated_at,...draft}=rule;
+ const union=key=>[...new Set(group.flatMap(r=>r[key]))].sort((a,b)=>a-b);
+ return {rule,draft:{...draft,service_types:["laiptine","teritorija"].filter(t=>group.some(r=>r.service_types.includes(t))),stair_days:union("stair_days"),yard_days:union("yard_days")},ids:group.map(r=>r.id)};
+}
+// Absorb a complete once-only rule or fully covered compatible weekly duplicate, never a partial/incompatible rule.
 export function classifyScheduleConversion(original,replacement,others,cutoff,address){
  const merge=[],blocked=[];
  if(!original||!replacement||!Array.isArray(others))return {merge,blocked};
  for(const r of others){
   if(r.id===original.id||!schedulesOverlap({...replacement,active:true},r,cutoff))continue;
   const date=r.single_date;
-  const eligible=replacement.recurrence!=="once"&&r.recurrence==="once"&&r.person_id===replacement.person_id&&date>=cutoff&&
+  const eligibleOnce=replacement.recurrence!=="once"&&r.recurrence==="once"&&r.person_id===replacement.person_id&&date>=cutoff&&
     r.service_types.every(s=>replacement.service_types.includes(s)&&ruleDates(replacement,s,date,date).length>0)&&
     (!address?.serviceStartedAt||date>=address.serviceStartedAt)&&(!address?.serviceEndedAt||date<=address.serviceEndedAt)&&
     same(r.start_time??null,replacement.start_time??null)&&r.travel_mode===replacement.travel_mode&&r.company_pass===replacement.company_pass&&
     same(r.pass_valid_until??null,replacement.pass_valid_until??null)&&String(r.notes??"").trim()===String(replacement.notes??"").trim()&&
     (r.stair_entrance_numbers==null)===(replacement.stair_entrance_numbers==null)&&same(sorted(r.stair_entrance_numbers),sorted(replacement.stair_entrance_numbers));
-  (eligible?merge:blocked).push(r);
+  const eligibleWeekly=containsWeekly(replacement,r,cutoff)&&sameTerms(replacement,r)&&sameVisitOverlap({...replacement,active:true},r,cutoff);
+  (eligibleOnce||eligibleWeekly?merge:blocked).push(r);
  }
  const order=(a,b)=>a.id.localeCompare(b.id);merge.sort(order);blocked.sort(order);
  if(merge.length>MAX_CONVERSION_RULES)return {merge:[],blocked:[...blocked,...merge]};

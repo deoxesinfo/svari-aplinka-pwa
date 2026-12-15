@@ -14,8 +14,8 @@ type CleaningService="laiptine"|"teritorija";type TransportMode="self"|"public"|
 import { todayISO } from "@/lib/dates";
 import type { Address } from "@/lib/types";
 
-export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialPersonId,initialDay,editRule,service}:{
- address:Address|null;open:boolean;onOpenChange:(open:boolean)=>void;onSaved?:()=>void;initialPersonId?:string;initialDay?:number;editRule?:CoreSchedule|null;service?:CleaningService
+export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialPersonId,initialDay,editRule,service,repairDraft}:{
+ address:Address|null;open:boolean;onOpenChange:(open:boolean)=>void;onSaved?:()=>void;initialPersonId?:string;initialDay?:number;editRule?:CoreSchedule|null;service?:CleaningService;repairDraft?:AssignmentDraft|null
 }){
  const toast=useRouteToast();
  const {data:{people,schedules},busy,mutate}=useCoreData();
@@ -30,7 +30,7 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
  const mergeApproved=mergeRefs.length>0&&approvedMerge===mergeSignature;
  useEffect(()=>{
    if(!open||!address)return;setApprovedMerge("");
-   if(editRule){const {id,active,created_at,updated_at,...data}=editRule;setDraft(service?{...data,service_types:[service],stair_days:service==="laiptine"?data.stair_days:[],yard_days:service==="teritorija"?data.yard_days:[],stair_entrance_numbers:service==="laiptine"?data.stair_entrance_numbers:undefined}:{...data});return;}
+   if(editRule){if(repairDraft){setDraft({...repairDraft});return;}const {id,active,created_at,updated_at,...data}=editRule;setDraft(service?{...data,service_types:[service],stair_days:service==="laiptine"?data.stair_days:[],yard_days:service==="teritorija"?data.yard_days:[],stair_entrance_numbers:service==="laiptine"?data.stair_entrance_numbers:undefined}:{...data});return;}
    const available:CleaningService[]=address.type==="abu"?["laiptine","teritorija"]:[address.type];
    const types=service&&available.includes(service)?[service]:defaultCleaningServices(available,people.find(p=>p.id===initialPersonId)?.position) as CleaningService[];
    setDraft({
@@ -40,7 +40,7 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
     start_date:todayISO(),start_time:null,
     travel_mode:"self",company_pass:false,pass_valid_until:null,notes:""
    });
- },[open,address?.id,initialPersonId,initialDay,editRule?.id,service]);
+ },[open,address?.id,initialPersonId,initialDay,editRule?.id,service,repairDraft]);
  const update=(patch:Partial<AssignmentDraft>)=>{setApprovedMerge("");setDraft(d=>d?{...d,...patch}:d);};
  const setRecurrence=(recurrence:AssignmentDraft["recurrence"])=>{
   if(!draft)return;
@@ -64,21 +64,21 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
    if(!draft||!address)return;
    if(draft.service_types.includes("laiptine")&&draft.stair_entrance_numbers!==undefined&&(!scheduleNumbers.length||scheduleNumbers.some(n=>!availableNumbers.includes(n)))){toast.error("Pasirinkite galiojančias laiptines.");return;}
    if(conversion.blocked.length){toast.error("Yra nesuderinamų grafikų. Patikrinkite žemiau nurodytus konfliktus.");return;}
-   if(mergeRefs.length&&!mergeApproved){toast.error("Patvirtinkite žemiau nurodytų vienkartinių grafikų sujungimą.");return;}
+   if(mergeRefs.length&&!mergeApproved){toast.error("Patvirtinkite žemiau nurodytų suderinamų grafikų sujungimą.");return;}
    if(busy||savingLock.current)return;savingLock.current=true;setSaving(true);
    try{
      const data={...draft,company_pass:draft.travel_mode==="public"&&draft.company_pass,pass_valid_until:draft.travel_mode==="public"&&draft.company_pass?draft.pass_valid_until:null,notes:draft.notes.trim().slice(0,2000)};
      const result=await mutate("schedules",editRule?{action:"change",operation:"edit",scope:"rule",id:editRule.id,expectedUpdatedAt:editRule.updated_at,confirmed:true,data,...(service?{service}:{}),...(mergeApproved?{mergeRules:mergeRefs}:{})}:{action:"create",data},()=>onOpenChange(false));
      const count=result.generated;
-     toast.success((editRule?"Grafikas atnaujintas.":"Priskyrimas sukurtas.")+" Nauji darbai: "+count+"."+(result.merged?" Sujungta vienkartinių grafikų: "+result.merged+".":""));
+     toast.success((editRule?"Grafikas atnaujintas.":"Priskyrimas sukurtas.")+" Nauji darbai: "+count+"."+(result.merged?" Sujungta grafikų: "+result.merged+".":""));
      onSaved?.();
-   }catch(error){toast.error(error instanceof Error&&["SCHEDULE_MERGE_CHANGED","SCHEDULE_MERGE_CONFIRM_REQUIRED"].includes(error.message)?"Grafikų sąrašas pasikeitė arba nepatvirtintas. Atšaukite langą, atnaujinkite duomenis ir peržiūrėkite sujungimą iš naujo.":error instanceof Error&&error.message==="SCHEDULE_OVERLAP_INCOMPATIBLE"?"Kitas grafikas nesuderinamas: kitas darbuotojas, pasikartojantis grafikas arba skirtingi nustatymai. Nieko nepakeista.":error instanceof Error&&error.message==="SCHEDULE_OVERLAP"?"Pasirinktas objektas jau turi persidengiantį tos rūšies grafiką.":error instanceof Error&&error.message==="SCHEDULE_HISTORY_PROTECTED"?"Būsimi darbai turi istoriją, nuotraukų arba pavadavimų. Grafikas nepakeistas.":error instanceof Error&&error.message==="SCHEDULE_MONTHLY_ANCHOR_REVIEW"?"Pasirinkite naują mėnesinio grafiko pradžios datą.":error instanceof Error&&error.message==="SCHEDULE_ENTRANCES_SCHEMA_REQUIRED"?"Individualios grafiko laiptinės dar neaktyvuotos duomenų bazėje.":error instanceof Error&&error.message==="SCHEDULE_CADENCE_SCHEMA_REQUIRED"?"Nauji periodai dar neaktyvuoti duomenų bazėje.":error instanceof Error?error.message:"Nepavyko išsaugoti priskyrimo");}finally{savingLock.current=false;setSaving(false);}
+   }catch(error){toast.error(error instanceof Error&&["SCHEDULE_MERGE_CHANGED","SCHEDULE_MERGE_CONFIRM_REQUIRED"].includes(error.message)?"Grafikų sąrašas pasikeitė arba nepatvirtintas. Atšaukite langą, atnaujinkite duomenis ir peržiūrėkite sujungimą iš naujo.":error instanceof Error&&error.message==="SCHEDULE_OVERLAP_INCOMPATIBLE"?"Kitas grafikas nesuderinamas: kitas darbuotojas, pasikartojantis grafikas arba skirtingi nustatymai. Nieko nepakeista.":error instanceof Error&&error.message==="SCHEDULE_DUPLICATE_VISIT"?"Šiam darbuotojui jau priskirtas sutampantis vizitas. Redaguokite arba sujunkite esamą grafiką.":error.message==="SCHEDULE_OVERLAP"?"Pasirinktas objektas jau turi persidengiantį tos rūšies grafiką.":error instanceof Error&&error.message==="SCHEDULE_HISTORY_PROTECTED"?"Būsimi darbai turi istoriją, nuotraukų arba pavadavimų. Grafikas nepakeistas.":error instanceof Error&&error.message==="SCHEDULE_MONTHLY_ANCHOR_REVIEW"?"Pasirinkite naują mėnesinio grafiko pradžios datą.":error instanceof Error&&error.message==="SCHEDULE_ENTRANCES_SCHEMA_REQUIRED"?"Individualios grafiko laiptinės dar neaktyvuotos duomenų bazėje.":error instanceof Error&&error.message==="SCHEDULE_CADENCE_SCHEMA_REQUIRED"?"Nauji periodai dar neaktyvuoti duomenų bazėje.":error instanceof Error?error.message:"Nepavyko išsaugoti priskyrimo");}finally{savingLock.current=false;setSaving(false);}
 
  };
  return <Dialog open={open} onOpenChange={o=>{if(!savingLock.current)onOpenChange(o)}}>
    <DialogContent className="max-h-[90dvh] w-[calc(100vw-1rem)] max-w-xl overflow-y-auto px-4 pb-6 pt-6 sm:p-6">
      <DialogHeader>
-       <DialogTitle>{editRule?"Redaguoti grafiką":"Priskirti darbą"}</DialogTitle>
+       <DialogTitle>{repairDraft?"Sujungti suderinamus grafikus":editRule?"Redaguoti grafiką":"Priskirti darbą"}</DialogTitle>
        <DialogDescription>{address?.street}, {address?.city} · darbuotojas pasirenkamas iš Personalo sąrašo</DialogDescription>
      </DialogHeader>
      {draft&&<form onSubmit={e=>void save(e)} className="space-y-4">
@@ -182,7 +182,7 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
        {editRule&&service&&editRule.service_types.length===2&&<p className="text-xs text-muted-foreground">Keičiamas tik pasirinktas valymo tipas; kitas lieka ankstesniam darbuotojui.</p>}
        {editRule&&<p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900">Visas grafikas keičiamas nuo rytojaus. Ankstesni ir šiandienos darbai išsaugomi; būsimi nepakeisti darbai archyvuojami ir generuojami iš naujo. Darbai su nuotraukomis, pakeitimais ar pavadavimais blokuos pakeitimą. Paspaudę „Išsaugoti grafiką“ patvirtinsite pakeitimą.</p>}
        {editRule&&conversion.blocked.length>0&&<section className="space-y-2 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-900"><strong>Nesuderinami grafikai – automatiškai nekeičiami</strong>{conversion.blocked.map(r=><p key={r.id}>{r.single_date||r.start_date} · {people.find(p=>p.id===r.person_id)?.name||"Kitas priskyrimas"} · {r.service_types.map(s=>s==="laiptine"?"Laiptinės":"Teritorija").join(", ")} · {r.recurrence==="once"?"Skiriasi darbuotojas, valymo apimtis arba grafiko nustatymai":"Jau yra pasikartojantis grafikas"}</p>)}</section>}
-       {editRule&&mergeRefs.length>0&&<section className="space-y-2 rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm"><strong>Sujungti būsimus vienkartinius grafikus ({mergeRefs.length})</strong><p>Šie darbai sutampa su nauju periodiškumu. Ankstesnė istorija išliks; nepakeisti būsimi darbai bus archyvuojami ir sugeneruojami be dublikatų.</p>{conversion.merge.map(r=><p key={r.id}>{r.single_date} · {r.service_types.map(s=>s==="laiptine"?"Laiptinių valymas":"Teritorijos valymas").join(", ")}</p>)}<label className="flex items-start gap-2"><input type="checkbox" className="mt-1 size-4 accent-primary" checked={mergeApproved} onChange={e=>setApprovedMerge(e.target.checked?mergeSignature:"")}/>Patvirtinu išvardytų grafikų sujungimą.</label></section>}
+       {editRule&&mergeRefs.length>0&&<section className="space-y-2 rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm"><strong>Sujungti suderinamus grafikus ({mergeRefs.length})</strong><p>Šie darbai sutampa su nauju periodiškumu. Ankstesnė istorija išliks; nepakeisti būsimi darbai bus archyvuojami ir sugeneruojami be dublikatų.</p>{conversion.merge.map(r=><p key={r.id}>{r.single_date||r.start_date} · {r.recurrence==="weekly"?"Kiekvieną savaitę · ":"Vienkartinis · "}{r.service_types.map(s=>s==="laiptine"?"Laiptinių valymas: "+r.stair_days.map(d=>DAYS[d-1]).join(", "):"Teritorijos valymas: "+r.yard_days.map(d=>DAYS[d-1]).join(", ")).join(" · ")}</p>)}<label className="flex items-start gap-2"><input type="checkbox" className="mt-1 size-4 accent-primary" checked={mergeApproved} onChange={e=>setApprovedMerge(e.target.checked?mergeSignature:"")}/>Patvirtinu išvardytų grafikų sujungimą.</label></section>}
        <DialogFooter className="mt-3 flex flex-col-reverse gap-4 border-t pt-5 pb-[max(1rem,env(safe-area-inset-bottom))] sm:flex-row sm:gap-4 sm:space-x-0 [&>button]:min-h-11">
          <Button type="button" variant="outline" disabled={saving} onClick={()=>{if(!savingLock.current)onOpenChange(false)}}>Atšaukti</Button>
          <Button type="submit" disabled={busy||saving||!workers.length||conversion.blocked.length>0||mergeRefs.length>0&&!mergeApproved}><Save className="size-4"/>

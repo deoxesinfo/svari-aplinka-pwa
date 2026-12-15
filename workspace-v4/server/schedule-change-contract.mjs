@@ -85,7 +85,7 @@ export function planScheduleChange({command,rule,address,source,target,others,ro
   for(const j of rows)if(mergedIds.has(j.schedule_id)){
    const r=mergedRules.find(r=>r.id===j.schedule_id);
    const next=occurrences.find(o=>o.work_date===j.work_date&&o.service===j.service);
-   if(j.work_date!==r.single_date||!r.service_types.includes(j.service)||!next)fail("SCHEDULE_HISTORY_PROTECTED");
+   if(!r.service_types.includes(j.service)||!ruleDates(r,j.service,j.work_date,j.work_date).length||!next)fail("SCHEDULE_HISTORY_PROTECTED");
    const before=JSON.parse(j.data_json),fact=before.tabelisPlan;
    const after=captureTabelis({type:next.service,addressId:address.id,assignedPersonId:source.id,worker:source.name,entranceNumbers:next.entranceNumbers},address,now);
    // Do not silently discard individual planned metadata or replace a captured quantity/entrance scope.
