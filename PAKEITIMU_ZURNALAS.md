@@ -1,3 +1,9 @@
+### 2026-12-15 — V4.5.93 SMART COMPACT ADDRESS CARD & DIRECT EMPLOYEE ASSIGNMENT (TEST kandidatas)
+- Pašalintas individualus laiptinės aukštų ir apskaitos valdymas. Bendras namo koeficientas taikomas visoms laiptinėms, atliktų darbų faktai išsaugoti.
+- Kompaktiška vienodo stiliaus adreso kortelė: atskiri laiptinių ir teritorijos blokai, priskirti darbuotojai, artimiausi darbai, instrukcijos ir plano miniatiūra.
+- Tiesiogiai iš adreso kortelės priskiriamas darbuotojas, redaguojamas arba perleidžiamas pasirinkto valymo tipo grafikas. Bendro grafiko padalijimas atominis; kito valymo tipo darbuotojas ir periodiškumas išsaugomi. Esamos teisės, istorija ir konfliktų patikros išlaikytos.
+- Bazė: ddb7ca2a466ec8e931f4c4f459493514cb8702fe. ZERO MIGRATIONS, STOP BEFORE LIVE. Naršyklės patikra dar neatlikta.
+
 ### 2026-12-15 — V4.5.92 SMART PERSONNEL, JOB ACTIONS & STAIRCASE ACCOUNTING (TEST kandidatas)
 - Vairuotojo pažymėjimo abi pusės redaguojamos personalo profilyje; administratorius mato mėlyną Teisės žymą, kai abi pusės patvirtintos saugykloje. Esama privati R2 saugykla ir dokumento tikrinimas išsaugoti.
 - Istorinių ir neaktyvių grafikų valdymo ikonėlės matomos su paaiškinimu, aktyvus būsimas grafikas redaguojamas atskirai. Naujo priskyrimo pradinis valymo tipas pagal darbuotojo pareigas; rankinis pasirinkimas ir esamų grafikų redagavimas nekinta.
