@@ -32,7 +32,7 @@ export function AddressFormDialog({
   open, onOpenChange, address, onSaved,
 }: { open: boolean; onOpenChange: (o: boolean) => void; address?: CoreAddress; onSaved?: (a: CoreAddress) => void }) {
  const toast=useRouteToast();
-  const {busy,mutate}=useCoreData();
+  const {busy,mutate,recordPending}=useCoreData();
   const mediaLock=useRef(false),[mediaBusy,setMediaBusy]=useState(false);const mediaChanged=(b:boolean)=>{mediaLock.current=b;setMediaBusy(b)};
   const savingLock=useRef(false),[saving,setSaving]=useState(false);const original=useRef<CoreAddress|undefined>(address);
   const [v, setV] = useState<AddressInput>(emptyAddress);
@@ -58,7 +58,7 @@ export function AddressFormDialog({
     };
     if(saved.propertyAdministrator==="Kita"&&!saved.propertyAdministratorOther?.trim())return toast.error("Įrašykite administratoriaus pavadinimą");
     if (saved.status === "nebeaptarnaujamas" && !saved.serviceEndedAt) return toast.error("Nurodykite aptarnavimo pabaigos datą");
-    if(busy||savingLock.current||mediaLock.current)return;savingLock.current=true;setSaving(true);
+    if(busy||savingLock.current||mediaLock.current||original.current&&recordPending("addresses",original.current.id))return;savingLock.current=true;setSaving(true);
     try{const data=addressPayload(saved);let notified=false;const confirmed=()=>{if(notified)return;notified=true;toast.success(address?"Adresas išsaugotas":"Adresas sukurtas");onOpenChange(false);};const result=await mutate("addresses",original.current?{action:"update",id:original.current.id,expectedUpdatedAt:original.current.updatedAt,data}:{action:"create",data},confirmed);
       confirmed();onSaved?.(result.item);
     }catch{toast.error("Adreso išsaugojimas nepatvirtintas. Patikrinkite duomenis.");}finally{savingLock.current=false;setSaving(false);}
@@ -214,9 +214,9 @@ export function JobFormDialog({
     if(needsSelection&&!selectedEntrances.length){if(manual)toast.error("Pasirinkite bent vieną laiptinę.");return;}
     const savedJob={...v,entranceNumbers:isStairJob(v.type)&&selectedEntrances.length?selectedEntrances:undefined,instructions:v.instructions.trim()||location?.instructions||""};
     lock.current=true;setSaveState("saving");
-    try{const data=jobPayload(savedJob),result=await mutate("jobs",job?{action:"update",id:job.id,expectedUpdatedAt:revision.current,data}:{action:"create",data});
+    try{const data=jobPayload(savedJob),result=await mutate("jobs",job?{action:"update",id:job.id,expectedUpdatedAt:revision.current,data}:{action:"create",data},job?undefined:()=>onOpenChange(false));
       if(job){if(typeof result.item?.updatedAt!=="string"||!result.item.updatedAt)throw Error("JOB_REVISION_UNCONFIRMED");revision.current=result.item.updatedAt;baseline.current=fingerprint(v);initialStatus.current=v.status;setSaveState("saved");}
-      else{setSaveState("saved");toast.success("Darbas sukurtas");onSaved?.(result.item);onOpenChange(false);}
+      else{setSaveState("saved");toast.success("Darbas sukurtas");onSaved?.(result.item);}
     }catch{setSaveState("error");toast.error("Darbo išsaugojimas nepatvirtintas. Patikrinkite duomenis prieš kartodami.");}
     finally{lock.current=false;}
   };

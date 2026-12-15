@@ -40,7 +40,7 @@ const newPerson=():PersonInput=>({
 });
 function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
  const toast=useRouteToast(),{session}=useWorkspace();const privateAdmin=session.role==="admin",canEdit=applicationPersonnelAction(session,"update"),canCreate=applicationPersonnelAction(session,"create"),canArchive=applicationPersonnelAction(session,"archive"),canAssign=applicationScheduleEdit(session);
-  const {data:{people,jobs,addresses,recruitmentLinks,schedules:workAssignments},busy,foregroundBusy,mutate,ready}=useCoreShell();
+  const {data:{people,jobs,addresses,recruitmentLinks,schedules:workAssignments},busy,foregroundBusy,mutate,ready,recordPending}=useCoreShell();
   // This page is behind the admin-only CoreDataGate; the account API independently checks admin access.
   const [accountEmails,setAccountEmails]=useState<Record<string,string>|null>(null),[accountInfo,setAccountInfo]=useState<Record<string,{role:string;state:string;active:boolean}>|null>(null),[emailError,setEmailError]=useState(false);
   useEffect(()=>{if(!privateAdmin){setAccountEmails({});setAccountInfo({});return;}if(!ready)return;const c=new AbortController();let live=true;const load=async()=>{try{const r=await fetch("/api/workspace/accounts",{signal:c.signal,credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer"});const v=await r.json();if(!r.ok||v?.ok!==true||!Array.isArray(v.accounts))throw Error("ACCOUNT_EMAIL_UNCONFIRMED");if(live){setAccountEmails(Object.fromEntries(v.accounts.filter((a:any)=>a?.state!=="deleted"&&typeof a.personId==="string"&&typeof a.email==="string"&&a.email).map((a:any)=>[a.personId,a.email])));setAccountInfo(Object.fromEntries(v.accounts.filter((a:any)=>a?.state!=="deleted"&&typeof a.personId==="string"&&["admin","manager","worker"].includes(a.role)&&["active","pending","suspended"].includes(a.state)&&typeof a.active==="boolean").map((a:any)=>[a.personId,{role:a.role,state:a.state,active:a.active}])));setEmailError(false);}}catch{if(live){setAccountEmails(null);setAccountInfo(null);setEmailError(true);}}};void load();return()=>{live=false;c.abort();};},[ready]);
@@ -230,10 +230,10 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
               {p.role!=="kandidatas"&&<div className="flex items-center gap-1 min-w-0 text-sm text-muted-foreground"><Mail className="size-4 shrink-0"/><span className="break-all">{registeredEmail(p)}</span></div>}
               {(p.homeAddress||p.homeCity)&&<p className="flex items-start gap-1 text-sm text-muted-foreground"><House className="mt-0.5 size-4 shrink-0"/><span className="break-words min-w-0">{[p.homeAddress,p.homeCity==="Kitas"?p.homeCityOther:p.homeCity].filter(Boolean).join(", ")}</span></p>}
               <p className="text-xs leading-relaxed text-muted-foreground">Dirba nuo: {p.startedAt||"Nežinoma"}{p.endedAt&&p.status==="nebedirba"?" · Baigė: "+p.endedAt:""}</p>
-            </PersonnelIdentity>} actions={<>{canArchive&&(tab==="archyvas"?<Button variant="outline" size="sm" className="min-h-10 w-full gap-1.5 sm:w-auto" onClick={()=>startRehire(p)}><RotateCcw className="size-4"/> Grįžo</Button>
+            </PersonnelIdentity>} actions={<>{recordPending("people",p.id)&&<span role="status" className="text-xs text-muted-foreground">Vykdomas veiksmas…</span>}{canArchive&&!recordPending("people",p.id)&&(tab==="archyvas"?<Button variant="outline" size="sm" className="min-h-10 w-full gap-1.5 sm:w-auto" onClick={()=>startRehire(p)}><RotateCcw className="size-4"/> Grįžo</Button>
                 :<Button variant="outline" size="sm" className="min-h-10 w-full gap-1.5 sm:w-auto" onClick={()=>{setArchiving(p);setArchiveDate(todayISO())}}><Archive className="size-4"/> Į archyvą</Button>)}
-              {privateAdmin&&tab==="archyvas"&&<Button variant="destructive" size="sm" disabled={busy} onClick={()=>setPurging(p)}><Trash2 className="size-4"/> Pašalinti</Button>}
-              {canEdit&&<Button variant="outline" size="sm" className="min-h-10 w-full gap-1.5 sm:w-auto" onClick={()=>openForm(p)}><Pencil className="size-4"/> Redaguoti</Button>}
+              {privateAdmin&&tab==="archyvas"&&<Button variant="destructive" size="sm" disabled={busy||recordPending("people",p.id)} onClick={()=>setPurging(p)}><Trash2 className="size-4"/> Pašalinti</Button>}
+              {canEdit&&<Button variant="outline" size="sm" className="min-h-10 w-full gap-1.5 sm:w-auto" disabled={recordPending("people",p.id)} onClick={()=>openForm(p)}><Pencil className="size-4"/> Redaguoti</Button>}
             </>}>{privateAdmin&&p.role!=="kandidatas"&&<DriverDocumentsCard key={p.id} personId={p.id} name={p.name}/>}
           {p.role==="darbuotojas"&&<EmployeeAssignments person={p} rules={workAssignments} addresses={addresses} jobs={jobs} canEdit={canAssign&&p.status==="aktyvus"&&tab!=="archyvas"}/>}
           {p.notes&&<p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">{p.notes}</p>}
@@ -315,13 +315,13 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
       confirmLabel="Archyvuoti" busy={busy} closeBusy={foregroundBusy} onConfirm={async()=>{
         if(!archiving||busy)return;
         const date=archiving.startedAt&&archiveDate<archiving.startedAt?archiving.startedAt:archiveDate;
-        try{await mutate("people",{action:"archive",id:archiving.id,expectedUpdatedAt:archiving.updatedAt,endedAt:date});toast.success("Perkelta į archyvą");setArchiving(null);}catch(error){toast.error(relationMessage(error,"Archyvavimas nepatvirtintas. Patikrinkite duomenis."));}
+        try{await mutate("people",{action:"archive",id:archiving.id,expectedUpdatedAt:archiving.updatedAt,endedAt:date},undefined,()=>setArchiving(null));toast.success("Perkelta į archyvą");}catch(error){toast.error(relationMessage(error,"Archyvavimas nepatvirtintas. Patikrinkite duomenis."));}
       }}/>
     <Confirm open={!!purging} onOpenChange={o=>!foregroundBusy&&!o&&setPurging(null)} title="Ištrinti darbuotoją visam laikui?"
       text="Profilis ir nuotrauka bus galutinai pašalinti, jeigu nėra saugomų susijusių darbo įrašų. Veiksmo atšaukti negalima."
-      confirmLabel="Ištrinti visam laikui" busy={busy} closeBusy={foregroundBusy} onConfirm={async()=>{if(!purging||busy)return;try{await mutate("people",{action:"purge",id:purging.id,expectedUpdatedAt:purging.updatedAt,confirmation:"PAŠALINTI"});setPurging(null);toast.success("Darbuotojas ištrintas.");}catch{toast.error("Pašalinimas nepatvirtintas. Patikrinkite duomenis.");}}}/>
+      confirmLabel="Ištrinti visam laikui" busy={busy} closeBusy={foregroundBusy} onConfirm={async()=>{if(!purging||busy)return;try{await mutate("people",{action:"purge",id:purging.id,expectedUpdatedAt:purging.updatedAt,confirmation:"PAŠALINTI"},undefined,()=>setPurging(null));toast.success("Darbuotojas ištrintas.");}catch{toast.error("Pašalinimas nepatvirtintas. Patikrinkite duomenis.");}}}/>
     <Confirm open={!!removeLinkId} onOpenChange={o=>!foregroundBusy&&!o&&setRemoveLinkId(null)} title="Pašalinti skelbimo nuorodą?"
       text="Nuoroda ir jos priminimai bus ištrinti iš programėlės. Skelbimo svetainėje niekas nebus ištrinta."
-      busy={busy} closeBusy={foregroundBusy} onConfirm={async()=>{if(!removeLinkId||busy)return;try{await mutate("recruitmentLinks",{action:"deletePermanent",id:removeLinkId,confirmed:true});setRemoveLinkId(null);toast.success("Nuoroda pašalinta");}catch{toast.error("Pašalinimas nepatvirtintas.");}}}/>
+      busy={busy} closeBusy={foregroundBusy} onConfirm={async()=>{if(!removeLinkId||busy)return;try{await mutate("recruitmentLinks",{action:"deletePermanent",id:removeLinkId,confirmed:true},undefined,()=>setRemoveLinkId(null));toast.success("Nuoroda pašalinta");}catch{toast.error("Pašalinimas nepatvirtintas.");}}}/>
   </div>;
 }

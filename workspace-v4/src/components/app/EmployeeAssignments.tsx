@@ -28,8 +28,8 @@ export function EmployeeAssignments({person,rules,addresses,jobs,canEdit}:{perso
  const canRule=(row:Row)=>Boolean(row.rule?.active&&row.rule.person_id===person.id);
  const canDate=(row:Row)=>Boolean(row.rule&&row.job?.status==="laukia"&&row.date>=today&&row.job.scheduleId===row.rule.id);
  const saveChange=async()=>{if(!change||!change.row.rule||busy)return;const {row,operation}=change,r=row.rule;if(operation==="transfer"&&!target)return;
- try{await mutate("schedules",{action:"change",operation,scope,id:r.id,expectedUpdatedAt:r.updated_at,confirmed:true,...(scope==="date"?{date:row.date,service:row.service,jobId:row.job?.id,expectedJobUpdatedAt:row.job?.updatedAt}:{}),...(operation==="transfer"?{person_id:target}:{})});
- toast.success(operation==="transfer"?"Priskyrimas perkeltas.":"Priskyrimas pašalintas.");setChange(null);}catch(e){toast.error(e instanceof Error&&e.message==="SCHEDULE_HISTORY_PROTECTED"?"Darbas turi istoriją, nuotraukų arba pavadavimą. Pakeitimas neatliktas.":e instanceof Error&&e.message==="SCHEDULE_OVERLAP"?"Šiai dienai jau yra kitas tos rūšies grafikas.":e instanceof Error?e.message:"Pakeitimas nepatvirtintas.");}};
+ try{await mutate("schedules",{action:"change",operation,scope,id:r.id,expectedUpdatedAt:r.updated_at,confirmed:true,...(scope==="date"?{date:row.date,service:row.service,jobId:row.job?.id,expectedJobUpdatedAt:row.job?.updatedAt}:{}),...(operation==="transfer"?{person_id:target}:{})},undefined,()=>setChange(null));
+ toast.success(operation==="transfer"?"Priskyrimas perkeltas.":"Priskyrimas pašalintas.");}catch(e){toast.error(e instanceof Error&&e.message==="SCHEDULE_HISTORY_PROTECTED"?"Darbas turi istoriją, nuotraukų arba pavadavimą. Pakeitimas neatliktas.":e instanceof Error&&e.message==="SCHEDULE_OVERLAP"?"Šiai dienai jau yra kitas tos rūšies grafikas.":e instanceof Error?e.message:"Pakeitimas nepatvirtintas.");}};
  const nav=(n:number)=>{setFrom(v=>weekDate(v,n*7));setDay(null);};
  return <details className="mt-3 rounded-xl border p-3 sm:p-4">
   <summary className="cursor-pointer text-sm font-semibold">Priskirti objektai ir grafikas ({view.objectCount})</summary>

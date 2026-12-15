@@ -50,7 +50,7 @@ export function JobRow({ job, showDate, inspectionDate,calendarOutcome,calendarT
   async function undoOutcome(){if(!canOutcome||outcomeBusy||!undoable)return;try{await mutateJobOutcome(job,{action:"undoOutcome",id:job.id,expectedUpdatedAt:job.updatedAt,day:inspectionDate});toast.success("Darbo būsena grąžinta");}catch{toast.error("Grąžinimas nepatvirtintas.");}}
   async function cancelOverdue(){if(!canOutcome||outcomeBusy||!actionable||!overdueCard)return;if(!await ask({title:"Atšaukti vėluojantį darbą?",text:"Darbas nebebus perkeliamas. Istorija ir nuolatinis grafikas išliks. Jei darbas atliktas, rinkitės „Atlikta“.",confirmLabel:"Atšaukti darbą",confirmVariant:"destructive"}))return;try{await mutateJobOutcome(job,{action:"cancelOverdue",id:job.id,expectedUpdatedAt:job.updatedAt,day:inspectionDate});toast.success("Vėluojantis darbas atšauktas");}catch{toast.error("Atšaukimas nepatvirtintas.");}}
   const temporaryValid=temporary.firstName.trim()&&temporary.lastName.trim();
-  async function transfer(){if(!canTransfer||busy||!target||!transferAllowed||target==="other"&&(!canTemporary||!temporaryValid))return;try{await mutate("jobs",{action:"transfer",id:job.id,expectedUpdatedAt:job.updatedAt,...(target==="other"?{temporary}:{personId:target})});setTransferOpen(false);toast.success("Darbas perleistas");}catch{toast.error(target==="other"?"Perleidimas nepatvirtintas. Patikrinkite duomenis arba pasirinkite jau esamą darbuotoją.":"Perleidimas nepatvirtintas.");}}
+  async function transfer(){if(!canTransfer||busy||jobPending(job.id)||!target||!transferAllowed||target==="other"&&(!canTemporary||!temporaryValid))return;try{await mutate("jobs",{action:"transfer",id:job.id,expectedUpdatedAt:job.updatedAt,...(target==="other"?{temporary}:{personId:target})},undefined,()=>setTransferOpen(false));toast.success("Darbas perleistas");}catch{toast.error(target==="other"?"Perleidimas nepatvirtintas. Patikrinkite duomenis arba pasirinkite jau esamą darbuotoją.":"Perleidimas nepatvirtintas.");}}
   const overdue=isOverdue(job,today),removeAllowed=job.archivedAt?canPurge:canArchive,swipeWidth=62*(Number(canArchive)+Number(canEditJob)+Number(removeAllowed));
 
 
@@ -70,8 +70,8 @@ export function JobRow({ job, showDate, inspectionDate,calendarOutcome,calendarT
     }
   };
   const changeArchive=async()=>{
-    if(!canArchive||busy)return;
-    try{await mutate("jobs",{action:job.archivedAt?"restore":"archive",id:job.id,expectedUpdatedAt:job.updatedAt});toast.info(job.archivedAt?"Darbas grąžintas iš archyvo":"Darbas perkeltas į archyvą");setActionsOpen(false);}catch{toast.error("Darbo archyvavimo rezultatas nepatvirtintas.");}
+    if(!canArchive||busy||jobPending(job.id))return;
+    try{await mutate("jobs",{action:job.archivedAt?"restore":"archive",id:job.id,expectedUpdatedAt:job.updatedAt},undefined,()=>setActionsOpen(false));toast.info(job.archivedAt?"Darbas grąžintas iš archyvo":"Darbas perkeltas į archyvą");}catch{toast.error("Darbo archyvavimo rezultatas nepatvirtintas.");}
   };
   const confirmDelete=async()=>{
     if(!(job.archivedAt?canPurge:canArchive)||busy||jobPending(job.id))return;
@@ -83,16 +83,16 @@ export function JobRow({ job, showDate, inspectionDate,calendarOutcome,calendarT
     <div className="relative overflow-hidden rounded-xl" onTouchStart={startTouch} onTouchEnd={endTouch}>
       {!employee&&<div aria-hidden={!actionsOpen} style={{width:swipeWidth}} className="absolute inset-y-0 right-0 flex items-stretch justify-end gap-px bg-muted/80 p-1">
         {canArchive&&<button type="button" className="flex w-[61px] flex-col items-center justify-center gap-1 rounded-lg bg-card px-1 text-[11px] font-semibold text-primary disabled:opacity-40"
-          disabled={busy} tabIndex={actionsOpen?0:-1} onClick={changeArchive} aria-label={job.archivedAt?"Atkurti darbą":"Archyvuoti darbą"}>
+          disabled={busy||jobPending(job.id)} tabIndex={actionsOpen?0:-1} onClick={changeArchive} aria-label={job.archivedAt?"Atkurti darbą":"Archyvuoti darbą"}>
           {job.archivedAt?<ArchiveRestore className="size-5"/>:<Archive className="size-5"/>}
           {job.archivedAt?"Atkurti":"Archyvas"}
         </button>}
         {canEditJob&&<button type="button" className="flex w-[61px] flex-col items-center justify-center gap-1 rounded-lg bg-card px-1 text-[11px] font-semibold text-primary"
-          tabIndex={actionsOpen?0:-1} onClick={()=>{setEditing(true);setActionsOpen(false)}} aria-label="Redaguoti darbą">
+          disabled={jobPending(job.id)} tabIndex={actionsOpen?0:-1} onClick={()=>{setEditing(true);setActionsOpen(false)}} aria-label="Redaguoti darbą">
           <Pencil className="size-5"/>Redaguoti
         </button>}
         {removeAllowed&&<button type="button" className="flex w-[61px] flex-col items-center justify-center gap-1 rounded-lg bg-destructive/10 px-1 text-[11px] font-semibold text-destructive"
-          tabIndex={actionsOpen?0:-1} onClick={()=>{setDeleteOpen(true);setActionsOpen(false)}} aria-label={job.archivedAt?"Ištrinti darbą":"Perkelti darbą į archyvą"}>
+          disabled={jobPending(job.id)} tabIndex={actionsOpen?0:-1} onClick={()=>{setDeleteOpen(true);setActionsOpen(false)}} aria-label={job.archivedAt?"Ištrinti darbą":"Perkelti darbą į archyvą"}>
           <Trash2 className="size-5"/>Ištrinti
         </button>}
       </div>}

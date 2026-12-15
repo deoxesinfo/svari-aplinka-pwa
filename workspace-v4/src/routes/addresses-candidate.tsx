@@ -35,7 +35,7 @@ function Addresses(){
  const canEdit=applicationAddressAction(session,"update"),canCreate=applicationAddressAction(session,"create"),canArchive=applicationAddressAction(session,"archive"),canPurge=applicationAddressAction(session,"purge"),canAssign=applicationScheduleEdit(session);
  const restore=remembered?.scope===scope?remembered:null;
  const toast=useRouteToast(),navigate=useNavigate(),ask=useAppConfirm(),pilotLock=useRef(false);
- const {data:{addresses,jobs,people,schedules},busy,foregroundBusy,mutate,ready,readParts}=useCoreShell(true);
+ const {data:{addresses,jobs,people,schedules},busy,foregroundBusy,mutate,ready,readParts,recordPending}=useCoreShell(true);
  const addressReady=ready||Array.isArray(readParts.addresses);
  const [term,setTerm]=useState(restore?.term??"");
  const [priorityOnly,setPriorityOnly]=useState(restore?.priority??false);
@@ -71,9 +71,8 @@ function Addresses(){
  const submitArchive=async()=>{
    const a=archiveConfirm;if(!a||busy)return;
    try{
-    await mutate("addresses",{action:a.archivedAt?"restore":"archive",id:a.id,expectedUpdatedAt:a.updatedAt});
+    await mutate("addresses",{action:a.archivedAt?"restore":"archive",id:a.id,expectedUpdatedAt:a.updatedAt},undefined,()=>setArchiveConfirm(null));
     toast.success(a.archivedAt?"Adresas atkurtas":"Adresas archyvuotas, būsimi darbai sustabdyti");
-    setArchiveConfirm(null);
    }catch(e){toast.error(e instanceof Error?e.message:"Veiksmas negalimas")}
 
  };
@@ -86,9 +85,8 @@ function Addresses(){
  const submitDelete=async()=>{
    const a=remove;if(!a||busy)return;
    try{
-     const result=await mutate("addresses",a.archivedAt?{action:"purge",id:a.id,expectedUpdatedAt:a.updatedAt,confirmed:true}:{action:"archive",id:a.id,expectedUpdatedAt:a.updatedAt});
+     const result=await mutate("addresses",a.archivedAt?{action:"purge",id:a.id,expectedUpdatedAt:a.updatedAt,confirmed:true}:{action:"archive",id:a.id,expectedUpdatedAt:a.updatedAt},undefined,()=>{setRemove(null);clearSelection();});
      toast.success(a.archivedAt?(result.retainedForPhotos?"Adresas pašalintas, susietos nuotraukos – šiukšliadėžėje":"Adresas ištrintas"):"Adresas perkeltas į archyvą");
-     setRemove(null);clearSelection();
    }catch(e){toast.error(addressRemovalError(e))}
 
  };
@@ -129,9 +127,9 @@ function Addresses(){
    <span className="ml-auto text-xs text-muted-foreground" role="status">{filterCount||term?filtered.length+" rasta · ":""}{ADDRESS_SORTS[sort]}</span>
   </div>
   {selectMode&&shareOpen&&<RecordShare records={filtered.filter(a=>shareIds.includes(a.id)).map(a=>({id:a.id,title:a.street+", "+a.city,fields:{"Tipas":a.type==="abu"?"Laiptinė ir teritorija":a.type==="laiptine"?"Laiptinė":"Teritorija","Laiptinių skaičius":String(a.entrances??0),"Aptarnavimo pradžia":a.serviceStartedAt||"Nežinoma"}}))} fields={["Tipas","Laiptinių skaičius","Aptarnavimo pradžia"]} defaults={["Tipas","Laiptinių skaičius"]} disabled={busy} onClear={clearSelection}/>}
-  <div className="space-y-3">{filtered.length?filtered.slice(w.offset,w.to).map(a=><div key={a.id}><CountedAddressCard fullReady={ready} address={a} selection={selectMode?{checked:shareIds.includes(a.id),disabled:busy,onChange:()=>setShareIds(v=>v.includes(a.id)?v.filter(x=>x!==a.id):[...v,a.id])}:undefined}
+  <div className="space-y-3">{filtered.length?filtered.slice(w.offset,w.to).map(a=><div key={a.id}>{recordPending("addresses",a.id)&&<p role="status" className="mb-1 text-xs text-muted-foreground">Vykdomas veiksmas…</p>}<CountedAddressCard fullReady={ready} address={a} selection={selectMode?{checked:shareIds.includes(a.id),disabled:busy,onChange:()=>setShareIds(v=>v.includes(a.id)?v.filter(x=>x!==a.id):[...v,a.id])}:undefined}
    jobCount={ready?(counts.get(a.id)||0):null} assignedNames={ready?cardContext.names.get(a.id):undefined} nextVisit={ready?cardContext.next.get(a.id):undefined}
-   onAssign={ready&&canAssign?()=>{if(!busy)setAssignTo(a)}:undefined} onEdit={ready&&canEdit?()=>{if(!busy){setEdit(a);setOpen(true)}}:undefined} onRemove={ready&&(a.archivedAt?canPurge:canArchive)?()=>setRemove(a):undefined} onArchive={ready&&canArchive?()=>setArchiveConfirm(a):undefined}/></div>):
+   onAssign={ready&&canAssign&&!recordPending("addresses",a.id)?()=>{if(!busy)setAssignTo(a)}:undefined} onEdit={ready&&canEdit&&!recordPending("addresses",a.id)?()=>{if(!busy){setEdit(a);setOpen(true)}}:undefined} onRemove={ready&&!recordPending("addresses",a.id)&&(a.archivedAt?canPurge:canArchive)?()=>setRemove(a):undefined} onArchive={ready&&canArchive&&!recordPending("addresses",a.id)?()=>setArchiveConfirm(a):undefined}/></div>):
    <EmptyState icon={<Building2 className="size-8"/>} title={archived?"Archyvas tuščias":"Adresų nerasta"}
     text="Pabandykite pakeisti paiešką ar filtrus arba pridėti adresą."/>}</div>
   {selectMode&&<section className="my-3 flex flex-wrap items-center gap-2 rounded-xl border border-primary bg-card p-3" aria-label="Pasirinktų objektų veiksmai">

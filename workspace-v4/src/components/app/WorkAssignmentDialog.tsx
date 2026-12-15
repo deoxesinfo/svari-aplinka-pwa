@@ -66,10 +66,10 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
    if(busy||savingLock.current)return;savingLock.current=true;setSaving(true);
    try{
      const data={...draft,company_pass:draft.travel_mode==="public"&&draft.company_pass,pass_valid_until:draft.travel_mode==="public"&&draft.company_pass?draft.pass_valid_until:null,notes:draft.notes.trim().slice(0,2000)};
-     const result=await mutate("schedules",editRule?{action:"change",operation:"edit",scope:"rule",id:editRule.id,expectedUpdatedAt:editRule.updated_at,confirmed:true,data,...(mergeApproved?{mergeRules:mergeRefs}:{})}:{action:"create",data});
+     const result=await mutate("schedules",editRule?{action:"change",operation:"edit",scope:"rule",id:editRule.id,expectedUpdatedAt:editRule.updated_at,confirmed:true,data,...(mergeApproved?{mergeRules:mergeRefs}:{})}:{action:"create",data},()=>onOpenChange(false));
      const count=result.generated;
      toast.success((editRule?"Grafikas atnaujintas.":"Priskyrimas sukurtas.")+" Nauji darbai: "+count+"."+(result.merged?" Sujungta vienkartinių grafikų: "+result.merged+".":""));
-     onOpenChange(false);onSaved?.();
+     onSaved?.();
    }catch(error){toast.error(error instanceof Error&&["SCHEDULE_MERGE_CHANGED","SCHEDULE_MERGE_CONFIRM_REQUIRED"].includes(error.message)?"Grafikų sąrašas pasikeitė arba nepatvirtintas. Atšaukite langą, atnaujinkite duomenis ir peržiūrėkite sujungimą iš naujo.":error instanceof Error&&error.message==="SCHEDULE_OVERLAP_INCOMPATIBLE"?"Kitas grafikas nesuderinamas: kitas darbuotojas, pasikartojantis grafikas arba skirtingi nustatymai. Nieko nepakeista.":error instanceof Error&&error.message==="SCHEDULE_OVERLAP"?"Pasirinktas objektas jau turi persidengiantį tos rūšies grafiką.":error instanceof Error&&error.message==="SCHEDULE_HISTORY_PROTECTED"?"Būsimi darbai turi istoriją, nuotraukų arba pavadavimų. Grafikas nepakeistas.":error instanceof Error&&error.message==="SCHEDULE_MONTHLY_ANCHOR_REVIEW"?"Pasirinkite naują mėnesinio grafiko pradžios datą.":error instanceof Error&&error.message==="SCHEDULE_ENTRANCES_SCHEMA_REQUIRED"?"Individualios grafiko laiptinės dar neaktyvuotos duomenų bazėje.":error instanceof Error&&error.message==="SCHEDULE_CADENCE_SCHEMA_REQUIRED"?"Nauji periodai dar neaktyvuoti duomenų bazėje.":error instanceof Error?error.message:"Nepavyko išsaugoti priskyrimo");}finally{savingLock.current=false;setSaving(false);}
 
  };
