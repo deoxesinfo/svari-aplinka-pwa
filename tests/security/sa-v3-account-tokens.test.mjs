@@ -59,3 +59,79 @@ test("manual invite rotation is atomic, only the newest hash survives, wrong act
   assert.equal((await issueManualAccountToken(ctx,org,user,"invite",revision)).ok,false);
  }finally{db.close()}
 });
+
+/* Autonomous QA: integrated server handlers on an isolated SQLite fixture.
+ * No deployed credentials, network requests, real recipients or provider mutations.
+ * These results do not replace the ten deployed-runtime QA checkpoints.
+ */
+import {redeemAccountToken} from "../../server/sa-v3-account-redemption.ts";
+import {login} from "../../server/sa-v3-login.ts";
+import {sessionUser} from "../../server/sa-v3-access.ts";
+import {logout} from "../../server/sa-v3-session.ts";
+import {persistImmutable} from "../../workspace-v4/server/media-r2.mjs";
+import {mediaObjectKeys,resolveMediaContext,MEDIA_TEST_ORIGIN,MEDIA_PRODUCTION_ORIGIN} from "../../workspace-v4/server/media-environment.mjs";
+
+test("AUTONOMOUS QA: ten independent TEST identities, issued invitations, login, reset and session isolation",async()=>{
+ const {db,ctx}=fixture();
+ try{
+  db.exec(readFileSync(new URL("../../db/migrations/0004_sa_v3_login_throttle.sql",import.meta.url),"utf8"));
+  const binding={
+   prepare(sql){return {bind(...args){return {sql,args,first:async()=>db.prepare(sql).get(...args)??null,run:async()=>({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}})}}}},
+   async batch(stmts){db.exec("BEGIN");try{const results=stmts.map(({sql,args})=>({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}}));db.exec("COMMIT");return results}catch(e){db.exec("ROLLBACK");throw e}}
+  };
+  ctx.env.SA_DB=binding;
+  const env={SA_DB:binding,SA_LOGIN_ENABLED:"true",SA_LOGIN_RATE_SECRET:"ab".repeat(32)};
+  const origin="https://test.pages.dev",password="Synthetic QA test phrase 2026 ž";
+  const ids=[user,...Array.from({length:9},(_,i)=>"77777777-8888-4999-8aaa-"+String(i+1).padStart(12,"0"))];
+  const emails=["worker@example.invalid",...Array.from({length:9},(_,i)=>"qa"+(i+2)+"@example.invalid")];
+  for(let i=1;i<ids.length;i++){
+   db.prepare("INSERT INTO sa_users(id,email) VALUES(?,?)").run(ids[i],emails[i]);
+   db.prepare("INSERT INTO sa_memberships(organization_id,user_id,role,active) VALUES(?,?,'worker',1)").run(org,ids[i]);
+   db.prepare("INSERT INTO sa_account_directory(organization_id,user_id,email,activation_required) VALUES(?,?,?,1)").run(org,ids[i],emails[i]);
+  }
+  const invites=await Promise.all(ids.map(id=>issueAccountToken(ctx,org,id,"invite")));
+  assert.ok(invites.every(x=>x.ok));
+  const activated=await Promise.all(invites.map(x=>redeemAccountToken(binding,"true","invite",x.token,password,true)));
+  assert.ok(activated.every(x=>x.ok));
+  const requestLogin=i=>login({env,request:new Request(origin+"/api/v3/auth/login",{method:"POST",headers:{origin,"content-type":"application/json","cf-connecting-ip":"192.0.2."+(i+1)},body:JSON.stringify({email:emails[i],password})})});
+  const responses=await Promise.all(ids.map((_,i)=>requestLogin(i)));
+  assert.ok(responses.every(r=>r.status===200));
+  const cookies=responses.map(r=>r.headers.get("set-cookie").split(";")[0]);
+  assert.equal(new Set(cookies).size,10);
+  const who=cookie=>sessionUser({env,request:new Request(origin+"/api/v3/me",{headers:{cookie}})});
+  const principals=await Promise.all(cookies.map(who));
+  assert.deepEqual(principals.map(p=>p.id),ids);
+  assert.equal(db.prepare("SELECT count(*) n FROM sa_account_directory WHERE activation_required=1 AND activation_completed_at IS NOT NULL").get().n,10);
+  const reset=await issueAccountToken(ctx,org,ids[0],"reset_password");assert.equal(reset.ok,true);
+  const redeemed=await redeemAccountToken(binding,"true","reset_password",reset.token,"Synthetic QA replacement password 2026",true);assert.equal(redeemed.ok,true);
+  assert.equal((await who(cookies[0])).status,401);
+  assert.equal((await who("__Host-sa_session="+activated[0].sessionToken)).status,401);
+  for(let i=1;i<10;i++)assert.equal((await who(cookies[i])).id,ids[i]);
+  const out=await logout({env,request:new Request(origin+"/api/v3/auth/logout",{method:"POST",headers:{origin,cookie:cookies[1]}})});
+  assert.equal(out.status,200);assert.equal((await who(cookies[1])).status,401);assert.equal((await who(cookies[2])).id,ids[2]);
+  assert.equal((await redeemAccountToken(binding,"true","invite",invites[0].token,password,true)).ok,false);
+  console.log("SA_AUTONOMOUS_QA "+JSON.stringify({id:"AUTH-SQLITE-10",status:"PASS",level:"isolated-sqlite-server-handlers",identities:10,concurrentLogins:10,resetIsolation:true,logoutIsolation:true,replayDenied:true}));
+ }finally{db.close()}
+});
+
+test("AUTONOMOUS QA: immutable media roundtrip and cross-environment rejection using in-memory R2 adapter",async()=>{
+ const objects=new Map();let writes=0;
+ const bucket={async get(k){return objects.get(k)??null},async put(k,bytes,opts){assert.equal(opts.onlyIf.get("if-none-match"),"*");if(objects.has(k))return null;const body=Uint8Array.from(bytes);objects.set(k,{size:body.length,httpMetadata:opts.httpMetadata,customMetadata:opts.customMetadata,arrayBuffer:async()=>body.slice().buffer});writes++}};
+ const env={SA_V4_AUTH_ENABLED:"true",SA_V4_MEDIA_SCHEMA_READY:"true",SA_V4_MEDIA_PREVIEW_ENABLED:"true",SA_V4_STAFF_PREVIEW_ENABLED:"true",SA_V4_ORIGIN:MEDIA_TEST_ORIGIN,SA_TEST_R2:bucket,SA_DB:{}};
+ assert.equal(resolveMediaContext(new Request(MEDIA_TEST_ORIGIN),env).mode,"test");
+ assert.equal(resolveMediaContext(new Request(MEDIA_PRODUCTION_ORIGIN),env),null);
+ assert.equal(resolveMediaContext(new Request(MEDIA_TEST_ORIGIN),{...env,SA_PHOTOS:bucket}),null);
+ assert.equal(resolveMediaContext(new Request(MEDIA_TEST_ORIGIN),{...env,SA_V4_MEDIA_SCHEMA_READY:"false"}),null);
+ const key=mediaObjectKeys("test",org,user).full,prodKey=mediaObjectKeys("production",org,user).full;
+ // Synthetic byte payload; this is storage integrity, not image decoding or real R2.
+ const bytes=Uint8Array.from([82,73,70,70,4,0,0,0,87,69,66,80]);
+ const sha=async data=>createHash("sha256").update(data).digest("hex"),digest=await sha(bytes);
+ await persistImmutable(bucket,key,bytes,"image/webp",digest,sha,"test");
+ await persistImmutable(bucket,key,bytes,"image/webp",digest,sha,"test");
+ assert.equal(writes,1);
+ await assert.rejects(persistImmutable(bucket,prodKey,bytes,"image/webp",digest,sha,"test"),/MEDIA_OBJECT_INVALID/);
+ const changed=Uint8Array.from(bytes);changed[0]=0;
+ await assert.rejects(persistImmutable(bucket,key,changed,"image/webp",await sha(changed),sha,"test"),/MEDIA_R2_MISMATCH/);
+ assert.equal(writes,1);assert.equal(objects.size,1);
+ console.log("SA_AUTONOMOUS_QA "+JSON.stringify({id:"MEDIA-MEMORY-ROUNDTRIP",status:"PASS",level:"in-memory-storage-adapter",immutableReplay:true,crossEnvironmentDenied:true,contentMismatchDenied:true,providerInvoked:false}));
+});
