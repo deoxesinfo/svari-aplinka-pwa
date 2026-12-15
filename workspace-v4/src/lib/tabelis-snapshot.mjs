@@ -26,11 +26,12 @@ export function captureCompletion(job,address,at,selection,territoryCompleted){
 }
 export function hasWorkEvidence(job){return job.status==="atlikta"||!!job.completedAt||(job.history??[]).some(h=>["completed","missed","cancelled","undoMissed","reopened"].includes(h.workAction));}
 
-// Rebase only previously unweighted, untouched open work for today/future, never history.
+// Rebase only untouched open work for today/future, never history.
 export function currentStairPlan(job,address,today){
  const plan=job.tabelisPlan;
- if(!plan||plan.version!==1||plan.stairWeights||!configuredStairWeights(address)||job.status!=="laukia"||typeof job.date!=="string"||job.date<today||job.archivedAt||job.deletedAt||hasWorkEvidence(job)||(job.history??[]).some(h=>h.workAction==="transfer")||job.type==="teritorija")return plan;
+ if(!plan||plan.version!==1||(!plan.stairWeights&&!configuredStairWeights(address))||job.status!=="laukia"||typeof job.date!=="string"||job.date<today||job.archivedAt||job.deletedAt||hasWorkEvidence(job)||(job.history??[]).some(h=>h.workAction==="transfer")||job.type==="teritorija")return plan;
  const numbers=plan.entranceNumbers??job.entranceNumbers,weights=staircaseWeights(address,numbers);
- if(!weights||weights.length!==plan.stairs)return plan;
+ if(!weights||weights.length!==(plan.stairWeights?.length??plan.stairs)||plan.stairWeights&&JSON.stringify(plan.stairWeights.map(w=>w.number))!==JSON.stringify(weights.map(w=>w.number)))return plan;
+ if(plan.stairWeights&&JSON.stringify(weights)===JSON.stringify(plan.stairWeights))return plan;
  return {...plan,stairs:sumStairWeights(weights),stairWeights:weights};
 }
