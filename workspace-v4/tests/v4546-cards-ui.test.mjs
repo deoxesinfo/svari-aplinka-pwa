@@ -14,8 +14,12 @@ test("job management uses scroll content instead of sticky footer and retains gu
  assert.match(card,/onClick=\{save\}/);assert.match(card,/setFinishOpen\(true\)/);assert.match(card,/gpsProtectionEnabled/);assert.match(card,/pending>0/);
  assert.match(s,/expectedUpdatedAt:job.updatedAt/);assert.match(s,/action:"archive"/);
 });
-test("address detail hides job history only, retains assignments and existing create action",()=>{
+test("address detail retains assignments and create through the shared empty-service plus, not a redundant create button",()=>{
  const s=read("routes/address-detail-candidate.tsx");
  assert.doesNotMatch(s,/Darbų istorija|Vienas darbas \(sena forma\)|<JobRow|<JobFormDialog/);
- for(const x of ["<AssignedSchedules","<WorkAssignmentDialog","<AddressFormDialog","<ObjectPlanGallery","<PagedPhotoGallery","Sukurti darbą"])assert.ok(s.includes(x));
+ for(const x of ["<AssignedSchedules","<AddressFormDialog","<ObjectPlanGallery","<PagedPhotoGallery"])assert.ok(s.includes(x));
+ const assigned=read("components/app/AssignedSchedules.tsx"),panel=read("components/app/ServiceAssignmentPanel.tsx");
+ assert.ok(!s.includes("Sukurti darbą"));assert.match(assigned,/<WorkAssignmentDialog/);assert.match(assigned,/<ServiceAssignmentPanel/);assert.match(assigned,/onServiceAssign=/);
+ assert.match(panel,/!grouped.size&&/);assert.match(panel,/onClick=\{\(\)=>onServiceAssign\(service\)\}/);
+ assert.doesNotMatch(panel.slice(panel.indexOf('data-testid="service-assignment-actions"'),panel.indexOf('{!grouped.size')),/<Plus/);
 });
