@@ -12,7 +12,7 @@ import {validateScheduleDraft,planOccurrences,plusDay} from "./schedule-contract
 import {scheduleBatch,confirmScheduleBatch} from "./schedule-write-sql.mjs";
 import {changeSchedule,activeAddressRules} from "./change-schedule.ts";
 import {ruleSnapshotGuard} from "./schedule-change-sql.mjs";
-import {sameVisitOverlap} from "../src/lib/schedule-conversion.mjs";
+import {sameVisitOverlap,duplicateFreeOccurrences} from "../src/lib/schedule-conversion.mjs";
 import {applicationScheduleEdit} from "../src/lib/application-access.mjs";
 import {staffPreviewEnabled} from "./staff-preview-guard.ts";
 async function readCommand(request){
@@ -64,8 +64,10 @@ export async function writeSchedule(ctx){
   // An existing rule with no new eligible dates causes no write; no fake generated count.
   if(!creating&&!occurrences.length)return json(200,{ok:true,schedule:rule,generated:0});
   // Creation checks same-worker duplicate visits, including concurrent creates; distinct time or entrance scopes remain possible.
-  const activeRules=creating?await activeAddressRules(db,org,address.id):null;
-  if(activeRules?.some(other=>sameVisitOverlap(rule,other,today)))return json(409,{ok:false,code:"SCHEDULE_DUPLICATE_VISIT"});
+  const activeRules=await activeAddressRules(db,org,address.id);
+  const rivals=activeRules.filter(other=>other.id!==rule.id&&sameVisitOverlap(rule,other,today));
+  if(creating&&rivals.length)return json(409,{ok:false,code:"SCHEDULE_DUPLICATE_VISIT"});
+  if(!creating&&rivals.length){const read=await db.prepare("SELECT schedule_id,work_date,service FROM sa_schedule_occurrences WHERE organization_id=? AND schedule_id IN(SELECT value FROM json_each(?)) AND work_date>=? AND work_date<=? LIMIT 1001").bind(org,JSON.stringify(rivals.map(r=>r.id)),today,plusDay(today,27)).all();if(read.success!==true||!Array.isArray(read.results)||read.results.length>1000)throw Error("SCHEDULE_OCCURRENCES_UNCONFIRMED");occurrences=duplicateFreeOccurrences(rule,occurrences,rivals,read.results);if(!occurrences.length)return json(200,{ok:true,schedule:rule,generated:0});}
   const batch=scheduleBatch({rule,creating,occurrences,now,addressAssignmentId:crypto.randomUUID()},{org,actor,sessionHash:await sha256(token),auditId:crypto.randomUUID(),state},CURRENT_ACCESS_SQL);
   if(activeRules){const g=ruleSnapshotGuard(org,address.id,activeRules);batch[0].sql+=" AND "+g.sql;batch[0].args.push(...g.args);}
   const out=await db.batch(batch.map(s=>db.prepare(s.sql).bind(...s.args)));

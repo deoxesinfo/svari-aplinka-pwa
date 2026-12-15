@@ -30,7 +30,8 @@ export function sameVisitOverlap(a,b,today){
   if(a.recurrence==="monthly"||b.recurrence==="monthly"){
    if(a.recurrence==="once"||b.recurrence==="once")return schedulesOverlap(aa,bb,today);
    const from=[today,a.start_date,b.start_date].sort().at(-1),d=new Date(from+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+400);const to=d.toISOString().slice(0,10);
-   const dates=new Set(ruleDates(aa,service,from,to));return ruleDates(bb,service,from,to).some(x=>dates.has(x));
+   const mid=new Date(from+"T00:00:00Z");mid.setUTCDate(mid.getUTCDate()+365);const split=mid.toISOString().slice(0,10);mid.setUTCDate(mid.getUTCDate()+1);const next=mid.toISOString().slice(0,10);
+   return [[from,split],[next,to]].some(([lo,hi])=>{const dates=new Set(ruleDates(aa,service,lo,hi));return ruleDates(bb,service,lo,hi).some(x=>dates.has(x));});
   }
   return schedulesOverlap(aa,bb,today);
  });
@@ -74,4 +75,14 @@ export const conversionConfirmed=(refs,rules)=>JSON.stringify([...(refs??[])].so
 export function scheduleConversionToday(now=new Date()){
  const parts=Object.fromEntries(new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Vilnius",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(now).map(p=>[p.type,p.value]));
  return parts.year+"-"+parts.month+"-"+parts.day;
+}
+
+export function duplicateFreeOccurrences(rule,occurrences,rules,existing){
+ const compare=(a,b)=>String(a.created_at??"").localeCompare(String(b.created_at??""))||a.id.localeCompare(b.id);
+ const seen=new Set(existing.map(o=>JSON.stringify([o.schedule_id,o.work_date,o.service])));
+ return occurrences.filter(o=>{
+  const visit={...rule,recurrence:"once",single_date:o.work_date,start_date:o.work_date,service_types:[o.service]};
+  const rivals=rules.filter(r=>r.id!==rule.id&&sameVisitOverlap(visit,r,o.work_date));
+  return !rivals.some(r=>compare(r,rule)<0||seen.has(JSON.stringify([r.id,o.work_date,o.service])));
+ });
 }

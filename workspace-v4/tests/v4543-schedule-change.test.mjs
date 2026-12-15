@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
-import {classifyScheduleConversion,conversionRefs,scheduleConversionToday} from "../src/lib/schedule-conversion.mjs";
+import {classifyScheduleConversion,conversionRefs,scheduleConversionToday,weeklyDuplicateProposal,sameVisitOverlap,duplicateFreeOccurrences} from "../src/lib/schedule-conversion.mjs";
 import {confirmMutation} from "../src/lib/core-client-contract.mjs";
 import {planScheduleChange,assertNoOverlap} from "../server/schedule-change-contract.mjs";
 import {scheduleChangeBatch,confirmScheduleChange,occurrenceRead} from "../server/schedule-change-sql.mjs";
@@ -111,4 +111,36 @@ test("client confirms both split rules and rejects partial or wrong-service read
  assert.throws(()=>confirmMutation("schedules",command,reply),/CORE_MUTATION_UNCONFIRMED/);
  const retained={id:"keep",active:true,address_id:"a",person_id:"p",service_types:["teritorija"]};
  assert.equal(confirmMutation("schedules",command,{...reply,retained}).retained.id,"keep");assert.throws(()=>confirmMutation("schedules",command,{...reply,retained:{...retained,person_id:"q"}}),/CORE_MUTATION_UNCONFIRMED/);
+});
+
+test("compatible weekly duplicates consolidate both services only after exact confirmation; rollback on evidence",()=>{
+ for(const evidence of [false,true]){
+  const f=fixture();try{
+   f.db.exec("UPDATE sa_schedule_rules SET service_types='[\"laiptine\",\"teritorija\"]',yard_days='[1]' WHERE id='r'");
+   for(const [id,types,yard] of [["dup","[\"laiptine\"]","[]"],["both","[\"laiptine\",\"teritorija\"]","[5]"]]){
+    f.db.prepare("INSERT INTO sa_schedule_rules(id,organization_id,address_id,person_id,recurrence,service_types,stair_days,yard_days,start_date,travel_mode,company_pass,created_at,updated_at) VALUES(?,'o','a','p','weekly',?,'[3]',?,'2026-12-01','self',0,?,?)").run(id,types,yard,old,old);
+    f.db.prepare("INSERT INTO sa_jobs SELECT ?,organization_id,address_id,data_json,status,scheduled_date,updated_at,archived_at,deleted_at FROM sa_jobs WHERE id='j'").run("job-"+id);
+    f.db.prepare("INSERT INTO sa_schedule_occurrences VALUES('o',?,'2026-12-09','laiptine',?)").run(id,"job-"+id);f.db.prepare("INSERT INTO sa_job_account_assignments(organization_id,job_id,person_id) VALUES('o',?,'p')").run("job-"+id);
+   }
+   const proposal=weeklyDuplicateProposal(f.activeRules(),"r",today);
+   assert.deepEqual(proposal.draft.stair_days,[3]);assert.deepEqual(proposal.draft.yard_days,[1,5]);
+   const refs=conversionRefs(f.activeRules().filter(r=>r.id!=="r")),command=f.edit(refs,{service_types:["laiptine","teritorija"],stair_days:[3],yard_days:[1,5]});
+   assert.throws(()=>f.plan(f.edit(undefined,command.data)),/SCHEDULE_MERGE_CONFIRM_REQUIRED/);
+   const p=f.plan(command),past=f.get("past");assert.equal(p.mergedRules.length,2);
+   if(evidence){f.db.exec("INSERT INTO sa_photo_metadata VALUES('photo','o','job-dup')");assert.equal(f.execute(p).conflict,true);assert.equal(f.activeRules().length,3);assert.equal(f.get("j").archived_at,null);}
+   else{const v=f.execute(p);assert.equal(v.generated,12);assert.equal(f.activeRules().length,1);assert.deepEqual(f.activeRules()[0].yard_days,[1,5]);assert.deepEqual(f.get("past"),past);assert.ok(f.get("job-dup").archived_at);assert.ok(f.get("job-both").archived_at);assert.equal(f.db.prepare("SELECT count(*) n FROM sa_jobs WHERE scheduled_date='2026-12-09' AND archived_at IS NULL").get().n,1);}
+  }finally{f.db.close();}
+ }
+});
+test("duplicate check distinguishes service, worker, confirmed time and disjoint stairs; monthly range is valid",()=>{
+ assert.equal(sameVisitOverlap(rule,{...rule,id:"other"},today),true);
+ assert.equal(sameVisitOverlap(rule,{...rule,id:"other",person_id:"q"},today),false);
+ assert.equal(sameVisitOverlap({...rule,start_time:"08:00"},{...rule,start_time:"10:00"},today),false);
+ assert.equal(sameVisitOverlap({...rule,stair_entrance_numbers:[1]},{...rule,stair_entrance_numbers:[2]},today),false);
+ assert.equal(sameVisitOverlap({...rule,recurrence:"monthly",start_date:"2026-12-09"},rule,today),true);
+ const occurrence={work_date:"2026-12-09",service:"laiptine"};
+ const later={...rule,id:"later",created_at:now};
+ assert.deepEqual(duplicateFreeOccurrences(later,[occurrence],[rule,later],[]),[]);
+ assert.deepEqual(duplicateFreeOccurrences(rule,[occurrence],[rule,later],[]),[occurrence]);
+ assert.deepEqual(duplicateFreeOccurrences(rule,[occurrence],[rule,later],[{schedule_id:"later",work_date:occurrence.work_date,service:occurrence.service}]),[]);
 });
