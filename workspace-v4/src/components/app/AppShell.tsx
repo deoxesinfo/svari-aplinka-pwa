@@ -49,7 +49,7 @@ export const NAV = [
 ] as const;
 
 // Shared by the real sidebar and the non-impersonating permission preview.
-export function visibleNavForSession(session:{role:SARole;permissions:SAPermissionMap;privateVehicles?:boolean;routePermissions?:{tabelis?: "none"|"view"|"edit";employeeTabelis?: "none"|"view"|"edit"}},isAllowed?:(module:typeof SA_MODULES[number])=>boolean){
+export function visibleNavForSession(session:{role:SARole;permissions:SAPermissionMap;privateVehicles?:boolean;routePermissions?:import("./NamedPermissionTemplates").RouteRights},isAllowed?:(module:typeof SA_MODULES[number])=>boolean){
  return NAV.filter(n=>{if(routeAudience(session,n.to)==="denied")return false;const module=SA_MODULES.find(m=>m.path===n.to);return !module||!isAllowed||isAllowed(module);});
 }
 

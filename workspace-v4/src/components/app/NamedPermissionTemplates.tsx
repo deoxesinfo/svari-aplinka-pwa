@@ -1,9 +1,10 @@
+import {inventoryRights} from "@/lib/inventory-permissions.mjs";
 import {useEffect,useState} from "react";
 import {Button} from "@/components/ui/button";
 import {useAppConfirm} from "@/components/app/AppConfirmProvider";
 import {Copy,Save,Trash2} from "lucide-react";
 import {SA_MODULES,type SAPermissionMap} from "@/lib/sa-access";
-export type RouteRights={tabelis?:"none"|"view"|"edit";employeeTabelis?:"none"|"view"|"edit"};
+export type RouteRights={tabelis?:"none"|"view"|"edit";employeeTabelis?:"none"|"view"|"edit";inventoryVehicles?:"none"|"view"|"edit";inventoryFuel?:"none"|"view"|"edit";inventorySupplies?:"none"|"view"|"edit";inventoryTools?:"none"|"view"|"edit"};
 export type NamedPermissionTemplate={id:string;revision:string;name:string;role:"worker"|"manager";permissions:SAPermissionMap;routePermissions?:RouteRights;updatedAt:string};
 type SaveCommand={action:"save_named_template";id:string|null;revision:string|null;name:string;role:"worker"|"manager";permissions:SAPermissionMap;routePermissions:RouteRights};
 type DeleteCommand={action:"delete_named_template";id:string;revision:string};
@@ -19,7 +20,7 @@ export function NamedPermissionTemplates({role,rights,routeRights,templates,read
  async function save(copy:boolean){
   if(disabled||!ready||!name.trim()||excluded)return;
   if(!copy&&selected&&!await ask({title:"Atnaujinti šabloną?",text:"Bus pakeistas tik šablonas. Paskyrų teisės automatiškai nekeičiamos.",confirmLabel:"Atnaujinti"}))return;
-  const t=await onSave({action:"save_named_template",id:copy?null:selected?.id??null,revision:copy?null:selected?.revision??null,name:name.trim(),role,permissions:clean(),routePermissions:{tabelis:routeRights.tabelis??"none"}});
+  const t=await onSave({action:"save_named_template",id:copy?null:selected?.id??null,revision:copy?null:selected?.revision??null,name:name.trim(),role,permissions:clean(),routePermissions:{tabelis:routeRights.tabelis??"none",...inventoryRights(routeRights)}});
   if(t){setId(t.id);setName(t.name);}
  }
  async function remove(){if(!selected||disabled||!ready||!await ask({title:"Pašalinti šabloną?",text:"Paskyrų teisės ir duomenys nebus pakeisti.",confirmLabel:"Pašalinti",confirmVariant:"destructive"}))return;if(await onDelete({action:"delete_named_template",id:selected.id,revision:selected.revision})){setId("");setName("");}}

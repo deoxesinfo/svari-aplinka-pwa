@@ -1,8 +1,9 @@
+import {INVENTORY_MODULES} from "./inventory-permissions.mjs";
 // Existing routes retained; new admin routes reuse existing components.
 export const NAV_GROUPS=Object.freeze({
  main:Object.freeze(["/","/kalendorius","/darbai","/adresai","/tabelis","/nuotraukos"]),
  team:Object.freeze(["/darbuotojai","/darbuotoju-tabelis","/pranesimai","/skelbimai"]),
- inventory:Object.freeze(["/inventorius/automobiliai","/inventorius/kuras","/inventorius/priemones","/inventorius/irankiai"]),
+ inventory:Object.freeze(INVENTORY_MODULES.map(m=>m.path)),
  management:Object.freeze(["/patikrinimai","/analitika"]),
  administration:Object.freeze(["/paskyru-valdymas"]),
  settings:Object.freeze(["/nustatymai","/nustatymai/gpt","/saugykla","/istorija","/pakeitimai"]),
@@ -20,3 +21,6 @@ export const NAV_PERMISSION_TREE=Object.freeze([
  {label:"ADMINISTRAVIMAS",nodes:[...NAV_GROUPS.administration.map(path=>({path})),{label:"Nustatymai",children:NAV_GROUPS.settings.map(path=>({path}))},{label:"Archyvas",children:NAV_GROUPS.archive.map(path=>({path}))}]},
  {label:"MANO PASKYRA",nodes:NAV_GROUPS.personal.map(path=>({path}))}
 ]);
+
+// Unknown/new sidebar entries appear as locked until an explicit reviewed ACL is registered.
+export function permissionTreeForNav(paths){const seen=new Set(NAV_PERMISSION_TREE.flatMap(g=>g.nodes.flatMap(n=>[n.path,...(n.children??[]).map(c=>c.path)]).filter(Boolean)));const extra=[...new Set(paths)].filter(p=>!seen.has(p));return extra.length?[...NAV_PERMISSION_TREE,{label:"NAUJI MODULIAI",nodes:extra.map(path=>({path}))}]:NAV_PERMISSION_TREE;}
