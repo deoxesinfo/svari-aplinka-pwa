@@ -6,6 +6,11 @@ const workerGuard="EXISTS(SELECT 1 FROM sa_people WHERE organization_id=? AND id
 export function serviceOccurrenceRead(org,ids,service,cutoff){
  return {sql:"SELECT o.schedule_id,j.id,j.address_id,j.status,j.scheduled_date,j.updated_at,j.archived_at,j.deleted_at,j.data_json,o.work_date,o.service,a.person_id,a.manager_user_id,CASE WHEN "+evidenceSQL("j")+" THEN 1 ELSE 0 END AS has_evidence FROM sa_schedule_occurrences o JOIN sa_jobs j ON j.organization_id=o.organization_id AND j.id=o.job_id LEFT JOIN sa_job_account_assignments a ON a.organization_id=j.organization_id AND a.job_id=j.id WHERE o.organization_id=? AND o.schedule_id IN(SELECT value FROM json_each(?)) AND o.service=? AND o.work_date>=? ORDER BY o.work_date,j.id LIMIT 501",args:[org,JSON.stringify(ids),service,cutoff]};
 }
+// Same-worker/date/service/time collision only. Distinct confirmed staircase sets may coexist.
+export function serviceCollisionGuard(p,org,x,excludeIds=[]){
+ const candidates=JSON.stringify(x.occurrences.map(o=>({date:o.work_date,numbers:o.entranceNumbers??null})));
+ return {sql:"NOT EXISTS(SELECT 1 FROM json_each(?) v JOIN sa_jobs j ON j.organization_id=? AND j.address_id=? AND j.scheduled_date=json_extract(v.value,'$.date') JOIN sa_job_account_assignments a ON a.organization_id=j.organization_id AND a.job_id=j.id WHERE a.person_id=? AND j.archived_at IS NULL AND j.deleted_at IS NULL AND j.id NOT IN(SELECT value FROM json_each(?)) AND (json_extract(j.data_json,'$.type')=? OR json_extract(j.data_json,'$.type')='abu') AND json_extract(j.data_json,'$.startTime') IS ? AND (?='teritorija' OR json_type(v.value,'$.numbers') IS NOT 'array' OR json_type(j.data_json,'$.entranceNumbers') IS NOT 'array' OR EXISTS(SELECT 1 FROM json_each(v.value,'$.numbers') n JOIN json_each(j.data_json,'$.entranceNumbers') k ON n.value=k.value)))",args:[candidates,org,p.address.id,x.rule.person_id,JSON.stringify(excludeIds),p.c.service,x.rule.start_time,p.c.service]};
+}
 export function serviceAssignmentBatch(p,{org,actor,sessionHash,auditId,entranceSchema},accessSQL){
  const {c,rule,address,source,target,others,selected,keep,rows,safe,protectedRows,replacement,cutoff,now}=p;
  const ids=JSON.stringify(selected.map(r=>r.id)),keepIds=JSON.stringify(keep.map(r=>r.id)),safeIds=JSON.stringify(safe.map(r=>r.id));
@@ -25,9 +30,9 @@ export function serviceAssignmentBatch(p,{org,actor,sessionHash,auditId,entrance
  for(const [i,x] of replacement.entries()){
   const prefix="group"+i+":",next=scheduleBatch({rule:x.rule,creating:true,occurrences:x.occurrences,now,addressAssignmentId:x.assignmentId},{org,actor,sessionHash,auditId:x.auditId,state:{addresses:[address],people:[p.person]}},accessSQL);
   // A distinct worker/time is allowed; do not generate over an existing same-worker unarchived visit.
-  const dates=JSON.stringify(x.occurrences.map(o=>o.work_date));
-  next[0].sql+=" AND "+audit+" AND NOT EXISTS(SELECT 1 FROM sa_jobs j JOIN sa_job_account_assignments a ON a.organization_id=j.organization_id AND a.job_id=j.id WHERE j.organization_id=? AND j.address_id=? AND a.person_id=? AND j.archived_at IS NULL AND j.deleted_at IS NULL AND j.scheduled_date IN(SELECT value FROM json_each(?)) AND (json_extract(j.data_json,'$.type')=? OR json_extract(j.data_json,'$.type')='abu') AND json_extract(j.data_json,'$.startTime') IS ?)";
-  next[0].args.push(...aa,org,address.id,x.rule.person_id,dates,c.service,x.rule.start_time);
+  const g=serviceCollisionGuard(p,org,x);
+  next[0].sql+=" AND "+audit+" AND "+g.sql;
+  next[0].args.push(...aa,...g.args);
   batch.push(...next.map(s=>({...s,kind:prefix+s.kind})));
   batch.push(q("atomicCheckCreate"+i,"SELECT CASE WHEN "+audit+" AND NOT EXISTS(SELECT 1 FROM sa_activity_log WHERE id=? AND organization_id=? AND subject_id=?) THEN json('invalid assignment replacement') ELSE 1 END AS ok",[...aa,x.auditId,org,x.rule.id]));
   const moved=JSON.stringify(x.moves.map(j=>j.id));

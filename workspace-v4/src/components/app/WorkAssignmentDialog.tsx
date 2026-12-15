@@ -7,7 +7,7 @@ import { Field, inputCls,textareaCls } from "./ui-bits";
 import {useCoreData,type CoreSchedule} from "@/lib/core-data";
 import {DAYS} from "@/lib/assignment-labels";
 import {entranceNumbersFor} from "@/lib/job-entrances.mjs";
-import {assignmentRefs,assignmentError,serviceDrafts} from "@/lib/service-assignment.mjs";
+import {assignmentRefs,assignmentError,serviceDrafts,serviceScheduleLabels} from "@/lib/service-assignment.mjs";
 import {classifyScheduleConversion,conversionRefs,scheduleConversionToday} from "@/lib/schedule-conversion.mjs";
 import {weekDate} from "@/lib/employee-schedule-view.mjs";
 import {defaultCleaningServices} from "@/lib/cleaning-defaults.mjs";
@@ -32,7 +32,7 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
  const mergeApproved=mergeRefs.length>0&&approvedMerge===mergeSignature;
  useEffect(()=>{
    if(!open||!address)return;setApprovedMerge("");setReplaceConfirmed(false);
-   if(group&&groupDrafts.length){const d=groupDrafts[0].draft;setDraft({...d});return;}
+   if(group&&groupDrafts.length){const d=groupDrafts[0].draft;setDraft({...d,...(d.recurrence==="once"&&d.single_date<cutoff?{single_date:cutoff,start_date:cutoff}:{})});return;}
    if(editRule){if(repairDraft){setDraft({...repairDraft});return;}const {id,active,created_at,updated_at,...data}=editRule;setDraft(service?{...data,service_types:[service],stair_days:service==="laiptine"?data.stair_days:[],yard_days:service==="teritorija"?data.yard_days:[],stair_entrance_numbers:service==="laiptine"?data.stair_entrance_numbers:undefined}:{...data});return;}
    const available:CleaningService[]=address.type==="abu"?["laiptine","teritorija"]:[address.type];
    const types=service&&available.includes(service)?[service]:defaultCleaningServices(available,people.find(p=>p.id===initialPersonId)?.position) as CleaningService[];
@@ -184,7 +184,7 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
          Atliekami darbai išsaugomi atskirai, jų istorija lieka.
        </p>}
        {editRule&&service&&editRule.service_types.length===2&&<p className="text-xs text-muted-foreground">Keičiamas tik pasirinktas valymo tipas; kitas lieka ankstesniam darbuotojui.</p>}
-       {group&&groupDrafts.length>1&&<label className="flex items-start gap-2 rounded-lg border p-3 text-sm"><input type="checkbox" className="mt-1" checked={replaceConfirmed} onChange={e=>setReplaceConfirmed(e.target.checked)}/>Patvirtinu, kad visos būsimos šio darbuotojo valymo dienos ir skirtingi periodai bus pakeisti pasirinktu grafiku. Apsaugoti darbai išliks.</label>}
+       {group&&groupDrafts.length>1&&<section className="space-y-2 rounded-lg border p-3 text-sm"><strong>Dabartinės darbo dienos</strong>{serviceScheduleLabels(groupRules,service).map(label=><p key={label}>{label}</p>)}<label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={replaceConfirmed} onChange={e=>setReplaceConfirmed(e.target.checked)}/>Patvirtinu, kad visos būsimos šio darbuotojo valymo dienos ir skirtingi periodai bus pakeisti pasirinktu grafiku. Apsaugoti darbai išliks.</label></section>}
        {group&&<p className="rounded-lg bg-muted/50 p-3 text-xs">Pakeitimas nuo rytojaus. Ankstesni ir šiandienos darbai bei darbai su nuotraukomis, istorija ar pavadavimais išsaugomi. Kitas valymo tipas nekeičiamas.</p>}
        {editRule&&!group&&<p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900">Visas grafikas keičiamas nuo rytojaus. Ankstesni ir šiandienos darbai išsaugomi; būsimi nepakeisti darbai archyvuojami ir generuojami iš naujo. Darbai su nuotraukomis, pakeitimais ar pavadavimais blokuos pakeitimą. Paspaudę „Išsaugoti grafiką“ patvirtinsite pakeitimą.</p>}
        {editRule&&conversion.blocked.length>0&&<section className="space-y-2 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-900"><strong>Nesuderinami grafikai – automatiškai nekeičiami</strong>{conversion.blocked.map(r=><p key={r.id}>{r.single_date||r.start_date} · {people.find(p=>p.id===r.person_id)?.name||"Kitas priskyrimas"} · {r.service_types.map(s=>s==="laiptine"?"Laiptinės":"Teritorija").join(", ")} · {r.recurrence==="once"?"Skiriasi darbuotojas, valymo apimtis arba grafiko nustatymai":"Jau yra pasikartojantis grafikas"}</p>)}</section>}

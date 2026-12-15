@@ -4,6 +4,9 @@ import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
 import {classifyScheduleConversion,conversionRefs,scheduleConversionToday,weeklyDuplicateProposal,sameVisitOverlap,duplicateFreeOccurrences} from "../src/lib/schedule-conversion.mjs";
 import {confirmMutation} from "../src/lib/core-client-contract.mjs";
+import {planServiceAssignment,groupCommand} from "../server/service-assignment-contract.mjs";
+import {serviceAssignmentBatch,confirmServiceAssignment,serviceOccurrenceRead,serviceCollisionGuard} from "../server/service-assignment-sql.mjs";
+import {assignmentRefs,serviceDrafts,serviceScheduleLabels} from "../src/lib/service-assignment.mjs";
 import {planScheduleChange,assertNoOverlap} from "../server/schedule-change-contract.mjs";
 import {scheduleChangeBatch,confirmScheduleChange,occurrenceRead} from "../server/schedule-change-sql.mjs";
 import {rowOf} from "../server/core-contract.mjs";
@@ -146,3 +149,57 @@ test("duplicate check distinguishes service, worker, confirmed time and disjoint
  assert.deepEqual(duplicateFreeOccurrences(rule,[occurrence],[rule,later],[]),[occurrence]);
  assert.deepEqual(duplicateFreeOccurrences(rule,[occurrence],[rule,later],[{schedule_id:"later",work_date:occurrence.work_date,service:occurrence.service}]),[]);
 });
+
+function groupedFixture(){
+ const f=fixture(),db=f.db;
+ db.exec("UPDATE sa_schedule_rules SET service_types='[\"laiptine\",\"teritorija\"]',yard_days='[1]' WHERE id='r'");
+ for(const [id,types,stair,yard] of [["dup","[\"laiptine\"]","[3]","[]"],["both","[\"laiptine\",\"teritorija\"]","[3,5]","[5]"]]){
+  db.prepare("INSERT INTO sa_schedule_rules(id,organization_id,address_id,person_id,recurrence,service_types,stair_days,yard_days,start_date,travel_mode,company_pass,created_at,updated_at) VALUES(?,'o','a','p','weekly',?,?,?,'2026-12-01','self',0,?,?)").run(id,types,stair,yard,old,old);
+ }
+ const add=(id,schedule,d,service,status="laukia",person="p")=>{
+  const original=JSON.parse(f.get("j").data_json);original.type=service;
+  db.prepare("INSERT INTO sa_jobs VALUES(?,'o','a',?,?,?, ?,NULL,NULL)").run(id,JSON.stringify(original),status,d,old);
+  db.prepare("INSERT INTO sa_schedule_occurrences VALUES('o',?,?,?,?)").run(schedule,d,service,id);
+  db.prepare("INSERT INTO sa_job_account_assignments(organization_id,job_id,person_id) VALUES('o',?,?)").run(id,person);
+ };
+ add("dup-job","dup","2026-12-09","laiptine");
+ add("photo-job","both","2026-12-09","laiptine");
+ db.exec("INSERT INTO sa_photo_metadata VALUES('photo','o','photo-job')");
+ add("protected-complete","both","2026-12-11","laiptine","atlikta");
+ add("yard-job","r","2026-12-14","teritorija");
+ add("yard-job-2","both","2026-12-11","teritorija");
+ add("today","r",today,"laiptine");
+ add("cancelled","both","2026-12-16","laiptine");
+ db.prepare("UPDATE sa_jobs SET archived_at=?,data_json=json_insert(data_json,'$.history[#]',json_object('at',?,'workAction','cancelled','workDay','2026-12-16')) WHERE id='cancelled'").run(old,old);
+ const command=(operation,service="laiptine",patch={})=>{const rules=f.activeRules().filter(r=>r.service_types.includes(service)),r=rules[0];return {action:"change",scope:"assignment",operation,confirmed:true,id:r.id,expectedUpdatedAt:r.updated_at,service,groupRules:assignmentRefs(rules),...(operation==="edit"?{data:{...serviceDrafts(rules,service,"2026-12-09")[0].draft,...patch}}:operation==="transfer"?{person_id:"q"}:{})};};
+ const plan=c=>{const others=f.activeRules(),r=others.find(r=>r.id===c.id),q=serviceOccurrenceRead("o",c.groupRules.map(r=>r.id),c.service,"2026-12-09");let n=0;return planServiceAssignment({command:c,rule:r,address,source,target:c.operation==="transfer"?target:null,others,rows:db.prepare(q.sql).all(...q.args),today,now,id:()=>"group-id-"+(++n)});};
+ const execute=(p,a=auth)=>{const b=serviceAssignmentBatch(p,{...context,entranceSchema:false},a);db.exec("BEGIN");try{const out=b.map(s=>{const st=db.prepare(s.sql);if(s.kind==="groupReadback"||s.kind.endsWith("readback")||s.kind.startsWith("atomicCheck"))return {success:true,results:st.all(...s.args)};return {success:true,meta:{changes:Number(st.run(...s.args).changes)}}});const v=confirmServiceAssignment(p,b,out);db.exec("COMMIT");return v;}catch(e){db.exec("ROLLBACK");throw e;}};
+ return {...f,groupCommand:command,groupPlan:plan,groupExecute:execute};
+}
+test("V4.5.95 one weekly label merges days without duplicate service names",()=>{const f=groupedFixture();try{const stairs=f.activeRules().filter(r=>r.service_types.includes("laiptine"));assert.deepEqual(serviceScheduleLabels(stairs,"laiptine"),["Kiekvieną savaitę · Tr, Pn"]);assert.deepEqual(serviceScheduleLabels(f.activeRules().filter(r=>r.service_types.includes("teritorija")),"teritorija"),["Kiekvieną savaitę · Pr, Pn"]);assert.equal(serviceDrafts(stairs,"laiptine","2026-12-09").length,1);}finally{f.db.close();}});
+for(const op of ["edit","transfer","remove"])test("V4.5.95 actual SQLite assignment "+op+" preserves protected jobs, today and other service",()=>{
+ const f=groupedFixture();try{
+  const c=f.groupCommand(op),p=f.groupPlan(c),preserved=["past","today","photo-job","protected-complete","cancelled","yard-job","yard-job-2"].map(id=>[id,f.get(id)]),yardBefore=f.activeRules().filter(r=>r.service_types.includes("teritorija")).map(r=>[r.id,r.yard_days]);
+  assert.equal(p.safe.length,2);assert.equal(p.protectedRows.length,3);assert.equal(p.replacement.length,op==="remove"?0:1);
+  const v=f.groupExecute(p);assert.equal(v.conflict,false);assert.equal(v.affected,2);assert.equal(v.preserved,3);
+  assert.deepEqual(preserved.map(([id])=>[id,f.get(id)]),preserved);assert.ok(f.get("j").archived_at);assert.ok(f.get("dup-job").archived_at);
+  assert.deepEqual(f.activeRules().filter(r=>r.service_types.includes("teritorija")).map(r=>[r.id,r.yard_days]),yardBefore);
+  assert.equal(f.activeRules().filter(r=>r.service_types.includes("laiptine")).length,op==="remove"?0:1);
+  if(op!=="remove"){
+   const replacement=f.activeRules().find(r=>r.service_types.includes("laiptine"));assert.equal(replacement.person_id,op==="transfer"?"q":"p");assert.deepEqual(replacement.stair_days,[3,5]);
+   assert.equal(f.db.prepare("SELECT schedule_id FROM sa_schedule_occurrences WHERE job_id='photo-job'").get().schedule_id,replacement.id);
+   assert.equal(f.db.prepare("SELECT schedule_id FROM sa_schedule_occurrences WHERE job_id='cancelled'").get().schedule_id,replacement.id);
+   assert.equal(f.db.prepare("SELECT count(*) n FROM sa_jobs WHERE scheduled_date='2026-12-09' AND archived_at IS NULL").get().n,1);
+   assert.equal(f.db.prepare("SELECT count(*) n FROM sa_jobs WHERE scheduled_date='2026-12-16' AND archived_at IS NULL").get().n,0);
+  }
+  assert.equal(f.db.prepare("SELECT count(*) n FROM sa_people").get().n,2);assert.equal(f.db.prepare("SELECT count(*) n FROM sa_photo_metadata").get().n,1);assert.deepEqual(f.db.prepare("PRAGMA foreign_key_check").all(),[]);
+  const reply={ok:true,schedule:rowOf("schedules",v.originals.find(r=>r.id===c.id)),originals:v.originals.map(r=>rowOf("schedules",r)),replacements:v.replacements.map(r=>rowOf("schedules",r)),generated:v.generated,affected:v.affected,preserved:v.preserved};
+  assert.equal(confirmMutation("schedules",c,reply),reply);assert.throws(()=>confirmMutation("schedules",c,{...reply,originals:[]}),/CORE_MUTATION_UNCONFIRMED/);
+ }finally{f.db.close();}
+});
+test("V4.5.95 yard edit leaves all staircase job records and schedules intact",()=>{const f=groupedFixture();try{const before=["j","dup-job","photo-job","protected-complete","cancelled"].map(id=>f.get(id)),p=f.groupPlan(f.groupCommand("edit","teritorija",{yard_days:[2,4]})),v=f.groupExecute(p);assert.equal(v.conflict,false);assert.deepEqual(["j","dup-job","photo-job","protected-complete","cancelled"].map(id=>f.get(id)),before);assert.equal(f.activeRules().filter(r=>r.service_types.includes("laiptine")).length,3);assert.deepEqual(f.activeRules().find(r=>r.service_types.includes("teritorija")).yard_days,[2,4]);}finally{f.db.close();}});
+test("V4.5.95 rejects incomplete or stale group without touching jobs",()=>{const f=groupedFixture();try{const c=f.groupCommand("edit");assert.throws(()=>f.groupPlan({...c,groupRules:c.groupRules.slice(0,1)}),/SCHEDULE_GROUP_CHANGED/);const p=f.groupPlan(c);f.db.exec("INSERT INTO sa_photo_metadata VALUES('new-photo','o','j')");assert.equal(f.groupExecute(p).conflict,true);assert.equal(f.get("j").archived_at,null);assert.equal(f.activeRules().length,3);assert.equal(f.db.prepare("SELECT count(*) n FROM sa_activity_log").get().n,0);}finally{f.db.close();}});
+test("V4.5.95 role revocation and secondary collision roll back entire assignment",()=>{for(const scenario of ["role","collision"]){const f=groupedFixture();try{const p=f.groupPlan(f.groupCommand("transfer"));if(scenario==="role"){assert.equal(f.groupExecute(p,auth.replace("'admin' AS role","'worker' AS role")).conflict,true);}else{
+ f.db.prepare("INSERT INTO sa_jobs VALUES('manual','o','a','{\"type\":\"laiptine\"}','laukia','2026-12-18',?,NULL,NULL)").run(old);f.db.exec("INSERT INTO sa_job_account_assignments(organization_id,job_id,person_id) VALUES('o','manual','q')");const g=serviceCollisionGuard(p,"o",p.replacement[0],p.safe.map(j=>j.id));assert.equal(f.db.prepare("SELECT "+g.sql+" AS ok").get(...g.args).ok,0);assert.throws(()=>f.groupExecute(p));}
+ assert.equal(f.get("j").archived_at,null);assert.equal(f.activeRules().length,3);assert.equal(f.db.prepare("SELECT count(*) n FROM sa_activity_log").get().n,0);
+ }finally{f.db.close();}}});

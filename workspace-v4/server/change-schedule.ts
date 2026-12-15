@@ -1,5 +1,5 @@
 import {groupCommand,planServiceAssignment} from "./service-assignment-contract.mjs";
-import {serviceOccurrenceRead,serviceAssignmentBatch,confirmServiceAssignment} from "./service-assignment-sql.mjs";
+import {serviceOccurrenceRead,serviceAssignmentBatch,confirmServiceAssignment,serviceCollisionGuard} from "./service-assignment-sql.mjs";
 import {staircaseSchemaReady} from "./schedule-entrances-schema.mjs";
 import {json} from "../../server/sa-v3-access.ts";
 import {rowOf,CORE_QUERIES} from "./core-contract.mjs";
@@ -54,6 +54,7 @@ async function changeServiceAssignment({db,command,org,actor,sessionHash,accessS
   const q=serviceOccurrenceRead(org,c.groupRules.map(r=>r.id),c.service,plusDay(today,1)),read=await db.prepare(q.sql).bind(...q.args).all();
   if(read.success!==true||!Array.isArray(read.results)||read.results.length>500)return json(409,{ok:false,code:"SCHEDULE_GROUP_LIMIT"});
   p=planServiceAssignment({command:c,rule,address,source,target,others,rows:read.results,today,now,id:()=>crypto.randomUUID()});
+  for(const x of p.replacement){const g=serviceCollisionGuard(p,org,x,p.safe.map(j=>j.id)),check=await db.prepare("SELECT CASE WHEN "+g.sql+" THEN 1 ELSE 0 END AS ok").bind(...g.args).first();if(check?.ok!==1)return json(409,{ok:false,code:"SCHEDULE_GROUP_COLLISION"});}
  }catch(e){return json(409,{ok:false,code:e instanceof Error&&/^SCHEDULE_[A-Z_]+$/.test(e.message)?e.message:"SCHEDULE_PLAN_INVALID"});}
  try{
   const batch=serviceAssignmentBatch(p,{org,actor,sessionHash,auditId:crypto.randomUUID(),entranceSchema},accessSQL),out=await db.batch(batch.map(s=>db.prepare(s.sql).bind(...s.args))),v=confirmServiceAssignment(p,batch,out);

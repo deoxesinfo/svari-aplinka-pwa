@@ -20,6 +20,7 @@ import {loginRedirectForNotification} from "./notification-navigation.mjs";
 import {recoverScheduleFill,scheduleFailureMessage,mayAutoFill,scheduleFailureCode} from "./schedule-fill-recovery.mjs";
 import {createSessionRouteMemory} from "./session-route-memory.mjs";
 import {coreSessionHeader} from "./core-session-fence.mjs";
+import {assignmentError} from "./service-assignment.mjs";
 import {createBackgroundQueue,coreActionKey,isDefiniteCoreRejection} from "./background-action-queue.mjs";
 export type Revisioned<T>=T&{updatedAt:string};
 export type CorePerson=Revisioned<Person>;
@@ -214,7 +215,7 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
       setError(acknowledged?"Pakeitimas išsaugotas, bet naujausi duomenys nepatvirtinti. Atnaujinkite. Nekartokite įrašymo.":"Įrašymo rezultatas nepatvirtintas. Patikrinkite duomenis prieš kartodami veiksmą.");
      }
      if(definite&&e instanceof ApiError&&[404,409].includes(e.status)&&c){try{const updated=await readAll(c.signal,session,dataRef.current??undefined,mutationReadScope(kind,command.action)??undefined);if(current===epoch.current&&!c.signal.aborted)setData(updated);}catch{if(current===epoch.current&&!c.signal.aborted){queue.halt();setData(null);setReadParts({});loadedAt.current=0;setError("Konfliktas. Atnaujinkite duomenis prieš kartodami veiksmą.");}}}
-     setOperationNotice(definite?"Veiksmas nepatvirtintas. Patikrinkite įrašo būseną"+(e instanceof ApiError&&/^[A-Z_]{1,70}$/.test(e.code)?" ("+e.code+")":"")+".":acknowledged?"Įrašyta, tačiau reikia atnaujinti duomenis.":"Veiksmas nepatvirtintas. Automatiškai nekartojamas.");
+     setOperationNotice(definite&&kind==="schedules"&&command.scope==="assignment"?assignmentError(e):definite?"Veiksmas nepatvirtintas. Patikrinkite įrašo būseną"+(e instanceof ApiError&&/^[A-Z_]{1,70}$/.test(e.code)?" ("+e.code+")":"")+".":acknowledged?"Įrašyta, tačiau reikia atnaujinti duomenis.":"Veiksmas nepatvirtintas. Automatiškai nekartojamas.");
     }
     // Preserve the original caller contract: a confirmed write is not reported as failed solely by refresh.
     if(acknowledged&&current===epoch.current&&!c?.signal.aborted)return result;
