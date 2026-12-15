@@ -53,16 +53,18 @@ async function api(path:string,signal:AbortSignal,command?:Command,session?:Retu
 }
 type ReadOptions={path:()=>string;onPart:(kind:keyof Data,value:Data[keyof Data])=>void};
 async function readAll(signal:AbortSignal,session:ReturnType<typeof useWorkspace>["session"],previous?:Data,only?:readonly string[],options?:ReadOptions):Promise<Data>{
- // Bounded sequential reads; change only priority, never scope or page validation.
+ // First collection has priority; subsequent independent collections run in bounded pairs. Never broaden scope or skip page validation.
  // A complete read-only collection may be published early. Mutations still require the full snapshot.
  const result:Record<string,unknown>=previous&&only?{...previous}:Object.fromEntries(COLLECTIONS.map(k=>[k,[]]));
  let pending=applicationReadPlan(session).filter(({kind})=>!only||only.includes(kind));
  if((!only||only.includes("overview"))&&applicationView(session,"overview"))pending=[...pending,{kind:"overview",module:null}];
+ let first=true;
  while(pending.length){
   if(signal.aborted)throw Error("CORE_READ_ABORTED");
-  const [next,...remaining]=options?prioritizeCoreReads(pending,options.path()):pending;
-  pending=remaining;
-  const {kind,module}=next;
+  const ordered=options?prioritizeCoreReads(pending,options.path()):pending;
+  const width=first?1:2;first=false;
+  const group=ordered.slice(0,width);pending=ordered.slice(width);
+  const outcomes=await Promise.allSettled(group.map(async({kind,module})=>{
   if(kind==="overview"){
    const value=await api(session.role==="admin"?"/api/workspace/overview":"/api/workspace/scoped?collection=overview&module=overview",signal,undefined,session);
    if(typeof value.date!=="string"||!value.summary||!["all","done","pending","overdue"].every(k=>Number.isSafeInteger(value.summary[k])&&value.summary[k]>=0)||value.jobs!==undefined&&!Array.isArray(value.jobs))throw Error("OVERVIEW_DATA_INVALID");
@@ -74,6 +76,9 @@ async function readAll(signal:AbortSignal,session:ReturnType<typeof useWorkspace
   });
   if(signal.aborted)throw Error("CORE_READ_ABORTED");
   options?.onPart(kind as keyof Data,result[kind] as Data[keyof Data]);
+  }));
+  const failures=outcomes.filter((r):r is PromiseRejectedResult=>r.status==="rejected");
+  if(failures.length)throw (failures.find(r=>r.reason instanceof ApiError&&[401,403].includes(r.reason.status))??failures[0]).reason;
  }
  return result as Data;
 }
@@ -122,7 +127,7 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
  const path=useRouterState({select:r=>r.location.pathname}),routeRef=useRef(path);routeRef.current=path;
  const [readParts,setReadParts]=useState<Partial<Data>>({});
  const [routeMemory]=useState(createSessionRouteMemory);
- useEffect(()=>{const changed=()=>routeMemory.dropPrefix("photos:");routeMemory.dropPrefix("inventory-media:");window.addEventListener("sa-photos-changed",changed);return()=>window.removeEventListener("sa-photos-changed",changed);},[routeMemory]);
+ useEffect(()=>{const changed=()=>routeMemory.dropPrefixes(["photos:","inventory-media:"]);window.addEventListener("sa-photos-changed",changed);return()=>window.removeEventListener("sa-photos-changed",changed);},[routeMemory]);
  const [data,renderData]=useState<Data|null>(null),dataRef=useRef<Data|null>(null);
  const setData=(next:Data|null|((old:Data|null)=>Data|null))=>{const value=typeof next==="function"?next(dataRef.current):next;dataRef.current=value;renderData(value);};
  const [busy,setBusy]=useState(false),[foregroundBusy,setForegroundBusy]=useState(false),[error,setError]=useState("");
@@ -243,7 +248,7 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
     if(current!==epoch.current||c.signal.aborted)throw Error("CORE_SESSION_CHANGED");
     setOperationNotice(old=>old.includes("nepatvirtint")||old.includes("neatliktas")?old:"Inventoriaus veiksmas patvirtintas.");
    }catch(e){if(current===epoch.current&&!c?.signal.aborted)setOperationNotice("Inventoriaus veiksmas nepatvirtintas. Patikrinkite sąrašą.");throw e;}
-   finally{if(current===epoch.current){if(c&&controller.current===c){controller.current=null;lock.current=false;}routeMemory.dropPrefix("inventory:");setInventoryRevision(v=>v+1);}}
+   finally{if(current===epoch.current){if(c&&controller.current===c){controller.current=null;lock.current=false;}routeMemory.dropPrefixes(["inventory:","inventory-media:"]);setInventoryRevision(v=>v+1);}}
   },()=>{setOperationNotice(old=>queue.size===1?"":old);onQueued?.();}).finally(release);
  }
  async function fillSchedules(today:string,offset=0,automatic=false){
