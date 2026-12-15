@@ -1,3 +1,4 @@
+import {matchesCoreSession} from "../src/lib/core-session-fence.mjs";
 import {staircaseSchemaReady} from "./schedule-entrances-schema.mjs";
 import {dispatch} from "../../server/sa-v4-auth.ts";
 import {json,cookieValue,sha256} from "../../server/sa-v3-access.ts";
@@ -27,6 +28,7 @@ export async function writeSchedule(ctx){
  const access=await dispatch({...ctx,request:new Request(request.url,{method:"GET",headers:{cookie:request.headers.get("cookie")||""}})},"access");
  if(access.status!==200)return access;
  const principal=await access.json();
+ if(!matchesCoreSession(request,principal))return json(403,{ok:false,code:"CORE_SESSION_CHANGED"});
  if(principal.ok!==true||!applicationScheduleEdit(principal)||principal.role!=="admin"&&!staffPreviewEnabled(ctx)||typeof principal.organization?.id!=="string"||typeof principal.user?.id!=="string")return json(403,{ok:false,code:"SCHEDULE_ACCESS_DENIED"});
  let command;
  try{command=await readCommand(request);if(!command||typeof command!=="object"||Array.isArray(command)||!["create","fill","change"].includes(command.action)||(command.action!=="change"&&Object.keys(command).sort().join(",")!==(command.action==="create"?"action,data":"action,expectedUpdatedAt,id")))throw Error("SCHEDULE_COMMAND_INVALID");}catch{return json(400,{ok:false,code:"SCHEDULE_COMMAND_INVALID"});}

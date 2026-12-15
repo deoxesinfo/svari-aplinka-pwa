@@ -1,3 +1,4 @@
+import {matchesCoreSession} from "../src/lib/core-session-fence.mjs";
 import {dispatch} from "../../server/sa-v4-auth.ts";
 import {json,cookieValue,sha256} from "../../server/sa-v3-access.ts";
 import {CURRENT_ACCESS_SQL} from "../../server/sa-v3-current-access.ts";
@@ -73,6 +74,7 @@ export async function writePerson(ctx){
  const access=await dispatch({...ctx,request:new Request(request.url,{method:"GET",headers:{cookie:request.headers.get("cookie")||""}})},"access");
  if(access.status!==200)return access;
  const principal=await access.json();
+ if(!matchesCoreSession(request,principal))return json(403,{ok:false,code:"CORE_SESSION_CHANGED"});
  if(principal.ok!==true||!applicationPersonnelAction(principal,"update")||principal.role!=="admin"&&!staffPreviewEnabled(ctx)||typeof principal.organization?.id!=="string"||typeof principal.user?.id!=="string")return json(403,{ok:false,code:"PERSON_ACCESS_DENIED"});
  const privateAdmin=principal.role==="admin",operationalGuard=privateAdmin?authGuard:applicationPersonActorSQL(CURRENT_ACCESS_SQL),operationalSQL=s=>privateAdmin?s:s.replace(authGuard,operationalGuard);
  if(request.method==="GET"){

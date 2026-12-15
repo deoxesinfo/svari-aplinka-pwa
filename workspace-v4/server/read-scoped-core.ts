@@ -1,3 +1,4 @@
+import {matchesCoreSession} from "../src/lib/core-session-fence.mjs";
 import {dispatch} from "../../server/sa-v4-auth.ts";
 import {json,cookieValue,sha256} from "../../server/sa-v3-access.ts";
 import {CURRENT_ACCESS_SQL} from "../../server/sa-v3-current-access.ts";
@@ -10,6 +11,7 @@ export async function readScopedCore(ctx){
  const access=await dispatch(ctx,"access");
  if(access.status!==200)return access;
  const principal=await access.json();
+ if(!matchesCoreSession(ctx.request,principal))return json(403,{ok:false,code:"CORE_SESSION_CHANGED"});
  let input;try{input=scopeRequest([...new URL(ctx.request.url).searchParams.entries()]);}catch{return json(400,{ok:false,code:"SCOPE_QUERY_INVALID"});}
  if(!canScopedRead(principal,input.kind,input.module))return json(403,{ok:false,code:"SCOPE_DENIED"});
  const token=cookieValue(ctx.request);if(!token)return json(401,{ok:false,code:"LOGIN_REQUIRED"});

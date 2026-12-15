@@ -19,6 +19,7 @@ import {fillPlan,runFill} from "./schedule-fill-contract.mjs";
 import {loginRedirectForNotification} from "./notification-navigation.mjs";
 import {recoverScheduleFill,scheduleFailureMessage,mayAutoFill,scheduleFailureCode} from "./schedule-fill-recovery.mjs";
 import {createSessionRouteMemory} from "./session-route-memory.mjs";
+import {coreSessionHeader} from "./core-session-fence.mjs";
 import {createBackgroundQueue,coreActionKey,isDefiniteCoreRejection} from "./background-action-queue.mjs";
 export type Revisioned<T>=T&{updatedAt:string};
 export type CorePerson=Revisioned<Person>;
@@ -38,12 +39,12 @@ const EMPTY_CORE_SHELL:Data={people:[],addresses:[],jobs:[],recruitmentLinks:[],
 export function useCoreShell(progressive=false){const ctx=useContext(Ctx);useEffect(()=>{ctx?.refreshIfStale()},[]);if(!ctx)throw Error("CORE_DATA_REQUIRED");const ready=!!ctx.data;return {...ctx,ready,data:ctx.data??(progressive?{...EMPTY_CORE_SHELL,...ctx.readParts}:EMPTY_CORE_SHELL),busy:!ready||ctx.busy,foregroundBusy:!ready||ctx.foregroundBusy,mutate:ready?ctx.mutate:async()=>{throw Error("CORE_DATA_REQUIRED")}};}
 export function CoreShellStatus({required}:{required?:readonly (keyof Data)[]}={}){const ctx=useContext(Ctx);if(!ctx||!ctx.error&&(ctx.data||required&&hasVerifiedParts(ctx.readParts,required)))return null;return ctx.error?<p role="alert" className="my-3 rounded-lg border bg-card p-3 text-sm text-muted-foreground">{ctx.error}<Button variant="ghost" size="sm" onClick={ctx.retry}>Atnaujinti</Button></p>:<LoadingIndicator compact/>;}
 class ApiError extends Error{constructor(public status:number,public code:string){super(code);}}
-async function api(path:string,signal:AbortSignal,command?:Command){
+async function api(path:string,signal:AbortSignal,command?:Command,session?:ReturnType<typeof useWorkspace>["session"]){
  const controller=new AbortController(),abort=()=>controller.abort();
  if(signal.aborted)controller.abort();else signal.addEventListener("abort",abort,{once:true});
  const timer=setTimeout(abort,20000);
  try{
- const r=await fetch(path,{method:command?"POST":"GET",...(command?{headers:{"content-type":"application/json"},body:JSON.stringify(command)}:{}),signal:controller.signal,credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer"});
+ const r=await fetch(path,{method:command?"POST":"GET",headers:{...(command?{"content-type":"application/json"}:{}),...(session?{"x-sa-core-session":coreSessionHeader(session)}:{})},...(command?{body:JSON.stringify(command)}:{}),signal:controller.signal,credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer"});
  if(r.status===401){location.replace(loginRedirectForNotification(location.hash));throw new ApiError(401,"LOGIN_REQUIRED");}
  let value;try{value=await r.json();}catch{throw new ApiError(r.status,"CORE_RESPONSE_INVALID");}
  if(!r.ok||value?.ok!==true)throw new ApiError(r.status,typeof value?.code==="string"?value.code:"CORE_REQUEST_FAILED");
@@ -63,13 +64,13 @@ async function readAll(signal:AbortSignal,session:ReturnType<typeof useWorkspace
   pending=remaining;
   const {kind,module}=next;
   if(kind==="overview"){
-   const value=await api(session.role==="admin"?"/api/workspace/overview":"/api/workspace/scoped?collection=overview&module=overview",signal);
+   const value=await api(session.role==="admin"?"/api/workspace/overview":"/api/workspace/scoped?collection=overview&module=overview",signal,undefined,session);
    if(typeof value.date!=="string"||!value.summary||!["all","done","pending","overdue"].every(k=>Number.isSafeInteger(value.summary[k])&&value.summary[k]>=0)||value.jobs!==undefined&&!Array.isArray(value.jobs))throw Error("OVERVIEW_DATA_INVALID");
    result.overview=value;
   }else result[kind]=await collectPages(kind,(k,after)=>{
    const p=new URLSearchParams({collection:k});if(after!==null)p.set("after",after);
    if(module){p.set("module",module);p.set("presentation","shared");}
-   return api((module?"/api/workspace/scoped?":"/api/workspace/collection?")+p.toString(),signal);
+   return api((module?"/api/workspace/scoped?":"/api/workspace/collection?")+p.toString(),signal,undefined,session);
   });
   if(signal.aborted)throw Error("CORE_READ_ABORTED");
   options?.onPart(kind as keyof Data,result[kind] as Data[keyof Data]);
@@ -80,7 +81,7 @@ async function readAll(signal:AbortSignal,session:ReturnType<typeof useWorkspace
 export async function readScopedAnalytics(signal:AbortSignal,session:ReturnType<typeof useWorkspace>["session"]):Promise<NonNullable<Data["analytics"]>>{
  if(session.role==="admin"||!applicationView(session,"analytics"))throw Error("ANALYTICS_SCOPE_DENIED");
  const source:Record<string,unknown>={};
- for(const kind of ["addresses","jobs","people"])source[kind]=await collectPages(kind,(k,after)=>api("/api/workspace/scoped?"+new URLSearchParams({collection:k,module:"analytics",...(after?{after}:{})}).toString(),signal));
+ for(const kind of ["addresses","jobs","people"])source[kind]=await collectPages(kind,(k,after)=>api("/api/workspace/scoped?"+new URLSearchParams({collection:k,module:"analytics",...(after?{after}:{})}).toString(),signal,undefined,session));
  return source as NonNullable<Data["analytics"]>;
 }
 const writePath:Record<string,string>={people:"people",addresses:"addresses",jobs:"jobs",recruitmentLinks:"recruitment",schedules:"schedules"};
@@ -174,17 +175,17 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
   lastInteraction.current=Date.now();
   let accepted=false;
   const task=queue.enqueue(key,async()=>{
-   let c:AbortController|null=null,acknowledged=false;
+   let c:AbortController|null=null,acknowledged=false,result:any;
    try{
     await waitForBackgroundFill();
     if(current!==epoch.current||!dataRef.current||pendingPhotos()||lock.current)throw Error("CORE_REVIEW_REQUIRED");
     cancelRead();setReadParts({});c=new AbortController();controller.current=c;lock.current=true;
-    const result=confirmMutation(kind,command,await api("/api/workspace/"+writePath[kind],c.signal,command));acknowledged=true;
+    result=confirmMutation(kind,command,await api("/api/workspace/"+writePath[kind],c.signal,command,session));acknowledged=true;
     if(current!==epoch.current||c.signal.aborted)throw Error("CORE_SESSION_CHANGED");
     routeMemory.clear();
     if(preview){
      const item=result.item;
-     if(typeof item.updatedAt!=="string"||item.updatedAt===command.expectedUpdatedAt)throw Error("CORE_RESPONSE_INVALID");
+     if(typeof item.updatedAt!=="string"||item.updatedAt===command.expectedUpdatedAt){acknowledged=false;throw Error("CORE_RESPONSE_INVALID");}
      setData(d=>d?{...d,jobs:d.jobs.map(old=>old.id===command.id?{...old,...item,...(item.status!=="laukia"?{canCompleteOwn:false,assignedEntrances:undefined,assignedTerritoryAccess:undefined,assignedWaterLocation:undefined,assignedToolLocation:undefined}:{}),scheduleId:old.scheduleId,scheduleService:old.scheduleService,occurrenceDate:old.occurrenceDate}:old)}:d);
     }
     if(onConfirmed){try{onConfirmed(result);}catch{/* A UI callback cannot invalidate a verified server write. */}}
@@ -193,9 +194,9 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
     if(!preview){
      const scope=mutationReadScope(kind,command.action),updated=await readAll(c.signal,session,dataRef.current??undefined,scope??undefined,{path:()=>routeRef.current,onPart:()=>{}});
      if(current!==epoch.current||c.signal.aborted)throw Error("CORE_SESSION_CHANGED");
-     if(!scope)loadedAt.current=Date.now();setData(updated);
+     if(!scope)loadedAt.current=Date.now();if(!scope||scope.includes("overview"))overviewAt.current=Date.now();setData(updated);
     }
-    setOperationNotice("Veiksmas patvirtintas.");
+    setOperationNotice(old=>old.includes("nepatvirtint")||old.includes("neatliktas")?old:"Veiksmas patvirtintas.");
     return result;
    }catch(e){
     if(current===epoch.current&&!c?.signal.aborted){
@@ -204,13 +205,14 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
       queue.halt();setReadParts({});setData(null);loadedAt.current=0;
       setError(acknowledged?"Pakeitimas išsaugotas, bet naujausi duomenys nepatvirtinti. Atnaujinkite. Nekartokite įrašymo.":"Įrašymo rezultatas nepatvirtintas. Patikrinkite duomenis prieš kartodami veiksmą.");
      }
+     if(definite&&e instanceof ApiError&&e.status===409&&c){try{const updated=await readAll(c.signal,session,dataRef.current??undefined,mutationReadScope(kind,command.action)??undefined);if(current===epoch.current&&!c.signal.aborted)setData(updated);}catch{if(current===epoch.current&&!c.signal.aborted){queue.halt();setData(null);setReadParts({});loadedAt.current=0;setError("Konfliktas. Atnaujinkite duomenis prieš kartodami veiksmą.");}}}
      setOperationNotice(definite?"Veiksmas neatliktas. Patikrinkite įrašo būseną.":acknowledged?"Įrašyta, tačiau reikia atnaujinti duomenis.":"Veiksmas nepatvirtintas. Automatiškai nekartojamas.");
     }
     // Preserve the original caller contract: a confirmed write is not reported as failed solely by refresh.
-    if(acknowledged)throw Error("CORE_REFRESH_UNCONFIRMED");
+    if(acknowledged&&current===epoch.current&&!c?.signal.aborted)return result;
     throw e;
    }finally{if(current===epoch.current&&c&&controller.current===c){controller.current=null;lock.current=false;}}
-  },()=>{accepted=true;setOperationNotice("");if(preview){setOptimistic(old=>new Map(old).set(preview.id,preview));setFastBusy(true);}onQueued?.();});
+  },()=>{accepted=true;setOperationNotice(old=>queue.size===1?"":old);if(preview){setOptimistic(old=>new Map(old).set(preview.id,preview));setFastBusy(true);}onQueued?.();});
   return task.finally(()=>{release();if(accepted&&current===epoch.current&&preview){setOptimistic(old=>{const next=new Map(old);next.delete(preview.id);return next;});setFastBusy(false);}});
  }
  async function mutateJobOutcome(job:CoreJob,command:Command){
@@ -233,10 +235,10 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
   if(automatic&&!commands.length){autoKey.current=attemptKey;autoFailureKey.current="";setScheduleFailure(null);release();return {processed:0,generated:0,remaining:0,nextOffset:null};}
   cancelRead();setReadParts({});const current=epoch.current,c=new AbortController();controller.current=c;lock.current=true;if(!automatic){setBusy(true);setForegroundBusy(true);}
   try{
-   const result=await runAllFill(commands.slice(offset),command=>api("/api/workspace/schedules",c.signal,command),c.signal,runFill,automatic?pauseAuto:undefined);
+   const result=await runAllFill(commands.slice(offset),command=>api("/api/workspace/schedules",c.signal,command,session),c.signal,runFill,automatic?pauseAuto:undefined);
    for(const command of commands.slice(offset,offset+result.processed))autoDone.current.add(keyOf(command));
    const updated=result.generated>0||!automatic?await readAll(c.signal,session,data,["jobs","addresses","schedules","overview"]):data;
-   if(current===epoch.current&&!c.signal.aborted){if(result.generated>0||!automatic){loadedAt.current=Date.now();setData(updated);}if(!result.remaining){autoFailureKey.current="";setScheduleFailure(null);if(automatic||offset===0)autoKey.current=scheduleFillKey(today,fillPlan(updated.schedules,updated.addresses,updated.people,today),updated);}}
+   if(current===epoch.current&&!c.signal.aborted){if(result.generated>0||!automatic){setData(updated);}if(!result.remaining){autoFailureKey.current="";setScheduleFailure(null);if(automatic||offset===0)autoKey.current=scheduleFillKey(today,fillPlan(updated.schedules,updated.addresses,updated.people,today),updated);}}
    return {...result,nextOffset:result.remaining?offset+result.processed:null};
   }catch(e){if(current===epoch.current&&!c.signal.aborted){
     // Keep the verified calendar while reconciling; all core mutations still wait on the write lock.
@@ -252,7 +254,7 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
    }throw e;}
   finally{release();if(current===epoch.current){lock.current=false;setBusy(false);setForegroundBusy(false);}}
  }
- const retryLoad=()=>{if(applicationBackgroundReadAllowed({hasSnapshot:!!data,writeBusy:lock.current,readBusy:!!reader.current,held:updateHeld(),editing:editing(),pending:pendingPhotos()>0}))readSnapshot();};
+ const retryLoad=()=>{if(applicationBackgroundReadAllowed({hasSnapshot:!!data,writeBusy:lock.current||queue.size>0,readBusy:!!reader.current,held:updateHeld(),editing:editing(),pending:pendingPhotos()>0}))readSnapshot();};
  const latestRetry=useRef(retryLoad);latestRetry.current=retryLoad;
  // A foreground admin session maintains rolling schedules; no new background services.
  useEffect(()=>{const wake=()=>{if(document.visibilityState!=="visible")return;if(Date.now()-lastWake.current>=60000&&!lock.current&&!updateHeld()&&!pendingPhotos()&&!document.querySelector('[role="dialog"],[aria-modal="true"],[data-sa-editing="true"]')&&!document.activeElement?.matches("input,textarea,select,[contenteditable=true]")){lastWake.current=Date.now();const mode=coreReadMode(session,routeRef.current),at=mode==="overview"?Math.max(overviewAt.current,loadedAt.current):loadedAt.current;if(mode!=="none"&&(!at||Date.now()-at>=15000))latestRetry.current();}setTick(n=>n+1);};const timer=setInterval(()=>{if(document.visibilityState==="visible"){const mode=coreReadMode(session,routeRef.current);if(mode!=="none"){const at=mode==="overview"?Math.max(overviewAt.current,loadedAt.current):loadedAt.current;if(!at)wake();else setTick(n=>n+1);}}},30000);window.addEventListener("focus",wake);document.addEventListener("visibilitychange",wake);return()=>{clearInterval(timer);window.removeEventListener("focus",wake);document.removeEventListener("visibilitychange",wake);};},[]);

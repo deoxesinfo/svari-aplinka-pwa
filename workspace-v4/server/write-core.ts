@@ -1,3 +1,4 @@
+import {matchesCoreSession} from "../src/lib/core-session-fence.mjs";
 import {runAccessImport} from "./access-import-handler.mjs";
 import {dispatch} from "../../server/sa-v4-auth.ts";
 import {json,cookieValue,sha256} from "../../server/sa-v3-access.ts";
@@ -35,6 +36,7 @@ export async function writeCore(ctx,entity){
  const access=await dispatch({...ctx,request:new Request(request.url,{method:"GET",headers:{cookie:request.headers.get("cookie")||""}})},"access");
  if(access.status!==200)return access;
  const principal=await access.json();
+ if(!matchesCoreSession(request,principal))return json(403,{ok:false,code:"CORE_SESSION_CHANGED"});
  if(principal.ok!==true||typeof principal.organization?.id!=="string"||typeof principal.user?.id!=="string")return json(403,{ok:false,code:"CORE_ACCESS_DENIED"});
  if(request.method==="GET"){
   if(principal.role!=="admin"||principal.permissions?.addresses!=="edit")return json(403,{ok:false,code:"CORE_ACCESS_DENIED"});

@@ -1,3 +1,4 @@
+import {matchesCoreSession} from "../src/lib/core-session-fence.mjs";
 import {dispatch} from "../../server/sa-v4-auth.ts";
 import {json,cookieValue,sha256} from "../../server/sa-v3-access.ts";
 import {CURRENT_ACCESS_SQL} from "../../server/sa-v3-current-access.ts";
@@ -18,7 +19,8 @@ export async function writeRecruitment(ctx){
  const token=cookieValue(r);if(!token)return json(401,{ok:false,code:"LOGIN_REQUIRED"});
  const access=await dispatch({...ctx,request:new Request(r.url,{method:"GET",headers:{cookie:r.headers.get("cookie")||""}})},"access");
  if(access.status!==200)return access;
- const p=await access.json();if(p.ok!==true||p.role!=="admin"||p.permissions?.people!=="edit"||typeof p.organization?.id!=="string"||typeof p.user?.id!=="string")return json(403,{ok:false,code:"LINK_ACCESS_DENIED"});
+ const p=await access.json();
+ if(!matchesCoreSession(r,p))return json(403,{ok:false,code:"CORE_SESSION_CHANGED"});if(p.ok!==true||p.role!=="admin"||p.permissions?.people!=="edit"||typeof p.organization?.id!=="string"||typeof p.user?.id!=="string")return json(403,{ok:false,code:"LINK_ACCESS_DENIED"});
  if(r.method==="GET"){
   try{const q=await e.SA_DB.prepare("SELECT id,json_extract(data_json,'$.title') AS title,json_extract(data_json,'$._trashedAt') AS trashedAt FROM sa_recruitment_links WHERE organization_id=? AND json_type(data_json,'$._trashedAt')='text' AND "+auth+" ORDER BY trashedAt DESC,id LIMIT 1001").bind(p.organization.id,await sha256(token),p.user.id,p.organization.id).all();if(q.success!==true||!Array.isArray(q.results)||q.results.length>1000)throw Error("LINK_READ_UNCONFIRMED");return json(200,{ok:true,organizationId:p.organization.id,items:q.results});}catch{return json(503,{ok:false,code:"LINK_READ_UNCONFIRMED"});}
  }

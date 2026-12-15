@@ -1,3 +1,4 @@
+import {matchesCoreSession} from "../src/lib/core-session-fence.mjs";
 import {dispatch} from "../../server/sa-v4-auth.ts";
 import {json} from "../../server/sa-v3-access.ts";
 import {overviewDate,buildOverview,OVERVIEW_SQL} from "./overview-contract.mjs";
@@ -7,6 +8,7 @@ export async function readOverview(ctx){
  const access=await dispatch(ctx,"access");
  if(access.status!==200)return access;
  const principal=await access.json();
+ if(!matchesCoreSession(ctx.request,principal))return json(403,{ok:false,code:"CORE_SESSION_CHANGED"});
  if(principal.ok!==true||principal.role!=="admin"||principal.permissions?.overview!=="edit"||principal.permissions?.jobs!=="edit"||principal.permissions?.addresses!=="edit"||typeof principal.organization?.id!=="string")return json(403,{ok:false,code:"WORKSPACE_ACCESS_DENIED"});
  try{
   const date=overviewDate();
