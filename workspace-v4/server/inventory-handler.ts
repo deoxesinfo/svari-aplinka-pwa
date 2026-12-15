@@ -47,11 +47,13 @@ export async function inventory(ctx:any){
   if(item){
    const scope=await inventoryTarget(a,item,false);if(!scope)return fail(404,"NOT_FOUND");const {org,guard}=scope,select=selectFor(scope);
    const rows=await select("SELECT * FROM sa_inventory_items WHERE organization_id=? AND id=? AND "+guard,[org,item],1);if(!rows.length)return fail(404,"NOT_FOUND");
-   const movements=await select("SELECT id,delta_milli,note,created_at FROM sa_inventory_movements WHERE organization_id=? AND item_id=? AND "+guard+" ORDER BY created_at DESC,id DESC LIMIT 100",[org,item]);
    const fuelScope=scope.company?companyScope(a,"fuel",false,item):scope;
-   const fuel=fuelScope?await selectFor(fuelScope)("SELECT * FROM sa_inventory_fuel WHERE organization_id=? AND vehicle_id=? AND deleted_at IS NULL AND "+fuelScope.guard+" ORDER BY filled_on DESC,id DESC LIMIT 100",[org,item]):[];
-   const assignments=await select("SELECT a.id,a.item_id,a.person_id,a.quantity_milli,a.assigned_at,a.returned_at,a.note,coalesce(json_extract(p.data_json,'$.name'),a.person_name) AS person_name FROM sa_inventory_assignments a LEFT JOIN sa_people p ON p.organization_id=a.organization_id AND p.id=a.person_id WHERE a.organization_id=? AND a.item_id=? AND "+guard+" ORDER BY a.assigned_at DESC LIMIT 100",[org,item]);
-   const reminders=await select("SELECT r.*,(SELECT count(*) FROM sa_inventory_deliveries d WHERE d.organization_id=r.organization_id AND d.reminder_id=r.id AND d.revision=r.revision AND d.state='accepted') AS accepted FROM sa_inventory_reminders r WHERE r.organization_id=? AND r.owner_id=? AND r.item_id=? AND "+guard+" ORDER BY r.created_at DESC LIMIT 100",[org,user,item]);
+   const [movements,fuel,assignments,reminders]=await Promise.all([
+    select("SELECT id,delta_milli,note,created_at FROM sa_inventory_movements WHERE organization_id=? AND item_id=? AND "+guard+" ORDER BY created_at DESC,id DESC LIMIT 100",[org,item]),
+    fuelScope?selectFor(fuelScope)("SELECT * FROM sa_inventory_fuel WHERE organization_id=? AND vehicle_id=? AND deleted_at IS NULL AND "+fuelScope.guard+" ORDER BY filled_on DESC,id DESC LIMIT 100",[org,item]):[],
+    select("SELECT a.id,a.item_id,a.person_id,a.quantity_milli,a.assigned_at,a.returned_at,a.note,coalesce(json_extract(p.data_json,'$.name'),a.person_name) AS person_name FROM sa_inventory_assignments a LEFT JOIN sa_people p ON p.organization_id=a.organization_id AND p.id=a.person_id WHERE a.organization_id=? AND a.item_id=? AND "+guard+" ORDER BY a.assigned_at DESC LIMIT 100",[org,item]),
+    select("SELECT r.*,(SELECT count(*) FROM sa_inventory_deliveries d WHERE d.organization_id=r.organization_id AND d.reminder_id=r.id AND d.revision=r.revision AND d.state='accepted') AS accepted FROM sa_inventory_reminders r WHERE r.organization_id=? AND r.owner_id=? AND r.item_id=? AND "+guard+" ORDER BY r.created_at DESC LIMIT 100",[org,user,item])
+   ]);
    return ok({item:itemMetadata(a.role==="admin"?rows[0]:hideDriverAssignments(rows[0]),scope,realOrg),movements,fuel,assignments,reminders});
   }
   const owned=a.canPrivate||a.role==="admin"?await ownedInventoryList(a):{items:[],archivedItems:[],fuel:[]},legacy=legacyTarget(a);
@@ -61,8 +63,8 @@ export async function inventory(ctx:any){
     const scope=companyScope(a,kind);if(!scope)continue;const select=selectFor(scope),g=scope.guard;
     const fields="SELECT i.*,(SELECT p.id FROM sa_inventory_media p WHERE p.organization_id=i.organization_id AND p.item_id=i.id AND p.purpose='photo' AND p.state='active' ORDER BY p.is_cover DESC,p.created_at DESC,p.id LIMIT 1) AS cover_id FROM sa_inventory_items i WHERE i.organization_id=? AND i.kind=? AND ";
     const clean=(i:any)=>itemMetadata(hideDriverAssignments(i),scope,realOrg);
-    items.push(...(await select(fields+"i.archived_at IS NULL AND "+g+" ORDER BY name,id LIMIT 1001",[realOrg,kind])).map(clean));
-    archivedItems.push(...(await select(fields+"i.archived_at IS NOT NULL AND "+g+" ORDER BY archived_at DESC,id LIMIT 1001",[realOrg,kind])).map(clean));
+    const [activeRows,archivedRows]=await Promise.all([select(fields+"i.archived_at IS NULL AND "+g+" ORDER BY name,id LIMIT 1001",[realOrg,kind]),select(fields+"i.archived_at IS NOT NULL AND "+g+" ORDER BY archived_at DESC,id LIMIT 1001",[realOrg,kind])]);
+    items.push(...activeRows.map(clean));archivedItems.push(...archivedRows.map(clean));
     if(kind!=="vehicle")categories.push(...await select("SELECT id,kind,name,icon FROM sa_inventory_categories WHERE organization_id=? AND kind=? AND archived_at IS NULL AND "+g+" ORDER BY name,id LIMIT 1001",[realOrg,kind]));
     if(kind==="tool"&&scope.canManage)people.push(...await select("SELECT id,coalesce(json_extract(data_json,'$.name'),id) AS name FROM sa_people WHERE organization_id=? AND deleted_at IS NULL AND status IN('aktyvus','atostogos') AND "+g+" ORDER BY name LIMIT 1001",[realOrg]));
    }
@@ -73,12 +75,16 @@ export async function inventory(ctx:any){
    return ok({categories,people,items:[...items,...owned.items.map(hideDriverAssignments)],archivedItems:[...archivedItems,...owned.archivedItems.map(hideDriverAssignments)],fuel:[...fuel,...owned.fuel],fuelVehicles:[...fuelVehicles,...owned.items.map((v:any)=>({id:v.id,name:v.name,can_manage:v.can_manage}))],privateVehicleAllowed:a.canPrivate});
   }
   const {org,guard}=legacy,select=selectFor(legacy);
-  const categories=await select("SELECT id,kind,name,icon FROM sa_inventory_categories WHERE organization_id=? AND archived_at IS NULL AND "+guard+" ORDER BY name,id LIMIT 1001",[org]);
-  const items=await select("SELECT i.*,(SELECT p.id FROM sa_inventory_media p WHERE p.organization_id=i.organization_id AND p.item_id=i.id AND p.purpose=\x27photo\x27 AND p.state=\x27active\x27 ORDER BY p.is_cover DESC,p.created_at DESC,p.id LIMIT 1) AS cover_id FROM sa_inventory_items i WHERE i.organization_id=? AND i.archived_at IS NULL AND "+guard+" ORDER BY name,id LIMIT 1001",[org]);
-  const fuel=await select("SELECT f.*,i.name AS vehicle_name FROM sa_inventory_fuel f JOIN sa_inventory_items i ON i.organization_id=f.organization_id AND i.id=f.vehicle_id WHERE f.organization_id=? AND f.deleted_at IS NULL AND "+guard+" ORDER BY f.filled_on DESC,f.id DESC LIMIT 1001",[org]);
-  const people=await select("SELECT id,coalesce(json_extract(data_json,'$.name'),id) AS name FROM sa_people WHERE organization_id=? AND deleted_at IS NULL AND status IN('aktyvus','atostogos') AND "+guard+" ORDER BY name LIMIT 1001",[org]);
-  const driverPeople=await select("SELECT id,coalesce(json_extract(data_json,\'$.name\'),id) AS name,status FROM sa_people WHERE organization_id=? AND deleted_at IS NULL AND status IN(\'aktyvus\',\'atostogos\',\'nebedirba\') AND "+guard+" ORDER BY name LIMIT 1001",[org]);
-  const archivedItems=await select("SELECT i.*,(SELECT p.id FROM sa_inventory_media p WHERE p.organization_id=i.organization_id AND p.item_id=i.id AND p.purpose='photo' AND p.state='active' ORDER BY p.is_cover DESC,p.created_at DESC,p.id LIMIT 1) AS cover_id FROM sa_inventory_items i WHERE i.organization_id=? AND i.archived_at IS NOT NULL AND "+guard+" ORDER BY archived_at DESC,id LIMIT 1001",[org]);
+  const [categories,items,fuel]=await Promise.all([
+   select("SELECT id,kind,name,icon FROM sa_inventory_categories WHERE organization_id=? AND archived_at IS NULL AND "+guard+" ORDER BY name,id LIMIT 1001",[org]),
+   select("SELECT i.*,(SELECT p.id FROM sa_inventory_media p WHERE p.organization_id=i.organization_id AND p.item_id=i.id AND p.purpose=\x27photo\x27 AND p.state=\x27active\x27 ORDER BY p.is_cover DESC,p.created_at DESC,p.id LIMIT 1) AS cover_id FROM sa_inventory_items i WHERE i.organization_id=? AND i.archived_at IS NULL AND "+guard+" ORDER BY name,id LIMIT 1001",[org]),
+   select("SELECT f.*,i.name AS vehicle_name FROM sa_inventory_fuel f JOIN sa_inventory_items i ON i.organization_id=f.organization_id AND i.id=f.vehicle_id WHERE f.organization_id=? AND f.deleted_at IS NULL AND "+guard+" ORDER BY f.filled_on DESC,f.id DESC LIMIT 1001",[org])
+  ]);
+  const [people,driverPeople,archivedItems]=await Promise.all([
+   select("SELECT id,coalesce(json_extract(data_json,'$.name'),id) AS name FROM sa_people WHERE organization_id=? AND deleted_at IS NULL AND status IN('aktyvus','atostogos') AND "+guard+" ORDER BY name LIMIT 1001",[org]),
+   select("SELECT id,coalesce(json_extract(data_json,\'$.name\'),id) AS name,status FROM sa_people WHERE organization_id=? AND deleted_at IS NULL AND status IN(\'aktyvus\',\'atostogos\',\'nebedirba\') AND "+guard+" ORDER BY name LIMIT 1001",[org]),
+   select("SELECT i.*,(SELECT p.id FROM sa_inventory_media p WHERE p.organization_id=i.organization_id AND p.item_id=i.id AND p.purpose='photo' AND p.state='active' ORDER BY p.is_cover DESC,p.created_at DESC,p.id LIMIT 1) AS cover_id FROM sa_inventory_items i WHERE i.organization_id=? AND i.archived_at IS NOT NULL AND "+guard+" ORDER BY archived_at DESC,id LIMIT 1001",[org])
+  ]);
   return ok({categories,items:[...items.map((i:any)=>itemMetadata(i,legacy,realOrg)),...owned.items],archivedItems:[...archivedItems.map((i:any)=>itemMetadata(i,legacy,realOrg)),...owned.archivedItems],fuel:[...fuel,...owned.fuel],people,driverPeople,privateVehicleAllowed:a.canPrivate});
  }
  if(u.search)return fail(400,"INVENTORY_QUERY_INVALID");

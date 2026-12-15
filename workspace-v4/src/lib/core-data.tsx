@@ -122,6 +122,7 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
  const path=useRouterState({select:r=>r.location.pathname}),routeRef=useRef(path);routeRef.current=path;
  const [readParts,setReadParts]=useState<Partial<Data>>({});
  const [routeMemory]=useState(createSessionRouteMemory);
+ useEffect(()=>{const changed=()=>routeMemory.dropPrefix("photos:");window.addEventListener("sa-photos-changed",changed);return()=>window.removeEventListener("sa-photos-changed",changed);},[routeMemory]);
  const [data,renderData]=useState<Data|null>(null),dataRef=useRef<Data|null>(null);
  const setData=(next:Data|null|((old:Data|null)=>Data|null))=>{const value=typeof next==="function"?next(dataRef.current):next;dataRef.current=value;renderData(value);};
  const [busy,setBusy]=useState(false),[foregroundBusy,setForegroundBusy]=useState(false),[error,setError]=useState("");
@@ -241,7 +242,7 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
     if(current!==epoch.current||c.signal.aborted)throw Error("CORE_SESSION_CHANGED");
     setOperationNotice(old=>old.includes("nepatvirtint")||old.includes("neatliktas")?old:"Inventoriaus veiksmas patvirtintas.");
    }catch(e){if(current===epoch.current&&!c?.signal.aborted)setOperationNotice("Inventoriaus veiksmas nepatvirtintas. Patikrinkite sąrašą.");throw e;}
-   finally{if(current===epoch.current){if(c&&controller.current===c){controller.current=null;lock.current=false;}setInventoryRevision(v=>v+1);}}
+   finally{if(current===epoch.current){if(c&&controller.current===c){controller.current=null;lock.current=false;}routeMemory.dropPrefix("inventory:");setInventoryRevision(v=>v+1);}}
   },()=>{setOperationNotice(old=>queue.size===1?"":old);onQueued?.();}).finally(release);
  }
  async function fillSchedules(today:string,offset=0,automatic=false){
