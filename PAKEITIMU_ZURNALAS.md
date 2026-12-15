@@ -1,3 +1,9 @@
+### 2026-12-15 — V4.5.90 SMART ADDRESS FORM UX (TEST kandidatas)
+- Aptarnavimo datos prie adreso viršuje; valymo dažnumas atskirai Laiptinių ir Teritorijos blokuose. Informacinis dažnumas nekuria grafiko.
+- Laiptinių juostoje pliusas iškart po paskutinės laiptinės, pasirinktos laiptinės šalinimo mygtukas šalia numerio. Numerio keitimas, individualūs laukai, ankstesnis pridėjimo ir šalinimo mechanizmas išsaugoti.
+- Administratorius, objekto būsena, prioritetas ir GPS bendroje namo informacijoje. Teritorijos plotas, pastebėjimai ir planų nuotraukos teritorijos bloke. Nebelieka trijų atskirų apatinių nustatymų blokų. Jokio serverio, duomenų struktūros, teisių ar integracijų pakeitimo.
+- Bazė: 3fe6e93583c9e829868bb9e754f37acccb56293b; STOP BEFORE TEST/LIVE. Pilna regresija ir vizualinė patikra laukia TEST.
+
 ### 2026-12-15 — V4.5.89 SMART ADDRESS FORM & STAIRCASE INSTRUCTIONS (TEST kandidatas)
 - Pridėjimo ir redagavimo forma: Laiptinės ir Teritorija greta dideliame ekrane, telefone viena po kitos. Laiptinės pasirenkamos atskirais mygtukais, išlaikant numerį, kodą, aukštus, vandens ir įrankių vietas, pastabas, pridėjimą ir pašalinimą.
 - Atskiras kiekvienos laiptinės instrukcijų laukas saugomas esamame adreso JSON. Instrukcijos rodomos adreso kortelėje, peržiūroje, darbo formoje ir konkrečios priskirtos laiptinės darbo detalėse. Ankstesnės instrukcijos ir pastabos neperrašomos; kodų prieigos apsauga išlieka.

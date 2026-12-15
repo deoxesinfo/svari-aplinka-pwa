@@ -39,7 +39,7 @@ test("only selected staircase in assigned job projection; address-view codes sta
 test("responsive form retains service fields and independent staircase editing",()=>{
  const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
  const s=read("src/components/app/forms.tsx").split("export function JobFormDialog")[0];
- for(const k of ["address-service-groups","md:grid-cols-2","setSelectedEntrance","Laiptinės instrukcijos","Laiptinės pastabos","Laiptinės vandens vieta","Laiptinės įrankių vieta","Teritorijos instrukcijos","Bendra objekto informacija","Bendros valymo instrukcijos","Aptarnavimo pradžia","Valymo kartai per savaitę","Prioritetinis objektas","ObjectPlanGallery","AddressLocationPicker","Teritorijos plotas (m²)","Administratorius"])assert.ok(s.includes(k),k);
- assert.ok(s.indexOf("Laiptinės instrukcijos")<s.indexOf("Bendra objekto informacija"));
+ for(const k of ["address-service-groups","md:grid-cols-2","setSelectedEntrance","Laiptinės instrukcijos","Laiptinės pastabos","Laiptinės vandens vieta","Laiptinės įrankių vieta","Teritorijos instrukcijos","Bendra namo informacija","Bendros valymo instrukcijos","Aptarnavimo pradžia","Valymo kartai per savaitę","Prioritetinis objektas","ObjectPlanGallery","AddressLocationPicker","Teritorijos plotas (m²)","Administratorius"])assert.ok(s.includes(k),k);
+ assert.ok(s.indexOf("Laiptinės instrukcijos")<s.indexOf("Bendra namo informacija"));
  for(const p of ["src/components/app/JobDetailDialog.tsx","src/components/app/AddressQuickView.tsx","src/components/app/AddressCard.tsx","src/routes/address-detail-candidate.tsx"])assert.ok(read(p).includes("instructions"),p);
 });
