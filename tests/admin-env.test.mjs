@@ -1,3 +1,6 @@
+import {employeeTabelisHandler as qaEmployeeHandler} from "../workspace-v4/server/employee-tabelis-handler.ts";
+import {employeeReport as qaEmployeeReport} from "../workspace-v4/src/lib/employee-tabelis.mjs";
+import {makeTabelis as qaAddressReport,summaryRows as qaSummaryRows} from "../workspace-v4/src/lib/tabelis-report.mjs";
 import {dcControlScopes} from "../workspace-v4/server/dc-control-scopes.ts";
 import {dcPersonnelGrants} from "../workspace-v4/server/dc-personnel-grants.ts";
 import {objectPlanMedia} from '../workspace-v4/server/object-plan-media.ts';
@@ -1062,4 +1065,27 @@ check('V4.5.95 real HTTP service assignment: add, normalize duplicate schedules,
  const tr=await req(writeSchedule,'schedules',command('transfer','laiptine'));const tv=await tr.json();assert.equal(tr.status,200,JSON.stringify(tv));assert.equal(rules('laiptine').length,1);assert.equal(rules('laiptine')[0].person_id,bWorker.id);
  const remove=await req(writeSchedule,'schedules',command('remove','laiptine'));const rv=await remove.json();assert.equal(remove.status,200,JSON.stringify(rv));assert.equal(rules('laiptine').length,0);assert.equal(rules('teritorija').length,1);assert.equal(rules('teritorija')[0].person_id,aWorker.id);
  assert.deepEqual(f.db.prepare('SELECT * FROM sa_jobs WHERE id=?').get(protectedId),protectedBefore);assert.equal(count(f,'sa_people'),2);assert.deepEqual(f.db.prepare('PRAGMA foreign_key_check').all(),[]);
+});
+
+check("V4.5.96 QA HTTP: ten employees, seven jobs, repeated handoffs, independent address and attendance readback",async f=>{
+ const login=await attempt(f);assert.equal(login.status,200);const cookie=login.headers.get("set-cookie").split(";")[0],env={...f.env,...envCfg};
+ const req=(handler,entity,data)=>handler({request:new Request(origin+"/api/workspace/"+entity,{method:"POST",headers:{origin,"content-type":"application/json",cookie},body:JSON.stringify(data)}),env},entity);
+ const read=async(handler,entity)=>{const response=await handler({request:new Request(origin+"/api/workspace/"+entity+"?month="+today.slice(0,7),{headers:{cookie}}),env});const b=await response.json();assert.equal(response.status,200,JSON.stringify(b));return b;};
+ const today=overviewDate(),persons=[],objects=[],jobs=[];
+ for(let i=0;i<10;i++){const res=await req(writePerson,"people",{action:"create",data:{name:"QA HTTP "+i,role:"darbuotojas",position:"valytojas_kiemsargis",positionTitle:"QA synthetic",employeeCode:String(960100+i),status:"aktyvus",showPersonnelGroup:true,notes:"TEST ONLY",phone:"00000000"+i,startedAt:today,homeCity:"Kaunas",homeAddress:"QA synthetic "+i}});assert.equal(res.status,201);persons.push((await res.json()).person);}
+ for(let i=0;i<7;i++){const res=await req(writeCore,"addresses",{action:"create",data:{street:"QA HTTP object "+i,city:"Kaunas",type:"abu",status:"aktyvus",entrances:i+1,stairMultiplier:i%3+1,instructions:"Synthetic only"}});assert.equal(res.status,201);objects.push((await res.json()).item);}
+ for(let i=0;i<7;i++){const res=await req(writeCore,"jobs",{action:"create",data:{addressId:objects[i].id,type:i%2?"teritorija":"laiptine",assignedPersonId:persons[0].id,date:today,priority:"vidutine",status:"laukia",notes:"QA"}});assert.equal(res.status,201);jobs.push((await res.json()).item);}
+ const action=async(i,cmd)=>{const j=jobs[i],res=await req(writeCore,"jobs",{...cmd,id:j.id,expectedUpdatedAt:j.updatedAt}),v=await res.json();assert.equal(res.status,200,JSON.stringify(v));jobs[i]=v.item;};
+ for(const i of [0,1,2])await action(i,{action:"status",status:"atlikta"});
+ await action(3,{action:"transfer",personId:persons[1].id});await action(3,{action:"transfer",personId:persons[3].id});await action(4,{action:"transfer",personId:persons[2].id});
+ for(const i of [5,6,3,4])await action(i,{action:"status",status:"atlikta"});
+ const stairs=[0,2,4,6].reduce((n,i)=>n+(i+1)*(i%3+1),0),source=(await read(tabelisHandler,"tabelis")).source,month=today.slice(0,7),a=qaAddressReport(source,month,today,"laiptine"),y=qaAddressReport(source,month,today,"teritorija");
+ assert.equal(a.stats.planned,stairs);assert.equal(a.stats.done,stairs);assert.equal(y.stats.planned,3);assert.equal(y.stats.done,3);
+ assert.equal(qaAddressReport(source,month,today,"laiptine",{person:persons[0].id}).stats.done,stairs-(5*2));
+ assert.equal(qaSummaryRows(a.rows,a.days,a.weeks).find(x=>x.key==="doneWeek").total,stairs);
+ const t=await read(qaEmployeeHandler,"employee-tabelis"),er=qaEmployeeReport(t.people,t.jobs,t.events,month,today),row=i=>er.rows.find(x=>x.person.id===persons[i].id);
+ assert.deepEqual([er.done,er.incoming,er.outgoing,row(0).done,row(0).outgoing,row(0).cells[today].code,row(1).done,row(1).incoming,row(1).outgoing,row(2).done,row(3).done],[7,3,3,5,2,"D",0,1,1,1,1]);
+ assert.equal(f.db.prepare("SELECT count(*) n FROM sa_people").get().n,10);
+ assert.equal(f.db.prepare("SELECT count(*) n FROM sa_jobs").get().n,7);
+ assert.deepEqual(f.db.prepare("PRAGMA foreign_key_check").all(),[]);
 });

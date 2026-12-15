@@ -1,3 +1,8 @@
+### 2026-12-15 — V4.5.96 SMART FULL MONTH TABELIS & PROFESSIONAL QA (TEST kandidatas)
+- Adresų tabelis pagal nutylėjimą atidaro visą pasirinktą mėnesį; išlieka esamas rankinis bendro dalinio laikotarpio pasirinkimas, istorija, skaičiavimas, eksportas ir darbuotojų tabelis.
+- Pridėtas daugkartinio naudojimo 300 kontrolinių punktų sintetinis QA rinkinys, įskaitant septynių darbų, pakartotinių perleidimų ir abiejų tabelių matematikos scenarijų. Atskirai tikrinamas HTTP ir SQLite ciklas. Neprieinami realūs naršyklės ir įrenginių testai žymimi BLOCKED, ne PASS. Rezultatai dar nepatvirtinti.
+- LIVE bazė 0606216b10569b716215f3e37b944a2d45437888. Nuolatinėje TEST aplinkoje devynių fiktyvių darbuotojų kūrimas atskirai planuojamas per esamą autorizuotą personalo sąsają. Jokie LIVE įrašai nekeičiami.
+
 ### 2026-12-15 — V4.5.95 SMART EMPLOYEE & SCHEDULE MANAGEMENT (TEST kandidatas)
 - Vienas darbuotojas viename valymo bloke; savaitės dienos sujungtos be pasikartojančių tekstų. Nepriskirta – pliusas; priskirta – tik pakeisti, redaguoti ir pašalinti. Vienodas laiptinių ir teritorijos valdymas.
 - Vienu patvirtintu atominiu veiksmu tvarkomas visas konkretaus darbuotojo ir valymo tipo priskyrimas. Suderinami pasikartojantys grafikai konsoliduojami, neprarandant kitų valymo tipų ar darbo istorijos.
