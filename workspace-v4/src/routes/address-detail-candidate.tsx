@@ -10,7 +10,6 @@ import { ArrowLeft, MapPin, Pencil, Trash2, Plus, Star } from "lucide-react";
 import {useRouteToast} from "@/lib/route-toast";
 import { Button } from "@/components/ui/button";
 import { AddressFormDialog } from "@/components/app/forms";
-import { WorkAssignmentDialog } from "@/components/app/WorkAssignmentDialog";
 import { AssignedSchedules } from "@/components/app/AssignedSchedules";
 import { AccessCode, Confirm, EmptyState, PageHeader, Pill, ServiceTypePill } from "@/components/app/ui-bits";
 
@@ -25,14 +24,13 @@ function AddressDetail(){
   const navigate=useNavigate();
   const {data:{addresses},busy,mutate}=useCoreData();
   const [edit,setEdit]=useState(false),[remove,setRemove]=useState(false);
-  const [assign,setAssign]=useState(false),[assignmentRefresh,setAssignmentRefresh]=useState(0);
   const a=addresses.find(x=>x.id===addressId&&!x.deletedAt);
   if(!a)return <div className="space-y-4"><Link to="/adresai" className="text-primary underline">← Atgal į adresus</Link><EmptyState title="Adresas nerastas"/></div>;
 
   
   return <div>
     <Link to="/adresai" className="mb-4 inline-flex gap-2 items-center text-sm text-muted-foreground hover:text-primary"><ArrowLeft className="size-4"/> Visi adresai</Link>
-    <PageHeader title={a.street} subtitle={<span className="inline-flex items-center gap-1"><MapPin className="size-4"/>{a.city} <ServiceTypePill type={a.type} label={ADDRESS_TYPE_LABEL[a.type]}/> {a.isPriority&&<Pill tone="warning"><Star className="size-3"/> Prioritetinis objektas</Pill>}</span>} actions={<><div className="flex items-center gap-2 [&>a]:!h-10 [&>a]:!min-h-10 [&>a]:!rounded-md [&>a>svg]:size-4"><MapPinLink street={a.street} city={a.city} latitude={a.latitude} longitude={a.longitude} confirmed={Boolean(a.gpsLocationConfirmed)}/><MapsLink street={a.street} city={a.city} latitude={a.latitude} longitude={a.longitude} confirmed={Boolean(a.gpsLocationConfirmed)}/></div>{canAssign&&!a.archivedAt&&<Button className="h-10 px-4" onClick={()=>setAssign(true)}><Plus/> Sukurti darbą</Button>}{canEdit&&<Button className="h-10 px-4" variant="outline" onClick={()=>setEdit(true)}><Pencil/> Redaguoti</Button>}{(a.archivedAt?canPurge:canArchive)&&<Button className="h-10 px-4" variant="outline" onClick={()=>setRemove(true)}><Trash2/> Ištrinti</Button>}</>}/>
+    <PageHeader title={a.street} subtitle={<span className="inline-flex items-center gap-1"><MapPin className="size-4"/>{a.city} <ServiceTypePill type={a.type} label={ADDRESS_TYPE_LABEL[a.type]}/> {a.isPriority&&<Pill tone="warning"><Star className="size-3"/> Prioritetinis objektas</Pill>}</span>} actions={<><div className="flex items-center gap-2 [&>a]:!h-10 [&>a]:!min-h-10 [&>a]:!rounded-md [&>a>svg]:size-4"><MapPinLink street={a.street} city={a.city} latitude={a.latitude} longitude={a.longitude} confirmed={Boolean(a.gpsLocationConfirmed)}/><MapsLink street={a.street} city={a.city} latitude={a.latitude} longitude={a.longitude} confirmed={Boolean(a.gpsLocationConfirmed)}/></div>{canEdit&&<Button className="h-10 px-4" variant="outline" onClick={()=>setEdit(true)}><Pencil/> Redaguoti</Button>}{(a.archivedAt?canPurge:canArchive)&&<Button className="h-10 px-4" variant="outline" onClick={()=>setRemove(true)}><Trash2/> Ištrinti</Button>}</>}/>
     <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]"><div className="min-w-0 space-y-4">
       <section className="card-surface space-y-4 p-5"><h2 className="text-lg font-semibold">Objekto informacija</h2>{propertyAdministratorLabel(a)&&<p className="text-sm">Administratorius: <strong>{propertyAdministratorLabel(a)}</strong></p>}<div><div className="text-xs text-muted-foreground">Laiptinių skaičius</div><div className="font-semibold">{a.entranceDetails?.length??a.entrances}</div></div>{commonBuildingFloors(a)!==null&&<div><div className="text-xs text-muted-foreground">Bendras namo aukštų skaičius</div><div className="font-semibold">{commonBuildingFloors(a)}</div></div>}<div className="rounded-lg bg-muted/50 p-3"><div className="mb-1 text-xs font-medium text-muted-foreground">Valymo kartai per savaitę</div>
 {a.type !== "teritorija" && <p className="text-sm">Laiptinės: <strong>{a.stairwellVisitsPerWeek != null ? a.stairwellVisitsPerWeek+" k." : "Nenurodyta"}</strong></p>}
@@ -40,8 +38,7 @@ function AddressDetail(){
       <ObjectPlanGallery addressId={a.id} archived={Boolean(a.archivedAt)} lazy/></div>
       <section className="card-surface min-w-0 p-4 sm:p-5"><PagedPhotoGallery addressId={a.id}/></section>
     </div>
-    <AssignedSchedules addressId={a.id} refreshToken={assignmentRefresh}/>
-    {canAssign&&<WorkAssignmentDialog address={a} open={assign} onOpenChange={setAssign} onSaved={()=>setAssignmentRefresh(x=>x+1)}/>}
+    <AssignedSchedules addressId={a.id}/>
     {canEdit&&<AddressFormDialog open={edit} onOpenChange={setEdit} address={a}/>}
     <Confirm open={remove} onOpenChange={setRemove} title={a.archivedAt?"Ištrinti objektą visam laikui?":"Perkelti objektą į archyvą?"} text={a.archivedAt?"Objektas ir jo darbai bus pašalinti iš sąrašų, grafikai sustabdyti. Nuotraukos perkeliamos į šiukšliadėžę. Reikalingi techniniai ryšiai lieka duomenų bazėje; šis adreso pašalinimas neatšaukiamas.":"Objektas bus archyvuotas, jo istorija ir nuotraukos išliks. Būsimų darbų kūrimas sustabdomas."} busy={busy} onConfirm={async()=>{if(busy)return;try{const result=await mutate("addresses",a.archivedAt?{action:"purge",id:a.id,expectedUpdatedAt:a.updatedAt,confirmed:true}:{action:"archive",id:a.id,expectedUpdatedAt:a.updatedAt},undefined,()=>{setRemove(false);navigate({to:"/adresai"});});toast.info(a.archivedAt?(result.retainedForPhotos?"Adresas pašalintas, nuotraukos – šiukšliadėžėje":"Adresas ištrintas"):"Adresas archyvuotas");}catch(e){toast.error(addressRemovalError(e));}}}/>
   </div>;
