@@ -1,6 +1,6 @@
 import { useEffect,useRef,useState,type TouchEvent } from "react";
 import { Link } from "@tanstack/react-router";
-import { Archive,ArchiveRestore,ArrowLeftRight,Building2,CalendarDays,Eye,Image,MoreHorizontal,Pencil,Plus,Star,Trash2,TreeDeciduous,UserRound } from "lucide-react";
+import { Archive,ArchiveRestore,Building2,Eye,Image,MoreHorizontal,Pencil,Plus,Star,Trash2,TreeDeciduous } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Pill } from "./ui-bits";
 import {AddressIdentity,AddressService} from "./SharedRecordPresentation";
@@ -9,7 +9,6 @@ import { OBJECT_STATUS_LABEL,type Address } from "@/lib/types";
 import {propertyAdministratorLabel} from "@/lib/address-extensions.mjs";
 import {TerritoryPlanLink} from "./ObjectPlanGallery";
 import {addressCardAccess} from "@/lib/address-card-access.mjs";
-import type {CoreSchedule} from "@/lib/core-data";
 import {ServiceAssignmentPanel,type Service,type ServiceInfo,type ServiceActions} from "./ServiceAssignmentPanel";
 type ServiceContext=Record<Service,ServiceInfo>;
 

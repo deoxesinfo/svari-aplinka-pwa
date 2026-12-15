@@ -21,6 +21,7 @@ export function ServiceAssignmentPanel({data,service,ready,restricted,editable,o
     </div>}
    </div>)}
    {!grouped.size&&<div className="flex items-center gap-2"><UserRound className="size-4 shrink-0 text-amber-700"/><span className="flex-1 font-medium text-amber-700 dark:text-amber-300">{data?.workers?.length?"Grafikas nepriskirtas":"Nepriskirta"}</span>{editable&&onServiceAssign&&<Button type="button" size="icon" className="size-10 shrink-0" aria-label={"Priskirti "+serviceLabel+" darbuotoją"} title="Priskirti darbuotoją" onClick={()=>onServiceAssign(service)}><Plus className="size-4"/></Button>}</div>}
+   {data?.workers?.filter(p=>!grouped.has(p.id)).length?<p className="text-[11px] text-muted-foreground">Pavieniai arba išsaugoti darbai: {data.workers.filter(p=>!grouped.has(p.id)).map(p=>p.name).join(", ")}</p>:null}
    </>}
    {ready&&<div className="flex flex-wrap items-center gap-1.5 text-muted-foreground"><CalendarDays className="size-3.5 shrink-0"/><span>Artimiausias darbas:</span><strong className="text-primary">{data?.next?data.next.date+(data.next.time?" · "+data.next.time:""):"—"}</strong></div>}
   </div>;

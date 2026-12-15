@@ -30,7 +30,6 @@ function QuickViewContent({a,photoCount,jobs,people,schedules,onClose}:{a:CoreAd
  const names=(ids:string[])=>[...new Set(ids)].map(id=>people.find(p=>p.id===id)?.name??"Nežinomas darbuotojas").join(", ")||missing;
  const {session}=useWorkspace(),showPeople=applicationView(session,"people"),showJobs=applicationView(session,"jobs")||applicationView(session,"calendar");
  const serviceInfo=addressServiceContext(people,addressJobs,rules,todayISO(),{showPeople,showJobs}).get(a.id);
- const workers=(service:"laiptine"|"teritorija")=>!showPeople||!showJobs?"Priskyrimų peržiūra neprieinama":serviceInfo?.[service].workers.map(p=>p.name).join(", ")||(serviceInfo?.[service].rules.length?"Darbuotojas nepasiekiamas":"Nepriskirta");
  const managers=names(addressJobs.filter(j=>!j.archivedAt&&j.status==="laukia").flatMap(j=>j.managerId?[j.managerId]:[]));
  const territory=territoryAccessInfo(a,"teritorija",undefined);
  return <>

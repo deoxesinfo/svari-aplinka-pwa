@@ -2,11 +2,11 @@ import {territoryAccessInfo} from "@/lib/job-entrances.mjs";
 import {commonBuildingFloors,propertyAdministratorLabel} from "@/lib/address-extensions.mjs";
 import {addressRemovalError} from "@/lib/address-removal-message.mjs";
 import {useWorkspace} from "@/lib/workspace";
-import {applicationAddressAction,applicationScheduleEdit,applicationView} from "@/lib/application-access.mjs";
+import {applicationAddressAction,applicationView} from "@/lib/application-access.mjs";
 import { Link, useNavigate,useParams } from "@tanstack/react-router";
 import {CoreDataGate,useCoreData} from "@/lib/core-data";
 import { useState } from "react";
-import { ArrowLeft, MapPin, Pencil, Trash2, Plus, Star } from "lucide-react";
+import { ArrowLeft, MapPin, Pencil, Trash2, Star } from "lucide-react";
 import {useRouteToast} from "@/lib/route-toast";
 import { Button } from "@/components/ui/button";
 import { AddressFormDialog } from "@/components/app/forms";
@@ -19,7 +19,7 @@ import {ObjectPlanGallery} from "@/components/app/ObjectPlanGallery";
 import { ADDRESS_TYPE_LABEL } from "@/lib/types";
 export function AddressDetailCandidate(){return <CoreDataGate><AddressDetail/></CoreDataGate>;}
 function AddressDetail(){
- const toast=useRouteToast(),{session}=useWorkspace();const canEdit=applicationAddressAction(session,"update"),canArchive=applicationAddressAction(session,"archive"),canPurge=applicationAddressAction(session,"purge"),canAssign=applicationScheduleEdit(session);
+ const toast=useRouteToast(),{session}=useWorkspace();const canEdit=applicationAddressAction(session,"update"),canArchive=applicationAddressAction(session,"archive"),canPurge=applicationAddressAction(session,"purge");
   const {addressId}=useParams({strict:false}) as {addressId:string};
   const navigate=useNavigate();
   const {data:{addresses},busy,mutate}=useCoreData();

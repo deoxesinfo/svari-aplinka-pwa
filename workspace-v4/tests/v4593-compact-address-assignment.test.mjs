@@ -19,8 +19,17 @@ test("missing permissions do not expose worker names or future visits",()=>{
  assert.equal(addressCardAccess({type:"abu",entranceDetails:[{number:1,code:"private"}]},false).stairs[0].code,"");
 });
 test("one common staircase control, compact responsive service panels and explicit authorized actions",()=>{
- const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8"),form=read("src/components/app/forms.tsx"),card=read("src/components/app/AddressCard.tsx"),route=read("src/routes/addresses-candidate.tsx"),dialog=read("src/components/app/WorkAssignmentDialog.tsx"),plan=read("src/components/app/ObjectPlanGallery.tsx");
+ const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8"),form=read("src/components/app/forms.tsx"),card=read("src/components/app/AddressCard.tsx"),route=read("src/routes/addresses-candidate.tsx"),dialog=read("src/components/app/WorkAssignmentDialog.tsx"),plan=read("src/components/app/ObjectPlanGallery.tsx"),panel=read("src/components/app/ServiceAssignmentPanel.tsx");
  assert.equal((form.match(/<StairCountControls\b/g)||[]).length,1);assert.doesNotMatch(form,/Individualus aukštų skaičius/);
- assert.match(card,/data-testid="compact-address-services"/);assert.match(card,/md:grid-cols-2/);assert.match(card,/assignments\("laiptine"\)/);assert.match(card,/assignments\("teritorija"\)/);assert.match(card,/Nepriskirta/);assert.match(card,/Priskyrimų peržiūra neprieinama/);assert.match(route,/ready&&canAssign&&!a.archivedAt/);assert.match(dialog,/disabled=\{!!service\}/);
+ assert.match(card,/data-testid="compact-address-services"/);assert.match(card,/md:grid-cols-2/);assert.match(card,/assignments\("laiptine"\)/);assert.match(card,/assignments\("teritorija"\)/);assert.match(panel,/Nepriskirta/);assert.match(panel,/Priskyrimų peržiūra neprieinama/);assert.match(card,/<ServiceAssignmentPanel/);assert.match(route,/ready&&canAssign&&!a.archivedAt/);assert.match(dialog,/disabled=\{!!service\}/);
  assert.match(plan,/IntersectionObserver/);assert.match(plan,/loading="lazy"/);
+});
+
+test("V4.5.95 shared assignment panel has three controls for an assigned worker, plus only without a schedule; read-only view never adds write controls",()=>{
+ const read=p=>readFileSync(new URL("../src/"+p,import.meta.url),"utf8"),panel=read("components/app/ServiceAssignmentPanel.tsx"),card=read("components/app/AddressCard.tsx"),detail=read("components/app/AssignedSchedules.tsx"),quick=read("components/app/AddressQuickView.tsx");
+ const actions=panel.slice(panel.indexOf('data-testid="service-assignment-actions"'),panel.indexOf('{!grouped.size'));
+ assert.equal((actions.match(/<Button\b/g)||[]).length,3);assert.match(actions,/onServiceTransfer\(service,g.rules\)/);assert.match(actions,/onServiceEdit\(service,g.rules\)/);assert.match(actions,/onServiceRemove\(service,g.rules\)/);assert.doesNotMatch(actions,/<Plus/);
+ assert.match(panel,/!grouped.size&&/);assert.equal((panel.match(/<Plus\b/g)||[]).length,1);assert.doesNotMatch(panel,/schedule-chooser|Sujungti suderinamus grafikus|<details/);
+ for(const component of [card,detail,quick])assert.match(component,/<ServiceAssignmentPanel/);
+ assert.match(quick,/editable=\{false\}/);assert.match(card,/!inlineAccess&&!a.archivedAt&&onAssign/);
 });
