@@ -15,7 +15,7 @@ test("personnel preview uses read-only document and assignment views",()=>{
  assert.ok(p.includes("Darbuotojo kortelė – peržiūra"));
  assert.ok(p.includes("name={viewedPerson.name} readOnly"));
  assert.ok(p.includes("canEdit={false}"));assert.ok(p.includes("Paskyros būsena"));assert.ok(p.includes("Paskyros rolė"));
- assert.ok(d.includes("if(readOnly||!record||lock.current)return;"));
+ assert.ok(d.includes("if(readOnly||lock.current)return false;if(!record||!dirty)return true;"));
  assert.ok(d.includes("if(readOnly||!file||lock.current)return;"));
  assert.ok(d.includes("if(readOnly)return;if(!await ask"));
 });
