@@ -5,7 +5,7 @@ import {inventoryRouteAccess,companyInventoryAccess} from "@/lib/inventory-permi
 import {VehicleDriverCard} from "@/components/app/DriverDocumentsCard";
 import {RecordShare} from "@/components/app/RecordShare";
 import {useAppConfirm} from "@/components/app/AppConfirmProvider";
-import {useEffect,useRef,useState,type FormEvent,type ReactNode,type PointerEvent} from "react";
+import {useEffect,useMemo,useRef,useState,type FormEvent,type ReactNode,type PointerEvent} from "react";
 import {CarFront,Package,Wrench,SprayCan,Brush,Trash2,Shield,Droplets,Fuel,Hammer,Shovel,Boxes,CircleHelp,Plus,ChevronDown,Search,Bell,CalendarDays,Pencil,Archive,ArrowLeft,EyeOff} from "lucide-react";
 import {useWorkspace} from "@/lib/workspace";
 import {Button} from "@/components/ui/button";
@@ -87,17 +87,17 @@ export function InventoryCandidate({kind}:{kind:InventoryKind|"fuel"}){
   catch(e){if(mounted.current)setError("Išsaugota "+n+" iš "+commands.length+". "+(e instanceof Error?e.message:"Veiksmas nepatvirtintas"));}
   finally{lock.current=false;if(mounted.current)setWorking(false);}
  }
- const all=data?.items.filter(i=>i.kind===kind)??[],selected=all.find(i=>i.id===open),vehicles=data?.fuelVehicles??data?.items.filter(i=>i.kind==="vehicle")??[];
+ const all=useMemo(()=>data?.items.filter(i=>i.kind===kind)??[],[data,kind]),selected=all.find(i=>i.id===open),vehicles=useMemo(()=>data?.fuelVehicles??data?.items.filter(i=>i.kind==="vehicle")??[],[data]);
  const canManageFuel=(id:string)=>inventoryRouteAccess(session,"fuel")==="edit"&&vehicles.some(v=>v.id===id&&v.can_manage!==false);
  const fuelVisible=(i:InventoryItem)=>!companyItem(i)||companyInventoryAccess(session,"fuel")!=="none";
- const archived=data?.archivedItems.filter(i=>i.kind===kind)??[];
+ const archived=useMemo(()=>data?.archivedItems.filter(i=>i.kind===kind)??[],[data,kind]);
  useEffect(()=>{
   const select=()=>{const id=new URLSearchParams(location.hash.split("?")[1]??"").get("itemId");if(id&&data?.items.some(i=>i.id===id&&i.kind===kind)){setOpen(id);setSwiped("");setEditor(null);setQuery("");setFilter("");setCategory("");}};
   select();window.addEventListener("hashchange",select);window.addEventListener("sa-notification-open",select);return()=>{window.removeEventListener("hashchange",select);window.removeEventListener("sa-notification-open",select)};
  },[data,kind]);
- const rows=all.filter(i=>(!category||i.category_id===category)&&(!filter||i.status===filter)&&[i.name,details(i).plate,i.location].join(" ").toLowerCase().includes(query.toLowerCase()));
- const fuelRows=(data?.fuel??[]).filter(f=>(!filter||f.vehicle_id===filter)&&(!month||f.filled_on.startsWith(month)));
- const cats=data?.categories.filter(c=>c.kind===kind)??[];
+ const rows=useMemo(()=>all.filter(i=>(!category||i.category_id===category)&&(!filter||i.status===filter)&&[i.name,details(i).plate,i.location].join(" ").toLowerCase().includes(query.toLowerCase())),[all,category,filter,query]);
+ const fuelRows=useMemo(()=>(data?.fuel??[]).filter(f=>(!filter||f.vehicle_id===filter)&&(!month||f.filled_on.startsWith(month))),[data,filter,month]);
+ const cats=useMemo(()=>data?.categories.filter(c=>c.kind===kind)??[],[data,kind]);
  const item=editor==="edit"?selected:undefined,d=details(item);
  const currentDetail=detail&&detail.item.id===selected?.id?detail:null;
  const [editingReminder,setEditingReminder]=useState<InventoryReminder|null>(null);

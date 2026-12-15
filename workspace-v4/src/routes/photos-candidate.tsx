@@ -1,3 +1,4 @@
+import {useMemo} from "react";
 import {CoreDataGate,CoreReadGate,useCoreData,useOptionalCoreData,type CoreJob,type CoreAddress} from "@/lib/core-data";
 import {useWorkspace} from "@/lib/workspace";
 import {applicationEdit,applicationView} from "@/lib/application-access.mjs";
@@ -20,6 +21,6 @@ function PhotoPage({storage}:{storage:boolean}){
 function FullPhotoJobs({storage}:{storage:boolean}){const {data:{jobs,addresses}}=useCoreData();return <PhotoJobs storage={storage} jobs={jobs} addresses={addresses}/>;}
 function PhotoJobs({storage,jobs,addresses,loading=false,captureReady=true}:{storage:boolean;jobs:CoreJob[];addresses:CoreAddress[];loading?:boolean;captureReady?:boolean}){
  const {session}=useWorkspace();
- const available=jobs.filter(j=>!j.deletedAt&&!j.archivedAt&&(j.availableAddress===true||addresses.some(a=>a.id===j.addressId&&!a.deletedAt&&!a.archivedAt&&!["sustabdytas","nebeaptarnaujamas"].includes(a.status??"")))).map(j=>({id:j.id,addressId:j.addressId,date:j.date,type:j.type,street:addresses.find(a=>a.id===j.addressId)?.street??j.street}));
+ const available=useMemo(()=>{const byId=new Map(addresses.map(a=>[a.id,a]));return jobs.filter(j=>{const a=byId.get(j.addressId);return !j.deletedAt&&!j.archivedAt&&(j.availableAddress===true||!!a&&!a.deletedAt&&!a.archivedAt&&!["sustabdytas","nebeaptarnaujamas"].includes(a.status??""));}).map(j=>({id:j.id,addressId:j.addressId,date:j.date,type:j.type,street:byId.get(j.addressId)?.street??j.street}));},[jobs,addresses]);
  return <PhotoJobSelection jobs={available} storage={storage} loading={loading} allowCapture={captureReady&&applicationEdit(session,"photos")&&applicationEdit(session,"jobs")}/>;
 }

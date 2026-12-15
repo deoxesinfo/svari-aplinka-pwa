@@ -23,7 +23,7 @@ export function InventoryGallery({org,item,onChange,purpose="photo",fuelId=null,
  const lock=useRef(false),alive=useRef(true);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  const memory=useSessionRouteMemory(),mediaKey="inventory-media:"+item;
- const media=useSessionRead<Pic[]>(mediaKey,async signal=>{const v=await request(org,"?"+new URLSearchParams({itemId:item}),undefined,signal);if(!Array.isArray(v.items)||v.items.some((p:Pic)=>p.item_id!==item))throw Error("Nepatvirtintas sąrašas");return v.items;},rev);
+ const media=useSessionRead<Pic[]>(mediaKey,async signal=>{const c=new AbortController(),abort=()=>c.abort(),timer=setTimeout(abort,20000);if(signal.aborted)c.abort();else signal.addEventListener("abort",abort,{once:true});try{const v=await request(org,"?"+new URLSearchParams({itemId:item}),undefined,c.signal);if(!Array.isArray(v.items)||v.items.some((p:Pic)=>p.item_id!==item))throw Error("Nepatvirtintas sąrašas");return v.items;}finally{clearTimeout(timer);signal.removeEventListener("abort",abort);}},rev);
  const rows=media.value??[];
  const list=rows.filter(p=>p.purpose===purpose&&p.fuel_id===fuelId&&(trash?["trash","purge_pending"].includes(p.state):p.state==="active")),photo=list.find(p=>p.id===selected),picture=usePicture(item,photo?.id,"full",rev);
  const refresh=()=>{memory.drop(mediaKey);setRev(n=>n+1);onChange();window.dispatchEvent(new Event("sa-photos-changed"));};
