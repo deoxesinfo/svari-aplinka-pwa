@@ -13,13 +13,13 @@ export function createSessionRouteMemory(now=()=>Date.now()){
   const cached=get(key);if(!force&&cached&&now()-cached.at<freshMs){record(key,"memory",0);return Promise.resolve(cached.value);}
   if(pending.size>=6)return Promise.reject(Error("ROUTE_READ_LIMIT"));
   const controller=new AbortController(),started=now(),entry={controller,promise:null};
-  const task=Promise.resolve().then(()=>reader(controller.signal)).then(value=>{
+  const task=Promise.resolve().then(()=>{if(controller.signal.aborted)throw Error("ROUTE_READ_INVALIDATED");return reader(controller.signal);}).then(value=>{
    if(controller.signal.aborted||pending.get(key)!==entry)throw Error("ROUTE_READ_INVALIDATED");
    if(value==null)throw Error("ROUTE_RESPONSE_INVALID");put(key,value);record(key,"network",now()-started);return value;
   }).catch(error=>{if(pending.get(key)===entry){entries.delete(key);record(key,"error",now()-started);}throw error;}).finally(()=>{if(pending.get(key)===entry)pending.delete(key);});
   entry.promise=task;pending.set(key,entry);return task;
  };
- return Object.freeze({get,put,load,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},revision:()=>revision,measurements:()=>metrics.map(x=>({...x})),recordPaint(key,ms){if(valid(key))record(key,"visible",ms);},
+ return Object.freeze({get,put,load,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},revision:()=>revision,measurements:()=>metrics.map(x=>({...x})),recordTiming(key,kind,ms){if(valid(key)&&["data-ready","frame","core-read"].includes(kind)&&Number.isFinite(ms))record(key,kind,ms);},
   drop(key){invalidate(k=>k===key);},dropPrefix(prefix){if(typeof prefix==="string"&&prefix)invalidate(k=>k.startsWith(prefix));},clear(){invalidate(()=>true);}
  });
 }

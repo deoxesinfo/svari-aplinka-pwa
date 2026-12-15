@@ -1,4 +1,4 @@
-import {CoreDataGate,CoreReadGate,useCoreData,type CoreAddress,type CorePerson,type CoreJob} from "@/lib/core-data";
+import {CoreDataGate,CoreReadGate,useCoreData,useSessionRouteMemory,type CoreAddress,type CorePerson,type CoreJob} from "@/lib/core-data";
 import {SA_RELEASE_VERSION} from "@/lib/release-version";
 import {useVersionState,checkPwaNow,reloadPwaNow,deferPwaUpdate,PWA_BUILD_ID,type PwaVersionState} from "@/components/app/PwaUpdate";
 import {useWorkspace} from "@/lib/workspace";
@@ -23,6 +23,7 @@ function SettingsPage(){
  <div className="grid gap-4 lg:grid-cols-2">
  <CoreReadGate embedded required={["addresses","jobs","people"]}>{data=><CompanyDataSummary data={data}/>}</CoreReadGate>
  <PwaUpdateCard/>
+ {privateAdmin&&<SessionPerformanceCard/>}
  {applicationView(session,"storage")&&<PhotoStorageSummary resourceMonitor={privateAdmin}/>}
  {privateAdmin&&<section className="card-surface space-y-2 p-5"><h2 className="font-semibold">GPT Control Center</h2><p className="text-sm text-muted-foreground">DC personalo autorizacija ir individualios modulių teisės.</p><Link to="/nustatymai/gpt" className="text-sm font-medium text-primary underline">Atidaryti GPT Control Center</Link></section>}
  <AccountSecuritySummary/>
@@ -60,3 +61,5 @@ export function GptSettingsCandidate(){const {session}=useWorkspace();return ses
 
 function AccountSecuritySummary(){const {session}=useWorkspace();return <section className="card-surface space-y-3 p-5"><h2 className="flex items-center gap-2 font-semibold"><ShieldCheck className="size-5 text-primary"/> Paskyra ir saugumas</h2><p className="text-sm text-muted-foreground">Prisijungta: {session.user.displayName||"Naudotojas"}. Darbuotojų prieigos valdomos pagal paskyroms suteiktas teises.</p><Link to="/paskyra" className="text-sm font-medium text-primary underline">Mano paskyra</Link>{session.role==="admin"&&<p><Link to="/paskyru-valdymas" className="text-sm font-medium text-primary underline">Darbuotojų prieigos</Link></p>}</section>;}
 function AboutApplication(){return <section className="card-surface space-y-2 p-5"><h2 className="flex items-center gap-2 font-semibold"><Info className="size-5 text-primary"/> Apie programėlę</h2><p className="text-sm">Švari Aplinka · {SA_RELEASE_VERSION}</p></section>;}
+
+function SessionPerformanceCard(){const memory=useSessionRouteMemory(),[rows,setRows]=useState(()=>memory.measurements());return <section className="card-surface space-y-3 p-5"><h2 className="font-semibold">Programėlės greičio diagnostika</h2><p className="text-sm text-muted-foreground">Tik šios sesijos matavimai, be asmens duomenų. Užklausos ir pirmo duomenų atvaizdavimo etapai skaičiuojami atskirai. Kadro intervalas nėra viso puslapio renderinimo trukmė.</p><Button variant="outline" size="sm" onClick={()=>setRows(memory.measurements())}>Atnaujinti rodmenis</Button>{rows.length===0?<p className="text-sm">Matavimų dar nėra.</p>:<div className="max-h-60 overflow-auto"><table className="w-full text-left text-xs"><thead><tr><th>Modulis</th><th>Etapas</th><th className="text-right">ms</th></tr></thead><tbody>{rows.slice(-20).reverse().map((r,i)=><tr className="border-t" key={i}><td className="py-1">{r.module}</td><td>{({network:"Užklausa",memory:"Atmintis",deduplicated:"Bendra užklausa","data-ready":"Duomenys paruošti",frame:"Kadro intervalas","core-read":"Bendri duomenys",error:"Klaida"} as Record<string,string>)[r.kind]??r.kind}</td><td className="text-right tabular-nums">{r.ms}</td></tr>)}</tbody></table></div>}</section>;}

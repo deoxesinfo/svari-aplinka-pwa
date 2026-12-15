@@ -1,4 +1,5 @@
-import { useMemo, useState,useEffect,useRef } from "react";
+import { useMemo, useState } from "react";
+import {useSessionRead} from "@/lib/session-read";
 import {useWorkspace} from "@/lib/workspace";
 import {Button} from "@/components/ui/button";
 import { BarChart3, Building2, CalendarDays, ClipboardCheck, ClockAlert, GitCompareArrows, TrendingDown, TrendingUp, Users } from "lucide-react";
@@ -83,13 +84,8 @@ function PeriodChart({mode,source,today}:{mode:Metric,source:ChartData,today:str
 }
 export function AnalyticsCandidate(){const {session}=useWorkspace();return session.role==="admin"?<CoreReadGate required={["addresses","jobs","people"]}>{source=><AnalyticsPage source={source}/>}</CoreReadGate>:<ScopedAnalyticsData key={applicationSessionKey(session)}/>;}
 function ScopedAnalyticsData(){
- const {session}=useWorkspace();const [source,setSource]=useState<ChartData|null>(null),[error,setError]=useState(false),[revision,setRevision]=useState(0);
- const last=useRef(0),running=useRef(false);
- useEffect(()=>{const c=new AbortController();let alive=true;running.current=true;last.current=Date.now();setError(false);
-  void readScopedAnalytics(c.signal,session).then(v=>{if(alive&&!c.signal.aborted)setSource(v);}).catch(()=>{if(alive&&!c.signal.aborted){setSource(null);setError(true);}}).finally(()=>{if(alive)running.current=false;});
-  return()=>{alive=false;running.current=false;c.abort();};
- },[revision]);
- useEffect(()=>{const wake=()=>{if(document.visibilityState==="visible"&&!running.current&&Date.now()-last.current>=60000){last.current=Date.now();setRevision(n=>n+1);}};window.addEventListener("focus",wake);document.addEventListener("visibilitychange",wake);return()=>{window.removeEventListener("focus",wake);document.removeEventListener("visibilitychange",wake);};},[]);
+ const {session}=useWorkspace(),[revision,setRevision]=useState(0);
+ const {value:source,error}=useSessionRead<ChartData>("analytics:scoped",signal=>readScopedAnalytics(signal,session),revision);
  return source?<AnalyticsPage source={source}/>:error?<><PageHeader title="Analitika" subtitle="Veiklos ir rezultatų apžvalga"/><p role="alert" className="card-surface p-4">Nepavyko patvirtinti analitikos duomenų. <Button variant="outline" onClick={()=>setRevision(n=>n+1)}>Bandyti dar kartą</Button></p></>:<LoadingIndicator/>;
 }
 function AnalyticsPage({source:{addresses,jobs,people}}:{source:ChartData}){

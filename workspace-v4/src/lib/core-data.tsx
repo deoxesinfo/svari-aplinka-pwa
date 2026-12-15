@@ -122,7 +122,7 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
  const path=useRouterState({select:r=>r.location.pathname}),routeRef=useRef(path);routeRef.current=path;
  const [readParts,setReadParts]=useState<Partial<Data>>({});
  const [routeMemory]=useState(createSessionRouteMemory);
- useEffect(()=>{const changed=()=>routeMemory.dropPrefix("photos:");window.addEventListener("sa-photos-changed",changed);return()=>window.removeEventListener("sa-photos-changed",changed);},[routeMemory]);
+ useEffect(()=>{const changed=()=>routeMemory.dropPrefix("photos:");routeMemory.dropPrefix("inventory-media:");window.addEventListener("sa-photos-changed",changed);return()=>window.removeEventListener("sa-photos-changed",changed);},[routeMemory]);
  const [data,renderData]=useState<Data|null>(null),dataRef=useRef<Data|null>(null);
  const setData=(next:Data|null|((old:Data|null)=>Data|null))=>{const value=typeof next==="function"?next(dataRef.current):next;dataRef.current=value;renderData(value);};
  const [busy,setBusy]=useState(false),[foregroundBusy,setForegroundBusy]=useState(false),[error,setError]=useState("");
@@ -149,9 +149,10 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
  const readSnapshot=()=>{
   const mode=coreReadMode(session,routeRef.current);
   if(mode==="none"||lock.current||reader.current)return;
-  const current=epoch.current,seq=++readSequence.current,c=new AbortController();reader.current=c;readerMode.current=mode;setError("");
+  const current=epoch.current,seq=++readSequence.current,c=new AbortController(),started=performance.now();reader.current=c;readerMode.current=mode;setError("");
   const valid=()=>current===epoch.current&&seq===readSequence.current&&!c.signal.aborted;
   void readAll(c.signal,session,undefined,mode==="overview"?["overview"]:undefined,{path:()=>routeRef.current,onPart:(kind,value)=>{if(!data&&valid())setReadParts(old=>({...old,[kind]:value}));}}).then(d=>{if(valid()){
+   routeMemory.recordTiming("core:"+routeRef.current,"core-read",performance.now()-started);
    if(d.overview)overviewAt.current=Date.now();
    if(mode==="full"){loadedAt.current=Date.now();setData(d);setReadParts({});setScheduleFailure(old=>old&&!old.recovered?{...old,recovered:true}:old); }
    else{setData(old=>old?{...old,overview:d.overview}:old);setReadParts(d.overview?{overview:d.overview}:{});}
