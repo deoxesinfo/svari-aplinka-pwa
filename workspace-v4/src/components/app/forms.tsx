@@ -36,16 +36,17 @@ export function AddressFormDialog({
   const mediaLock=useRef(false),[mediaBusy,setMediaBusy]=useState(false);const mediaChanged=(b:boolean)=>{mediaLock.current=b;setMediaBusy(b)};
   const savingLock=useRef(false),[saving,setSaving]=useState(false);const original=useRef<CoreAddress|undefined>(address);
   const [v, setV] = useState<AddressInput>(emptyAddress);
-  const [rows,setRows]=useState<NonNullable<Address["entranceDetails"]>>([]),[rowsEdited,setRowsEdited]=useState(false),[showCodes,setShowCodes]=useState(false),[expanded,setExpanded]=useState<number[]>([]);
+  const [rows,setRows]=useState<NonNullable<Address["entranceDetails"]>>([]),[rowsEdited,setRowsEdited]=useState(false),[showCodes,setShowCodes]=useState(false),[selectedEntrance,setSelectedEntrance]=useState<number|null>(null);
   const [parts,setParts]=useState(()=>splitStreet("")),[city,setCity]=useState(()=>cityFields("Kaunas"));
   useEffect(() => {
-    if (open){original.current=address;const initial=address?{...address}:{...emptyAddress};setV(initial);setRows(initialAddressEntranceRows(address));setRowsEdited(false);setShowCodes(false);setExpanded([]);setParts(splitStreet(initial.street));setCity(cityFields(initial.city));}
+    if (open){original.current=address;const initial=address?{...address}:{...emptyAddress};setV(initial);const initialRows=initialAddressEntranceRows(address);setRows(initialRows);setRowsEdited(false);setShowCodes(false);setSelectedEntrance(initialRows[0]?.number??null);setParts(splitStreet(initial.street));setCity(cityFields(initial.city));}
   }, [open, address?.id]);
   const up = <K extends keyof AddressInput>(k: K, val: AddressInput[K]) => setV((s) => ({
     ...s,[k]:val,
     ...((k==="street"||k==="city")&&s[k]!==val?{latitude:undefined,longitude:undefined,gpsLocationConfirmed:false,gpsReference:undefined}:{}),
   }));
   const patchGps=(patch:Partial<AddressInput>)=>setV(s=>({...s,...patch}));
+  const activeEntrance=rows.find(r=>r.number===selectedEntrance)??rows[0];
 
   const submit = async(e: FormEvent) => {
     e.preventDefault();
@@ -66,7 +67,7 @@ export function AddressFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={o=>{if(!savingLock.current&&!mediaLock.current)onOpenChange(o);}}>
-      <DialogContent className="sa-address-dialog max-h-[90dvh] w-[calc(100vw-1.25rem)] max-w-lg min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6 sm:p-6">
+      <DialogContent className="sa-address-dialog max-h-[90dvh] w-[calc(100vw-1.25rem)] max-w-5xl min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6 sm:p-6">
         <DialogHeader>
           <DialogTitle>{address ? "Redaguoti adresą" : "Naujas adresas"}</DialogTitle>
           <DialogDescription className="sr-only">Objekto adreso ir aptarnavimo duomenys.</DialogDescription>
@@ -85,36 +86,53 @@ export function AddressFormDialog({
               </select>
             </Field>
             <label className="flex items-center gap-2 text-xs text-muted-foreground"><input type="checkbox" checked={showCodes} onChange={e=>setShowCodes(e.target.checked)}/> Rodyti prieigos informaciją redaguojant</label>
-            {v.type!=="teritorija"&&<div className="space-y-2 rounded-lg border p-3">
-              <Field label="Aukštų skaičius (bendras namo)"><input type="number" min={1} max={200} step={1} className={inputCls} value={v.buildingFloorCount===undefined?(commonBuildingFloors({...v,entranceDetails:rows})??""):(v.buildingFloorCount??"")} placeholder="Nenurodyta" onChange={e=>up("buildingFloorCount",e.target.value?Number(e.target.value):null)}/></Field>
-              <p className="text-xs text-muted-foreground">Taikoma laiptinėms be individualios reikšmės. Anksčiau įvesti individualūs aukštai išlieka ir gali būti redaguojami atskirai.</p>
-              <div className="sa-address-entrance-row sa-compact-entrance-row text-xs font-medium"><span>Laiptinė</span><span>Laiptinės kodas</span><span/><span/></div>
-              {address&&address.entranceDetails===undefined&&address.entrances>0&&!rowsEdited&&<p className="text-xs text-muted-foreground">Ankstesnis laiptinių skaičius: {address.entrances}. Pridėkite konkrečias laiptines; išsaugojus sąrašą skaičius bus atnaujintas.</p>}
-              {rows.map((row,i)=><div className="space-y-2 rounded-md border p-1.5" key={row.number}><div className="sa-address-entrance-row sa-compact-entrance-row">
-                <select aria-label={`Laiptinė ${i+1}`} className={inputCls} value={row.number} onChange={e=>{setRowsEdited(true);const number=Number(e.target.value);setExpanded(old=>old.map(n=>n===row.number?number:n));setRows(old=>old.map((x,j)=>j===i?{...x,number}:x));}}>
-                  {Array.from(new Set([...Array.from({length:10},(_,j)=>j+1),row.number])).sort((a,b)=>a-b).map(n=><option key={n} value={n} disabled={n!==row.number&&rows.some(x=>x.number===n)}>{n} laiptinė</option>)}
-                </select>
-                <AddressManualInput label={`Laiptinės kodas ${row.number}`} name={`sa-object-entry-${row.number}`} value={row.code} maxLength={250} placeholder="Kodas" masked={!showCodes} onChange={code=>{setRowsEdited(true);setRows(old=>old.map((x,j)=>j===i?{...x,code}:x));}}/>
-                <button type="button" className="flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted" aria-expanded={expanded.includes(row.number)} aria-label={`Papildoma ${row.number} laiptinės informacija`} onClick={()=>setExpanded(old=>old.includes(row.number)?old.filter(n=>n!==row.number):[...old,row.number])}>{expanded.includes(row.number)?<ChevronUp className="size-4"/>:<ChevronDown className="size-4"/>}</button>
-                <button type="button" className="flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted" aria-label={`Pašalinti ${row.number} laiptinę`} onClick={()=>{setRowsEdited(true);setExpanded(old=>old.filter(n=>n!==row.number));setRows(old=>old.filter((_,j)=>j!==i));}}><Trash2 className="size-4"/></button>
-              </div>
-                {expanded.includes(row.number)&&<div className="grid gap-2 px-1 pb-1">
-                <Field label="Individualus aukštų skaičius (jei skiriasi)"><input type="number" min={1} max={200} step={1} className={inputCls} value={row.floorCount??""} placeholder="Nenurodyta" onChange={e=>{setRowsEdited(true);const value=e.target.value?Number(e.target.value):null;setRows(old=>old.map((x,j)=>j===i?{...x,floorCount:value}:x));}}/></Field>
-                <Field label="Vandens vieta"><input className={inputCls} maxLength={2000} value={row.waterLocation??""} onChange={e=>{setRowsEdited(true);const value=e.target.value;setRows(old=>old.map((x,j)=>j===i?{...x,waterLocation:value}:x));}}/></Field>
-                <Field label="Įrankių vieta"><input className={inputCls} maxLength={2000} value={row.toolLocation??""} onChange={e=>{setRowsEdited(true);const value=e.target.value;setRows(old=>old.map((x,j)=>j===i?{...x,toolLocation:value}:x));}}/></Field>
-                <Field label="Laiptinės pastabos"><textarea className={textareaCls} rows={2} maxLength={2000} value={row.notes??""} onChange={e=>{setRowsEdited(true);const value=e.target.value;setRows(old=>old.map((x,j)=>j===i?{...x,notes:value}:x));}}/></Field>
-                </div>}
-              </div>)}
-              <Button type="button" variant="outline" className="w-full text-primary" disabled={Array.from({length:10},(_,j)=>j+1).every(n=>rows.some(r=>r.number===n))} onClick={()=>{setRowsEdited(true);setRows(old=>{const number=Array.from({length:10},(_,j)=>j+1).find(n=>!old.some(r=>r.number===n));return number===undefined?old:[...old,{number,code:""}];});}}><Plus className="size-4"/> Pridėti laiptinę</Button>
-            </div>}
-            {address?.accessCode&&<Field label="Ankstesnis bendras durų kodas"><AddressManualInput label="Ankstesnis bendras durų kodas" name="sa-object-legacy-access" value={v.accessCode??""} maxLength={250} masked={!showCodes} onChange={value=>up("accessCode",value)}/></Field>}
           </div>
-          <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-amber-300 bg-amber-50/60 p-3">
-            <input type="checkbox" className="mt-1 size-5 accent-amber-600" checked={Boolean(v.isPriority)} onChange={e=>up("isPriority",e.target.checked)}/>
-            <span><span className="block text-sm font-semibold text-amber-900">Prioritetinis objektas</span>
-            <span className="block text-xs text-amber-800">Išskiriamas adresų ir darbų sąrašuose. Atskiro darbo skubumas nekeičiamas.</span></span>
-          </label>
-          <div className="grid min-w-0 gap-3">
+          <div className="grid min-w-0 items-start gap-3" data-testid="address-service-groups"><div className={v.type==="abu"?"grid min-w-0 items-start gap-3 md:grid-cols-2":"grid min-w-0 gap-3"}>
+            {v.type!=="teritorija"&&<div className="min-w-0 space-y-3 rounded-xl border p-3 sm:p-4"><h3 className="text-base font-semibold">Laiptinės</h3>
+              <Field label="Aukštų skaičius (bendras namo)"><input type="number" min={1} max={200} step={1} className={inputCls} value={v.buildingFloorCount===undefined?(commonBuildingFloors({...v,entranceDetails:rows})??""):(v.buildingFloorCount??"")} placeholder="Nenurodyta" onChange={e=>up("buildingFloorCount",e.target.value?Number(e.target.value):null)}/></Field>
+              <p className="text-xs text-muted-foreground">Taikoma laiptinėms be individualaus aukštų skaičiaus.</p>
+              <div className="flex flex-wrap gap-1.5" aria-label="Pasirinkite laiptinę">{rows.map(r=><Button key={r.number} type="button" size="sm" variant={activeEntrance?.number===r.number?"default":"outline"} aria-expanded={activeEntrance?.number===r.number} onClick={()=>setSelectedEntrance(r.number)}>{r.number} laiptinė</Button>)}</div>
+              {address&&address.entranceDetails===undefined&&address.entrances>0&&!rowsEdited&&<p className="text-xs text-muted-foreground">Ankstesnis laiptinių skaičius: {address.entrances}. Pridėkite konkrečias laiptines; išsaugojus sąrašą skaičius bus atnaujintas.</p>}
+              {rows.map((row,i)=>row.number===activeEntrance?.number?<div className="min-w-0 space-y-3 rounded-lg border p-3" key={row.number}><div className="flex items-end gap-2"><div className="min-w-0 flex-1"><Field label="Laiptinės numeris">
+                <select aria-label={`Laiptinė ${i+1}`} className={inputCls} value={row.number} onChange={e=>{setRowsEdited(true);const number=Number(e.target.value);setSelectedEntrance(number);setRows(old=>old.map((x,j)=>j===i?{...x,number}:x));}}>
+                  {Array.from(new Set([...Array.from({length:10},(_,j)=>j+1),row.number])).sort((a,b)=>a-b).map(n=><option key={n} value={n} disabled={n!==row.number&&rows.some(x=>x.number===n)}>{n} laiptinė</option>)}
+                </select></Field></div>
+                <button type="button" className="flex size-10 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted" aria-label={`Pašalinti ${row.number} laiptinę`} onClick={()=>{setRowsEdited(true);setSelectedEntrance(rows.find((_,j)=>j!==i)?.number??null);setRows(old=>old.filter((_,j)=>j!==i));}}><Trash2 className="size-4"/></button></div><Field label="Laiptinės kodas"><AddressManualInput label={`Laiptinės kodas ${row.number}`} name={`sa-object-entry-${row.number}`} value={row.code} maxLength={250} placeholder="Kodas" masked={!showCodes} onChange={code=>{setRowsEdited(true);setRows(old=>old.map((x,j)=>j===i?{...x,code}:x));}}/>
+</Field>
+                <div className="grid gap-2">
+                <Field label="Individualus aukštų skaičius (jei skiriasi)"><input type="number" min={1} max={200} step={1} className={inputCls} value={row.floorCount??""} placeholder="Nenurodyta" onChange={e=>{setRowsEdited(true);const value=e.target.value?Number(e.target.value):null;setRows(old=>old.map((x,j)=>j===i?{...x,floorCount:value}:x));}}/></Field>
+                <Field label="Laiptinės vandens vieta"><input className={inputCls} maxLength={2000} value={row.waterLocation??""} onChange={e=>{setRowsEdited(true);const value=e.target.value;setRows(old=>old.map((x,j)=>j===i?{...x,waterLocation:value}:x));}}/></Field>
+                <Field label="Laiptinės įrankių vieta"><input className={inputCls} maxLength={2000} value={row.toolLocation??""} onChange={e=>{setRowsEdited(true);const value=e.target.value;setRows(old=>old.map((x,j)=>j===i?{...x,toolLocation:value}:x));}}/></Field>
+                <Field label="Laiptinės instrukcijos"><textarea className={textareaCls} rows={3} maxLength={8000} value={row.instructions??""} onChange={e=>{setRowsEdited(true);const value=e.target.value;setRows(old=>old.map((x,j)=>j===i?{...x,instructions:value}:x));}}/></Field>
+                <Field label="Laiptinės pastabos"><textarea className={textareaCls} rows={2} maxLength={2000} value={row.notes??""} onChange={e=>{setRowsEdited(true);const value=e.target.value;setRows(old=>old.map((x,j)=>j===i?{...x,notes:value}:x));}}/></Field>
+                </div>
+              </div>:null)}
+              <Button type="button" variant="outline" className="w-full text-primary" disabled={Array.from({length:10},(_,j)=>j+1).every(n=>rows.some(r=>r.number===n))} onClick={()=>{setRowsEdited(true);const number=Array.from({length:10},(_,j)=>j+1).find(n=>!rows.some(r=>r.number===n));if(number!==undefined){setRows(old=>[...old,{number,code:""}]);setSelectedEntrance(number);}}}><Plus className="size-4"/> Pridėti laiptinę</Button>
+            </div>}
+          <section className="min-w-0 space-y-3 rounded-xl border p-3 sm:p-4">
+            <h3 className="text-base font-semibold">Teritorija</h3>
+            {v.type!=="laiptine"&&<>
+            <Field label="Teritorijos prieigos laiptinė"><select className={inputCls} value={v.territoryEntranceNumber??""} onChange={e=>up("territoryEntranceNumber",e.target.value?Number(e.target.value):null)}><option value="">Nenurodyta</option>{territoryEntranceOptions(v,v.type==="teritorija"?(v.entranceDetails??[]):rows).map(n=><option key={n} value={n}>{n} laiptinė</option>)}</select></Field>
+            <Field label="Teritorijos įėjimo kodas"><AddressManualInput label="Teritorijos įėjimo kodas" name="sa-object-yard-entry" maxLength={250} value={v.territoryAccessCode??""} masked={!showCodes} onChange={value=>up("territoryAccessCode",value)}/></Field>
+            <p className="text-xs text-muted-foreground">Individualus teritorijos kodas turi pirmenybę. Jei jis tuščias, naudojamas pasirinktos laiptinės kodas (jei įvestas).</p>
+            <Field label="Teritorijos įrankių vieta"><input className={inputCls} maxLength={2000} value={v.territoryToolsLocation??""} onChange={e=>up("territoryToolsLocation",e.target.value)}/></Field>
+            <Field label="Teritorijos instrukcijos"><textarea className={textareaCls} rows={3} maxLength={8000} value={v.territoryInstructions??""} onChange={e=>up("territoryInstructions",e.target.value)}/></Field>
+          </>}
+<div className="space-y-3 border-t pt-3"><h4 className="text-sm font-semibold">Plotas ir planas</h4>
+            <Field label="Administratorius"><select className={inputCls} value={v.propertyAdministrator??""} onChange={e=>up("propertyAdministrator",e.target.value as AddressInput["propertyAdministrator"])}><option value="">Nepasirinkta</option>{PROPERTY_ADMINISTRATORS.map(k=><option key={k} value={k}>{k}</option>)}</select></Field>
+            {v.propertyAdministrator==="Kita"&&<Field label="Administratoriaus pavadinimas"><input className={inputCls} maxLength={250} required value={v.propertyAdministratorOther??""} onChange={e=>up("propertyAdministratorOther",e.target.value)}/></Field>}
+            <Field label="Teritorijos plotas (m²)"><input type="number" min={0} max={100000000} step="0.01" className={inputCls} value={v.territoryAreaM2??""} placeholder="Nenurodyta" onChange={e=>up("territoryAreaM2",e.target.value?Number(e.target.value):null)}/></Field>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={v.territoryAreaOutdated===true} onChange={e=>up("territoryAreaOutdated",e.target.checked)}/> Senas plotas – reikia atnaujinti</label>
+            <Field label="Pastebėjimai"><textarea className={textareaCls} rows={2} maxLength={2000} value={v.territoryObservations??""} onChange={e=>up("territoryObservations",e.target.value)}/></Field>
+            {open&&address&&!address.archivedAt&&<><ObjectPlanGallery key={address.id} addressId={address.id} embedded disabled={saving||busy} onBusyChange={mediaChanged}/><p className="text-xs text-muted-foreground">Plano nuotraukos išsaugomos atskirai iš karto. Atšaukus adreso redagavimą, įkeltos nuotraukos lieka.</p></>}{!address&&<p className="text-xs text-muted-foreground">Pirmiausia išsaugokite naują adresą, tada galėsite pridėti plano nuotraukas.</p>}
+</div></section>
+</div>            {address?.accessCode&&<Field label="Ankstesnis bendras durų kodas"><AddressManualInput label="Ankstesnis bendras durų kodas" name="sa-object-legacy-access" value={v.accessCode??""} maxLength={250} masked={!showCodes} onChange={value=>up("accessCode",value)}/></Field>}
+</div>
+          <section className="min-w-0 space-y-3 rounded-xl border p-3 sm:p-4"><h3 className="text-base font-semibold">Bendra objekto informacija</h3><div className="grid min-w-0 gap-3 sm:grid-cols-2"><div className="min-w-0 space-y-3"><Field label="Vandens vieta"><input className={inputCls} maxLength={2000} value={v.waterLocation??""} onChange={e=>up("waterLocation",e.target.value)}/></Field><Field label="Įrankių laikymo vieta"><input className={inputCls} maxLength={2000} value={v.toolLocation??""} onChange={e=>up("toolLocation",e.target.value)}/></Field>
+          <Field label="Bendros valymo instrukcijos"><textarea className={textareaCls} value={v.instructions} onChange={(e) => up("instructions", e.target.value)} /></Field>
+          <Field label="Pastabos"><textarea className={textareaCls} value={v.notes} onChange={(e) => up("notes", e.target.value)} /></Field></div><div className="min-w-0"><AddressLocationPicker value={v} onChange={patchGps}/></div></div></section>
+          <div className="grid min-w-0 items-start gap-3 md:grid-cols-3">
+          <div className="grid min-w-0 gap-3 rounded-xl border p-3"><h3 className="text-sm font-semibold">Aptarnavimas</h3>
             <Field label="Objekto būsena">
               <select className={inputCls} value={v.status ?? "aktyvus"} onChange={e=>up("status",e.target.value as AddressInput["status"])}>
                 {Object.entries(OBJECT_STATUS_LABEL).map(([key,label])=><option key={key} value={key}>{label}</option>)}
@@ -125,7 +143,7 @@ export function AddressFormDialog({
           </div>
           <div className="rounded-lg border bg-muted/30 p-3">
   <p className="mb-3 text-sm font-semibold">Valymo kartai per savaitę</p>
-  <div className="grid gap-3 sm:grid-cols-2">
+  <div className="grid gap-3">
     {v.type !== "teritorija" && <Field label="Laiptinių valymas">
       <select className={inputCls} aria-label="Laiptinių valymo dažnumas" value={v.stairwellVisitsPerWeek ?? ""} onChange={e=>up("stairwellVisitsPerWeek", e.target.value ? Number(e.target.value) : undefined)}>
         <option value="">Nenurodyta</option>{Array.from({length:7},(_,i)=>i+1).map(n=><option key={n} value={n}>{n} k. per savaitę</option>)}
@@ -139,25 +157,12 @@ export function AddressFormDialog({
   </div>
   <p className="mt-2 text-xs text-muted-foreground">Tik informacinis dažnumas – automatinio darbų grafiko dar nesukuria.</p>
 </div>
-          <section className="space-y-3 rounded-lg border p-3">
-            <h3 className="text-sm font-semibold">Teritorijos informacija</h3>
-            <Field label="Administratorius"><select className={inputCls} value={v.propertyAdministrator??""} onChange={e=>up("propertyAdministrator",e.target.value as AddressInput["propertyAdministrator"])}><option value="">Nepasirinkta</option>{PROPERTY_ADMINISTRATORS.map(k=><option key={k} value={k}>{k}</option>)}</select></Field>
-            {v.propertyAdministrator==="Kita"&&<Field label="Administratoriaus pavadinimas"><input className={inputCls} maxLength={250} required value={v.propertyAdministratorOther??""} onChange={e=>up("propertyAdministratorOther",e.target.value)}/></Field>}
-            <Field label="Teritorijos plotas (m²)"><input type="number" min={0} max={100000000} step="0.01" className={inputCls} value={v.territoryAreaM2??""} placeholder="Nenurodyta" onChange={e=>up("territoryAreaM2",e.target.value?Number(e.target.value):null)}/></Field>
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={v.territoryAreaOutdated===true} onChange={e=>up("territoryAreaOutdated",e.target.checked)}/> Senas plotas – reikia atnaujinti</label>
-            <Field label="Pastebėjimai"><textarea className={textareaCls} rows={2} maxLength={2000} value={v.territoryObservations??""} onChange={e=>up("territoryObservations",e.target.value)}/></Field>
-            {open&&address&&!address.archivedAt&&<><ObjectPlanGallery key={address.id} addressId={address.id} embedded disabled={saving||busy} onBusyChange={mediaChanged}/><p className="text-xs text-muted-foreground">Plano nuotraukos išsaugomos atskirai iš karto. Atšaukus adreso redagavimą, įkeltos nuotraukos lieka.</p></>}{!address&&<p className="text-xs text-muted-foreground">Pirmiausia išsaugokite naują adresą, tada galėsite pridėti plano nuotraukas.</p>}
-            {v.type!=="laiptine"&&<>
-            <Field label="Teritorijos prieigos laiptinė"><select className={inputCls} value={v.territoryEntranceNumber??""} onChange={e=>up("territoryEntranceNumber",e.target.value?Number(e.target.value):null)}><option value="">Nenurodyta</option>{territoryEntranceOptions(v,v.type==="teritorija"?(v.entranceDetails??[]):rows).map(n=><option key={n} value={n}>{n} laiptinė</option>)}</select></Field>
-            <Field label="Teritorijos įėjimo kodas"><AddressManualInput label="Teritorijos įėjimo kodas" name="sa-object-yard-entry" maxLength={250} value={v.territoryAccessCode??""} masked={!showCodes} onChange={value=>up("territoryAccessCode",value)}/></Field>
-            <p className="text-xs text-muted-foreground">Individualus teritorijos kodas turi pirmenybę. Jei jis tuščias, naudojamas pasirinktos laiptinės kodas (jei įvestas).</p>
-            <Field label="Teritorijos įrankių vieta"><input className={inputCls} maxLength={2000} value={v.territoryToolsLocation??""} onChange={e=>up("territoryToolsLocation",e.target.value)}/></Field>
-            <Field label="Teritorijos instrukcijos"><textarea className={textareaCls} rows={3} maxLength={8000} value={v.territoryInstructions??""} onChange={e=>up("territoryInstructions",e.target.value)}/></Field>
-          </>}</section>
-          <section className="space-y-3 rounded-lg border p-3"><h3 className="text-sm font-semibold">Bendra objekto informacija</h3><Field label="Vandens vieta"><input className={inputCls} maxLength={2000} value={v.waterLocation??""} onChange={e=>up("waterLocation",e.target.value)}/></Field><Field label="Įrankių laikymo vieta"><input className={inputCls} maxLength={2000} value={v.toolLocation??""} onChange={e=>up("toolLocation",e.target.value)}/></Field></section>
-          <AddressLocationPicker value={v} onChange={patchGps}/>
-          <Field label="Valymo instrukcijos"><textarea className={textareaCls} value={v.instructions} onChange={(e) => up("instructions", e.target.value)} /></Field>
-          <Field label="Pastabos"><textarea className={textareaCls} value={v.notes} onChange={(e) => up("notes", e.target.value)} /></Field>
+<section className="space-y-2 rounded-xl border p-3"><h3 className="text-sm font-semibold">Kiti nustatymai</h3>          <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-amber-300 bg-amber-50/60 p-3">
+            <input type="checkbox" className="mt-1 size-5 accent-amber-600" checked={Boolean(v.isPriority)} onChange={e=>up("isPriority",e.target.checked)}/>
+            <span><span className="block text-sm font-semibold text-amber-900">Prioritetinis objektas</span>
+            <span className="block text-xs text-amber-800">Išskiriamas adresų ir darbų sąrašuose. Atskiro darbo skubumas nekeičiamas.</span></span>
+          </label>
+</section></div>
           <DialogFooter className="mt-3 flex flex-col-reverse gap-4 border-t pt-5 pb-[max(1rem,env(safe-area-inset-bottom))] sm:flex-row sm:gap-4 sm:space-x-0 [&>button]:min-h-11">
             <Button type="button" variant="outline" disabled={saving||mediaBusy} onClick={() => {if(!savingLock.current&&!mediaLock.current)onOpenChange(false)}}>Atšaukti</Button>
             <Button type="submit" aria-label="Išsaugoti adresą" disabled={busy||saving||mediaBusy}>{saving||busy||mediaBusy?<LoaderCircle aria-label="Vykdoma" className="size-4 motion-safe:animate-spin"/>:"Išsaugoti"}</Button>
@@ -262,7 +267,7 @@ export function JobFormDialog({
               {entranceOptions.length===0?<p className="text-xs text-muted-foreground">Adrese laiptinių skaičius neįvestas. Kiekis negali būti nustatytas automatiškai.</p>:<><div className="grid max-h-60 grid-cols-5 gap-2 overflow-y-auto sm:grid-cols-8">{entranceOptions.map(n=><button type="button" key={n} disabled={stairSelectionLocked} aria-pressed={selectedEntrances.includes(n)} aria-label={n+" laiptinė"} onClick={()=>up("entranceNumbers",selectedEntrances.includes(n)?selectedEntrances.filter(x=>x!==n):[...selectedEntrances,n].sort((a,b)=>a-b))} className={"min-h-11 rounded-lg border text-sm font-semibold "+(selectedEntrances.includes(n)?"border-green-700 bg-green-700 text-white":"bg-card")}>{n}</button>)}</div><div className="flex flex-wrap gap-2"><Button type="button" size="sm" variant="outline" disabled={stairSelectionLocked} onClick={()=>up("entranceNumbers",entranceOptions)}>Pasirinkti visas</Button><Button type="button" size="sm" variant="ghost" disabled={stairSelectionLocked} onClick={()=>up("entranceNumbers",[])}>Atžymėti visas</Button></div></>}
               {job&&v.entranceNumbers===undefined&&<p className="text-xs text-muted-foreground">Ankstesnis darbas be individualaus pasirinkimo. Esama apimtis nekeičiama, kol nepasirinksite laiptinių.</p>}
               {stairSelectionLocked&&<p className="text-xs text-muted-foreground">Istorinė apimtis apsaugota nuo pakeitimų.</p>}
-              {selectedEntrances.length>0&&<details className="rounded border p-2 text-sm"><summary className="cursor-pointer font-medium">Durų kodai · automatiškai iš adreso</summary>{selectedEntranceInfo(selectedAddress,selectedEntrances).map((r:any)=><div key={r.number} className="mt-2 border-t pt-2"><strong>{r.number} laiptinė</strong>{r.available?<>{r.code?<AccessCode code={r.code}/>:<p className="text-xs text-muted-foreground">Kodas neįvestas</p>}{r.floorCount&&<p className="text-xs">Aukštai: {r.floorCount}</p>}{r.waterLocation&&<p className="whitespace-pre-wrap break-words">Vanduo: {r.waterLocation}</p>}{r.toolLocation&&<p className="whitespace-pre-wrap break-words">Įrankiai: {r.toolLocation}</p>}{r.notes&&<p className="whitespace-pre-wrap text-xs">{r.notes}</p>}</>:<p className="text-xs text-muted-foreground">Anksčiau priskirta laiptinė; dabartinė adreso kortelė jos nebeturi.</p>}</div>)}</details>}
+              {selectedEntrances.length>0&&<details className="rounded border p-2 text-sm"><summary className="cursor-pointer font-medium">Durų kodai · automatiškai iš adreso</summary>{selectedEntranceInfo(selectedAddress,selectedEntrances).map((r:any)=><div key={r.number} className="mt-2 border-t pt-2"><strong>{r.number} laiptinė</strong>{r.available?<>{r.code?<AccessCode code={r.code}/>:<p className="text-xs text-muted-foreground">Kodas neįvestas</p>}{r.floorCount&&<p className="text-xs">Aukštai: {r.floorCount}</p>}{r.waterLocation&&<p className="whitespace-pre-wrap break-words">Vanduo: {r.waterLocation}</p>}{r.toolLocation&&<p className="whitespace-pre-wrap break-words">Įrankiai: {r.toolLocation}</p>}{r.instructions&&<p className="whitespace-pre-wrap break-words text-xs"><strong>Instrukcijos: </strong>{r.instructions}</p>}{r.notes&&<p className="whitespace-pre-wrap text-xs">{r.notes}</p>}</>:<p className="text-xs text-muted-foreground">Anksčiau priskirta laiptinė; dabartinė adreso kortelė jos nebeturi.</p>}</div>)}</details>}
             </section>}
             {typeChosen&&["teritorija","abu"].includes(v.type)&&v.addressId&&(()=>{const access=territoryAccessInfo(selectedAddress,v.type,selectedEntrances);return access?<section className="rounded-lg border p-3 text-sm sm:col-span-2"><strong>Teritorijos prieiga</strong><p className="text-xs text-muted-foreground">{access.entranceNumber?access.entranceNumber+" laiptinė":access.source==="firstEntrance"?"1 laiptinė · automatiškai iš adreso":"Teritorijos kodas"}</p><AccessCode code={access.code}/></section>:null})()}
             <Field label="Atsakingas vadybininkas">

@@ -27,7 +27,7 @@ export function selectedEntranceInfo(address,numbers){
  const available=new Set(entranceNumbersFor(address)),details=new Map((address?.entranceDetails??[]).map(r=>[r.number,r]));
  return [...numbers].sort((a,b)=>a-b).map(number=>{
   const row=available.has(number)?details.get(number):undefined;
-  return {number,available:available.has(number),code:typeof row?.code==="string"?row.code:"",floorCount:available.has(number)?(Number.isSafeInteger(row?.floorCount)?row.floorCount:commonBuildingFloors(address)):null,notes:typeof row?.notes==="string"?row.notes:"",...(available.has(number)&&(row?.waterLocation||address?.waterLocation)?{waterLocation:row?.waterLocation||address.waterLocation}:{}),...(available.has(number)&&(row?.toolLocation||address?.toolLocation)?{toolLocation:row?.toolLocation||address.toolLocation}:{})};
+  return {number,available:available.has(number),code:typeof row?.code==="string"?row.code:"",floorCount:available.has(number)?(Number.isSafeInteger(row?.floorCount)?row.floorCount:commonBuildingFloors(address)):null,notes:typeof row?.notes==="string"?row.notes:"",...(available.has(number)&&typeof row?.instructions==="string"&&row.instructions?{instructions:row.instructions}:{}),...(available.has(number)&&(row?.waterLocation||address?.waterLocation)?{waterLocation:row?.waterLocation||address.waterLocation}:{}),...(available.has(number)&&(row?.toolLocation||address?.toolLocation)?{toolLocation:row?.toolLocation||address.toolLocation}:{})};
  });
 }
 

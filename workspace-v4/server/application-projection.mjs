@@ -32,7 +32,7 @@ export function applicationProjection(kind,item,principal,module,row={}){
   // Explicit company-wide address editing receives the complete editable address, avoiding destructive redacted-form writes.
   const codes=fullAddressEdit(principal);
   out.accessCode=codes?item.accessCode??"":"";
-  if(Array.isArray(item.entranceDetails))out.entranceDetails=item.entranceDetails.map(r=>({...pick(r,["number","floorCount","notes","waterLocation","toolLocation"]),code:codes?r.code??"":""}));
+  if(Array.isArray(item.entranceDetails))out.entranceDetails=item.entranceDetails.map(r=>({...pick(r,["number","floorCount","notes","waterLocation","toolLocation","instructions"]),code:codes?r.code??"":""}));
   if(codes)Object.assign(out,pick(item,["territoryAccessCode","planPhotoIds"]));
   return out;
  }

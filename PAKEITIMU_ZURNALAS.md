@@ -1,3 +1,9 @@
+### 2026-12-15 — V4.5.89 SMART ADDRESS FORM & STAIRCASE INSTRUCTIONS (TEST kandidatas)
+- Pridėjimo ir redagavimo forma: Laiptinės ir Teritorija greta dideliame ekrane, telefone viena po kitos. Laiptinės pasirenkamos atskirais mygtukais, išlaikant numerį, kodą, aukštus, vandens ir įrankių vietas, pastabas, pridėjimą ir pašalinimą.
+- Atskiras kiekvienos laiptinės instrukcijų laukas saugomas esamame adreso JSON. Instrukcijos rodomos adreso kortelėje, peržiūroje, darbo formoje ir konkrečios priskirtos laiptinės darbo detalėse. Ankstesnės instrukcijos ir pastabos neperrašomos; kodų prieigos apsauga išlieka.
+- Bendra objekto informacija ir GPS atskirai, aptarnavimo datos, dažnumas, prioritetas, administratorius, teritorijos plotas ir planų nuotraukos išsaugoti. Naujos migracijos, CRON ar integracijos nereikalingos.
+- Bazė: 1fe9c3087d5b25b7464baf069ecd50e75446a858; STOP BEFORE TEST/LIVE. Pilna regresija ir naršyklės patikra laukia TEST.
+
 ### 2026-12-15 — V4.5.88 SMART INDEPENDENT MODULE ACCESS (TEST kandidatas)
 - Darbuotojų tabelio aiški peržiūros ir redagavimo teisė nepriklauso nuo Darbų meniu prieigos. Išlaikyta Darbuotojų peržiūros / redagavimo sąlyga, aktyvios paskyros, įmonės ir individualaus įrašo kontrolė.
 - Vadybininko Kalendoriaus redagavimo teisė leidžia kurti, priskirti, redaguoti ir valdyti darbų būsenas be Darbų meniu. Kalendoriaus peržiūra nesuteikia rašymo teisės; eilinio darbuotojo užduočių atlikimo ir administratoriaus negrįžtamų veiksmų apsaugos išlaikytos. Esamų paskyrų nustatymai nekeičiami.

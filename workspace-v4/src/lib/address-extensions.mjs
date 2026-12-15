@@ -11,10 +11,11 @@ export function normalizeEntranceDetails(value){
  if(!Array.isArray(value)||value.length>MAX_ENTRANCE_ROWS)throw Error("ADDRESS_ENTRANCES_INVALID");
  const seen=new Set();
  return value.map(row=>{
-  if(!row||typeof row!=="object"||Array.isArray(row)||Object.keys(row).some(k=>!["number","code","floorCount","notes","waterLocation","toolLocation"].includes(k))||!Number.isInteger(row.number)||row.number<1||row.number>10000||seen.has(row.number)||typeof row.code!=="string"||row.code.length>250||/[\u0000-\u001f\u007f]/.test(row.code))throw Error("ADDRESS_ENTRANCES_INVALID");
+  if(!row||typeof row!=="object"||Array.isArray(row)||Object.keys(row).some(k=>!["number","code","floorCount","notes","waterLocation","toolLocation","instructions"].includes(k))||!Number.isInteger(row.number)||row.number<1||row.number>10000||seen.has(row.number)||typeof row.code!=="string"||row.code.length>250||/[\u0000-\u001f\u007f]/.test(row.code))throw Error("ADDRESS_ENTRANCES_INVALID");
   seen.add(row.number);const out={number:row.number,code:row.code.trim()};
   if(Object.hasOwn(row,"floorCount")){if(row.floorCount!==null&&(!Number.isInteger(row.floorCount)||row.floorCount<1||row.floorCount>200))throw Error("ADDRESS_ENTRANCES_INVALID");out.floorCount=row.floorCount;}
   for(const k of ["notes","waterLocation","toolLocation"])if(Object.hasOwn(row,k))out[k]=optionalInfo(row[k],2000);
+  if(Object.hasOwn(row,"instructions"))out.instructions=optionalInfo(row.instructions,8000);
   return out;
  });
 }

@@ -85,7 +85,7 @@ export interface Address {
 
   type: AddressType;
   entrances: number;
-  entranceDetails?: {number:number;code:string;floorCount?:number|null;notes?:string;waterLocation?:string;toolLocation?:string}[];
+  entranceDetails?: {number:number;code:string;floorCount?:number|null;notes?:string;waterLocation?:string;toolLocation?:string;instructions?:string}[];
   planPhotoIds?: string[];
   stairwellVisitsPerWeek?: number;
   territoryVisitsPerWeek?: number;
