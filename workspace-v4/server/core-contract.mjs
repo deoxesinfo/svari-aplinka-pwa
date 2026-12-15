@@ -41,6 +41,7 @@ const fields={
     "stairwellVisitsPerWeek",
     "territoryVisitsPerWeek",
     "buildingFloorCount",
+    "stairMultiplier",
     "territoryEntranceNumber",
     "territoryAreaM2",
     "propertyAdministrator",

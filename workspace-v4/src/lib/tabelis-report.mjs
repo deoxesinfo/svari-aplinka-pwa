@@ -1,6 +1,6 @@
 import {positionSupports,quantityDiagnostics,significantHistory} from "./tabelis-presentation.mjs";
 import {workDay,activeMisses,nextWorkDay} from "./job-day-outcomes.mjs";
-import {cleaningType,quantityOf} from "./tabelis-snapshot.mjs";
+import {cleaningType,quantityOf,currentStairPlan} from "./tabelis-snapshot.mjs";
 import {cadenceDates} from "./recurrence-cadence.mjs";
 import {validEntranceSelection} from "./job-entrances.mjs";
 import {validViewStart} from "./tabelis-view-period.mjs";
@@ -53,7 +53,7 @@ export function makeTabelis(source,month,today,service,filters={}){
   if(!cleaningType(j.type)||!serviceOf(j.type,service)||typeof j.date!=="string")continue;
   if(j.scheduleId)planKeys.add(JSON.stringify([j.scheduleId,j.date,service]));
   if(!j.deletedAt&&!j.archivedAt)occupied.add(JSON.stringify([j.addressId,j.date,service]));
-  const plan=j.tabelisPlan?.version===1?j.tabelisPlan:null,completion=j.tabelisCompletion?.version===1?j.tabelisCompletion:null;
+  const currentPlan=currentStairPlan(j,addresses.get(j.addressId),today),plan=currentPlan?.version===1?currentPlan:null,completion=j.tabelisCompletion?.version===1?j.tabelisCompletion:null;
   const history=j.history??[],misses=activeMisses(j);
   const completed=j.status==="atlikta"&&j.completedAt?workDay(j.completedAt):null;
   const completionEvent=history.filter(h=>h.workAction==="completed").at(-1);
@@ -73,7 +73,7 @@ export function makeTabelis(source,month,today,service,filters={}){
   let planQty=service==="teritorija"?1:unit(plan,service);
   // Only an open future plan can use the current address quantity, explicitly as a projection.
   const projectedPlan=!plan&&j.status==="laukia"&&j.date>=today&&!archived;
-  if(projectedPlan)planQty=quantityOf(addresses.get(j.addressId),service);
+  if(projectedPlan)planQty=quantityOf(addresses.get(j.addressId),service,validEntranceSelection(j.entranceNumbers)?j.entranceNumbers:undefined);
   const actualQty=service==="teritorija"?modern&&completion?.partialTerritory===true?0:1:unit(completion,service);
   const samePerson=personKey(original.id,original.name)===personKey(actual.id,actual.name);
   const completedOnPlan=completed===j.date;
@@ -110,7 +110,7 @@ export function makeTabelis(source,month,today,service,filters={}){
    occupied.add(JSON.stringify([r.addressId,date,service]));
    const selected=modern&&service==="laiptine"?r.stairEntranceNumbers:null;
    if(selected!=null&&(!validEntranceSelection(selected)||selected.some(n=>Array.isArray(a.entranceNumbers)?!a.entranceNumbers.includes(n):!known(a.entrances)||n>a.entrances))){warnings.add("Grafiko laiptinės nebeatitinka objekto. Reikia peržiūrėti priskyrimą.");if((!filters.person||filters.person===p.id)&&(!filters.address||filters.address===a.id)&&!issues.some(x=>x.kind==="schedule"&&x.id===r.id))issues.push({kind:"schedule",id:r.id,personName:p.name,address:a.name,day:date,projected:true,message:"Grafiko laiptinės nebeatitinka objekto."});continue;}
-   const qty=selected?.length??quantityOf(a,service);
+   const qty=quantityOf(a,service,selected??undefined);
    add({id:"forecast:"+r.id+":"+date+":"+service,date,addressId:r.addressId},""+date,"pending",null,{id:p.id,name:p.name},qty,{planned:true,planQty:qty,projected:true});
   }
  }
