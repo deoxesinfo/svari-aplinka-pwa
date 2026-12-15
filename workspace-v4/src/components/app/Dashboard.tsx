@@ -1,7 +1,7 @@
 import {useState} from "react";
 import {useCoreOverview} from "@/lib/core-data";
 import {useWorkspace} from "@/lib/workspace";
-import {applicationView} from "@/lib/application-access.mjs";
+import {overviewJobListView} from "@/lib/application-access.mjs";
 import {updateHeld,pendingPhotos} from "@/lib/pwa-update-contract.mjs";
 import {ClipboardList} from "lucide-react";
 import {EmptyState,PageHeader,Stat,Pill,ServiceTypePill} from "@/components/app/ui-bits";
@@ -23,6 +23,6 @@ export function Dashboard(){
  <DashboardStats summary={overview?.summary}/>
  {!overview&&(error?<div className="card-surface mt-3 p-4" role="alert">{error} <button type="button" className="underline" onClick={retry}>Bandyti dar kartą</button></div>:<LoadingIndicator compact/>)}
  {overview&&error&&<p role="status" className="mt-2 text-xs text-muted-foreground">{error} <button type="button" className="underline" onClick={retry}>Bandyti dar kartą</button></p>}
- {overview&&<><DashboardProgress summary={overview.summary}/>{applicationView(session,"jobs")&&Array.isArray(overview.jobs)?<DashboardJobList jobs={overview.jobs} date={overview.date}/>:<p className="mt-4 text-sm text-muted-foreground">Darbų sąrašas rodomas tik turint darbų peržiūros teisę.</p>}</>}
+ {overview&&<><DashboardProgress summary={overview.summary}/>{overviewJobListView(session)&&Array.isArray(overview.jobs)?<DashboardJobList jobs={overview.jobs} date={overview.date}/>:<p className="mt-4 text-sm text-muted-foreground">Darbų sąrašui reikia darbų peržiūros teisės arba vadybininko kalendoriaus peržiūros teisės.</p>}</>}
  </div>;
 }

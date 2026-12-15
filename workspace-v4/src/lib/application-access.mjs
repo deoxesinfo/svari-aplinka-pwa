@@ -3,6 +3,9 @@ export const SHARED_CORE_ROUTES=Object.freeze(["/","/kalendorius","/darbai","/ad
 export function applicationPermission(session,module){if(!session||!["admin","worker","manager"].includes(session.role))return "none";if(session.role==="admin")return "edit";return ["view","edit"].includes(session.permissions?.[module])?session.permissions[module]:"none";}
 export const applicationView=(s,m)=>applicationPermission(s,m)!=="none";
 export const applicationEdit=(s,m)=>applicationPermission(s,m)==="edit";
+// Overview may display jobs the manager already has permission to see in the calendar.
+// This grants neither the Jobs route nor job-edit permissions.
+export const overviewJobListView=s=>applicationView(s,"overview")&&(applicationView(s,"jobs")||s?.role==="manager"&&applicationView(s,"calendar"));
 export function useCanonicalRoute(path,audience){return audience!=="denied"&&SHARED_CORE_ROUTES.includes(path);}
 export function applicationSessionKey(s){return JSON.stringify([s.organization.id,s.user.id,s.role,s.permissions,s.routePermissions??{},s.privateVehicles===true,s.director===true]);}
 export function applicationReadPlan(s){
