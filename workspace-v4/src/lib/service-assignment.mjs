@@ -2,6 +2,12 @@ import {weekStart} from "./employee-schedule-view.mjs";
 const DAYS=["Pr","An","Tr","Kt","Pn","Št","Sk"];
 const sorted=a=>[...new Set(a)].sort((a,b)=>a-b);
 export const serviceRules=(rules,addressId,personId,service,today)=>rules.filter(r=>r.active&&r.address_id===addressId&&r.person_id===personId&&r.service_types.includes(service)&&(r.recurrence!=="once"||r.single_date>=today)).sort((a,b)=>a.id.localeCompare(b.id));
+// The displayed occurrence may retain its historical rule ID after a schedule edit.
+// Resolve current assignment by employee, address and cleaning service, never by that old ID.
+export function employeeRowAssignment(rules,row,personId,today){
+ if(!row||!["laiptine","teritorija"].includes(row.service))return [];
+ return serviceRules(rules,row.addressId,personId,row.service,today);
+}
 export const assignmentRefs=rules=>rules.map(r=>({id:r.id,revision:r.updated_at})).sort((a,b)=>a.id.localeCompare(b.id));
 export function narrowService(r,service){
  const {id,created_at,updated_at,active,...d}=r;
