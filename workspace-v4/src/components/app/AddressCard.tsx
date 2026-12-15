@@ -29,15 +29,14 @@ export function AddressCard({address:a,jobCount,photoCount,onAssign,onEdit,onRem
  useEffect(()=>{if(!shown)return;const close=(e:PointerEvent)=>{if(!menu.current?.contains(e.target as Node))setShown(false);};const key=(e:KeyboardEvent)=>{if(e.key==="Escape"){setShown(false);trigger.current?.focus();}};document.addEventListener("pointerdown",close);document.addEventListener("keydown",key);return()=>{document.removeEventListener("pointerdown",close);document.removeEventListener("keydown",key);};},[shown]);
  useEffect(()=>{if(selection||!actionCount)setShown(false);},[!!selection,actionCount]);
  const touch=useRef<{x:number;y:number}|null>(null);
- const justSwiped=useRef(false);
+ 
  const start=(e:TouchEvent<HTMLElement>)=>{if(selection||!actionCount)return;const p=e.changedTouches[0];if(p)touch.current={x:p.clientX,y:p.clientY}};
  const end=(e:TouchEvent<HTMLElement>)=>{
   const p=e.changedTouches[0],from=touch.current;touch.current=null;
   if(!p||!from)return;
   const dx=p.clientX-from.x,dy=p.clientY-from.y;
   if(Math.abs(dx)>55&&Math.abs(dx)>Math.abs(dy)*1.35){
-   justSwiped.current=true;setShown(dx<0);
-   window.setTimeout(()=>{justSwiped.current=false},250);
+   setShown(dx<0);
   }
  };
  return <article className={"relative min-w-0 rounded-xl"+(shown?" z-20":"")} onTouchStart={start} onTouchEnd={end}>

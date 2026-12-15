@@ -1,3 +1,10 @@
+### 2026-12-15 — V4.5.94 SMART JOB CANCELLATION, SCHEDULE DUPLICATE PROTECTION & ADDRESS ACTION MENU (TEST kandidatas)
+- Laukiančius ir vėluojančius darbus galima atšaukti patvirtinimo lange. Kalendoriuje ir darbų tabelyje atskira būsena; nuolatinis grafikas, istorija ir faktinis atlikimas išsaugomi.
+- Adreso kortelėje darbuotojai grupuojami pagal ID. Suderinamų savaitinių grafikų sujungimas tik su aiškiu patvirtinimu, versijų ir būsimų darbų įrodymų patikromis. Nauji sutampantys priskyrimai blokuojami; grafiko papildymas saugo nuo papildomų sutampančių vizitų.
+- Trijų taškelių meniu atsidaro kortelės viršuje, jos nestumdamas; galimi veiksmai pagal esamas teises. Aktyvaus adreso pašalinimas pirmiausia perkelia į archyvą.
+- Patikrinti 123 LIVE grafikai (120 aktyvių); viena sutampanti Algirdo g. 16 grupė. LIVE duomenys nekeisti. ZERO MIGRATIONS; tik TEST kandidatas.
+- Bazė: b876640f08a7b1da6dc16639cd75482cf25fa4b1. Naršyklės regresija ir build laukia MASTER TEST. LIVE nepakeista.
+
 ### 2026-12-15 — V4.5.93 SMART COMPACT ADDRESS CARD & DIRECT EMPLOYEE ASSIGNMENT (TEST kandidatas)
 - Pašalintas individualus laiptinės aukštų ir apskaitos valdymas. Bendras namo koeficientas taikomas visoms laiptinėms, atliktų darbų faktai išsaugoti.
 - Kompaktiška vienodo stiliaus adreso kortelė: atskiri laiptinių ir teritorijos blokai, priskirti darbuotojai, artimiausi darbai, instrukcijos ir plano miniatiūra.

@@ -1,5 +1,5 @@
 import {positionSupports,quantityDiagnostics,significantHistory} from "./tabelis-presentation.mjs";
-import {workDay,activeMisses,nextWorkDay,isCancelledJob} from "./job-day-outcomes.mjs";
+import {workDay,activeMisses,nextWorkDay} from "./job-day-outcomes.mjs";
 import {cleaningType,quantityOf,currentStairPlan} from "./tabelis-snapshot.mjs";
 import {cadenceDates} from "./recurrence-cadence.mjs";
 import {validEntranceSelection} from "./job-entrances.mjs";
@@ -63,7 +63,7 @@ export function makeTabelis(source,month,today,service,filters={}){
   if(!legacy&&transfer){original.id=transfer.fromPersonId??plan?.personId??null;original.name=transfer.fromPersonName||original.name;}
   if(!legacy&&!completed){actual.id=j.assignedPersonId??j.retainedPersonId??null;actual.name=j.worker||"";}
   if(!legacy)for(const [target,identity] of [["plan",original],["completion",actual]]){const linked=history.filter(h=>h.workAction==="tabelisLinked"&&h.target===target).at(-1);if(linked&&!identity.id&&(target==="plan"||completed)){identity.id=linked.personId;identity.name=linked.personName;}}
-  const cancelled=separateCancelled?isCancelledJob(j):history.some(h=>h.workAction==="cancelled"),retained=!!j.removed;
+  const cancelled=separateCancelled?!!j.archivedAt&&history.some(h=>h.workAction==="cancelled"&&h.at===j.archivedAt):history.some(h=>h.workAction==="cancelled"),retained=!!j.removed;
   const archived=!!(j.archivedAt||j.deletedAt);
   const removedAt=j.archivedAt||j.deletedAt;
   const archivedBefore=archived&&!completed&&!misses.length&&!cancelled&&removedAt&&workDay(removedAt)<=j.date;
