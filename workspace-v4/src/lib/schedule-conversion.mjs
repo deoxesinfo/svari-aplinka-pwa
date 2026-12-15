@@ -20,9 +20,9 @@ export function schedulesOverlap(a,b,today){
 export const MAX_CONVERSION_RULES=27;
 const sorted=v=>[...(v??[])].sort();
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
-// A duplicate visit is the same worker, address, overlapping service and date, with no distinct confirmed time/entrances.
+// A duplicate visit is the same worker, address, overlapping service/date and identical time setting. An explicitly timed visit and an untimed visit are distinct plans; never suppress one as the other's duplicate.
 export function sameVisitOverlap(a,b,today){
- if(!a.active||!b.active||a.address_id!==b.address_id||a.person_id!==b.person_id||a.start_time&&b.start_time&&a.start_time!==b.start_time)return false;
+ if(!a.active||!b.active||a.address_id!==b.address_id||a.person_id!==b.person_id||(a.start_time??null)!==(b.start_time??null))return false;
  return a.service_types.some(service=>{
   if(!b.service_types.includes(service))return false;
   if(service==="laiptine"&&a.stair_entrance_numbers?.length&&b.stair_entrance_numbers?.length&&!a.stair_entrance_numbers.some(n=>b.stair_entrance_numbers.includes(n)))return false;

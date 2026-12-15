@@ -136,6 +136,8 @@ test("duplicate check distinguishes service, worker, confirmed time and disjoint
  assert.equal(sameVisitOverlap(rule,{...rule,id:"other"},today),true);
  assert.equal(sameVisitOverlap(rule,{...rule,id:"other",person_id:"q"},today),false);
  assert.equal(sameVisitOverlap({...rule,start_time:"08:00"},{...rule,start_time:"10:00"},today),false);
+ assert.equal(sameVisitOverlap({...rule,start_time:"08:00",recurrence:"once",single_date:"2026-12-09"},{...rule,start_time:null},today),false);
+ assert.equal(sameVisitOverlap({...rule,start_time:null},{...rule,id:"other",start_time:null},today),true);
  assert.equal(sameVisitOverlap({...rule,stair_entrance_numbers:[1]},{...rule,stair_entrance_numbers:[2]},today),false);
  assert.equal(sameVisitOverlap({...rule,recurrence:"monthly",start_date:"2026-12-09"},rule,today),true);
  const occurrence={work_date:"2026-12-09",service:"laiptine"};
