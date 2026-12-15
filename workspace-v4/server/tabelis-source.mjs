@@ -47,7 +47,7 @@ export function parseTabelisSource(raw){if(typeof raw!=="string"||new TextEncode
 export function closeAllowed(source,month,today){if(month>=today.slice(0,7))return false;return ["laiptine","teritorija"].every(service=>{const r=makeTabelis(source,month,today,service);return r.stats.unknown===0&&!r.warnings.some(w=>w.includes("darbuotojo ID")||w.includes("atlikimo datos")||w.includes("neišlikęs"))&&!r.entries.some(e=>e.status==="pending");});}
 // Store a single immutable business receipt in the existing activity table. Exact source equality is checked inside the write transaction.
 export function closeTabelisStatement(q,{id,org,actor,month,source,digest,now,previousId=null}){
- const detail=JSON.stringify({version:1,reportVersion:3,month,digest,source:JSON.parse(source),confirmedAt:now,asOf:workDay(now),previousId});
+ const detail=JSON.stringify({version:1,reportVersion:4,month,digest,source:JSON.parse(source),confirmedAt:now,asOf:workDay(now),previousId});
  if(new TextEncoder().encode(detail).length>900000)throw Error("TABELIS_LIMIT");
  const current="(SELECT id FROM sa_activity_log WHERE organization_id=? AND subject_type='tabelis' AND subject_id=? AND action='tabelis.confirm' ORDER BY created_at DESC,id DESC LIMIT 1)";
  return {sql:"INSERT INTO sa_activity_log(id,organization_id,actor_id,action,subject_type,subject_id,details_json,created_at) SELECT ?,?,?,'tabelis.confirm','tabelis',?,?,? WHERE EXISTS(SELECT 1 FROM ("+q.sql+") fresh WHERE fresh.source=?) AND "+current+" IS ? RETURNING id",args:[id,org,actor,month,detail,now,...q.args,source,org,month,previousId]};

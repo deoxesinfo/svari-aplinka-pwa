@@ -43,7 +43,7 @@ export function CalendarDateGrid({cells,cellStats,day,today,mode,setDay}:{cells:
 }
 
 // One presentation for every account. Data and available actions come from its authorized adapter.
-export type CalendarOutcome="pending"|"done"|"missed"|"overdue";
+export type CalendarOutcome="pending"|"done"|"missed"|"overdue"|"cancelled";
 type CalendarPanelProps={dataPending?:boolean;mode:"diena"|"savaite"|"menuo";setMode:(m:"diena"|"savaite"|"menuo")=>void;day:string;today:string;setDay:(d:string)=>void;shift:(n:number)=>void;periodTitle:string;cells:string[];cellStats:Map<string,Counts>;selectedStats:Counts;periodStats:Counts;categories:Record<CalendarOutcome,number>;filteredJobs:any[]};
 export function CalendarPanel({dataPending=false,mode,setMode,day,today,setDay,shift,periodTitle,cells,cellStats,selectedStats,periodStats,categories,filteredJobs}:CalendarPanelProps){return (
 <section className="card-surface min-w-0 space-y-3 p-3 sm:p-4" aria-label="Kalendoriaus valdymas">
@@ -83,7 +83,7 @@ export function CalendarOutcomeList({mode,day,today,selected,selectedStats,categ
      <p className="w-full text-sm text-muted-foreground first-letter:uppercase">{fmtLong(day)}</p>
      {day===today&&selectedStats.overdue>0&&<span className="rounded-full bg-[#ffead4] px-2 py-1 text-xs font-semibold text-[#9a4108]">Vėluojantys perkelti į šiandieną</span>}
    </div>
-   <div className="mb-3 grid grid-cols-4 gap-1.5 sm:gap-2">{([["pending","Laukia"],["done","Atlikti"],["missed","Neatlikti"],["overdue","Vėluojantys"]] as const).map(([v,label])=><button type="button" key={v} aria-pressed={outcome===v} onClick={()=>setOutcome(v)} className={"min-w-0 rounded-xl border px-1.5 py-2 text-left sm:p-2 "+(outcome===v?(v==="overdue"?"border-[#e68b30] ":"border-primary "):"border-transparent ")+(v==="done"?"bg-[#d0efde] text-[#155b3c]":v==="missed"?"bg-[#fbe4e9] text-[#a73b50]":v==="overdue"?"bg-[#ffead4] text-[#9a4108]":"bg-muted text-foreground")}><span className="block break-words text-[11px] leading-tight sm:text-xs">{label}</span><strong className="text-xl tabular-nums">{categories[v]}</strong></button>)}</div>
+   <div className="mb-3 grid grid-cols-2 gap-1.5 sm:grid-cols-5 sm:gap-2">{([["pending","Laukia"],["done","Atlikti"],["missed","Neatlikti"],["overdue","Vėluojantys"],["cancelled","Atšaukti"]] as const).map(([v,label])=><button type="button" key={v} aria-pressed={outcome===v} onClick={()=>setOutcome(v)} className={"min-w-0 rounded-xl border px-1.5 py-2 text-left sm:p-2 "+(outcome===v?(v==="overdue"?"border-[#e68b30] ":"border-primary "):"border-transparent ")+(v==="done"?"bg-[#d0efde] text-[#155b3c]":v==="missed"?"bg-[#fbe4e9] text-[#a73b50]":v==="overdue"?"bg-[#ffead4] text-[#9a4108]":v==="cancelled"?"bg-[#e5e7eb] text-[#485753]":"bg-muted text-foreground")}><span className="block break-words text-[11px] leading-tight sm:text-xs">{label}</span><strong className="text-xl tabular-nums">{categories[v]}</strong></button>)}</div>
    <div className="space-y-3" data-testid="calendar-selected-jobs">{categories[outcome]?TYPES.map(t=>{
      const list=selected.filter(j=>j.type===t&&dayOutcome(j,day,today)===outcome);if(!list.length)return null;
      return <details key={day+":"+t} open className="space-y-2">

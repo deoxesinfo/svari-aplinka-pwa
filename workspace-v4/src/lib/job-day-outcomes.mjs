@@ -5,11 +5,13 @@ export function workDay(value=new Date()){
  return parts.year+"-"+parts.month+"-"+parts.day;
 }
 export function nextWorkDay(day){const d=new Date(day+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+1);return d.toISOString().slice(0,10);}
-export function isCancelledJob(job){return !!job.archivedAt&&!job.deletedAt&&(job.history??[]).some(h=>h.workAction==="cancelled"&&h.at===job.archivedAt);}
+export function cancellationEvent(job){return job.archivedAt&&!job.deletedAt?(job.history??[]).findLast(h=>h.workAction==="cancelled"&&h.at===job.archivedAt)??null:null;}
+export function isCancelledJob(job){return !!cancellationEvent(job);}
 export function dayOutcome(job,day,today){
  if(job.deletedAt||job.archivedAt&&!isCancelledJob(job))return null;
  const missed=activeMisses(job);
- if(isCancelledJob(job))return missed.some(h=>h.workDay===day)?"missed":null;
+ const cancelled=cancellationEvent(job);
+ if(cancelled)return (cancelled.workDay??workDay(cancelled.at))===day?"cancelled":missed.some(h=>h.workDay===day)?"missed":null;
  const lastMissed=missed.reduce((last,h)=>h.workDay>last?h.workDay:last,"");
  if(job.status==="atlikta"){
   const completed=job.completedAt?workDay(job.completedAt):job.date;
@@ -22,7 +24,7 @@ export function dayOutcome(job,day,today){
  return day===effective||day===today&&effective<today?(job.date<day?"overdue":"pending"):null;
 }
 export function outcomeJobs(jobs,day,today){return jobs.filter(j=>dayOutcome(j,day,today)!==null);}
-export function outcomeCounts(jobs,day,today){const counts={pending:0,done:0,missed:0,overdue:0};for(const job of jobs){const outcome=dayOutcome(job,day,today);if(outcome)counts[outcome]++;}return counts;}
+export function outcomeCounts(jobs,day,today){const counts={pending:0,done:0,missed:0,overdue:0,cancelled:0};for(const job of jobs){const outcome=dayOutcome(job,day,today);if(outcome)counts[outcome]++;}return counts;}
 
 export function activeMisses(job){
  const history=job.history??[],undone=new Set(history.filter(h=>h.workAction==="undoMissed").map(h=>h.undoOf));
@@ -33,6 +35,8 @@ export function canActOnDay(job,day,today){
  const outcome=dayOutcome(job,day,today);
  return day===today&&["pending","overdue"].includes(outcome)||day===nextWorkDay(today)&&outcome==="overdue";
 }
+// Cancellation retains the same occurrence and is independent of completion/missed actions.
+export function canCancelOnDay(job,day,today){return !job.archivedAt&&!job.deletedAt&&job.status==="laukia"&&(canActOnDay(job,day,today)||typeof day==="string"&&day>=today&&dayOutcome(job,day,today)==="pending");}
 export function undoTarget(job,day,today){
  if(job.archivedAt||job.deletedAt)return null;
  const outcome=dayOutcome(job,day,today),last=(job.history??[]).filter(h=>h.workAction&&!["tabelisVerified","tabelisLinked"].includes(h.workAction)).at(-1);
@@ -47,7 +51,7 @@ export function predictJobOutcome(job,command,now){
  if(command.action==="archive"&&!job.archivedAt&&!job.deletedAt)return {...job,archivedAt:at,history:entry("archived",today)};
  if(command.action==="missed"&&canActOnDay(job,command.day,today))return {...job,history:entry("missed",command.day)};
  if(command.action==="status"&&command.status==="atlikta"&&job.status==="laukia"&&!job.archivedAt&&!job.deletedAt)return {...job,status:"atlikta",completedAt:at,tabelisCompletion:job.tabelisPlan?captureCompletion(job,null,at,command.completedEntranceNumbers,command.territoryCompleted):undefined,history:entry("completed",today)};
- if(command.action==="cancelOverdue"&&canActOnDay(job,command.day??today,today)&&dayOutcome(job,command.day??today,today)==="overdue")return {...job,archivedAt:at,history:entry("cancelled",today)};
+ if(command.action==="cancelOverdue"&&canCancelOnDay(job,command.day??today,today))return {...job,archivedAt:at,history:entry("cancelled",dayOutcome(job,command.day??today,today)==="pending"?command.day??today:today)};
  if(command.action==="undoOutcome"){
   const target=undoTarget(job,command.day,today);
   if(target?.kind==="done")return {...job,status:"laukia",completedAt:undefined,inspection:null,history:entry("reopened",today)};

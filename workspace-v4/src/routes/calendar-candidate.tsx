@@ -34,7 +34,7 @@ function CalendarView(){
  const [day,setDay]=useState(today);
  const [mode,setMode]=useState<CalendarMode>("savaite");
  const [create,setCreate]=useState(false);
- const [outcome,setOutcome]=useState<"pending"|"done"|"missed"|"overdue">("pending");
+ const [outcome,setOutcome]=useState<"pending"|"done"|"missed"|"overdue"|"cancelled">("pending");
  const [personId,setPersonId]=useState("");
  const [printing,setPrinting]=useState(false),[preparing,setPreparing]=useState(false);
 
@@ -50,7 +50,7 @@ function CalendarView(){
  const count=mode==="diena"?1:mode==="savaite"?7:Math.ceil((diffDays(range.to,first)+1)/7)*7;
  const cells=Array.from({length:count},(_,i)=>addDays(first,i));
  const dayJobs=outcomeJobs(filteredJobs,day,today) as CoreJob[];
- const selected=[...sortJobs(dayJobs,today),...dayJobs.filter(isCancelledJob)];
+ const selected=[...sortJobs(dayJobs.filter(j=>!isCancelledJob(j)),today),...dayJobs.filter(isCancelledJob)];
  const categories=outcomeCounts(selected,day,today);
  const scheduled=jobsWithinRange(filteredJobs,range);
  const selectedStats={...calendarCounts(selected,today),total:selected.length,overdue:categories.overdue};

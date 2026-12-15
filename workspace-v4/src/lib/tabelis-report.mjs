@@ -1,11 +1,11 @@
 import {positionSupports,quantityDiagnostics,significantHistory} from "./tabelis-presentation.mjs";
-import {workDay,activeMisses,nextWorkDay} from "./job-day-outcomes.mjs";
+import {workDay,activeMisses,nextWorkDay,isCancelledJob} from "./job-day-outcomes.mjs";
 import {cleaningType,quantityOf,currentStairPlan} from "./tabelis-snapshot.mjs";
 import {cadenceDates} from "./recurrence-cadence.mjs";
 import {validEntranceSelection} from "./job-entrances.mjs";
 import {validViewStart} from "./tabelis-view-period.mjs";
-export const TABELIS_COLORS=Object.freeze({done:"#d0efde",missed:"#fbe4e9",pending:"#e9eeeb",week:"#fff1b7",holiday:"#faeeee",month:"#e1f1e7"});
-export const TABELIS_TEXT=Object.freeze({done:"#155b3c",missed:"#a73b50",pending:"#34483d",week:"#66510a",holiday:"#855c5c",month:"#155b3c"});
+export const TABELIS_COLORS=Object.freeze({done:"#d0efde",missed:"#fbe4e9",pending:"#e9eeeb",cancelled:"#e5e7eb",week:"#fff1b7",holiday:"#faeeee",month:"#e1f1e7"});
+export const TABELIS_TEXT=Object.freeze({done:"#155b3c",missed:"#a73b50",pending:"#34483d",cancelled:"#485753",week:"#66510a",holiday:"#855c5c",month:"#155b3c"});
 export function monthDays(month){
  if(typeof month!=="string"||!/^20\d{2}-(0[1-9]|1[0-2])$/.test(month))throw Error("TABELIS_MONTH_INVALID");
  const [y,m]=month.split("-").map(Number),n=new Date(Date.UTC(y,m,0)).getUTCDate();
@@ -19,7 +19,7 @@ const unit=(fact,service)=>service==="laiptine"?fact?.stairs:fact?.territory;
 const serviceOf=(t,s)=>t===s||t==="abu";
 const byName=(a,b)=>a.localeCompare(b,"lt");
 export function makeTabelis(source,month,today,service,filters={}){
- const legacy=filters.reportVersion===1,modern=filters.reportVersion===undefined||filters.reportVersion>=3,positionFilter=filters.positionFilter===true;
+ const legacy=filters.reportVersion===1,modern=filters.reportVersion===undefined||filters.reportVersion>=3,positionFilter=filters.positionFilter===true,separateCancelled=(filters.reportVersion??4)>=4;
  const fullDays=monthDays(month),viewStart=validViewStart(fullDays,filters.fromDay,today),days=viewStart?fullDays.filter(d=>d>=viewStart):fullDays,from=days[0],to=days.at(-1),inMonth=d=>typeof d==="string"&&d>=from&&d<=to;
  if(!["laiptine","teritorija"].includes(service)||!Array.isArray(source?.jobs)||!Array.isArray(source?.people)||!Array.isArray(source?.addresses)||!Array.isArray(source?.schedules))throw Error("TABELIS_SOURCE_INVALID");
  const people=new Map(source.people.map(p=>[p.id,p])),addresses=new Map(source.addresses.map(a=>[a.id,a])),allPeople=new Map(),allAddresses=new Map(),rowMap=new Map(),planKeys=new Set(),occupied=new Set();
@@ -63,7 +63,7 @@ export function makeTabelis(source,month,today,service,filters={}){
   if(!legacy&&transfer){original.id=transfer.fromPersonId??plan?.personId??null;original.name=transfer.fromPersonName||original.name;}
   if(!legacy&&!completed){actual.id=j.assignedPersonId??j.retainedPersonId??null;actual.name=j.worker||"";}
   if(!legacy)for(const [target,identity] of [["plan",original],["completion",actual]]){const linked=history.filter(h=>h.workAction==="tabelisLinked"&&h.target===target).at(-1);if(linked&&!identity.id&&(target==="plan"||completed)){identity.id=linked.personId;identity.name=linked.personName;}}
-  const cancelled=history.some(h=>h.workAction==="cancelled"),retained=!!j.removed;
+  const cancelled=separateCancelled?isCancelledJob(j):history.some(h=>h.workAction==="cancelled"),retained=!!j.removed;
   const archived=!!(j.archivedAt||j.deletedAt);
   const removedAt=j.archivedAt||j.deletedAt;
   const archivedBefore=archived&&!completed&&!misses.length&&!cancelled&&removedAt&&workDay(removedAt)<=j.date;
@@ -87,13 +87,14 @@ export function makeTabelis(source,month,today,service,filters={}){
   if(completedOnPlan&&samePerson){
    if(!(partial&&actualQty===0))add(j,j.date,"done",completion||plan,actual,actualQty,{planned:true,planQty:known(creditedPlan)?creditedPlan:null,legacy:!completion,verifyPlan:service==="laiptine"&&!known(planQty)&&j.date<=today,verifyCompletion:service==="laiptine"&&!known(actualQty),linkTarget:!actual.id?"completion":null});
   }else{
-   const status=completed&&completed<=j.date?"covered":j.date<today||misses.some(h=>h.workDay===j.date)||cancelled?"missed":substituted&&!completed?"transferred":"pending";
+   const status=completed&&completed<=j.date?"covered":separateCancelled&&cancelled?"cancelled":j.date<today||misses.some(h=>h.workDay===j.date)||cancelled?"missed":substituted&&!completed?"transferred":"pending";
    if(!(partial&&creditedPlan===0))add(j,j.date,status,plan,original,creditedPlan,{planned:true,planQty:known(creditedPlan)?creditedPlan:null,legacy:!plan&&!projectedPlan,projected:projectedPlan,verifyPlan:service==="laiptine"&&!known(planQty)&&j.date<=today,early:!!completed&&completed<j.date,substitute:substituted?actualName:null,linkTarget:!original.id?"plan":null});
    if(!legacy&&!samePerson&&!completed&&!archived&&!cancelled)add(j,j.date<today?today:j.date,"pending",plan,actual,planQty,{planned:false,substitution:substituted,substituteFor:substituted?originName:null,linkTarget:!actual.id?"assignment":null,carryover:j.date<today});
    if(completed&&!(partial&&actualQty===0))add(j,completed,"done",completion||plan,actual,actualQty,{planned:false,legacy:!completion,substitution:!samePerson,substituteFor:substituted?originName:null,linkTarget:!actual.id?"completion":null,verifyCompletion:service==="laiptine"&&!known(actualQty)});
   }
   // An occurrence contributes one original planned quantity; later missed days are evidence, not extra planned work.
   for(const h of misses)if(h.workDay!==j.date&&h.workDay!==completed)add(j,h.workDay,"missed",plan,{id:h.personId??original.id,name:h.personName||original.name},planQty,{planned:false,carryover:true});
+  if(separateCancelled&&cancelled&&misses.some(h=>h.workDay===j.date))add(j,j.date,"missed",plan,original,planQty,{planned:false,carryover:true});
   if(j.status==="atlikta"&&!completed&&inMonth(j.date)){warnings.add("Yra atliktų darbų be faktinės atlikimo datos");if(!filters.person||filters.person===personKey(actual.id,actual.name))if(!filters.address||filters.address===j.addressId)issues.push({kind:"date",id:j.id,personName:actual.name||"Nepriskirta",address:plan?.addressName||addresses.get(j.addressId)?.name||"Nežinomas adresas",day:j.date,message:"Nėra faktinės atlikimo datos."});}
   if(retained&&inMonth(j.date)&&!original.id){warnings.add("Anksčiau pašalinto objekto priskyrimas neišlikęs");if(!filters.person||filters.person===personKey(original.id,original.name))if(!filters.address||filters.address===j.addressId)issues.push({kind:"retained",id:j.id,personName:original.name||"Nepriskirta",address:plan?.addressName||addresses.get(j.addressId)?.name||"Nežinomas adresas",day:j.date,message:"Pašalinto objekto priskyrimas neišlikęs."});}
  }
@@ -117,21 +118,22 @@ export function makeTabelis(source,month,today,service,filters={}){
  // Include assigned addresses without work in the chosen month for active staff, but not fabricated work.
  if(to>=today)for(const a of addresses.values())if(!a.archivedAt&&!a.deletedAt&&serviceOf(a.type,service))for(const id of a.assignedPersonIds??[]){const p=people.get(id);if(p?.status==="aktyvus"&&(!positionFilter||positionSupports(p,service)))rowFor(id,p.name,a.id,a.name);}
  const rows=[...rowMap.values()].sort((a,b)=>byName(a.person.name,b.person.name)||byName(a.address,b.address));
- const stats={planned:0,done:0,missed:0,pending:0,fulfilled:0,unknown:0,days:0};
+ const stats={planned:0,done:0,missed:0,pending:0,fulfilled:0,unknown:0,days:0,...(separateCancelled?{cancelled:0}:{})};
  const worked=new Set(),dayTotals=Object.fromEntries(days.map(d=>[d,0]));
  for(const e of entries){
   if(e.planned){if(known(e.planQty)){stats.planned+=e.planQty;if(e.status==="done"||e.status==="covered")stats.fulfilled+=e.planQty;}else stats.unknown++;}
   if(e.status==="done"){if(known(e.qty)){stats.done+=e.qty;dayTotals[e.day]+=e.qty;}else stats.unknown++;worked.add(e.personId+"|"+e.day);}
   if(e.planned&&e.status==="missed")stats.missed+=e.planQty??0;
+  if(separateCancelled&&e.planned&&e.status==="cancelled")stats.cancelled+=e.planQty??0;
   if(e.planned&&["pending","transferred"].includes(e.status))stats.pending+=e.planQty??0;
  }
  const unlinked=[...new Map(entries.filter(e=>e.personId.startsWith("unresolved:")&&!e.id.startsWith("forecast:")&&(!e.carryover||e.linkTarget)).map(e=>[e.id+":"+ (e.linkTarget||"plan"),{...e,linkTarget:e.linkTarget||"plan"}])).values()];stats.unlinked=new Set(unlinked.map(e=>e.id)).size;
- stats.days=worked.size;stats.percent=stats.planned&&stats.unknown===0?Math.round(stats.fulfilled*100/stats.planned):null;
+ stats.days=worked.size;const eligiblePlan=stats.planned-(stats.cancelled??0);stats.percent=eligiblePlan>0&&stats.unknown===0?Math.round(stats.fulfilled*100/eligiblePlan):null;
  const options=[...allPeople.values()].sort((a,b)=>Number(a.archived)-Number(b.archived)||byName(a.name,b.name));
  return {month,service,days,weeks:monthWeeks(days),rows,entries,stats,issues,diagnostics:quantityDiagnostics(entries),dayTotals,unlinked,history:historyRows.filter(h=>(!viewStart||inMonth(h.day))&&(!filters.person||h.personId===filters.person||h.fromPersonId===filters.person)&&(!filters.address||h.addressId===filters.address)).sort((a,b)=>b.at.localeCompare(a.at)),people:options,addresses:[...allAddresses].map(([id,name])=>({id,name})).sort((a,b)=>byName(a.name,b.name)),warnings:[...warnings]};
 }
-export function cellSummary(events=[]){const done=events.filter(e=>e.status==="done"),missed=events.filter(e=>e.status==="missed"),pending=events.filter(e=>e.status==="pending"),covered=events.filter(e=>e.status==="covered"),transferred=events.filter(e=>e.status==="transferred");const sum=a=>a.some(e=>e.qty===null)?"?":String(a.reduce((n,e)=>n+e.qty,0));const note=(a,k,prefix)=>[...new Set(a.map(e=>e[k]).filter(Boolean))].map(n=>prefix+n.split(" ")[0]).join(", ");return {parts:[...[[done,"done"],[missed,"missed"],[pending,"pending"]].filter(([a])=>a.length).map(([a,status])=>{const label=note(a,"substituteFor","Už: ")||note(a,"substitute","Pav. ");return {status,text:sum(a),...(label?{note:label}:{})}}),...(covered.length?[{status:covered.some(e=>e.substitute)?"pending":"done",text:covered.some(e=>e.early)?"Anks.":"Pav.",...(note(covered,"substitute","")?{note:note(covered,"substitute","")}:{})}]:[]),...(transferred.length?[{status:"pending",text:"Perl.",note:note(transferred,"substitute","")}]:[])],count:events.length};}
+export function cellSummary(events=[]){const done=events.filter(e=>e.status==="done"),missed=events.filter(e=>e.status==="missed"),pending=events.filter(e=>e.status==="pending"),cancelled=events.filter(e=>e.status==="cancelled"),covered=events.filter(e=>e.status==="covered"),transferred=events.filter(e=>e.status==="transferred");const sum=a=>a.some(e=>e.qty===null)?"?":String(a.reduce((n,e)=>n+e.qty,0));const note=(a,k,prefix)=>[...new Set(a.map(e=>e[k]).filter(Boolean))].map(n=>prefix+n.split(" ")[0]).join(", ");return {parts:[...[[done,"done"],[missed,"missed"],[pending,"pending"],[cancelled,"cancelled"]].filter(([a])=>a.length).map(([a,status])=>{const label=note(a,"substituteFor","Už: ")||note(a,"substitute","Pav. ");return {status,text:sum(a),...(label?{note:label}:{})}}),...(covered.length?[{status:covered.some(e=>e.substitute)?"pending":"done",text:covered.some(e=>e.early)?"Anks.":"Pav.",...(note(covered,"substitute","")?{note:note(covered,"substitute","")}:{})}]:[]),...(transferred.length?[{status:"pending",text:"Perl.",note:note(transferred,"substitute","")}]:[])],count:events.length};}
 export function summaryRows(rows,days,weeks){
- const events=rows.flatMap(r=>Object.values(r.cells).flat()),defs=[["planned","Suplanuota","pending",e=>e.planned?e.planQty:0],["done","Atlikta","done",e=>e.status==="done"?e.qty:0],["missed","Neatlikta","missed",e=>e.planned&&e.status==="missed"?e.planQty:0]];
+ const events=rows.flatMap(r=>Object.values(r.cells).flat()),defs=[["planned","Suplanuota","pending",e=>e.planned?e.planQty:0],["done","Atlikta","done",e=>e.status==="done"?e.qty:0],["missed","Neatlikta","missed",e=>e.planned&&e.status==="missed"?e.planQty:0],...(events.some(e=>e.status==="cancelled")?[["cancelled","Atšaukta","cancelled",e=>e.planned&&e.status==="cancelled"?e.planQty:0]]:[])];
  return defs.flatMap(([key,label,color,amount])=>{const daily=Object.fromEntries(days.map(d=>[d,0]));for(const e of events)if(Object.hasOwn(daily,e.day))daily[e.day]+=amount(e)??0;const total=Object.values(daily).reduce((a,b)=>a+b,0);return [{key,label:"Dienos suma · "+label.toLowerCase(),color,values:days.map(d=>daily[d]),total},{key:key+"Week",label:"Savaitės suma · "+label.toLowerCase(),color:"week",values:days.map(d=>{const w=weeks.find(w=>w.at(-1)===d);return w?w.reduce((n,x)=>n+daily[x],0):""}),total}];});
 }

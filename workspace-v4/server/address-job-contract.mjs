@@ -1,7 +1,7 @@
 import {captureTabelis,captureCompletion,hasWorkEvidence,currentStairPlan} from "../src/lib/tabelis-snapshot.mjs";
 import {isStairJob,normalizeJobEntrances,sameEntranceSelection} from "../src/lib/job-entrances.mjs";
 import {normalizeEntranceDetails,normalizePlanPhotoIds,normalizeTerritoryInfo,preserveEntranceInfo} from "../src/lib/address-extensions.mjs";
-import {workDay,dayOutcome,canActOnDay,undoTarget} from "../src/lib/job-day-outcomes.mjs";
+import {workDay,dayOutcome,canActOnDay,canCancelOnDay,undoTarget} from "../src/lib/job-day-outcomes.mjs";
 // V4.1 address/job commands. Candidate, never accepts tenant or authentication data from the caller.
 const addressesFields=["street","city","type","entrances","entranceDetails","planPhotoIds","status","isPriority","stairwellVisitsPerWeek","territoryVisitsPerWeek","buildingFloorCount","stairMultiplier","territoryEntranceNumber","territoryAreaM2","propertyAdministrator","propertyAdministratorOther","territoryAreaOutdated","territoryObservations","territoryAccessCode","territoryInstructions","territoryToolsLocation","waterLocation","toolLocation","instructions","accessCode","notes","serviceStartedAt","serviceEndedAt","latitude","longitude","gpsLocationConfirmed","gpsReference","gpsProtectionEnabled"],jobFields=["addressId","type","worker","assignedPersonId","managerId","date","priority","instructions","status","notes","gpsRequired","gpsRadiusMeters","entranceNumbers"];
 function obj(v){return v!==null&&typeof v==="object"&&!Array.isArray(v);}
@@ -166,8 +166,8 @@ export function prepareJob(cmd,state,id,now,author=null){
    j=target.kind==="done"?history({...j,status:"laukia",completedAt:undefined,inspection:null},updatedAt,"Atlikimo žyma atšaukta",{...extra,workAction:"reopened"}):history(j,updatedAt,"Neatlikimo žyma atšaukta",{...extra,workAction:"undoMissed",undoOf:target.at});
   }else if(cmd.action==="cancelOverdue"){
    const selectedDay=cmd.day??workDay(now);
-   if(!author||!["admin","manager"].includes(author.role)&&author.management!==true||author.role==="manager"&&!author.management&&selectedDay!==workDay(now)||!day(selectedDay)||!canActOnDay(j,selectedDay,workDay(now))||dayOutcome(j,selectedDay,workDay(now))!=="overdue"||!statusActive(address))throw Error("JOB_STATE_INVALID");
-   j=history({...j,archivedAt:updatedAt,archivedByAddressAt:undefined},updatedAt,"Vėluojantis darbas atšauktas",{workAction:"cancelled",workDay:workDay(now),personId:j.assignedPersonId??null,personName:j.worker,actorId:author.id,originalDate:j.date});
+   if(!author||!["admin","manager"].includes(author.role)&&author.management!==true||author.role==="manager"&&!author.management&&selectedDay!==workDay(now)||!day(selectedDay)||!canCancelOnDay(j,selectedDay,workDay(now))||!statusActive(address))throw Error("JOB_STATE_INVALID");
+   j=history({...j,archivedAt:updatedAt,archivedByAddressAt:undefined},updatedAt,"Darbas atšauktas",{workAction:"cancelled",workDay:dayOutcome(j,selectedDay,workDay(now))==="pending"?selectedDay:workDay(now),personId:j.assignedPersonId??null,personName:j.worker,actorId:author.id,originalDate:j.date});
   }else if(cmd.action==="transfer"){
    const target=state.people.find(p=>p.id===cmd.personId&&p.role==="darbuotojas"&&p.status==="aktyvus");
    if(!author||!target||target.id===j.assignedPersonId||j.status!=="laukia"||!statusActive(address))throw Error("JOB_ASSIGNEE_INVALID");
