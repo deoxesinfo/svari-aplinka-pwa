@@ -110,7 +110,7 @@ export function AddressFormDialog({
               <Button type="button" variant="outline" className="w-full text-primary" disabled={Array.from({length:10},(_,j)=>j+1).every(n=>rows.some(r=>r.number===n))} onClick={()=>{setRowsEdited(true);const number=Array.from({length:10},(_,j)=>j+1).find(n=>!rows.some(r=>r.number===n));if(number!==undefined){setRows(old=>[...old,{number,code:""}]);setSelectedEntrance(number);}}}><Plus className="size-4"/> Pridėti laiptinę</Button>
             </div>}
           <section className="min-w-0 space-y-3 rounded-xl border p-3 sm:p-4">
-            <h3 className="text-base font-semibold">Teritorija</h3>
+            <h3 className="text-base font-semibold">{v.type==="laiptine"?"Objekto administratorius ir planas":"Teritorija"}</h3>
             {v.type!=="laiptine"&&<>
             <Field label="Teritorijos prieigos laiptinė"><select className={inputCls} value={v.territoryEntranceNumber??""} onChange={e=>up("territoryEntranceNumber",e.target.value?Number(e.target.value):null)}><option value="">Nenurodyta</option>{territoryEntranceOptions(v,v.type==="teritorija"?(v.entranceDetails??[]):rows).map(n=><option key={n} value={n}>{n} laiptinė</option>)}</select></Field>
             <Field label="Teritorijos įėjimo kodas"><AddressManualInput label="Teritorijos įėjimo kodas" name="sa-object-yard-entry" maxLength={250} value={v.territoryAccessCode??""} masked={!showCodes} onChange={value=>up("territoryAccessCode",value)}/></Field>
@@ -133,12 +133,7 @@ export function AddressFormDialog({
           <Field label="Pastabos"><textarea className={textareaCls} value={v.notes} onChange={(e) => up("notes", e.target.value)} /></Field></div><div className="min-w-0"><AddressLocationPicker value={v} onChange={patchGps}/></div></div></section>
           <div className="grid min-w-0 items-start gap-3 md:grid-cols-3">
           <div className="grid min-w-0 gap-3 rounded-xl border p-3"><h3 className="text-sm font-semibold">Aptarnavimas</h3>
-            <Field label="Objekto būsena">
-              <select className={inputCls} value={v.status ?? "aktyvus"} onChange={e=>up("status",e.target.value as AddressInput["status"])}>
-                {Object.entries(OBJECT_STATUS_LABEL).map(([key,label])=><option key={key} value={key}>{label}</option>)}
-              </select>
-            </Field>
-            <div className="sa-address-pair sa-address-dates"><Field label="Aptarnavimo pradžia"><div className="sa-address-date-field"><CalendarDays className="sa-address-date-icon size-4" aria-hidden="true"/>{!v.serviceStartedAt&&<span className="sa-address-date-placeholder">Pasirinkite datą</span>}<input type="date" aria-label="Aptarnavimo pradžia" className={inputCls} data-empty={!v.serviceStartedAt} value={v.serviceStartedAt ?? ""} onChange={e=>up("serviceStartedAt",e.target.value || undefined)}/></div></Field>
+            <div className="sa-address-dates grid min-w-0 gap-2"><Field label="Aptarnavimo pradžia"><div className="sa-address-date-field"><CalendarDays className="sa-address-date-icon size-4" aria-hidden="true"/>{!v.serviceStartedAt&&<span className="sa-address-date-placeholder">Pasirinkite datą</span>}<input type="date" aria-label="Aptarnavimo pradžia" className={inputCls} data-empty={!v.serviceStartedAt} value={v.serviceStartedAt ?? ""} onChange={e=>up("serviceStartedAt",e.target.value || undefined)}/></div></Field>
             <Field label="Aptarnavimo pabaiga"><div className="sa-address-date-field"><CalendarDays className="sa-address-date-icon size-4" aria-hidden="true"/>{!v.serviceEndedAt&&<span className="sa-address-date-placeholder">Pasirinkite datą</span>}<input type="date" aria-label="Aptarnavimo pabaiga" className={inputCls} data-empty={!v.serviceEndedAt} value={v.serviceEndedAt ?? ""} onChange={e=>up("serviceEndedAt",e.target.value || undefined)}/></div></Field></div>
           </div>
           <div className="rounded-lg border bg-muted/30 p-3">
@@ -157,7 +152,13 @@ export function AddressFormDialog({
   </div>
   <p className="mt-2 text-xs text-muted-foreground">Tik informacinis dažnumas – automatinio darbų grafiko dar nesukuria.</p>
 </div>
-<section className="space-y-2 rounded-xl border p-3"><h3 className="text-sm font-semibold">Kiti nustatymai</h3>          <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-amber-300 bg-amber-50/60 p-3">
+<section className="space-y-2 rounded-xl border p-3"><h3 className="text-sm font-semibold">Kiti nustatymai</h3>
+            <Field label="Objekto būsena">
+              <select className={inputCls} value={v.status ?? "aktyvus"} onChange={e=>up("status",e.target.value as AddressInput["status"])}>
+                {Object.entries(OBJECT_STATUS_LABEL).map(([key,label])=><option key={key} value={key}>{label}</option>)}
+              </select>
+            </Field>
+          <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-amber-300 bg-amber-50/60 p-3">
             <input type="checkbox" className="mt-1 size-5 accent-amber-600" checked={Boolean(v.isPriority)} onChange={e=>up("isPriority",e.target.checked)}/>
             <span><span className="block text-sm font-semibold text-amber-900">Prioritetinis objektas</span>
             <span className="block text-xs text-amber-800">Išskiriamas adresų ir darbų sąrašuose. Atskiro darbo skubumas nekeičiamas.</span></span>
