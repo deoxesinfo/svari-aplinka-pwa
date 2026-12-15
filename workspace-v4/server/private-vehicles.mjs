@@ -1,3 +1,4 @@
+import {companyScope,companyTarget} from "./inventory-company-scope.mjs";
 import {inventoryId} from "./inventory-contract.mjs";
 import {hideDriverAssignments} from "./vehicle-driver.mjs";
 const grants="sa_private_vehicle_grants",directory="sa_private_vehicle_directory";
@@ -12,8 +13,8 @@ export function inventoryActorGuard(accessSQL,ready){
  const staff=ready?" OR (a.role IN ('worker','manager') AND "+grantExists("a.organizationId","a.userId")+" AND EXISTS(SELECT 1 FROM sa_person_accounts pa JOIN sa_people p ON p.organization_id=pa.organization_id AND p.id=pa.person_id WHERE pa.organization_id=a.organizationId AND pa.user_id=a.userId AND p.deleted_at IS NULL AND p.status IN('aktyvus','atostogos') AND json_extract(p.data_json,'$.role')=CASE a.role WHEN 'worker' THEN 'darbuotojas' ELSE 'vadybininkas' END))":"";
  return "EXISTS(SELECT 1 FROM ("+accessSQL+") a WHERE a.organizationId=? AND a.userId=? AND (a.role='admin'"+staff+"))";
 }
-export function legacyTarget(actor){return actor.role==="admin"?{db:actor.db,org:actor.org,user:actor.user,auth:actor.auth,guard:actor.legacyGuard,owned:false,canManage:true,canToggle:actor.canPrivate}:null;}
-export async function inventoryTarget(actor,id,write=false){
+export function legacyTarget(actor,kind=null,write=false){return actor.role==="admin"?{db:actor.db,org:actor.org,user:actor.user,auth:actor.auth,guard:actor.legacyGuard,owned:false,canManage:true,canToggle:actor.canPrivate}:companyScope(actor,kind,write);}
+export async function inventoryTarget(actor,id,write=false,requested=null){
  if(!inventoryId(id))return null;
  const {db,org,user,auth,actorGuard,canPrivate,ready,role}=actor;
  if(ready){
@@ -27,9 +28,9 @@ export async function inventoryTarget(actor,id,write=false){
    return {db:ownedDB(db),org:row.owner_id,user,auth:[...auth,org,row.owner_id,id],guard,owned:true,canManage:own&&canPrivate,canToggle:own&&canPrivate,isPrivate:row.is_private===1};
   }
  }
- return legacyTarget(actor);
+ return role==="admin"?legacyTarget(actor):companyTarget(actor,id,write,requested);
 }
-export const itemMetadata=(row,scope,realOrg)=>scope.owned?{...row,organization_id:realOrg,owned_vehicle:true,is_private:scope.isPrivate,can_manage:scope.canManage,can_toggle:scope.canToggle}:{...row,can_manage:true,can_toggle:scope.canToggle&&row.kind==="vehicle",is_private:false};
+export const itemMetadata=(row,scope,realOrg)=>scope.owned?{...row,organization_id:realOrg,owned_vehicle:true,is_private:scope.isPrivate,can_manage:scope.canManage,can_toggle:scope.canToggle}:{...row,can_manage:scope.canManage,can_toggle:scope.canToggle&&row.kind==="vehicle",is_private:false};
 export async function ownedInventoryList(actor){
  if(!actor.ready)return {items:[],archivedItems:[],fuel:[]};
  const {db,org,user,role,auth,actorGuard}=actor;
