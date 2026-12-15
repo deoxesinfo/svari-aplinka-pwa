@@ -43,7 +43,7 @@ test("tabelis reports weighted actual and partial remainder without double count
 });
 test("personnel defaults apply only to new schedule and keep manual selection",()=>{
  const both=["laiptine","teritorija"];assert.deepEqual(defaultCleaningServices(both,"valytojas"),["laiptine"]);assert.deepEqual(defaultCleaningServices(both,"kiemsargis"),["teritorija"]);assert.deepEqual(defaultCleaningServices(both,"valytojas_kiemsargis"),both);assert.deepEqual(defaultCleaningServices(["teritorija"],"valytojas"),["teritorija"]);
- const s=readFileSync(new URL("../src/components/app/WorkAssignmentDialog.tsx",import.meta.url),"utf8");assert.ok(s.indexOf("if(editRule)")<s.indexOf("const types=defaultCleaningServices"));assert.match(s,/const toggleService=/);
+ const s=readFileSync(new URL("../src/components/app/WorkAssignmentDialog.tsx",import.meta.url),"utf8");assert.ok(s.indexOf("if(editRule)")<s.indexOf("const types=service&&available.includes(service)"));assert.match(s,/const toggleService=/);
 });
 test("document editor is in profile, summary is admin scoped, history actions remain guarded",()=>{
  const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8"),p=read("src/routes/people-candidate.tsx"),d=read("server/driver-document-handler.ts"),a=read("src/components/app/EmployeeAssignments.tsx");

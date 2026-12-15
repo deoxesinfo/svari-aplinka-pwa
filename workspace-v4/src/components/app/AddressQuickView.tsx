@@ -11,6 +11,8 @@ import {TerritoryPlanToggle} from "./ObjectPlanGallery";
 import {territoryAccessInfo} from "@/lib/job-entrances.mjs";
 import {addressServiceContext} from "@/lib/address-card-access.mjs";
 import {todayISO} from "@/lib/dates";
+import {useWorkspace} from "@/lib/workspace";
+import {applicationView} from "@/lib/application-access.mjs";
 const missing="Nenurodyta";
 const show=(v:unknown)=>typeof v==="string"&&v.trim()?v:typeof v==="number"&&Number.isFinite(v)?String(v):missing;
 function Field({label,value}:{label:string;value:ReactNode}){return <div className="min-w-0"><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 whitespace-pre-wrap break-words text-sm font-medium">{value}</dd></div>;}
@@ -26,8 +28,9 @@ export function AddressQuickView({addressId,photoCount,open,onOpenChange}:{addre
 function QuickViewContent({a,photoCount,jobs,people,schedules,onClose}:{a:CoreAddress;photoCount:number|null;jobs:ReturnType<typeof useCoreData>["data"]["jobs"];people:ReturnType<typeof useCoreData>["data"]["people"];schedules:ReturnType<typeof useCoreData>["data"]["schedules"];onClose:()=>void}){
  const addressJobs=jobs.filter(j=>j.addressId===a.id&&!j.deletedAt),rules=schedules.filter(s=>s.address_id===a.id);
  const names=(ids:string[])=>[...new Set(ids)].map(id=>people.find(p=>p.id===id)?.name??"Nežinomas darbuotojas").join(", ")||missing;
- const serviceInfo=addressServiceContext(people,addressJobs,rules,todayISO(),{showPeople:true,showJobs:true}).get(a.id);
- const workers=(service:"laiptine"|"teritorija")=>serviceInfo?.[service].workers.map(p=>p.name).join(", ")||"Nepriskirta";
+ const {session}=useWorkspace(),showPeople=applicationView(session,"people"),showJobs=applicationView(session,"jobs")||applicationView(session,"calendar");
+ const serviceInfo=addressServiceContext(people,addressJobs,rules,todayISO(),{showPeople,showJobs}).get(a.id);
+ const workers=(service:"laiptine"|"teritorija")=>!showPeople||!showJobs?"Priskyrimų peržiūra neprieinama":serviceInfo?.[service].workers.map(p=>p.name).join(", ")||(serviceInfo?.[service].rules.length?"Darbuotojas nepasiekiamas":"Nepriskirta");
  const managers=names(addressJobs.filter(j=>!j.archivedAt&&j.status==="laukia").flatMap(j=>j.managerId?[j.managerId]:[]));
  const territory=territoryAccessInfo(a,"teritorija",undefined);
  return <>
