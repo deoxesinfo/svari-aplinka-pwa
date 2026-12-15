@@ -1,3 +1,10 @@
+### 2026-12-15 — V4.5.95 SMART EMPLOYEE & SCHEDULE MANAGEMENT (TEST kandidatas)
+- Vienas darbuotojas viename valymo bloke; savaitės dienos sujungtos be pasikartojančių tekstų. Nepriskirta – pliusas; priskirta – tik pakeisti, redaguoti ir pašalinti. Vienodas laiptinių ir teritorijos valdymas.
+- Vienu patvirtintu atominiu veiksmu tvarkomas visas konkretaus darbuotojo ir valymo tipo priskyrimas. Suderinami pasikartojantys grafikai konsoliduojami, neprarandant kitų valymo tipų ar darbo istorijos.
+- Nuo rytojaus archyvuojami tik nepakeisti būsimi darbai; darbai su istorija, nuotraukomis, pavadavimais, GPS ar atšaukimo įrodymais saugomi. Esami apsaugoti tos pačios dienos darbai nepergeneruojami. Paskyra nešalinama.
+- Tikrų konfliktų ir pasikeitusių duomenų pranešimai lietuviški. Priskyrimų kontrolė pagal esamas teises; jokių migracijų, naujų integracijų ar LIVE duomenų korekcijų.
+- Bazė: 30a8faa800e134b25623cb3a45b1a4d99cda3e08. Faktinis LIVE auditas: 123 taisyklės, 120 aktyvių, 100 aktualių; Algirdo g. 16 – 19 laukiančių būsimų darbų, 8 potencialiai pertekliniai. Tikrinami individualūs įrodymai prieš korekciją. LIVE įrašai nepakeisti.
+
 ### 2026-12-15 — V4.5.94 SMART JOB CANCELLATION, SCHEDULE DUPLICATE PROTECTION & ADDRESS ACTION MENU (TEST kandidatas)
 - Laukiančius ir vėluojančius darbus galima atšaukti patvirtinimo lange. Kalendoriuje ir darbų tabelyje atskira būsena; nuolatinis grafikas, istorija ir faktinis atlikimas išsaugomi.
 - Adreso kortelėje darbuotojai grupuojami pagal ID. Suderinamų savaitinių grafikų sujungimas tik su aiškiu patvirtinimu, versijų ir būsimų darbų įrodymų patikromis. Nauji sutampantys priskyrimai blokuojami; grafiko papildymas saugo nuo papildomų sutampančių vizitų.

@@ -92,7 +92,7 @@ function AddressAccessSummary({address,showAccessCodes,context,ready,restricted,
   const serviceLabel=service==="laiptine"?"laiptinių":"teritorijos";
   const grouped=new Map<string,{name:string;rules:CoreSchedule[]}>();
   for(const {rule,name} of rules){const g=grouped.get(rule.person_id)??{name,rules:[]};if(!g.rules.some(r=>r.id===rule.id))g.rules.push(rule);grouped.set(rule.person_id,g);}
-  return <div className="space-y-2 border-y py-2"><p className="text-xs text-muted-foreground">Priskirti darbuotojai</p>
+  return <div className="space-y-2 border-y py-2"><p className="text-xs text-muted-foreground">Priskirti pagal grafiką</p>
    {!ready?<p className="text-xs text-muted-foreground">{restricted?"Priskyrimų peržiūra neprieinama":"Tikrinami priskyrimai…"}</p>:<>
    {[...grouped].map(([personId,g])=><div key={personId} className="min-w-0 space-y-2" data-testid="service-assignment">
     <div className="flex items-start gap-1.5"><UserRound className="size-4 shrink-0 text-primary"/><div className="min-w-0 flex-1"><p className="break-words font-semibold">{g.name}</p>{serviceScheduleLabels(g.rules,service).map(label=><p key={label} className="break-words text-[11px] text-muted-foreground">{label}</p>)}</div></div>

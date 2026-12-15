@@ -1035,3 +1035,31 @@ check('D1 budget: unread counts avoid quick-reply schema scan, other reads retai
  res=await read('recipients');assert.equal(res.status,503);assert.ok(seen.some(s=>s.includes("pragma_table_info('sa_staff_messages')")));
  await f.call('logout',undefined,{cookie},envCfg);assert.equal((await read('unread_count')).status,401);
 });
+
+
+check('V4.5.95 real HTTP service assignment: add, normalize duplicate schedules, edit, transfer and remove while preserving evidence and other service',async f=>{
+ const login=await attempt(f);assert.equal(login.status,200);const cookie=login.headers.get('set-cookie').split(';')[0];
+ const req=(handler,entity,data)=>handler({request:new Request(origin+'/api/workspace/'+entity,{method:'POST',headers:{origin,'content-type':'application/json',cookie},body:JSON.stringify(data)}),env:{...f.env,...envCfg}},entity);
+ const worker=async name=>{const r=await req(writePerson,'people',{action:'create',data:{name,role:'darbuotojas',status:'aktyvus',startedAt:'2026-01-01'}});assert.equal(r.status,201);return (await r.json()).person};
+ const aWorker=await worker('Grouped worker A'),bWorker=await worker('Grouped worker B');
+ const ar=await req(writeCore,'addresses',{action:'create',data:{street:'Grouped service test',city:'Kaunas',type:'abu',status:'aktyvus',entrances:1,instructions:'Test'}});assert.equal(ar.status,201);const a=(await ar.json()).item;
+ const today=overviewDate(),draft={address_id:a.id,person_id:aWorker.id,recurrence:'weekly',service_types:['laiptine','teritorija'],stair_days:[1],yard_days:[1,5],single_date:null,start_date:today,start_time:null,travel_mode:'self',company_pass:false,pass_valid_until:null,notes:''};
+ const create=d=>req(writeSchedule,'schedules',{action:'create',data:d});
+ const first=await create(draft);assert.equal(first.status,201);const r1=(await first.json()).schedule;
+ assert.equal((await create({...draft,service_types:['laiptine'],yard_days:[]})).status,409);
+ const second=await create({...draft,service_types:['laiptine'],yard_days:[],start_time:'08:00'});assert.equal(second.status,201);const r2=(await second.json()).schedule;
+ // Simulate legacy duplicate creation from an earlier version, only inside this synthetic SQLite fixture.
+ f.db.prepare('UPDATE sa_schedule_rules SET start_time=NULL WHERE id=?').run(r2.id);
+ f.db.prepare("UPDATE sa_jobs SET data_json=json_remove(data_json,'$.startTime') WHERE id IN(SELECT job_id FROM sa_schedule_occurrences WHERE schedule_id=?)").run(r2.id);
+ const protectedId=f.db.prepare("SELECT job_id FROM sa_schedule_occurrences WHERE schedule_id=? AND service='laiptine' AND work_date>? ORDER BY work_date LIMIT 1").get(r2.id,today).job_id;
+ f.db.prepare("UPDATE sa_jobs SET data_json=json_insert(data_json,'$.history[#]',json_object('at',?,'text','Protected manual history')) WHERE id=?").run(new Date().toISOString(),protectedId);
+ const protectedBefore=f.db.prepare('SELECT * FROM sa_jobs WHERE id=?').get(protectedId),yardBefore=f.db.prepare("SELECT j.* FROM sa_jobs j JOIN sa_schedule_occurrences o ON o.job_id=j.id WHERE o.schedule_id=? AND o.service='teritorija' ORDER BY j.id").all(r1.id);
+ const active=()=>f.db.prepare('SELECT * FROM sa_schedule_rules WHERE address_id=? AND active=1 ORDER BY id').all(a.id),rules=service=>active().filter(r=>JSON.parse(r.service_types).includes(service));
+ const command=(operation,service,data)=>{const all=rules(service),r=all[0];return {action:'change',scope:'assignment',operation,confirmed:true,id:r.id,expectedUpdatedAt:r.updated_at,service,groupRules:all.map(x=>({id:x.id,revision:x.updated_at})),...(operation==='edit'?{data}:operation==='transfer'?{person_id:bWorker.id}:{})}};
+ const edit=command('edit','laiptine',{...draft,service_types:['laiptine'],yard_days:[]}),er=await req(writeSchedule,'schedules',edit);const ev=await er.json();assert.equal(er.status,200,JSON.stringify(ev));assert.equal(ev.preserved,1);assert.equal(rules('laiptine').length,1);assert.equal(rules('teritorija').length,1);assert.equal(rules('teritorija')[0].id,r1.id);
+ assert.deepEqual(f.db.prepare('SELECT * FROM sa_jobs WHERE id=?').get(protectedId),protectedBefore);
+ assert.deepEqual(f.db.prepare("SELECT j.* FROM sa_jobs j JOIN sa_schedule_occurrences o ON o.job_id=j.id WHERE o.schedule_id=? AND o.service='teritorija' ORDER BY j.id").all(r1.id),yardBefore);
+ const tr=await req(writeSchedule,'schedules',command('transfer','laiptine'));const tv=await tr.json();assert.equal(tr.status,200,JSON.stringify(tv));assert.equal(rules('laiptine').length,1);assert.equal(rules('laiptine')[0].person_id,bWorker.id);
+ const remove=await req(writeSchedule,'schedules',command('remove','laiptine'));const rv=await remove.json();assert.equal(remove.status,200,JSON.stringify(rv));assert.equal(rules('laiptine').length,0);assert.equal(rules('teritorija').length,1);assert.equal(rules('teritorija')[0].person_id,aWorker.id);
+ assert.deepEqual(f.db.prepare('SELECT * FROM sa_jobs WHERE id=?').get(protectedId),protectedBefore);assert.equal(count(f,'sa_people'),2);assert.deepEqual(f.db.prepare('PRAGMA foreign_key_check').all(),[]);
+});
