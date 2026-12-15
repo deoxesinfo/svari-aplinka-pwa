@@ -36,7 +36,7 @@ export async function saveDriverDocument(bucket,key,command,authorized,now=new D
  const next=stored({revision:crypto.randomUUID(),expiresOn:c.expiresOn,categories:c.categories,checkedAt:c.checked?now:null,front:Object.hasOwn(c,"front")?c.front:old.value.front,back:Object.hasOwn(c,"back")?c.back:old.value.back});
  const bytes=encoder.encode(JSON.stringify(next));if(bytes.length>MAX_DRIVER_BYTES)throw Error("DRIVER_SIZE_INVALID");
  const sha256=await documentHash(bytes);if(!await authorized())throw Error("DRIVER_DENIED");
- const result=await bucket.put(key,bytes,{onlyIf:conditional(old.object),httpMetadata:{contentType:"application/json",cacheControl:"private, no-store"},customMetadata:{sha256},sha256});
+ const result=await bucket.put(key,bytes,{onlyIf:conditional(old.object),httpMetadata:{contentType:"application/json",cacheControl:"private, no-store"},customMetadata:{sha256,front:String(!!next.front),back:String(!!next.back)},sha256});
  if(!result)throw Error("DRIVER_CONFLICT");const saved=await readDriverDocument(bucket,key);
  if(saved.object?.etag!==result.etag||saved.value.revision!==next.revision||!await authorized())throw Error("DRIVER_UNCONFIRMED");
  return driverSummary(saved.value);

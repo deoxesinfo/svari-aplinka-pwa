@@ -9,6 +9,7 @@ import {DAYS} from "@/lib/assignment-labels";
 import {entranceNumbersFor} from "@/lib/job-entrances.mjs";
 import {classifyScheduleConversion,conversionRefs,scheduleConversionToday} from "@/lib/schedule-conversion.mjs";
 import {weekDate} from "@/lib/employee-schedule-view.mjs";
+import {defaultCleaningServices} from "@/lib/cleaning-defaults.mjs";
 type CleaningService="laiptine"|"teritorija";type TransportMode="self"|"public"|"company";type AssignmentDraft=Omit<CoreSchedule,"id"|"active"|"created_at"|"updated_at">;
 import { todayISO } from "@/lib/dates";
 import type { Address } from "@/lib/types";
@@ -30,7 +31,8 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
  useEffect(()=>{
    if(!open||!address)return;setApprovedMerge("");
    if(editRule){const {id,active,created_at,updated_at,...data}=editRule;setDraft({...data});return;}
-   const types:CleaningService[]=address.type==="abu"?["laiptine","teritorija"]:[address.type];
+   const available:CleaningService[]=address.type==="abu"?["laiptine","teritorija"]:[address.type];
+   const types=defaultCleaningServices(available,people.find(p=>p.id===initialPersonId)?.position) as CleaningService[];
    setDraft({
     address_id:address.id,person_id:initialPersonId||"",
     service_types:types,recurrence:"weekly",

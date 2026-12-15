@@ -11,11 +11,29 @@ export async function driverDocument(ctx:any){
  const site=r.headers.get("sec-fetch-site"),origin=r.headers.get("origin");
  if(site!==null&&site!=="same-origin"||origin!==null&&origin!==u.origin||r.method==="POST"&&!sameOriginPost(r))return fail(403,"ORIGIN_DENIED");
  const id=u.searchParams.get("personId"),side=u.searchParams.get("side"),shape=[...u.searchParams.keys()].sort().join(",");
- if(!id||!/^[A-Za-z0-9_-]{1,128}$/.test(id)||!(shape==="personId"||r.method==="GET"&&shape==="personId,side"&&(side==="front"||side==="back")))return fail(400,"DRIVER_QUERY_INVALID");
+ const summary=r.method==="GET"&&shape==="summary"&&u.searchParams.get("summary")==="1";
+ if(!summary&&(!id||!/^[A-Za-z0-9_-]{1,128}$/.test(id)||!(shape==="personId"||r.method==="GET"&&shape==="personId,side"&&(side==="front"||side==="back"))))return fail(400,"DRIVER_QUERY_INVALID");
  const media=avatarContext(env,corePreviewAllowed(r,env),coreProductionAllowed(r,env));if(!media)return fail(403,"DRIVER_DISABLED");
  const token=cookieValue(r);if(!token)return fail(401,"LOGIN_REQUIRED");
  try{
- const hash=await sha256(token),load=()=>media.db.prepare(driverDocumentQuery(CURRENT_ACCESS_SQL)).bind(hash,id).first(),person=await load();
+ const hash=await sha256(token);
+ if(summary){
+  const actor=()=>media.db.prepare("SELECT organizationId AS org,userId AS actor FROM ("+CURRENT_ACCESS_SQL+") a WHERE a.role='admin' LIMIT 1").bind(hash).first();
+  const who=await actor();if(!who)return fail(403,"DRIVER_DENIED");
+  const prefix=driverDocumentKey(media.mode,who.org,"marker").slice(0,-6),ids:string[]=[];let cursor:string|undefined,legacy=0;
+  for(let page=0;;page++){if(page>=10)throw Error("DRIVER_SUMMARY_LIMIT");
+   const list=await media.bucket.list({prefix,limit:1000,include:["customMetadata"],...(cursor?{cursor}:{})});
+   for(const o of list.objects){const personId=o.key.slice(prefix.length);if(!/^[A-Za-z0-9_-]{1,128}$/.test(personId)||o.size===0)continue;
+    const m=o.customMetadata??{};if(m.front==="true"&&m.back==="true")ids.push(personId);
+    else if(!["true","false"].includes(m.front)||!["true","false"].includes(m.back)){if(++legacy>100)throw Error("DRIVER_SUMMARY_LIMIT");const d=await readDriverDocument(media.bucket,o.key);if(!d.purged&&d.value.front&&d.value.back)ids.push(personId);}
+   }
+   if(!list.truncated)break;if(!list.cursor||list.cursor===cursor)throw Error("DRIVER_SUMMARY_LIMIT");cursor=list.cursor;
+  }
+  const current=await actor();if(current?.org!==who.org||current?.actor!==who.actor)return fail(403,"DRIVER_DENIED");
+  return json(200,{ok:true,organizationId:who.org,completePersonIds:ids});
+ }
+ if(!id)return fail(400,"DRIVER_QUERY_INVALID");
+ const load=()=>media.db.prepare(driverDocumentQuery(CURRENT_ACCESS_SQL)).bind(hash,id).first(),person=await load();
  if(!person)return fail(404,"NOT_FOUND");
  const key=driverDocumentKey(media.mode,person.org,id),authorized=async()=>{const p=await load();return p?.org===person.org&&p?.actor===person.actor&&p?.id===id;};
  if(r.method==="GET"){

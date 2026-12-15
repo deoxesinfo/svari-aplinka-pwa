@@ -60,6 +60,11 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
   const viewedPerson=people.find(p=>p.id===viewPersonId);
   useEffect(()=>setShareIds([]),[tab,filter,search]);
   const [editing,setEditing]=useState<CorePerson|null>(null);
+  const [driverBusy,setDriverBusy]=useState(false),[driverComplete,setDriverComplete]=useState<string[]>([]);
+  useEffect(()=>{setDriverComplete([]);if(!privateAdmin||!ready)return;const c=new AbortController();let sequence=0;
+   const load=async()=>{const n=++sequence;try{const r=await fetch("/api/workspace/driver-document?summary=1",{credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",signal:c.signal});const v=await r.json();if(!r.ok||v?.ok!==true||v.organizationId!==session.organization.id||!Array.isArray(v.completePersonIds))throw Error("DRIVER_SUMMARY_UNCONFIRMED");if(!c.signal.aborted&&n===sequence)setDriverComplete(v.completePersonIds.filter((x:unknown)=>typeof x==="string"));}catch{if(!c.signal.aborted&&n===sequence)setDriverComplete([]);}};
+   void load();window.addEventListener("sa-driver-document-changed",load);return()=>{c.abort();window.removeEventListener("sa-driver-document-changed",load);};
+  },[privateAdmin,ready,session.organization.id,session.user.id]);
   const [opened,setOpened]=useState(false);
   const [avatarDraft,setAvatarDraft]=useState<AvatarDraft>(null),[avatarPreparing,setAvatarPreparing]=useState(false),[avatarSaving,setAvatarSaving]=useState(false),[avatarRevision,setAvatarRevision]=useState<Record<string,number>>({});
   const submitLock=useRef(false);
@@ -224,7 +229,7 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
         const buildingCount=p.role==="darbuotojas"?summary.objectCount:new Set(assigned.map(j=>j.addressId).filter(id=>addresses.some(a=>a.id===id&&!a.archivedAt&&!a.deletedAt))).size;
         const periods=p.employmentPeriods||[];
         const permanent=workAssignments.filter(x=>x.person_id===p.id);
-        return <PersonnelCard key={p.id} toolbar={<><label className="flex items-center gap-2 text-xs"><input type="checkbox" className="size-5 accent-primary" aria-label={"Pažymėti darbuotoją "+p.name} checked={shareIds.includes(p.id)} disabled={busy} onChange={()=>setShareIds(v=>v.includes(p.id)?v.filter(x=>x!==p.id):[...v,p.id])}/> Pažymėti kortelę</label><Button type="button" variant="outline" size="sm" className="min-h-10 gap-1.5" aria-label={"Peržiūrėti "+p.name} onClick={()=>setViewPersonId(p.id)}><Eye className="size-4"/> Peržiūrėti</Button></>} identity={<PersonnelIdentity person={p} avatar={<PersonAvatar key={p.id} person={p} revision={avatarRevision[p.id]||0}/>}>
+        return <PersonnelCard key={p.id} toolbar={<><label className="flex items-center gap-2 text-xs"><input type="checkbox" className="size-5 accent-primary" aria-label={"Pažymėti darbuotoją "+p.name} checked={shareIds.includes(p.id)} disabled={busy} onChange={()=>setShareIds(v=>v.includes(p.id)?v.filter(x=>x!==p.id):[...v,p.id])}/> Pažymėti kortelę</label><Button type="button" variant="outline" size="sm" className="min-h-10 gap-1.5" aria-label={"Peržiūrėti "+p.name} onClick={()=>setViewPersonId(p.id)}><Eye className="size-4"/> Peržiūrėti</Button></>} identity={<PersonnelIdentity person={p} driverLicense={privateAdmin&&driverComplete.includes(p.id)} avatar={<PersonAvatar key={p.id} person={p} revision={avatarRevision[p.id]||0}/>}>
               <p className="text-xs leading-relaxed text-muted-foreground">{p.role==="darbuotojas"?assigned.filter(j=>j.scheduleId).length:assigned.length} darbai {p.role==="darbuotojas"?"pagal grafikus":"(visi)"} · {buildingCount} objektai · {p.role==="darbuotojas"?summary.ruleCount:permanent.filter(r=>r.active).length} aktyvūs grafikai</p>
               {p.phone&&<a href={"tel:"+p.phone.replace(/[^+\d]/g,"")} className="inline-flex items-center gap-1 text-sm font-semibold text-primary underline"><Phone className="size-4"/> {p.phone}</a>}{p.temporaryWorker&&<p className="text-xs text-muted-foreground">Laikinas darbuotojas{p.contactEmail?" · "+p.contactEmail:""}</p>}
               {p.role!=="kandidatas"&&<div className="flex items-center gap-1 min-w-0 text-sm text-muted-foreground"><Mail className="size-4 shrink-0"/><span className="break-all">{registeredEmail(p)}</span></div>}
@@ -234,7 +239,7 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
                 :<Button variant="outline" size="sm" className="min-h-10 w-full gap-1.5 sm:w-auto" onClick={()=>{setArchiving(p);setArchiveDate(todayISO())}}><Archive className="size-4"/> Į archyvą</Button>)}
               {privateAdmin&&tab==="archyvas"&&<Button variant="destructive" size="sm" disabled={busy||recordPending("people",p.id)} onClick={()=>setPurging(p)}><Trash2 className="size-4"/> Pašalinti</Button>}
               {canEdit&&<Button variant="outline" size="sm" className="min-h-10 w-full gap-1.5 sm:w-auto" disabled={recordPending("people",p.id)} onClick={()=>openForm(p)}><Pencil className="size-4"/> Redaguoti</Button>}
-            </>}>{privateAdmin&&p.role!=="kandidatas"&&<DriverDocumentsCard key={p.id} personId={p.id} name={p.name}/>}
+            </>}>
           {p.role==="darbuotojas"&&<EmployeeAssignments person={p} rules={workAssignments} addresses={addresses} jobs={jobs} canEdit={canAssign&&p.status==="aktyvus"&&tab!=="archyvas"}/>}
           {p.notes&&<p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">{p.notes}</p>}
           <details className="mt-3 rounded-lg border p-3">
@@ -263,7 +268,7 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
       </DialogContent>
     </Dialog>
     <Dialog open={importOpen} onOpenChange={o=>{if(!importing){setImportOpen(o);if(!o){setImportText("");setImportError("");}}}}><DialogContent className="sa-person-dialog sm:max-w-lg"><DialogHeader><DialogTitle>Importuoti darbuotojus</DialogTitle><DialogDescription>Įklijuokite vardą ir pavardę bei pareigas iš dviejų Excel stulpelių arba atskirkite kabliataškiu. Darbo pradžia paliekama nežinoma, prisijungimo paskyros nekuriamos.</DialogDescription></DialogHeader><div className="sa-person-body"><Field label="Darbuotojų sąrašas"><textarea rows={7} className={textareaCls} value={importText} disabled={importing} onChange={e=>{setImportText(e.target.value);setImportError("")}} placeholder={"Vardas Pavardė; Pareigos"}/></Field>{(importPreview.error||importError)&&<p role="alert" className="text-sm text-destructive">{importPreview.error||importError}</p>}{importDuplicates.length>0&&<p role="alert" className="text-sm text-destructive">Jau yra: {importDuplicates.map(p=>p.name).join(", ")}. Pašalinkite dublikatus iš importo sąrašo.</p>}{importPreview.rows.length>0&&<div className="space-y-2"><p className="font-semibold">Paruošta: {importPreview.rows.length}</p><div className="max-h-48 overflow-auto rounded-lg border p-2">{importPreview.rows.map(p=><div key={p.name} className="border-b py-1 text-sm last:border-0">{p.name} · {p.positionTitle}</div>)}</div></div>}</div><DialogFooter><Button variant="outline" disabled={importing} onClick={()=>{setImportOpen(false);setImportText("")}}>Atšaukti</Button><Button disabled={busy||importing||!!importPreview.error||!!importDuplicates.length||!importPreview.rows.length} onClick={()=>void importPeople()}>{importing?"Importuojama…":"Patvirtinti importą"}</Button></DialogFooter></DialogContent></Dialog>
-    <Dialog open={opened} onOpenChange={o=>{if(!avatarSaving&&!avatarPreparing){if(!o)setAvatarDraft(null);setOpened(o);}}}>
+    <Dialog open={opened} onOpenChange={o=>{if(!avatarSaving&&!avatarPreparing&&!driverBusy){if(!o)setAvatarDraft(null);setOpened(o);}}}>
       <DialogContent className="sa-person-dialog sm:max-w-lg">
         <DialogHeader><DialogTitle>{editing?"Redaguoti personalo profilį":"Naujas personalo profilis"}</DialogTitle>
           <DialogDescription>Personalo įrašas nėra prisijungimo paskyra.</DialogDescription></DialogHeader>
@@ -296,6 +301,7 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
               onChange={date=>setDraft(d=>({...d,endedAt:date}))} clearable/>
           </div>
           </details>
+          {privateAdmin&&editing&&editing.role!=="kandidatas"&&<DriverDocumentsCard key={editing.id} personId={editing.id} name={editing.name} editOpen onBusyChange={setDriverBusy}/>}
           {privateAdmin&&editing&&editing.role!=="kandidatas"&&<Field label="Registruotas el. paštas"><input readOnly className={inputCls} value={registeredEmail(editing)}/><p className="text-xs text-muted-foreground">El. pašto adresas valdomas paskyrų valdymo skiltyje.</p></Field>}
           {editing&&<p className="text-xs text-muted-foreground">Profilis sukurtas: {editing.createdAt.slice(0,10)}. Šios datos keisti negalima. Ankstesni darbo laikotarpiai lieka istorijoje.</p>}
           {privateAdmin&&<details className="space-y-3 rounded-lg border p-3">
@@ -306,7 +312,7 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
           </details>}
           {privateAdmin&&<Field label="Pastabos"><textarea className={textareaCls} rows={3} value={draft.notes} onChange={e=>setDraft(d=>({...d,notes:e.target.value}))} placeholder="Personalo pastabos (be slaptažodžių)"/></Field>}
         </form></div>
-          <DialogFooter><Button type="button" variant="outline" disabled={avatarSaving||avatarPreparing} onClick={()=>{setAvatarDraft(null);setOpened(false)}}>Atšaukti</Button><Button type="submit" form="sa-person-profile-form" disabled={busy||avatarSaving||avatarPreparing}>{avatarSaving?"Saugoma…":"Išsaugoti"}</Button></DialogFooter>
+          <DialogFooter><Button type="button" variant="outline" disabled={avatarSaving||avatarPreparing||driverBusy} onClick={()=>{setAvatarDraft(null);setOpened(false)}}>Atšaukti</Button><Button type="submit" form="sa-person-profile-form" disabled={busy||avatarSaving||avatarPreparing||driverBusy}>{avatarSaving?"Saugoma…":"Išsaugoti"}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
     {privateAdmin&&tab==="archyvas"&&<LegacyArchivedRecords kind="people"/>}{tab==="skelbimai"&&<LegacyArchivedRecords kind="links"/>}
