@@ -8,6 +8,27 @@ export function employeeRowAssignment(rules,row,personId,today){
  if(!row||!["laiptine","teritorija"].includes(row.service))return [];
  return serviceRules(rules,row.addressId,personId,row.service,today);
 }
+
+/** Present the same active assignment that the edit/transfer controls resolve.
+ * The occurrence's historical rule is only a fallback; never mutate it or its job.
+ */
+export function employeeRowPeriod(group,row){
+ const active=group.length>0,rules=active?group:row.rule?[row.rule]:[];
+ if(!rules.length)return {periodic:"Vienas darbas",days:[row.day]};
+ const days=sorted(rules.flatMap(r=>{
+  if(r.recurrence==="weekly"||r.recurrence==="biweekly")return row.service==="laiptine"?r.stair_days:r.yard_days;
+  if(r.recurrence==="once"&&active&&r.single_date)return [(new Date(r.single_date+"T00:00:00Z").getUTCDay()+6)%7+1];
+  return active?[]:[row.day]; // monthly has no fixed weekday
+ }));
+ const r=rules[0];
+ const periodic=rules.length>1?serviceScheduleLabels(rules,row.service).join(" / "):
+  r.recurrence==="weekly"?"Kiekvieną savaitę":
+  r.recurrence==="biweekly"?"Kas dvi savaites":
+  r.recurrence==="monthly"?"Kartą per mėnesį"+(active?" · "+Number(r.start_date.slice(-2))+" d.":""):
+  r.recurrence==="once"?"Vienkartinis"+(active&&r.single_date!==row.date?" · "+r.single_date:""):"Vienas darbas";
+ return {periodic,days};
+}
+
 export const assignmentRefs=rules=>rules.map(r=>({id:r.id,revision:r.updated_at})).sort((a,b)=>a.id.localeCompare(b.id));
 export function narrowService(r,service){
  const {id,created_at,updated_at,active,...d}=r;
