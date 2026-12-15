@@ -23,7 +23,7 @@ export function validateChangeCommand(c){
 const isWorker=p=>p?.role==="darbuotojas"&&p.status==="aktyvus";
 const isAddress=a=>!!a&&!a.archivedAt&&!a.deletedAt&&!["sustabdytas","nebeaptarnaujamas"].includes(a.status);
 export function assertNoOverlap(rule,others,today){if(others.some(other=>other.id!==rule.id&&schedulesOverlap(rule,other,today)))fail("SCHEDULE_OVERLAP");}
-function freshStart(d,cutoff){
+export function freshStart(d,cutoff){
  if(d.recurrence==="once"){if(d.single_date<cutoff)fail("SCHEDULE_DATE_INVALID");return {...d,start_date:d.single_date};}
  if(d.start_date>=cutoff)return d;
  if(d.recurrence==="weekly")return {...d,start_date:cutoff};
