@@ -18,3 +18,6 @@ export function companyInventoryAccess(session,kind){
 }
 // Existing owner-private car permission remains independent and cannot confer company rights.
 export function inventoryRouteAccess(session,kind){const level=companyInventoryAccess(session,kind);return session?.privateVehicles===true&&["worker","manager"].includes(session.role)&&["vehicle","fuel"].includes(kind)?"edit":level;}
+
+// A company inventory edit grant authorizes opt-in for own inventory reminders, not messages.
+export const companyInventoryCanNotify=session=>INVENTORY_MODULES.some(m=>m.kind!=="fuel"&&companyInventoryAccess(session,m.kind)==="edit");

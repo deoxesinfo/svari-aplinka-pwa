@@ -1,3 +1,4 @@
+import {companyInventoryCanNotify} from "./inventory-permissions.mjs";
 import {createContext,useContext,useEffect,useState,useRef,type ReactNode} from "react";
 import {clearSAAccess,setSAAccess,type SAPermissionMap} from "@/lib/sa-access";
 import {parseSession,workspaceAllowed} from "./session-contract.mjs";
@@ -41,7 +42,7 @@ export function WorkspaceGate({children}:{children:ReactNode}){
     value.director=value.role==="manager"&&eligibility.director===true;
    }
    setSAAccess(value.role,value.permissions as SAPermissionMap);setSession(value);
-   void rebindExistingPush(value.role==="admin"||value.privateVehicles===true||["view","edit"].includes(value.permissions.messages));
+   void rebindExistingPush(value.role==="admin"||value.privateVehicles===true||companyInventoryCanNotify(value)||["view","edit"].includes(value.permissions.messages));
   }catch{if(alive&&current===epoch.current)setStatus("Sesijos patvirtinti nepavyko.");}})();
   return()=>{alive=false;clearSAAccess();};
  },[retry]);

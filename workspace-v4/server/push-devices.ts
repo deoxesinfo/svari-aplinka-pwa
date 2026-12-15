@@ -1,3 +1,6 @@
+import {companyInventoryCanNotify} from "../src/lib/inventory-permissions.mjs";
+import {inventoryAnyReminderEditSQL} from "./route-permissions.mjs";
+import {inventoryStaffEligibilitySQL} from "./inventory-company-scope.mjs";
 import {writeMailboxBatch,writeMailboxStatement} from "./mailbox-fence-writer.mjs";
 import {dispatch} from "../../server/sa-v4-auth.ts";
 import {json,cookieValue,sha256} from "../../server/sa-v3-access.ts";
@@ -6,19 +9,19 @@ import {sameOriginPost} from "../../server/security/request-origin.ts";
 import {staffEligibility,staffPreviewEnabled} from "./staff-preview-guard.ts";
 import {validateReminderCommand} from "./ad-reminder-contract.mjs";
 import {sendPush,pushFailureCode} from "./web-push.mjs";
-import {pushConfig,ACTIVE_PUSH,DEVICE_OWNER,PUSH_PREFIX,PRIVATE_ACTIVE_PUSH,PRIVATE_DEVICE_OWNER} from "./push-common.mjs";
+import {pushConfig,PUSH_PREFIX,inventoryActivePush,inventoryDeviceOwner} from "./push-common.mjs";
 import {vehicleSchemaReady,grantExists} from "./private-vehicles.mjs";
 const fail=(s,c)=>json(s,{ok:false,code:c});
 async function body(r){if(r.headers.get("content-type")?.split(";")[0].trim()!=="application/json"||!r.body)throw Error("INVALID");const reader=r.body.getReader(),buffer=new Uint8Array(4096);let n=0;try{for(;;){const {done,value}=await reader.read();if(done)break;if(n+value.length>buffer.length){await reader.cancel();throw Error("INVALID")}buffer.set(value,n);n+=value.length;}return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(buffer.subarray(0,n)));}finally{reader.releaseLock();}}
 export async function pushDevices(ctx){
  const r=ctx.request,e=ctx.env;if(!["GET","POST"].includes(r.method)||new URL(r.url).search)return fail(405,"METHOD_NOT_ALLOWED");if(r.method==="POST"&&!sameOriginPost(r))return fail(403,"ORIGIN_DENIED");
- const token=cookieValue(r);if(!token)return fail(401,"LOGIN_REQUIRED");const access=await dispatch({...ctx,request:new Request(r.url,{method:"GET",headers:{cookie:r.headers.get("cookie")||""}})},"access");if(access.status!==200)return access;const a=await access.json();if(a?.ok!==true||!["view","edit"].includes(a.permissions?.messages)&&a.privateVehicles!==true)return fail(403,"PUSH_ACCESS_DENIED");
+ const token=cookieValue(r);if(!token)return fail(401,"LOGIN_REQUIRED");const access=await dispatch({...ctx,request:new Request(r.url,{method:"GET",headers:{cookie:r.headers.get("cookie")||""}})},"access");if(access.status!==200)return access;const a=await access.json();if(a?.ok!==true||!["view","edit"].includes(a.permissions?.messages)&&a.privateVehicles!==true&&!companyInventoryCanNotify(a))return fail(403,"PUSH_ACCESS_DENIED");
  if(a.role!=="admin"){if(!staffPreviewEnabled(ctx))return fail(403,"PUSH_ACCESS_DENIED");const staff=await staffEligibility({...ctx,request:new Request(new URL("/api/workspace/staff-access",r.url),{headers:{cookie:r.headers.get("cookie")||""}})});if(staff.status!==200)return staff;}
  const config=pushConfig(e),db=e.SA_DB,hash=await sha256(token),org=a.organization.id,user=a.user.id;
  try{
  // Disabled mode does not query or write Push tables.
  if(!config)return r.method==="GET"?json(200,{ok:true,enabled:false,registered:false,publicKey:null}):fail(503,"PUSH_DISABLED");
- const ready=await vehicleSchemaReady(db),activePush=ready?PRIVATE_ACTIVE_PUSH:ACTIVE_PUSH,deviceOwner=ready?PRIVATE_DEVICE_OWNER:DEVICE_OWNER;
+ const ready=await vehicleSchemaReady(db),activePush=inventoryActivePush(ready),deviceOwner=inventoryDeviceOwner(ready);
  const s=await db.prepare("SELECT s.id FROM sa_sessions s JOIN ("+CURRENT_ACCESS_SQL+") a ON a.userId=s.user_id WHERE s.session_token_hash=? AND a.organizationId=? AND a.userId=?").bind(hash,hash,org,user).first();if(!s?.id)return fail(401,"LOGIN_REQUIRED");const device=PUSH_PREFIX+s.id;
  if(r.method==="GET"){const q=await db.prepare("SELECT p.id FROM sa_push_subscriptions p WHERE p.id IN (?,?) AND p.organization_id=? AND p.user_id=? AND "+activePush).bind(device,"sa-device:"+s.id,org,user).first();return json(200,{ok:true,enabled:true,registered:!!q,publicKey:config.publicKey});}
  const raw=await body(r).catch(()=>null);
@@ -32,7 +35,7 @@ export async function pushDevices(ctx){
  }
  let c;const rebind=raw?.action==="rebind";
  try{c=validateReminderCommand(rebind?{...raw,action:"subscribe"}:raw);if(!["subscribe","unsubscribe"].includes(c.action))throw Error("INVALID")}catch{return fail(400,"PUSH_INVALID")}
- const guard="EXISTS(SELECT 1 FROM ("+CURRENT_ACCESS_SQL+") x WHERE x.organizationId=? AND x.userId=? AND (x.role='admin' OR json_extract(x.permissions_json,'$.messages') IN ('view','edit')"+(ready?" OR "+grantExists("x.organizationId","x.userId"):"")+"))";
+ const guard="EXISTS(SELECT 1 FROM ("+CURRENT_ACCESS_SQL+") x WHERE x.organizationId=? AND x.userId=? AND (x.role='admin' OR json_extract(x.permissions_json,'$.messages') IN ('view','edit')"+(ready?" OR "+grantExists("x.organizationId","x.userId"):"")+" OR ("+inventoryAnyReminderEditSQL("x.organizationId","x.userId")+" AND "+inventoryStaffEligibilitySQL("x")+")))";
  const auth=[hash,org,user],now=new Date().toISOString();
  // Silent renewal is limited to the exact already-authorized endpoint and keys of this user.
  if(rebind){

@@ -1,3 +1,4 @@
+import {inventoryAnyReminderEditSQL} from "./route-permissions.mjs";
 import {validPushKey} from "./ad-reminder-contract.mjs";
 export const PUSH_PREFIX="sa-device:durable:";
 export const pushConfig=e=>e?.SA_PUSH_ENABLED==="true"&&validPushKey(e.SA_PUSH_VAPID_PUBLIC_KEY)&&typeof e.SA_PUSH_VAPID_PRIVATE_JWK==="string"&&e.SA_PUSH_VAPID_PRIVATE_JWK.length>0&&typeof e.SA_PUSH_VAPID_SUBJECT==="string"&&e.SA_PUSH_VAPID_SUBJECT.length>0?{publicKey:e.SA_PUSH_VAPID_PUBLIC_KEY,privateJwk:e.SA_PUSH_VAPID_PRIVATE_JWK,subject:e.SA_PUSH_VAPID_SUBJECT}:null;
@@ -12,3 +13,9 @@ const messageGrant="EXISTS(SELECT 1 FROM sa_user_permissions perm WHERE perm.org
 const privateGrant="EXISTS(SELECT 1 FROM sa_private_vehicle_grants vg WHERE vg.organization_id=m.organization_id AND vg.user_id=m.user_id AND vg.allowed=1)";
 export const PRIVATE_DEVICE_OWNER=DEVICE_OWNER.replace(messageGrant,"("+messageGrant+" OR "+privateGrant+")");
 export const PRIVATE_ACTIVE_PUSH=ACTIVE_PUSH.replace(messageGrant,"("+messageGrant+" OR "+privateGrant+")");
+
+// Only the inventory scheduler and the device opt-in endpoint use these broader device predicates.
+const withCompanyInventory=sql=>sql.replace(messageGrant,"("+messageGrant+" OR "+inventoryAnyReminderEditSQL("m.organization_id","m.user_id")+")");
+export const COMPANY_ACTIVE_PUSH=withCompanyInventory(ACTIVE_PUSH);
+export const inventoryDeviceOwner=privateReady=>withCompanyInventory(privateReady?PRIVATE_DEVICE_OWNER:DEVICE_OWNER);
+export const inventoryActivePush=privateReady=>withCompanyInventory(privateReady?PRIVATE_ACTIVE_PUSH:ACTIVE_PUSH);

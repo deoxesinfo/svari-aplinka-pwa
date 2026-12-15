@@ -1,5 +1,5 @@
 import {normalizeRoutePermissions} from "../src/lib/route-permissions.mjs";
-import {INVENTORY_PERMISSION_KEYS,inventoryRights} from "../src/lib/inventory-permissions.mjs";
+import {INVENTORY_PERMISSION_KEYS,INVENTORY_MODULES,inventoryRights} from "../src/lib/inventory-permissions.mjs";
 // Migration 0022 constrains route_key to 'tabelis'. The employee grant is stored in
 // the existing atomic account lifecycle permission snapshot, not an incompatible row.
 const levels=["none","view","edit"];
@@ -16,6 +16,8 @@ const employeeGrantSQL=(org,user)=>"(SELECT json_extract(e.details_json,'$.emplo
 // Existing atomic account lifecycle snapshot, as for employeeTabelis. Legacy events do not erase grants.
 export const inventorySnapshotSQL=(org,user)=>"(SELECT json_extract(e.details_json,'$.inventoryAccess') FROM sa_account_lifecycle_events e WHERE e.organization_id="+org+" AND e.subject_user_id="+user+" AND e.event_type IN ('account_prepare','account_permissions') AND json_type(e.details_json,'$.inventoryAccess') IS NOT NULL ORDER BY e.rowid DESC LIMIT 1)";
 export function inventoryGrantSQL(org,user,key){if(!INVENTORY_PERMISSION_KEYS.includes(key))throw Error("ROUTE_PERMISSIONS_INVALID");return "json_extract("+inventorySnapshotSQL(org,user)+",'$."+key+"')";}
+export const inventoryAnyReminderEditSQL=(org,user)=>"("+INVENTORY_MODULES.filter(m=>m.kind!=="fuel").map(m=>inventoryGrantSQL(org,user,m.key)+"='edit'").join(" OR ")+")";
+export const inventoryReminderKindEditSQL=(org,user,kind)=>"(CASE "+kind+INVENTORY_MODULES.filter(m=>m.kind!=="fuel").map(m=>" WHEN '"+m.kind+"' THEN "+inventoryGrantSQL(org,user,m.key)).join("")+" ELSE 'none' END)='edit'";
 const projection="SELECT m.user_id,m.role,rp.access AS tabelis,(SELECT p.access FROM sa_user_permissions p WHERE p.organization_id=m.organization_id AND p.user_id=m.user_id AND p.module='addresses') AS addressAccess,"+employeeGrantSQL("m.organization_id","m.user_id")+" AS employeeAccess,"+inventorySnapshotSQL("m.organization_id","m.user_id")+" AS inventoryAccess FROM sa_memberships m LEFT JOIN sa_user_route_permissions rp ON rp.organization_id=m.organization_id AND rp.user_id=m.user_id AND rp.route_key='tabelis'";
 export function resolveEmployeeGrant(row,initial=false){
  if(row.employeeAccess!=null)return levels.includes(row.employeeAccess)?row.employeeAccess:"none";

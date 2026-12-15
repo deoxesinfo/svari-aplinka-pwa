@@ -53,7 +53,7 @@ export async function inventory(ctx:any){
    const reminders=await select("SELECT r.*,(SELECT count(*) FROM sa_inventory_deliveries d WHERE d.organization_id=r.organization_id AND d.reminder_id=r.id AND d.revision=r.revision AND d.state='accepted') AS accepted FROM sa_inventory_reminders r WHERE r.organization_id=? AND r.owner_id=? AND r.item_id=? AND "+guard+" ORDER BY r.created_at DESC LIMIT 100",[org,user,item]);
    return ok({item:itemMetadata(a.role==="admin"?rows[0]:hideDriverAssignments(rows[0]),scope,realOrg),movements,fuel,assignments,reminders});
   }
-  const owned=await ownedInventoryList(a),legacy=legacyTarget(a);
+  const owned=a.canPrivate||a.role==="admin"?await ownedInventoryList(a):{items:[],archivedItems:[],fuel:[]},legacy=legacyTarget(a);
   if(!legacy){
    const categories:any[]=[],items:any[]=[],archivedItems:any[]=[],fuel:any[]=[],fuelVehicles:any[]=[],people:any[]=[];
    for(const kind of ["vehicle","supply","tool"]){
@@ -92,7 +92,7 @@ export async function inventory(ctx:any){
  const targetId=isFuel?c.vehicleId:["movement","assignment_create","reminder_create","reminder_update"].includes(c.action)?c.itemId:c.action==="reminder_disable"?(await ownedReminderTarget(a,c.id)??await companyRelatedTarget(a,"reminder",c.id)):c.action==="assignment_return"&&a.role!=="admin"?await companyRelatedTarget(a,"assignment",c.id):!isNew&&["item_save","item_archive","item_trash","item_untrash","item_restore","item_delete","vehicle_driver_set"].includes(c.action)?c.id:null;
  const requested=isFuel?"fuel":c.action==="item_save"||c.action==="category_create"?c.kind:c.action==="assignment_create"||c.action==="assignment_return"?"tool":null;
  const scope=targetId?await inventoryTarget(a,targetId,true,requested):isNew||c.action==="category_create"?legacyTarget(a,requested,true):a.role==="admin"?legacyTarget(a):null;
- if(!scope||scope.company&&["item_delete","vehicle_driver_set","reminder_create","reminder_update","reminder_disable"].includes(c.action))return fail(403,"INVENTORY_ACCESS_DENIED");const {db,org,auth,guard}=scope;
+ if(!scope||scope.company&&["item_delete","vehicle_driver_set"].includes(c.action))return fail(403,"INVENTORY_ACCESS_DENIED");const {db,org,auth,guard}=scope;
  if(scope.owned&&(["category_create","movement","assignment_create","assignment_return"].includes(c.action)||c.action==="item_save"&&c.kind!=="vehicle"))return fail(403,"INVENTORY_ACCESS_DENIED");
  let sql:string,args:any[];
  if(c.action==="vehicle_driver_set"){
@@ -134,7 +134,7 @@ export async function inventory(ctx:any){
   if(c.action==="reminder_update"){sql="UPDATE sa_inventory_reminders SET kind=?,days_before=?,due_at=?,target_date=?,threshold_milli=?,revision=revision+1,enabled=1 WHERE organization_id=? AND id=? AND item_id=? AND owner_id=? AND revision=? AND "+guard+" AND EXISTS(SELECT 1 FROM sa_inventory_items WHERE organization_id=? AND id=? AND revision=? AND archived_at IS NULL) RETURNING id";args=[c.kind,c.days,due,c.date,c.thresholdMilli,org,c.id,c.itemId,user,c.revision,...auth,org,c.itemId,item.revision];}
   else {sql="INSERT INTO sa_inventory_reminders(organization_id,id,item_id,owner_id,kind,days_before,due_at,target_date,threshold_milli,push,email,enabled,revision,created_at) SELECT ?,?,?,?,?,?,?,?,?,?,?,1,1,? WHERE "+guard+" AND EXISTS(SELECT 1 FROM sa_inventory_items WHERE organization_id=? AND id=? AND revision=? AND archived_at IS NULL) RETURNING id";args=[org,c.id,c.itemId,user,c.kind,c.days,due,c.date,c.thresholdMilli,1,0,now,...auth,org,c.itemId,item.revision];}
  }else if(c.action==="reminder_disable"){
-  sql="UPDATE sa_inventory_reminders SET enabled=0 WHERE organization_id=? AND owner_id=? AND id=? AND enabled=1 AND "+guard+" RETURNING id";args=[org,user,c.id,...auth];
+  sql="UPDATE sa_inventory_reminders SET enabled=0 WHERE organization_id=? AND owner_id=? AND id=? AND enabled=1"+(scope.company?" AND item_id=?":"")+" AND "+guard+" RETURNING id";args=[org,user,c.id,...(scope.company?[targetId]:[]),...auth];
  }else if(c.action==="item_archive"){
   sql="UPDATE sa_inventory_items SET archived_at=?,updated_at=?,status=\x27inactive\x27,revision=revision+1 WHERE organization_id=? AND id=? AND revision=? AND archived_at IS NULL AND NOT EXISTS(SELECT 1 FROM sa_inventory_assignments x WHERE x.organization_id=sa_inventory_items.organization_id AND x.item_id=sa_inventory_items.id AND x.returned_at IS NULL) AND "+guard+" RETURNING id";args=[now,now,org,c.id,c.revision,...auth];
  }else if(c.action==="item_trash"){

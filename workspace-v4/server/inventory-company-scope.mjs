@@ -3,10 +3,11 @@ import {inventoryGrantSQL} from "./route-permissions.mjs";
 import {inventoryId} from "./inventory-contract.mjs";
 // The authenticated current-session SQL and live grant are rechecked inside every scoped query/write.
 // Exact kind and optional target are checked in the same statement; no role substitution.
+export function inventoryStaffEligibilitySQL(alias){if(!["a","x"].includes(alias))throw Error("INVENTORY_SCOPE_INVALID");return "EXISTS(SELECT 1 FROM sa_person_accounts pa JOIN sa_people p ON p.organization_id=pa.organization_id AND p.id=pa.person_id WHERE pa.organization_id="+alias+".organizationId AND pa.user_id="+alias+".userId AND p.deleted_at IS NULL AND p.status IN ('aktyvus','atostogos') AND json_extract(p.data_json,'$.role')=CASE "+alias+".role WHEN 'worker' THEN 'darbuotojas' ELSE 'vadybininkas' END)";}
 export function companyScope(actor,kind,write=false,targetId=null){
  const mod=inventoryModuleForKind(kind),level=companyInventoryAccess(actor,kind);
  if(!mod||!actor||!["worker","manager"].includes(actor.role)||typeof actor.accessSQL!=="string"||level==="none"||write&&level!=="edit"||targetId!==null&&!inventoryId(targetId))return null;
- const eligible="EXISTS(SELECT 1 FROM sa_person_accounts pa JOIN sa_people p ON p.organization_id=pa.organization_id AND p.id=pa.person_id WHERE pa.organization_id=a.organizationId AND pa.user_id=a.userId AND p.deleted_at IS NULL AND p.status IN ('aktyvus','atostogos') AND json_extract(p.data_json,'$.role')=CASE a.role WHEN 'worker' THEN 'darbuotojas' ELSE 'vadybininkas' END)";
+ const eligible=inventoryStaffEligibilitySQL("a");
  const grant=inventoryGrantSQL("a.organizationId","a.userId",mod.key);
  const itemKind=kind==="fuel"?"vehicle":kind;
  let guard="EXISTS(SELECT 1 FROM ("+actor.accessSQL+") a WHERE a.organizationId=? AND a.userId=? AND a.role IN ('worker','manager') AND "+eligible+" AND "+grant+(write||level==="edit"?"='edit'":" IN ('view','edit')")+")",auth=[...actor.auth];
