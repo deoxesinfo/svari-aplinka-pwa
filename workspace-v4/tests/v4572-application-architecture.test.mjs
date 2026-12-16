@@ -17,3 +17,11 @@ test("existing-person assignment follows work/address edits and personnel view, 
 test("photo counts use same authorized gallery scope for all accounts",()=>{const p=read("src/lib/photo-counts.tsx");assert.match(p,/applicationView\(session,"photos"\)/);assert.match(p,/applicationSessionKey\(session\)/);const s=read("server/media-read-sql.mjs");const count=s.slice(s.indexOf("export function mediaCountsQuery"),s.indexOf("export function galleryPageQueries"));assert.match(count,/photoActor\(ctx,accessSQL\)/);assert.doesNotMatch(count,/ctx.role!=="admin"/);});
 
 test("address module edit is independent for create/update; cascading archive needs related work rights",()=>{const s=actor("manager",{addresses:"edit"});assert.equal(applicationAddressAction(s,"create"),true);assert.equal(applicationAddressAction(s,"update"),true);assert.equal(applicationAddressAction(s,"archive"),false);const q=applicationWriteGuard(s,"addresses","update","a","hash","SELECT ?");assert.match(q.sql,/permissions_json,'\$.addresses'\) ='edit'/);assert.doesNotMatch(q.sql,/\$\.calendar|\$\.jobs/);});
+
+test("manager with address and calendar edit sees archive/restore even when Jobs menu is hidden; irreversible purge remains admin-only",()=>{
+ const m=actor("manager",{addresses:"edit",calendar:"edit",jobs:"none"});
+ for(const a of ["archive","restore"]){assert.equal(applicationAddressAction(m,a),true);const q=applicationWriteGuard(m,"addresses",a,"a","hash","SELECT ?");assert.match(q.sql,/\$\.calendar/);assert.doesNotMatch(q.sql,/\$\.jobs/);}
+ assert.equal(applicationAddressAction(m,"purge"),false);
+ assert.equal(applicationAddressAction(actor("worker",m.permissions),"archive"),false);
+ assert.equal(applicationAddressAction(actor("manager",{...m.permissions,calendar:"view"}),"archive"),false);
+});

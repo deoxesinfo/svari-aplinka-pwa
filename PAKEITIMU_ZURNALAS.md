@@ -1,9 +1,12 @@
-### 2026-12-16 — V4.5.99 SMART STABILITY – tarpinis kodo checkpoint (NEIŠLEISTA)
-- LIGHT taisyklė įrašyta į AGENTS.md; esamo Cloudflare build testai lieka privalomi.
-- Centralizuota laiptinių žymės spalva #FEF3C7 / #92400E; kitų paslaugų spalvos nepakeistos.
-- Susieto darbuotojo vardo keitimo validacija leidžia redaguoti vardą nekeičiant ID; būtina patikrinti visas rodomo vardo projekcijas bei runtime.
-- Darbuotojo grafikų kortelės tinklelio išdėstymas saugo adreso stulpelį ir leidžia valdymo veiksmams persikelti.
-- Tarpinis checkpoint: 1, 5, 6 punktų įgyvendinimas ir visų septynių regresija dar nebaigti; TEST/LIVE nediegta. LIVE baseline 01844d6e0439943d8b4f56150af5474ef33adafa, rollback 2fd58566-92c2-4a95-8add-e5de0f82ac3b. TEST/LIVE D1 ir R2 nekerta; duomenys neliesti.
+### 2026-12-16 — V4.5.99 SMART STABILITY & FUNCTIONALITY PROTECTION (TEST kandidatas)
+- Atkurti adresų archyvavimo ir trynimo veiksmai vadovams su adresų ir kalendoriaus redagavimo teisėmis; negrįžtamas pašalinimas lieka administratoriui. Esami istorijos ir nuotraukų saugos veiksmai išsaugoti.
+- FUNCTIONALITY PROTECTION LIGHT taisyklė AGENTS.md ir tikslinė regresija; esamas pilnas Cloudflare Build tikrinimas išlieka.
+- Bendra laiptinių žyma #FEF3C7 / #92400E; kitos paslaugos nekeičiamos.
+- Darbuotojo vardas redaguojamas pagal nekintantį ID; susietų aktyvių darbų rodomas vardas sinchronizuojamas esamoje audituojamoje transakcijoje, istorijos ir priskyrimų ID nekeičiant.
+- Darbuotojų tabelyje patikslinti klaidų pranešimai, patikrinti pilno mėnesio rankiniai statusai ir automatinio D prioriteto testai. Tikros įdarbinimo ribos išsaugotos.
+- Adresų tabelio rankiniai ankstesnių datų laiptinių ir teritorijos kiekiai saugomi esamame veiklos žurnale; galima koreguoti ir atšaukti, įtraukiama į dienos, savaitės, mėnesio sumas bei eksportus. Automatinis faktas turi pirmenybę. Nesukuriami GPS, nuotraukos ar darbų įrašai. Patvirtintos istorijos momentinės kopijos nekinta.
+- Darbuotojų priskyrimų išdėstymas apsaugo adreso stulpelį ir valdymo mygtukus.
+- DATA PROTECTION FIRST: LIVE SHA 01844d6e0439943d8b4f56150af5474ef33adafa, rollback 2fd58566-92c2-4a95-8add-e5de0f82ac3b. Atskiros TEST/LIVE D1 ir R2, be schemos pakeitimų; faktinė TEST validacija ir Build dar būtini. D1 paskyros matuota naudojimo dalis 29,94% skaitytų eilučių (stebėjimo metu, Free orientyras).
 
 ### 2026-12-16 — V4.5.98 SMART D1 READ OPTIMIZATION & TABELIS LIMIT FIX (konsoliduotas TEST kandidatas)
 - Darbų ir kalendoriaus ribotose užklausose naudojamas esamas įmonės ir ID indeksas; autorizuoto seanso, įmonės, aktyvaus darbuotojo, atšauktų teisių ir duomenų projekcijos sąlygos nekinta. Apžvalgos, nuotraukų ir analitikos užklausos išlaiko ankstesnes ribas bei rezultatus.

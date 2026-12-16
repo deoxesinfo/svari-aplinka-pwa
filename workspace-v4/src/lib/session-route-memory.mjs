@@ -24,7 +24,7 @@ export function createSessionRouteMemory(now=()=>Date.now()){
  });
 }
 
-const reportSource=v=>!!v&&["jobs","people","addresses","schedules"].every(k=>Array.isArray(v[k]));
+const reportSource=v=>!!v&&["jobs","people","addresses","schedules"].every(k=>Array.isArray(v[k]))&&(v.manualWork===undefined||Array.isArray(v.manualWork));
 export function validTabelisRead(v,month,version=""){
  return v?.ok===true&&v.month===month&&reportSource(v.source)&&typeof v.today==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v.today)&&(!v.closed||typeof v.closed.id==="string"&&reportSource(v.closed.source))&&(!version||v.closed?.id===version);
 }

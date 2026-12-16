@@ -4,6 +4,7 @@ import {cleaningType,quantityOf,currentStairPlan} from "./tabelis-snapshot.mjs";
 import {cadenceDates} from "./recurrence-cadence.mjs";
 import {validEntranceSelection} from "./job-entrances.mjs";
 import {validViewStart} from "./tabelis-view-period.mjs";
+import {latestManualWork,manualWorkKey} from "./tabelis-manual.mjs";
 export const TABELIS_COLORS=Object.freeze({done:"#d0efde",missed:"#fbe4e9",pending:"#e9eeeb",cancelled:"#e5e7eb",week:"#fff1b7",holiday:"#faeeee",month:"#e1f1e7"});
 export const TABELIS_TEXT=Object.freeze({done:"#155b3c",missed:"#a73b50",pending:"#34483d",cancelled:"#485753",week:"#66510a",holiday:"#855c5c",month:"#155b3c"});
 export function monthDays(month){
@@ -115,6 +116,20 @@ export function makeTabelis(source,month,today,service,filters={}){
    add({id:"forecast:"+r.id+":"+date+":"+service,date,addressId:r.addressId},""+date,"pending",null,{id:p.id,name:p.name},qty,{planned:true,planQty:qty,projected:true});
   }
  }
+ // Manual historical accounting is separate from real jobs. An actual completion always wins for the exact cell.
+ const actualCells=new Set(entries.filter(e=>e.status==="done").map(e=>manualWorkKey({...e,service})));
+ for(const e of latestManualWork(source.manualWork).values()){
+  if(e.service!==service||!inMonth(e.day)||e.day>=today||!known(e.quantity)||e.quantity>10000)continue;
+  if(actualCells.has(manualWorkKey(e))){warnings.add("Rankinis kiekis neįskaičiuotas, nes yra automatinis atlikimo įrašas.");continue;}
+  // Reconcile known missed plan quantities in this exact cell, without changing job status/history.
+  let credited=0;const row=rowMap.get(JSON.stringify([e.personId,e.addressId]));
+  if(row)for(const missed of [...(row.cells[e.day]??[])].filter(x=>x.status==="missed"&&x.planned&&known(x.planQty)&&!x.partial)){
+   const take=Math.min(e.quantity-credited,missed.planQty);if(take<=0)break;
+   credited+=take;row.planned-=take;missed.planQty-=take;if(known(missed.qty))missed.qty=Math.max(0,missed.qty-take);
+   if(missed.planQty===0){row.cells[e.day]=row.cells[e.day].filter(x=>x!==missed);const i=entries.indexOf(missed);if(i>=0)entries.splice(i,1);}
+  }
+  add({id:e.id,addressId:e.addressId,date:e.day},e.day,"done",{addressName:e.addressName},{id:e.personId,name:e.personName},e.quantity,{manual:true,reason:e.reason,actualDate:e.day,planned:credited>0,planQty:credited||null});
+ }
  // Include assigned addresses without work in the chosen month for active staff, but not fabricated work.
  if(to>=today)for(const a of addresses.values())if(!a.archivedAt&&!a.deletedAt&&serviceOf(a.type,service))for(const id of a.assignedPersonIds??[]){const p=people.get(id);if(p?.status==="aktyvus"&&(!positionFilter||positionSupports(p,service)))rowFor(id,p.name,a.id,a.name);}
  const rows=[...rowMap.values()].sort((a,b)=>byName(a.person.name,b.person.name)||byName(a.address,b.address));
@@ -132,7 +147,7 @@ export function makeTabelis(source,month,today,service,filters={}){
  const options=[...allPeople.values()].sort((a,b)=>Number(a.archived)-Number(b.archived)||byName(a.name,b.name));
  return {month,service,days,weeks:monthWeeks(days),rows,entries,stats,issues,diagnostics:quantityDiagnostics(entries),dayTotals,unlinked,history:historyRows.filter(h=>(!viewStart||inMonth(h.day))&&(!filters.person||h.personId===filters.person||h.fromPersonId===filters.person)&&(!filters.address||h.addressId===filters.address)).sort((a,b)=>b.at.localeCompare(a.at)),people:options,addresses:[...allAddresses].map(([id,name])=>({id,name})).sort((a,b)=>byName(a.name,b.name)),warnings:[...warnings]};
 }
-export function cellSummary(events=[]){const done=events.filter(e=>e.status==="done"),missed=events.filter(e=>e.status==="missed"),pending=events.filter(e=>e.status==="pending"),cancelled=events.filter(e=>e.status==="cancelled"),covered=events.filter(e=>e.status==="covered"),transferred=events.filter(e=>e.status==="transferred");const sum=a=>a.some(e=>e.qty===null)?"?":String(a.reduce((n,e)=>n+e.qty,0));const note=(a,k,prefix)=>[...new Set(a.map(e=>e[k]).filter(Boolean))].map(n=>prefix+n.split(" ")[0]).join(", ");return {parts:[...[[done,"done"],[missed,"missed"],[pending,"pending"],[cancelled,"cancelled"]].filter(([a])=>a.length).map(([a,status])=>{const label=note(a,"substituteFor","Už: ")||note(a,"substitute","Pav. ");return {status,text:sum(a),...(label?{note:label}:{})}}),...(covered.length?[{status:covered.some(e=>e.substitute)?"pending":"done",text:covered.some(e=>e.early)?"Anks.":"Pav.",...(note(covered,"substitute","")?{note:note(covered,"substitute","")}:{})}]:[]),...(transferred.length?[{status:"pending",text:"Perl.",note:note(transferred,"substitute","")}]:[])],count:events.length};}
+export function cellSummary(events=[]){const done=events.filter(e=>e.status==="done"),missed=events.filter(e=>e.status==="missed"),pending=events.filter(e=>e.status==="pending"),cancelled=events.filter(e=>e.status==="cancelled"),covered=events.filter(e=>e.status==="covered"),transferred=events.filter(e=>e.status==="transferred");const sum=a=>a.some(e=>e.qty===null)?"?":String(a.reduce((n,e)=>n+e.qty,0));const note=(a,k,prefix)=>[...new Set(a.map(e=>e[k]).filter(Boolean))].map(n=>prefix+n.split(" ")[0]).join(", ");return {parts:[...[[done,"done"],[missed,"missed"],[pending,"pending"],[cancelled,"cancelled"]].filter(([a])=>a.length).map(([a,status])=>{const label=note(a,"substituteFor","Už: ")||note(a,"substitute","Pav. ")||(a.some(e=>e.manual)?"Rank.":"");return {status,text:sum(a),...(label?{note:label}:{})}}),...(covered.length?[{status:covered.some(e=>e.substitute)?"pending":"done",text:covered.some(e=>e.early)?"Anks.":"Pav.",...(note(covered,"substitute","")?{note:note(covered,"substitute","")}:{})}]:[]),...(transferred.length?[{status:"pending",text:"Perl.",note:note(transferred,"substitute","")}]:[])],count:events.length};}
 export function summaryRows(rows,days,weeks){
  const events=rows.flatMap(r=>Object.values(r.cells).flat()),defs=[["planned","Suplanuota","pending",e=>e.planned?e.planQty:0],["done","Atlikta","done",e=>e.status==="done"?e.qty:0],["missed","Neatlikta","missed",e=>e.planned&&e.status==="missed"?e.planQty:0],...(events.some(e=>e.status==="cancelled")?[["cancelled","Atšaukta","cancelled",e=>e.planned&&e.status==="cancelled"?e.planQty:0]]:[])];
  return defs.flatMap(([key,label,color,amount])=>{const daily=Object.fromEntries(days.map(d=>[d,0]));for(const e of events)if(Object.hasOwn(daily,e.day))daily[e.day]+=amount(e)??0;const total=Object.values(daily).reduce((a,b)=>a+b,0);return [{key,label:"Dienos suma · "+label.toLowerCase(),color,values:days.map(d=>daily[d]),total},{key:key+"Week",label:"Savaitės suma · "+label.toLowerCase(),color:"week",values:days.map(d=>{const w=weeks.find(w=>w.at(-1)===d);return w?w.reduce((n,x)=>n+daily[x],0):""}),total}];});

@@ -7,6 +7,7 @@ import {rowOf} from "./core-contract.mjs";
 import {targetRow} from "./core-target.mjs";
 import {preparePerson,linkedProfileEditAllowed,linkedDeparture,linkedRehire} from "./person-contract.mjs";
 import {lifecycleGuard,personLifecycleStatements} from "./person-lifecycle-sql.mjs";
+import {personNameSyncStatement} from "./person-name-sync.mjs";
 import {driverDocumentKey,purgeDriverDocument} from "./driver-document.mjs";
 import {avatarKey,avatarContext,writeAvatarObject} from "./person-avatar.mjs";
 import {corePreviewAllowed,coreProductionAllowed} from "./core-preview-guard.ts";
@@ -148,8 +149,10 @@ export async function writePerson(ctx){
   const read=db.prepare(PERSON_SQL.readback).bind(org,p.id,p.updatedAt,...audit);
   // D1 batch is transactional. The audit guard must succeed before any profile row can change.
   const lifecycle=departure?personLifecycleStatements("archive",{org,person:p.id,actor,now:p.updatedAt,auditId}):[];
-  const out=await db.batch([statement,write,...lifecycle.map(s=>db.prepare(s.sql).bind(...s.args)),read]);
-  if(!Array.isArray(out)||out.length!==3+lifecycle.length||out.some(r=>r.success!==true))throw Error("PERSON_WRITE_UNCONFIRMED");
+  const sync=previous&&p.action==="update"&&!departure&&!rehire&&previous.role==="darbuotojas"&&previous.name!==p.data.name?[personNameSyncStatement({org,personId:p.id,name:p.data.name,now:p.updatedAt,auditId})]:[];
+  const related=[...lifecycle,...sync];
+  const out=await db.batch([statement,write,...related.map(s=>db.prepare(s.sql).bind(...s.args)),read]);
+  if(!Array.isArray(out)||out.length!==3+related.length||out.some(r=>r.success!==true))throw Error("PERSON_WRITE_UNCONFIRMED");
   const a=out[0].meta?.changes,w=out[1].meta?.changes;
   if(a===0&&w===0&&out.slice(2,-1).every(r=>r.meta?.changes===0))return json(409,{ok:false,code:await conflictReason(db,org,previous,departure||rehire)});
   const rows=out.at(-1).results;

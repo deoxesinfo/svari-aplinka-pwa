@@ -39,3 +39,14 @@ test("employee read serves a complete large month above old 1.5MB and 5000 jobs;
  const r=employeeReport(v.people,v.jobs,v.events,month,today);assert.equal(r.rows[0].cells[today].code,"PD");assert.equal(r.workedDays,0.5);assert.equal(r.rows[0].cells[today].done,6000);
  assert.throws(()=>employeeTabelisReadResult(month,today,{people,events,jobs:Array(ATTENDANCE_READ_LIMITS.jobs+1).fill(jobs[0])}),e=>e.message==="ATTENDANCE_LIMIT"&&e.limit.kind==="jobs");
 });
+
+test("beginning of full month manual attendance with unknown hire date merges with automatic D without double-counting",()=>{
+ const x={...p,startedAt:null,employmentPeriods:[]};
+ const command={personId:x.id,day:"2026-12-01",code:"D",expectedId:null};
+ assert.equal(validateAttendanceCommand(command,today).day,"2026-12-01");
+ assert.doesNotThrow(()=>employeeWrite({org:"o",actor:"u",sessionHash:"s",accessSQL:"SELECT ? AS token"},command,x,"manual-early",today+"T10:00:00Z",today));
+ const events=[{...command,id:"manual-early",person:x},{personId:x.id,day:today,code:"D",id:"manual-today",person:x}];
+ const r=employeeReport([x],[job("a")],events,month,today);
+ assert.equal(r.rows[0].cells["2026-12-01"].source,"manual");
+ assert.equal(r.rows[0].workedDays,2);assert.equal(r.rows[0].done,1);
+});

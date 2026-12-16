@@ -107,3 +107,59 @@ test("real SQLite compact attendance job source matches full source for manual/a
   db.exec("UPDATE actors SET role='worker' WHERE token='token'");assert.equal(read(compact).length,0);assert.equal(read(q.guard).length,0);
  }finally{db.close();}
 });
+
+import {manualWorkStatement} from "../server/tabelis-manual.mjs";
+import {validManualWorkCommand} from "../src/lib/tabelis-manual.mjs";
+import {personNameSyncStatement} from "../server/person-name-sync.mjs";
+test("historical address manual accounting uses existing tenant-scoped activity log, CAS, and matching immutable snapshot",()=>{
+ const db=dbFixture();try{
+  const c={action:"manualWork",month:"2026-12",day:"2026-12-02",personId:"p",addressId:"a",service:"laiptine",quantity:3,reason:"Popierinis tabelis",expectedId:null};
+  const ctx={org:"o",actor:"u",sessionHash:"token",accessSQL:auth,staff:false,today,id:"manual-1",now};
+  const readSource=()=>{const {parts}=tabelisReadQueries(c.month,"o","u","token",auth,today,false,false,"edit",false,false,true);const raw=sourceFromCollections(parts.map(q=>({success:true,results:db.prepare(q.sql).all(...q.args)})));const all=tabelisSourceQuery(c.month,"o","u","token",auth,today,false,false,false,true);assert.equal(raw,db.prepare(all.sql).get(...all.args).source);return parseTabelisSource(raw);};
+  assert.equal(readSource().manualWork,undefined);
+  assert.equal(validManualWorkCommand(c,today),true);
+  assert.equal(validManualWorkCommand({...c,day:today},today),false);
+  assert.equal(validManualWorkCommand({...c,day:"2026-12-32"},today),false);
+  const write=manualWorkStatement(readSource(),c,ctx);
+  assert.equal(db.prepare(write.sql).get(...write.args).id,"manual-1");
+  let s=readSource(),r=makeTabelis(s,c.month,today,"laiptine");
+  assert.equal(r.stats.done,7);assert.equal(r.dayTotals[c.day],3);
+  assert.equal(r.entries.find(x=>x.manual).actualDate,c.day);
+  assert.equal(db.prepare("SELECT count(*) n FROM sa_jobs WHERE organization_id='o'").get().n,1);
+  assert.equal(makeTabelis(s,c.month,today,"teritorija").stats.done,0);
+  assert.throws(()=>manualWorkStatement(s,c,ctx),/TABELIS_MANUAL_CONFLICT/);
+  assert.throws(()=>manualWorkStatement(s,{...c,day:"2026-12-01"},ctx),/TABELIS_MANUAL_AUTOMATIC/);
+  assert.throws(()=>manualWorkStatement(s,{...c,personId:"p2"},ctx),/TABELIS_MANUAL_TARGET/);
+  const update=manualWorkStatement(s,{...c,quantity:5,expectedId:"manual-1"},{...ctx,id:"manual-2"});
+  assert.equal(db.prepare(update.sql).get(...update.args).id,"manual-2");
+  s=readSource();assert.equal(makeTabelis(s,c.month,today,"laiptine").stats.done,9);
+  const yard=manualWorkStatement(s,{...c,service:"teritorija",quantity:1},{...ctx,id:"manual-yard"});
+  assert.equal(db.prepare(yard.sql).get(...yard.args).id,"manual-yard");
+  s=readSource();assert.equal(makeTabelis(s,c.month,today,"teritorija").stats.done,1);
+  const real={...completed,id:"late-auto",date:c.day,completedAt:c.day+"T10:00:00Z"};
+  r=makeTabelis({...s,jobs:[...s.jobs,real]},c.month,today,"laiptine");
+  assert.equal(r.dayTotals[c.day],4);assert.ok(!r.entries.some(e=>e.manual&&e.day===c.day));
+  const clear=manualWorkStatement(s,{...c,quantity:null,expectedId:"manual-2"},{...ctx,id:"manual-clear"});
+  assert.equal(db.prepare(clear.sql).get(...clear.args).id,"manual-clear");
+  assert.equal(makeTabelis(readSource(),c.month,today,"laiptine").stats.done,4);
+  db.exec("UPDATE actors SET role='worker' WHERE token='token'");
+  assert.equal(db.prepare(write.sql).get(...write.args),undefined);
+ }finally{db.close();}
+});
+test("person name sync changes only open assigned jobs, not completion history or other tenants",()=>{
+ const db=dbFixture();try{
+  db.prepare("UPDATE sa_people SET data_json=json_set(data_json,'$.name',?),updated_at=? WHERE organization_id='o' AND id='p'").run("Naujas vardas",now);
+  db.prepare("INSERT INTO sa_activity_log(id,organization_id,actor_id,action,subject_type,subject_id,details_json) VALUES('rename','o','u','person.update','person','p','{}')").run();
+  const open={...base,id:"open",worker:"Senas",history:[{at:now,workAction:"transfer",personName:"Senas"}]};
+  db.prepare("INSERT INTO sa_jobs(id,organization_id,address_id,data_json,status,scheduled_date,updated_at) VALUES('open','o','a',?,'laukia','2026-12-09',?)").run(JSON.stringify(open),now);
+  db.prepare("INSERT INTO sa_job_account_assignments(organization_id,job_id,person_id) VALUES('o','open','p')").run();
+  const q=personNameSyncStatement({org:"o",personId:"p",name:"Naujas vardas",now,auditId:"rename"});
+  assert.equal(Number(db.prepare(q.sql).run(...q.args).changes),1);
+  const data=JSON.parse(db.prepare("SELECT data_json FROM sa_jobs WHERE id='open'").get().data_json);
+  assert.equal(data.worker,"Naujas vardas");assert.equal(data.history[0].personName,"Senas");
+  assert.equal(JSON.parse(db.prepare("SELECT data_json FROM sa_jobs WHERE id='j'").get().data_json).worker,"Test o");
+  assert.equal(Number(db.prepare(q.sql).run(...q.args).changes),0);
+ }finally{db.close();}
+});
+
+test("manual historical completion reconciles only the known missed plan, preserving source jobs",()=>{const j={...base,tabelisPlan:fact};const e={id:"m",personId:"p",addressId:"a",day:j.date,service:"laiptine",quantity:3,reason:"Popierinis tabelis",createdAt:now};const s={...source([j]),manualWork:[e]},r=makeTabelis(s,"2026-12",today,"laiptine");assert.equal(r.stats.done,3);assert.equal(r.stats.planned,4);assert.equal(r.stats.fulfilled,3);assert.equal(r.stats.missed,1);assert.equal(j.status,"laukia");assert.equal(j.tabelisPlan.stairs,4);});
