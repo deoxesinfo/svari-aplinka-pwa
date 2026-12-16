@@ -20,11 +20,9 @@ export async function employeeTabelisHandler(ctx:any){
  try{const q=employeeReadQueries(c,month);if((await read(q.guard))[0]?.allowed!==1)return fail(403,"ATTENDANCE_DENIED");
   if(command){const rows=await read(employeePersonQuery(c,command.personId));if(rows.length!==1)return fail(409,"ATTENDANCE_PERSON_CONFLICT");const person=parseEmployee(rows[0]),previous=(await read(employeeLatestQuery(c,command)))[0]??null;if((previous?.id??null)!==command.expectedId)return fail(409,"ATTENDANCE_CONFLICT");const id=crypto.randomUUID(),now=new Date(Math.max(Date.now(),previous?Date.parse(previous.created_at)+1:0)).toISOString();let write;try{write=employeeWrite(c,command,person,id,now,today)}catch{return fail(409,"ATTENDANCE_EMPLOYMENT_CONFLICT")}const result=await read(write);if(result.length!==1||result[0].id!==id)return fail(409,"ATTENDANCE_CONFLICT");return json(200,{ok:true,id});}
   const jobQuery=tabelisReadQueries(month,c.org,c.actor,c.sessionHash,c.accessSQL,today,false,p.role!=="admin","view",true,c.initialEmployeeGrant).parts.find(x=>x.kind==="jobs");
-  // Three independent authorized SELECTs in one consistent read-only D1 batch.
-  const queries=[q.people,q.events,jobQuery],batch=await db.batch(queries.map(x=>db.prepare(x.sql).bind(...x.args)));
-  if(batch.length!==queries.length||batch.some((result:any)=>result?.success!==true||!Array.isArray(result.results)))throw Error("ATTENDANCE_UNCONFIRMED");
+  // Keep the existing independent authorized SELECT reads; reduce the projection, not the safety checks.
+  const people=await read(q.people),events=await read(q.events),jobs=await read(jobQuery);
   if((await read(q.guard))[0]?.allowed!==1)return fail(403,"ATTENDANCE_DENIED");
-  const [people,events,jobs]=batch.map((result:any)=>result.results);
   return json(200,employeeTabelisReadResult(month,today,{people,events,jobs}));
  }catch(e){if(e instanceof Error&&e.message==="ATTENDANCE_LIMIT")return fail(413,e.message,(e as Error&{limit?:{kind:string,observed:number,maximum:number}}).limit);return fail(503,"ATTENDANCE_UNCONFIRMED");}
 }

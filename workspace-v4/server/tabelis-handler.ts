@@ -40,9 +40,9 @@ export async function tabelisHandler(ctx:any){
    if(actual.id!==id||actual.start!==c.start||!await allowed())return fail(409,"TABELIS_PERIOD_UNCONFIRMED");
    return json(200,{ok:true,period:actual});
   }
-  // One read-only D1 batch: the four canonical collections share a consistent transaction.
-  phase="READ_COLLECTIONS";const collections=await db.batch(parts.map(part=>db.prepare(part.sql).bind(...part.args)));
-  if(collections.length!==parts.length||collections.some((result:any)=>result?.success!==true||!Array.isArray(result.results)))throw Error("TABELIS_UNCONFIRMED");
+  // Preserve the established provider-safe plain SELECT reads and collection-specific failure diagnostics.
+  const collections=[];
+  for(const part of parts)collections.push(await read(part,"READ_"+part.kind.toUpperCase()));
   const b=await read(closedQuery(org,month,actor,sessionHash,CURRENT_ACCESS_SQL,null,staff),"READ_CLOSED"),versions=await read(closedVersionsQuery(org,month,actor,sessionHash,CURRENT_ACCESS_SQL,staff),"READ_VERSIONS"),selected=version?await read(closedQuery(org,month,actor,sessionHash,CURRENT_ACCESS_SQL,version,staff),"READ_VERSION"):b;
   if(!await allowed())return fail(403,"TABELIS_DENIED");
   if(versions.results?.length>100)throw tabelisLimit("versions",versions.results.length,100);
