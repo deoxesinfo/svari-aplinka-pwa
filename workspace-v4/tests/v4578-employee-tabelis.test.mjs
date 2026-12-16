@@ -1,7 +1,7 @@
 import test from "node:test";import assert from "node:assert/strict";
 import {employeeReport,employmentAt,employeeTabelisAccess,validateAttendanceCommand,attendanceMatrix} from "../src/lib/employee-tabelis.mjs";
 import {tabelisReadQueries} from "../server/tabelis-source.mjs";
-import {employeeWrite,employeeActorClause} from "../server/employee-tabelis-contract.mjs";
+import {employeeWrite,employeeActorClause,employeeTabelisReadResult,employeeReadQueries,ATTENDANCE_READ_LIMITS} from "../server/employee-tabelis-contract.mjs";
 const p={id:"p",name:"Test",role:"darbuotojas",status:"aktyvus",updatedAt:"2026-12-14T08:00:00Z",startedAt:"2026-12-10",employmentPeriods:[{startedAt:"2026-12-10"}]},q={...p,id:"q",name:"Other"},today="2026-12-14",month="2026-12";
 test("no invented attendance and actual employment boundary",()=>{const r=employeeReport([p],[],[],month,today);assert.equal(r.rows[0].cells["2026-12-09"].editable,false);assert.equal(r.rows[0].cells["2026-12-10"].code,"");assert.equal(r.totals.D,0);assert.equal(employmentAt(p,"2026-12-10"),"employed");});
 test("archival and rehire preserve confirmed attendance",()=>{const x={...p,status:"aktyvus",employmentPeriods:[{startedAt:"2026-12-01",endedAt:"2026-12-05"},{startedAt:"2026-12-12"}]};const r=employeeReport([x],[],[{id:"event",personId:"p",day:"2026-12-03",code:"D",person:p}],month,today);assert.equal(r.rows[0].cells["2026-12-03"].code,"D");assert.equal(r.rows[0].cells["2026-12-06"].code,"AT");assert.equal(r.rows[0].cells["2026-12-12"].code,"");assert.equal(r.totals.D,1);});
@@ -23,3 +23,19 @@ test("manual half day validation and existing manual command fence",()=>{const c
 test("missed outcome blocks automatic D until undone",()=>{const missed=job("b","p",{history:[{workAction:"missed",workDay:today,personId:"p",at:today+"T07:00:00Z"}]});assert.equal(cell([missed]).code,"");assert.equal(cell([{...missed,history:[...missed.history,{workAction:"undoMissed",undoOf:today+"T07:00:00Z"}]}]).code,"D");});
 
 test("attendance source includes inspection and overdue overlap, normal address report query remains unchanged",()=>{const normal=tabelisReadQueries(month,"org","actor","hash","SELECT ? AS token",today,false,true,"view"),attendance=tabelisReadQueries(month,"org","actor","hash","SELECT ? AS token",today,false,true,"view",true),a=attendance.parts.find(x=>x.kind==="jobs"),n=normal.parts.find(x=>x.kind==="jobs");assert.ok(a.sql.includes("IN('laiptine','teritorija','abu','patikrinimas')"));assert.ok(!n.sql.includes("IN('laiptine','teritorija','abu','patikrinimas')"));assert.match(a.sql,/j.scheduled_date<\?/);assert.equal(a.args.length,n.args.length+4);assert.equal((a.sql.match(/\?/g)||[]).length,a.args.length);assert.equal((n.sql.match(/\?/g)||[]).length,n.args.length);assert.match(a.sql,/employeeTabelisAccess/);assert.ok(!n.sql.includes("employeeTabelisAccess"));for(const q of attendance.parts.filter(x=>x.kind!=="jobs"))assert.equal(q.args.length,normal.parts.find(x=>x.kind===q.kind).args.length);});
+
+test("attendance SQL is smaller with no unused schedule join; normal address projection and auth fence retained",()=>{
+ const args=[month,"org","actor","hash","SELECT ? AS token",today,false,true,"view"],a=tabelisReadQueries(...args,true).parts[0],n=tabelisReadQueries(...args,false).parts[0];
+ assert.match(a.sql,/LIMIT 10001$/);assert.match(n.sql,/LIMIT 10001$/);
+ assert.ok(!a.sql.includes("JOIN sa_schedule_occurrences"));assert.ok(n.sql.includes("JOIN sa_schedule_occurrences"));
+ assert.ok(a.sql.length<n.sql.length+400);assert.ok(!a.sql.includes("'actorName'"));assert.ok(n.sql.includes("'actorName'"));assert.match(a.sql,/employeeTabelisAccess/);
+ const q=employeeReadQueries({org:"org",actor:"actor",sessionHash:"hash",accessSQL:"SELECT ? AS token"},month);
+ assert.match(q.people.sql,/LIMIT 4001$/);assert.match(q.events.sql,/LIMIT 20001$/);
+});
+test("employee read serves a complete large month above old 1.5MB and 5000 jobs; manual status still wins",()=>{
+ const people=[{...p,periods:JSON.stringify(p.employmentPeriods)}],events=[{id:"manual",details_json:JSON.stringify({personId:"p",day:today,code:"PD",person:p})}];
+ const jobs=Array.from({length:6000},(_,i)=>({item:JSON.stringify(job("job-"+i,"p",{history:[{workAction:"completed",workDay:today,at:today+"T08:00:00Z",personId:"p",fromPersonId:null,undoOf:null,target:null}],tabelisCompletion:{personId:"p",partialEntrances:false,partialTerritory:false}}))}));
+ const v=employeeTabelisReadResult(month,today,{people,events,jobs});assert.equal(v.jobs.length,6000);assert.ok(new TextEncoder().encode(JSON.stringify(v)).length>1500000);
+ const r=employeeReport(v.people,v.jobs,v.events,month,today);assert.equal(r.rows[0].cells[today].code,"PD");assert.equal(r.workedDays,0.5);assert.equal(r.rows[0].cells[today].done,6000);
+ assert.throws(()=>employeeTabelisReadResult(month,today,{people,events,jobs:Array(ATTENDANCE_READ_LIMITS.jobs+1).fill(jobs[0])}),e=>e.message==="ATTENDANCE_LIMIT"&&e.limit.kind==="jobs");
+});

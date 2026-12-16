@@ -7,8 +7,8 @@ import {staffPreviewEnabled} from "./staff-preview-guard.ts";
 import {tabelisReadQueries} from "./tabelis-source.mjs";
 import {employeeTabelisAccess,validAttendanceMonth,validateAttendanceCommand} from "../src/lib/employee-tabelis.mjs";
 import {workDay} from "../src/lib/job-day-outcomes.mjs";
-import {employeeReadQueries,employeePersonQuery,employeeLatestQuery,employeeWrite,employeeEvent,parseEmployee} from "./employee-tabelis-contract.mjs";
-const fail=(s:number,code:string)=>json(s,{ok:false,code});
+import {employeeReadQueries,employeePersonQuery,employeeLatestQuery,employeeWrite,parseEmployee,employeeTabelisReadResult} from "./employee-tabelis-contract.mjs";
+const fail=(s:number,code:string,limit?:{kind:string,observed:number,maximum:number})=>json(s,{ok:false,code,...(limit?{limit}:{})});
 async function body(r:Request){if(r.headers.get("content-type")?.split(";")[0]!=="application/json"||!r.body)throw Error("INVALID");const rd=r.body.getReader(),buf=new Uint8Array(2048);let n=0;try{for(;;){const {done,value}=await rd.read();if(done)break;if(n+value.length>buf.length){await rd.cancel();throw Error("INVALID");}buf.set(value,n);n+=value.length;}}finally{rd.releaseLock()}return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(buf.subarray(0,n)));}
 export async function employeeTabelisHandler(ctx:any){
  const r=ctx.request,u=new URL(r.url);if(!["GET","POST"].includes(r.method)||!configuredAuthOrigin(r,ctx.env.SA_V4_ORIGIN)||r.method==="POST"&&!sameOriginPost(r))return fail(403,"ATTENDANCE_DENIED");
@@ -20,7 +20,11 @@ export async function employeeTabelisHandler(ctx:any){
  try{const q=employeeReadQueries(c,month);if((await read(q.guard))[0]?.allowed!==1)return fail(403,"ATTENDANCE_DENIED");
   if(command){const rows=await read(employeePersonQuery(c,command.personId));if(rows.length!==1)return fail(409,"ATTENDANCE_PERSON_CONFLICT");const person=parseEmployee(rows[0]),previous=(await read(employeeLatestQuery(c,command)))[0]??null;if((previous?.id??null)!==command.expectedId)return fail(409,"ATTENDANCE_CONFLICT");const id=crypto.randomUUID(),now=new Date(Math.max(Date.now(),previous?Date.parse(previous.created_at)+1:0)).toISOString();let write;try{write=employeeWrite(c,command,person,id,now,today)}catch{return fail(409,"ATTENDANCE_EMPLOYMENT_CONFLICT")}const result=await read(write);if(result.length!==1||result[0].id!==id)return fail(409,"ATTENDANCE_CONFLICT");return json(200,{ok:true,id});}
   const jobQuery=tabelisReadQueries(month,c.org,c.actor,c.sessionHash,c.accessSQL,today,false,p.role!=="admin","view",true,c.initialEmployeeGrant).parts.find(x=>x.kind==="jobs");
-  const people=await read(q.people),events=await read(q.events),jobs=await read(jobQuery);if(people.length>2000||events.length>20000||jobs.length>5000)return fail(413,"ATTENDANCE_LIMIT");if((await read(q.guard))[0]?.allowed!==1)return fail(403,"ATTENDANCE_DENIED");
-  const result={ok:true,month,today,people:people.map(parseEmployee),events:events.map(x=>employeeEvent(x,month)),jobs:jobs.map(x=>{const j=JSON.parse(x.item);return {id:j.id,date:j.date,type:j.type,status:j.status,completedAt:j.completedAt,archivedAt:j.archivedAt,deletedAt:j.deletedAt,removed:j.removed,assignedPersonId:j.assignedPersonId,retainedPersonId:j.retainedPersonId,tabelisPlan:j.tabelisPlan?{personId:j.tabelisPlan.personId}:null,tabelisCompletion:j.tabelisCompletion?{personId:j.tabelisCompletion.personId,partialEntrances:j.tabelisCompletion.partialEntrances,partialTerritory:j.tabelisCompletion.partialTerritory}:null,history:(j.history??[]).filter(h=>["transfer","missed","undoMissed","completed","reopened","cancelled","archived","deleted","restored","tabelisLinked"].includes(h.workAction??h.auditAction)).map(h=>({workAction:h.workAction??h.auditAction,workDay:h.workDay,at:h.at,fromPersonId:h.fromPersonId,personId:h.personId,undoOf:h.undoOf,target:h.target}))};})};if(new TextEncoder().encode(JSON.stringify(result)).length>1500000)return fail(413,"ATTENDANCE_LIMIT");return json(200,result);
- }catch{return fail(503,"ATTENDANCE_UNCONFIRMED");}
+  // Three independent authorized SELECTs in one consistent read-only D1 batch.
+  const queries=[q.people,q.events,jobQuery],batch=await db.batch(queries.map(x=>db.prepare(x.sql).bind(...x.args)));
+  if(batch.length!==queries.length||batch.some((result:any)=>result?.success!==true||!Array.isArray(result.results)))throw Error("ATTENDANCE_UNCONFIRMED");
+  if((await read(q.guard))[0]?.allowed!==1)return fail(403,"ATTENDANCE_DENIED");
+  const [people,events,jobs]=batch.map((result:any)=>result.results);
+  return json(200,employeeTabelisReadResult(month,today,{people,events,jobs}));
+ }catch(e){if(e instanceof Error&&e.message==="ATTENDANCE_LIMIT")return fail(413,e.message,(e as Error&{limit?:{kind:string,observed:number,maximum:number}}).limit);return fail(503,"ATTENDANCE_UNCONFIRMED");}
 }

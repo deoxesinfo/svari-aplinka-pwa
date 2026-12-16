@@ -4,6 +4,7 @@ import {captureTabelis} from "../src/lib/tabelis-snapshot.mjs";
 import {prepareJob} from "../server/address-job-contract.mjs";
 import {tabelisSourceQuery,parseTabelisSource,closeAllowed,closeTabelisStatement,closedQuery,closedVersionsQuery,quantityVerification,quantityVerificationBatch,sourceFromRows,tabelisReadQueries,sourceFromCollections,identityVerification,identityVerificationBatch,tabelisSnapshotFits,TABELIS_READ_MAX_BYTES,TABELIS_RECEIPT_MAX_BYTES} from "../server/tabelis-source.mjs";
 import {corePurgeGuard} from "../server/core-record-purge.mjs";
+import {employeeTabelisReadResult,employeeReadQueries} from "../server/employee-tabelis-contract.mjs";
 import {exportXLSX,exportCSV,matrixFor,personGroups} from "../src/lib/tabelis-export.mjs";
 import {jpegPagesPdf} from "../src/lib/schedule-pdf.mjs";
 import {routeAudience} from "../src/lib/staff-release-contract.mjs";
@@ -94,3 +95,15 @@ test("large read above the D1 receipt envelope stays complete; no truncation and
 });
 
 test("limit diagnostics only expose known numeric budget metadata",()=>{const f=tabelisFailure("TABELIS_LIMIT",{kind:"jobs",observed:10001,maximum:10000});assert.match(f.message,/Darbai/);assert.equal(f.denied,false);assert.doesNotMatch(tabelisFailure("TABELIS_LIMIT",{kind:"private value",observed:10001,maximum:10000}).message,/private value/);assert.match(tabelisFailure("TABELIS_SNAPSHOT_LIMIT").message,/patvirtinimo įrašui/);});
+
+test("real SQLite compact attendance job source matches full source for manual/automatic evidence and preserves tenant fencing",()=>{
+ const db=dbFixture();try{
+  const history=[{at:now,workAction:"transfer",workDay:"2026-12-09",fromPersonId:"p",personId:"p",personName:"Test employee",actorName:"Test admin"},{at:now,workAction:"missed",workDay:"2026-12-09",personId:"p"},{at:now,workAction:"undoMissed",undoOf:now,workDay:"2026-12-09"},{at:now,text:"Darbas užbaigtas"},{at:now,auditAction:"reopened",workDay:"2026-12-09"},{at:now,workAction:"tabelisLinked",target:"plan",personId:"p"}];
+  db.prepare("UPDATE sa_jobs SET data_json=json_set(data_json,'$.history',json(?)) WHERE id='j'").run(JSON.stringify(history));
+  const a2="SELECT userId,organizationId,role,'{}' AS permissions_json FROM actors WHERE token=?",ctx={org:"o",actor:"u",sessionHash:"token",accessSQL:a2};
+  const plain=tabelisReadQueries("2026-12","o","u","token",a2,today,false,false,"view",false).parts[0],compact=tabelisReadQueries("2026-12","o","u","token",a2,today,false,false,"view",true).parts[0],read=q=>db.prepare(q.sql).all(...q.args),q=employeeReadQueries(ctx,"2026-12");
+  const people=read(q.people),events=read(q.events),full=read(plain),lean=read(compact);
+  assert.equal(lean.length,1);assert.equal(lean[0].id,"j");assert.ok(lean[0].item.length<full[0].item.length);assert.deepEqual(employeeTabelisReadResult("2026-12",today,{people,events,jobs:lean}),employeeTabelisReadResult("2026-12",today,{people,events,jobs:full}));
+  db.exec("UPDATE actors SET role='worker' WHERE token='token'");assert.equal(read(compact).length,0);assert.equal(read(q.guard).length,0);
+ }finally{db.close();}
+});
