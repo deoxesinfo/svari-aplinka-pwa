@@ -62,6 +62,18 @@ export function scopedQuery(principal,input,sessionHash,accessSQL,today,required
  if(id!==null){query+=" AND "+alias+".id=?";args.push(id);}
  if(after!==null){query+=" AND "+alias+".id COLLATE BINARY > ?";args.push(after);}
  query+=" ORDER BY "+alias+".id COLLATE BINARY LIMIT ?";args.push(kind==="overview"?1001:id!==null?2:101);
+ // The actor is at most one row (current access LIMIT 1 and unique person-account).
+ // Materialize it inside this SQL statement only. A scalar tenant constraint lets SQLite
+ // stream the existing (organization_id,id) index instead of sorting every remaining job.
+ // The actor join and all visibility, role, session, cursor and completion predicates stay.
+ if(kind==="jobs"||kind==="overview"){
+  const from="FROM actor JOIN sa_jobs j ON j.organization_id=actor.org";
+  const where="WHERE j.deleted_at";
+  if(!query.includes(from)||!query.includes(where))throw Error("SCOPE_QUERY_INVALID");
+  query=query.replace(from,"FROM sa_jobs j CROSS JOIN actor ON j.organization_id=actor.org")
+   .replace(where,"WHERE j.organization_id=(SELECT org FROM actor) AND j.deleted_at");
+  return {sql:cte.replace("WITH actor AS (","WITH actor AS MATERIALIZED (")+query,args};
+ }
  return {sql:cte+query,args};
 }
 export function projectAnalytics(kind,item){

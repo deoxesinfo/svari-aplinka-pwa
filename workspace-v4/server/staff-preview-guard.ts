@@ -10,21 +10,22 @@ export function staffPreviewEnabled(ctx){
 export async function staffEligibility(ctx){
  if(ctx.request.method!=="GET")return json(405,{ok:false,code:"METHOD_NOT_ALLOWED"});
  if(!staffPreviewEnabled(ctx))return json(403,{ok:false,code:"STAFF_PREVIEW_DISABLED"});
- if(new URL(ctx.request.url).search)return json(400,{ok:false,code:"STAFF_QUERY_INVALID"});
+ const search=new URL(ctx.request.url).search,includeSession=search==="?session=1";
+ if(search&&!includeSession)return json(400,{ok:false,code:"STAFF_QUERY_INVALID"});
  const access=await dispatch(ctx,"access");if(access.status!==200)return access;
- return staffEligibilityFromAccess(ctx,await access.json());
+ return staffEligibilityFromAccess(ctx,await access.json(),includeSession);
 }
 // Internal only: p must come from dispatch(access) for this same cookie and request.
 // Never accept this object from a browser. The SQL below independently verifies live session/person/role.
-export async function staffEligibilityFromAccess(ctx,p){
+export async function staffEligibilityFromAccess(ctx,p,includeSession=false){
  if(ctx.request.method!=="GET")return json(405,{ok:false,code:"METHOD_NOT_ALLOWED"});
  if(!staffPreviewEnabled(ctx))return json(403,{ok:false,code:"STAFF_PREVIEW_DISABLED"});
- if(new URL(ctx.request.url).search)return json(400,{ok:false,code:"STAFF_QUERY_INVALID"});
+ if(new URL(ctx.request.url).search!==(includeSession?"?session=1":""))return json(400,{ok:false,code:"STAFF_QUERY_INVALID"});
  const token=cookieValue(ctx.request);
  if(p.ok!==true||!["worker","manager"].includes(p.role)||!token||typeof p.user?.id!=="string"||typeof p.organization?.id!=="string")return json(403,{ok:false,code:"STAFF_ACCESS_DENIED"});
  try{
   const result=await ctx.env.SA_DB.prepare(STAFF_ELIGIBILITY_SQL).bind(await sha256(token),p.user.id,p.organization.id,p.role).first();
-  return result?.person_id?json(200,{ok:true,readOnly:true,role:p.role,...(p.role==="manager"&&typeof result.position_title==="string"&&["direktorė","direktorius"].includes(result.position_title.trim().toLocaleLowerCase("lt"))?{director:true}:{})}):json(403,{ok:false,code:"STAFF_ACCESS_DENIED"});
+  return result?.person_id?json(200,{ok:true,readOnly:true,role:p.role,...(includeSession?{session:p}:{}),...(p.role==="manager"&&typeof result.position_title==="string"&&["direktorė","direktorius"].includes(result.position_title.trim().toLocaleLowerCase("lt"))?{director:true}:{})}):json(403,{ok:false,code:"STAFF_ACCESS_DENIED"});
  }catch{return json(503,{ok:false,code:"STAFF_ACCESS_UNCONFIRMED"});}
 }
 export function staffPreviewOnly(handler){
