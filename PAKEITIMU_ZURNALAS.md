@@ -1,3 +1,8 @@
+### 2026-12-16 — V4.5.98 SMART TABELIS LIMIT FIX (TEST kandidatas)
+- Adresų tabelio pilnas serverio nuskaitymas atskirtas nuo nekintamo mėnesio patvirtinimo įrašo ribos: iki 8 MB skaitymui ir 1,8 MB patvirtinimui, nekeičiant esamo patvirtinto įrašo formato. Jei patvirtinimo įrašas nebetelpa, pilna peržiūra ir eksportas lieka prieinami.
+- Keturi esami autorizuoti skaitymai sujungti į vieną D1 read-only batch; surinkimas nebekuria papildomo dubliuoto eilučių masyvo. Įrašų ribos atskirtos pagal kolekciją; klaidų diagnostika grąžina tik saugų ribos tipą ir skaitinius dydžius. Autorizacija, archyvas, priskyrimai, tikslios patvirtinimo sąlygos ir darbuotojų tabelio ribos nepakeistos.
+- DATA PROTECTION FIRST: izoliuota TEST šaka nuo V4.5.97 LIVE 53e39dc4; atskiri D1/R2 bindingai patikrinti. 0 migracijų, 0 LIVE pakeitimų. Pridėti didelės SQLite suvestinės ir ribų regresiniai testai; Build ir faktinis runtime dar nepatvirtinti.
+
 ### 2026-12-15 — V4.5.97 SMART SCHEDULE SYNC (TEST kandidatas)
 - Darbuotojo grafiko kortelės periodiškumas ir savaitės dienos skaitomi iš to paties aktualaus aktyvaus priskyrimo kaip redagavimo lange. Visi keturi periodiškumai; laiptinės ir teritorija atskiriamos.
 - Kai aktyvaus priskyrimo nėra, rodoma istorinio grafiko informacija. Atlikto darbo data ir būsena, GPS, nuotraukos, pavadavimai ir tabelis nekeičiami. Esamas patvirtintas duomenų atnaujinimas, be naujų užklausų ar migracijų.

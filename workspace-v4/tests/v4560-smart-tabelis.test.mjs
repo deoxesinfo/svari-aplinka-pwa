@@ -2,7 +2,7 @@ import test from "node:test";import assert from "node:assert/strict";import {Dat
 import {makeTabelis,monthDays,monthWeeks,dayIsOff,cellSummary,TABELIS_COLORS,summaryRows} from "../src/lib/tabelis-report.mjs";
 import {captureTabelis} from "../src/lib/tabelis-snapshot.mjs";
 import {prepareJob} from "../server/address-job-contract.mjs";
-import {tabelisSourceQuery,parseTabelisSource,closeAllowed,closeTabelisStatement,closedQuery,closedVersionsQuery,quantityVerification,quantityVerificationBatch,sourceFromRows,tabelisReadQueries,sourceFromCollections,identityVerification,identityVerificationBatch} from "../server/tabelis-source.mjs";
+import {tabelisSourceQuery,parseTabelisSource,closeAllowed,closeTabelisStatement,closedQuery,closedVersionsQuery,quantityVerification,quantityVerificationBatch,sourceFromRows,tabelisReadQueries,sourceFromCollections,identityVerification,identityVerificationBatch,tabelisSnapshotFits,TABELIS_READ_MAX_BYTES,TABELIS_RECEIPT_MAX_BYTES} from "../server/tabelis-source.mjs";
 import {corePurgeGuard} from "../server/core-record-purge.mjs";
 import {exportXLSX,exportCSV,matrixFor,personGroups} from "../src/lib/tabelis-export.mjs";
 import {jpegPagesPdf} from "../src/lib/schedule-pdf.mjs";
@@ -65,3 +65,32 @@ test("cancelled work is separately accounted, not penalized as missed, closed v3
  const old=report([j,completed],"2026-12",today,"laiptine",{reportVersion:3});assert.equal(old.stats.missed,4);assert.equal(old.stats.percent,50);assert.equal(old.stats.cancelled,undefined);
  const restored=report([{...j,archivedAt:undefined}]);assert.equal(restored.stats.cancelled,0);assert.equal(restored.stats.pending,4);
 });
+
+test("large real SQLite monthly report passes the legacy 850 KB boundary, preserves exact CAS and archived history",()=>{
+ const db=dbFixture();try{
+  const put=db.prepare("INSERT INTO sa_jobs(id,organization_id,address_id,data_json,status,scheduled_date,updated_at,archived_at) VALUES(?,?,?,?,?,?,?,?)"),assign=db.prepare("INSERT INTO sa_job_account_assignments(organization_id,job_id,person_id) VALUES(?,?,?)");
+  const history=Array.from({length:5},(_,i)=>({at:now,workAction:"edited",workDay:"2026-12-09",personId:"p",personName:"Test employee",actorId:"u",actorName:"Test admin "+i,previousStatus:"atlikta",newStatus:"atlikta"}));
+  for(let i=0;i<500;i++){const id="large-"+String(i).padStart(4,"0");put.run(id,"o","a",JSON.stringify({...completed,id,date:"2026-12-01",history}),"atlikta","2026-12-01",now,i%2?null:"2026-12-12");assign.run("o",id,"p");}
+  const {parts}=tabelisReadQueries("2026-12","o","u","token",auth,"2027-01-01"),read=q=>({success:true,results:db.prepare(q.sql).all(...q.args)}),raw=sourceFromCollections(parts.map(read)),source=parseTabelisSource(raw);
+  assert.ok(new TextEncoder().encode(raw).length>850000,"fixture must cross old limit");
+  assert.equal(source.jobs.length,501);assert.ok(source.jobs.some(j=>j.archivedAt));assert.equal(source.jobs.find(j=>j.id==="large-0000").history.length,5);
+  assert.ok(tabelisSnapshotFits(raw,source),"fixture must fit the safe D1 receipt envelope");
+  const canonical=tabelisSourceQuery("2026-12","o","u","token",auth,"2027-01-01");assert.equal(raw,db.prepare(canonical.sql).get(...canonical.args).source);
+  const statement=closeTabelisStatement(canonical,{id:"large-receipt",org:"o",actor:"u",month:"2026-12",source:raw,digest:"b".repeat(64),now:"2027-01-01T10:00:00.000Z"});
+  assert.equal(db.prepare(statement.sql).all(...statement.args).length,1);const saved=closedQuery("o","2026-12","u","token",auth,"large-receipt");
+  assert.deepEqual(JSON.parse(db.prepare(saved.sql).get(...saved.args).details_json).source,source);
+  db.exec("UPDATE actors SET role='worker' WHERE token='token'");assert.equal(db.prepare(canonical.sql).get(...canonical.args),undefined);
+ }finally{db.close();}
+});
+test("large read above the D1 receipt envelope stays complete; no truncation and exact limits are distinguishable",()=>{
+ const results=[{success:true,results:Array.from({length:2500},(_,i)=>{const id=String(i).padStart(5,"0");return {id,item:JSON.stringify({id,history:[{note:"Ž".repeat(500)}]})};})},...Array.from({length:3},()=>({success:true,results:[]}))];
+ const raw=sourceFromCollections(results),source=parseTabelisSource(raw);
+ assert.ok(new TextEncoder().encode(raw).length>TABELIS_RECEIPT_MAX_BYTES);assert.equal(source.jobs.length,2500);assert.equal(source.jobs[2499].history[0].note.length,500);
+ assert.equal(tabelisSnapshotFits(raw,source),false);
+ assert.throws(()=>closeTabelisStatement({sql:"SELECT 1",args:[]},{id:"r",org:"o",actor:"u",month:"2026-12",source:raw,digest:"b".repeat(64),now:"2027-01-01T10:00:00.000Z"}),e=>e.message==="TABELIS_SNAPSHOT_LIMIT"&&e.limit.kind==="receiptBytes");
+ assert.throws(()=>parseTabelisSource(" ".repeat(TABELIS_READ_MAX_BYTES+1)),e=>e.message==="TABELIS_LIMIT"&&e.limit.kind==="sourceBytes");
+ const over={success:true,results:Array.from({length:10001},(_,i)=>{const id=String(i).padStart(5,"0");return {id,item:JSON.stringify({id})};})};
+ assert.throws(()=>sourceFromCollections([over,...results.slice(1)]),e=>e.message==="TABELIS_LIMIT"&&e.limit.kind==="jobs"&&e.limit.observed===10001);
+});
+
+test("limit diagnostics only expose known numeric budget metadata",()=>{const f=tabelisFailure("TABELIS_LIMIT",{kind:"jobs",observed:10001,maximum:10000});assert.match(f.message,/Darbai/);assert.equal(f.denied,false);assert.doesNotMatch(tabelisFailure("TABELIS_LIMIT",{kind:"private value",observed:10001,maximum:10000}).message,/private value/);assert.match(tabelisFailure("TABELIS_SNAPSHOT_LIMIT").message,/patvirtinimo įrašui/);});

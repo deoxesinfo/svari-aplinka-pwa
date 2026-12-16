@@ -9,8 +9,8 @@ import {CURRENT_ACCESS_SQL} from "../../server/sa-v3-current-access.ts";
 import {sameOriginPost,configuredAuthOrigin} from "../../server/security/request-origin.ts";
 import {monthDays} from "../src/lib/tabelis-report.mjs";
 import {workDay} from "../src/lib/job-day-outcomes.mjs";
-import {tabelisSourceQuery,parseTabelisSource,closeAllowed,closeTabelisStatement,closedQuery,closedVersionsQuery,quantityVerification,quantityVerificationBatch,tabelisReadQueries,sourceFromCollections,identityVerification,identityVerificationBatch} from "./tabelis-source.mjs";
-const fail=(s:number,code:string)=>json(s,{ok:false,code});
+import {tabelisSourceQuery,parseTabelisSource,closeAllowed,closeTabelisStatement,closedQuery,closedVersionsQuery,quantityVerification,quantityVerificationBatch,tabelisReadQueries,sourceFromCollections,identityVerification,identityVerificationBatch,tabelisSnapshotFits,tabelisLimit} from "./tabelis-source.mjs";
+const fail=(s:number,code:string,limit?:{kind:string,observed:number,maximum:number})=>json(s,{ok:false,code,...(limit?{limit}:{})});
 async function body(r:Request){if(r.headers.get("content-type")?.split(";")[0]!=="application/json"||!r.body)throw Error("INVALID");const rd=r.body.getReader(),buf=new Uint8Array(4096);let n=0;try{for(;;){const {done,value}=await rd.read();if(done)break;if(n+value.length>buf.length){await rd.cancel();throw Error("INVALID");}buf.set(value,n);n+=value.length;}}finally{rd.releaseLock();}return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(buf.subarray(0,n)));}
 export async function tabelisHandler(ctx:any){
  const r=ctx.request,u=new URL(r.url);if(!["GET","POST"].includes(r.method)||!configuredAuthOrigin(r,ctx.env.SA_V4_ORIGIN)||r.method==="POST"&&!sameOriginPost(r))return fail(403,"TABELIS_DENIED");
@@ -40,17 +40,18 @@ export async function tabelisHandler(ctx:any){
    if(actual.id!==id||actual.start!==c.start||!await allowed())return fail(409,"TABELIS_PERIOD_UNCONFIRMED");
    return json(200,{ok:true,period:actual});
   }
-  const collections=[];
-  for(const part of parts)collections.push(await read(part,"READ_"+part.kind.toUpperCase()));
+  // One read-only D1 batch: the four canonical collections share a consistent transaction.
+  phase="READ_COLLECTIONS";const collections=await db.batch(parts.map(part=>db.prepare(part.sql).bind(...part.args)));
+  if(collections.length!==parts.length||collections.some((result:any)=>result?.success!==true||!Array.isArray(result.results)))throw Error("TABELIS_UNCONFIRMED");
   const b=await read(closedQuery(org,month,actor,sessionHash,CURRENT_ACCESS_SQL,null,staff),"READ_CLOSED"),versions=await read(closedVersionsQuery(org,month,actor,sessionHash,CURRENT_ACCESS_SQL,staff),"READ_VERSIONS"),selected=version?await read(closedQuery(org,month,actor,sessionHash,CURRENT_ACCESS_SQL,version,staff),"READ_VERSION"):b;
   if(!await allowed())return fail(403,"TABELIS_DENIED");
-  if(versions.results?.length>100)return fail(413,"TABELIS_LIMIT");
+  if(versions.results?.length>100)throw tabelisLimit("versions",versions.results.length,100);
   if(version&&selected.results?.length!==1)return fail(404,"TABELIS_VERSION_NOT_FOUND");
   phase="SOURCE";const raw=sourceFromCollections(collections),source=parseTabelisSource(raw),digest=await sha256(raw),prior=b.results?.[0]??null;
   phase="REPORT";
   const old=prior?JSON.parse(prior.details_json):null;
-  const eligible=closeAllowed(source,month,today);
-  if(r.method==="GET"){const sharedPeriod=month===today.slice(0,7)&&!prior?parseSharedPeriod((await read(sharedPeriodQuery(periodContext),"READ_PERIOD")).results[0]??null,month,today):{id:null,start:null};if(!await allowed())return fail(403,"TABELIS_DENIED");const cutoffs=await read(historyCutoffsQuery(org,actor,sessionHash,CURRENT_ACCESS_SQL,staff),"READ_HISTORY");if(cutoffs.results.length>2000)return fail(413,"TABELIS_LIMIT");const historyCutoffs=Object.fromEntries(cutoffs.results.map((x:any)=>[x.personId,x.cutoff])),positions=Object.fromEntries(collections[1].results.map((x:any)=>[x.id,x.position]));const row=selected.results?.[0]??null,chosen=row?JSON.parse(row.details_json):null;return json(200,{ok:true,month,today,source,digest,eligible,historyCutoffs,positions,sharedPeriod,latestId:prior?.id??null,versions:versions.results??[],closed:chosen?{id:row.id,reportVersion:chosen.reportVersion??1,confirmedAt:chosen.confirmedAt,asOf:chosen.asOf??workDay(chosen.confirmedAt),digest:chosen.digest,source:chosen.source,changed:old.digest!==digest}:null});}
+  const snapshotFits=tabelisSnapshotFits(raw,source),eligible=snapshotFits&&closeAllowed(source,month,today);
+  if(r.method==="GET"){const sharedPeriod=month===today.slice(0,7)&&!prior?parseSharedPeriod((await read(sharedPeriodQuery(periodContext),"READ_PERIOD")).results[0]??null,month,today):{id:null,start:null};if(!await allowed())return fail(403,"TABELIS_DENIED");const cutoffs=await read(historyCutoffsQuery(org,actor,sessionHash,CURRENT_ACCESS_SQL,staff),"READ_HISTORY");if(cutoffs.results.length>2000)throw tabelisLimit("historyCutoffs",cutoffs.results.length,2000);const historyCutoffs=Object.fromEntries(cutoffs.results.map((x:any)=>[x.personId,x.cutoff])),positions=Object.fromEntries(collections[1].results.map((x:any)=>[x.id,x.position]));const row=selected.results?.[0]??null,chosen=row?JSON.parse(row.details_json):null;return json(200,{ok:true,month,today,source,digest,eligible,snapshotFits,historyCutoffs,positions,sharedPeriod,latestId:prior?.id??null,versions:versions.results??[],closed:chosen?{id:row.id,reportVersion:chosen.reportVersion??1,confirmedAt:chosen.confirmedAt,asOf:chosen.asOf??workDay(chosen.confirmedAt),digest:chosen.digest,source:chosen.source,changed:old.digest!==digest}:null});}
   phase="WRITE";if(c.action==="linkPerson"){
    let plan;try{plan=identityVerification(source,c,month,today,new Date().toISOString(),actor)}catch{return fail(409,"TABELIS_LINK_CONFLICT")}
    const batch=identityVerificationBatch(plan,{org,actor,sessionHash,event:crypto.randomUUID(),accessSQL:CURRENT_ACCESS_SQL,staff}),result=await db.batch(batch.map(s=>db.prepare(s.sql).bind(...s.args)));
@@ -64,9 +65,10 @@ export async function tabelisHandler(ctx:any){
    if(result.length!==2||result.some(s=>s.success!==true)||result[0].meta?.changes!==1||result[1].results?.[0]?.id!==c.id)return fail(409,"TABELIS_VERIFY_CONFLICT");
    return json(200,{ok:true,id:c.id,updatedAt:plan.stamp});
   }
-  if(!eligible||c.digest!==digest||c.previousId!==(prior?.id??null)||old?.digest===digest)return fail(409,"TABELIS_CONFIRM_CONFLICT");
+  if(!snapshotFits)return fail(413,"TABELIS_SNAPSHOT_LIMIT");
+   if(!eligible||c.digest!==digest||c.previousId!==(prior?.id??null)||old?.digest===digest)return fail(409,"TABELIS_CONFIRM_CONFLICT");
   const q=tabelisSourceQuery(month,org,actor,sessionHash,CURRENT_ACCESS_SQL,today,false,stairSchema,staff),id=crypto.randomUUID(),now=new Date(Math.max(Date.now(),prior?Date.parse(prior.created_at)+1:0)).toISOString(),write=closeTabelisStatement(q,{id,org,actor,month,source:raw,digest,now,previousId:prior?.id??null});
   const result=await db.prepare(write.sql).bind(...write.args).all();if(result.success!==true||result.results?.[0]?.id!==id)return fail(409,"TABELIS_CONFIRM_CONFLICT");
   return json(200,{ok:true,id,confirmedAt:now});
- }catch(e){if(e instanceof Error&&e.message==="TABELIS_LIMIT")return fail(413,"TABELIS_LIMIT");return fail(phase==="ACCESS"?403:503,phase==="ACCESS"?"TABELIS_DENIED":"TABELIS_"+phase+"_UNCONFIRMED");}
+ }catch(e){if(e instanceof Error&&["TABELIS_LIMIT","TABELIS_SNAPSHOT_LIMIT"].includes(e.message))return fail(413,e.message,(e as Error&{limit?:{kind:string,observed:number,maximum:number}}).limit);return fail(phase==="ACCESS"?403:503,phase==="ACCESS"?"TABELIS_DENIED":"TABELIS_"+phase+"_UNCONFIRMED");}
 }
