@@ -4,6 +4,7 @@
 - Vietinė SQLite regresija lygina identiškus rezultatus ir kandidatų tikrinimą. Faktinis Cloudflare TEST D1 sutaupymas ir pilnas Build dar turi būti patvirtinti. Jokių migracijų, saugyklų ar duomenų pakeitimų.
 - DATA PROTECTION FIRST: LIVE SHA 53e39dc4a65f322fbe2c2400fec6f2fe76110e18, rollback 7e48353c-97a9-44b1-a086-f1f31d33a28f; providerio D1 ir R2 nesidalijami tarp TEST ir LIVE. Tik suderinamo kodo pakeitimas; jokių duomenų, schemos, konfigūracijos ar planinių užduočių mutacijų.
 - Vietinė tikslinė regresija: 89 PASS, 0 FAIL. Sintetiniai SQL kandidato patikrinimai 2000 → 106–196 (pagal modulį). Tai ne Cloudflare D1 matavimas. Faktinis TEST Build, visa regresija ir D1 matavimai dar neįvykdyti.
+- TEST atkūrimo kontrolinis taškas: po dviejų ankstyvų Cloudflare Build klaidų pataisytas pasenęs regresijos testas, papildyta serverio sesijų ir teisių validacija. Vietinė pilna automatinė regresija 1252 PASS, 0 FAIL (169 + 1083); statinis Build sėkmingas. Sintetinis darbuotojo / vadybininko teisių atnaujinimas: 7 → 4 SQL užklausos ir 2 → 1 HTTP užklausos. Pilnas Vite Build vietoje blokuotas dėl trūkstamų offline npm paketų. Cloudflare klaidos priežastis nepatvirtinta; faktiniai TEST D1 matavimai ir providerio Build dar laukia. LIVE nepakeista.
 
 ### 2026-12-15 — V4.5.97 SMART SCHEDULE SYNC (TEST kandidatas)
 - Darbuotojo grafiko kortelės periodiškumas ir savaitės dienos skaitomi iš to paties aktualaus aktyvaus priskyrimo kaip redagavimo lange. Visi keturi periodiškumai; laiptinės ir teritorija atskiriamos.

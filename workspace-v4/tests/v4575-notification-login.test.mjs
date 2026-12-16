@@ -15,7 +15,16 @@ test("reject arbitrary, malformed, duplicate and unrelated redirects; no activat
 });
 test("auth gate preserves known destination but explicit logout keeps normal root and no grants change",()=>{
  const r=readFileSync(new URL("../src/lib/workspace.tsx",import.meta.url),"utf8"),c=readFileSync(new URL("../src/lib/core-data.tsx",import.meta.url),"utf8"),app=readFileSync(new URL("../src/components/app/AppShell.tsx",import.meta.url),"utf8");
- assert.equal((r.match(/location.replace\(loginRedirectForNotification\(location.hash\)\)/g)||[]).length,4);assert.match(c,/location.replace\(loginRedirectForNotification\(location.hash\)\)/);
+ const initial=r.slice(r.indexOf("void(async()=>"),r.indexOf("// Recheck the same signed-in staff identity"));
+ const poll=r.slice(r.indexOf("const check=async()=>"),r.indexOf("const timer=setInterval"));
+ // Both initial login responses and the coalesced periodic eligibility response
+ // remain independently fail-closed; do not require a redundant HTTP request.
+ assert.match(initial,/if\(r.status===401\)\{location.replace\(loginRedirectForNotification\(location.hash\)\);return;\}/);
+ assert.match(initial,/if\(staff.status===401\)\{location.replace\(loginRedirectForNotification\(location.hash\)\);return;\}/);
+ assert.match(poll,/request\("\/api\/workspace\/staff-access\?session=1"\)/);
+ assert.match(poll,/if\(staff.status===401\)\{clearSAAccess\(\);setSession\(null\);location.replace\(loginRedirectForNotification\(location.hash\)\);return;\}/);
+ assert.equal((poll.match(/await request\(/g)||[]).length,1);
+ assert.match(c,/location.replace\(loginRedirectForNotification\(location.hash\)\)/);
  assert.match(r.slice(r.indexOf("async function logout")),/location.replace\("\/"\)/);assert.match(app,/routeAudience\(session,path\)==="denied"/);
 });
 

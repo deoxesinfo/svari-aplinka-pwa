@@ -568,13 +568,41 @@ check('company module reads enforce current session, permission, tenant and fiel
   return {u,cookie};
  }
  const w=account(4,people[0].id,'worker'),other=account(5,people[1].id,'worker'),manager=account(6,people[2].id,'manager');
- const staffRequest=(cookie,flag,host=CORE_PREVIEW_ORIGIN)=>staffEligibility({request:new Request(host+'/api/workspace/staff-access',{headers:{cookie}}),env:{...f.env,...envCfg,SA_V4_ORIGIN:CORE_PREVIEW_ORIGIN,SA_V4_STAFF_PREVIEW_ENABLED:flag}});
+ const staffRequest=(cookie,flag,host=CORE_PREVIEW_ORIGIN,search='')=>staffEligibility({request:new Request(host+'/api/workspace/staff-access'+search,{headers:{cookie}}),env:{...f.env,...envCfg,SA_V4_ORIGIN:CORE_PREVIEW_ORIGIN,SA_V4_STAFF_PREVIEW_ENABLED:flag}});
  assert.equal((await staffRequest(w.cookie,undefined)).status,403);
  assert.equal((await staffRequest(w.cookie,'false')).status,403);
  assert.equal((await staffRequest(w.cookie,'true','https://foreign.invalid')).status,403);
  const eligibility=await staffRequest(w.cookie,'true');assert.equal(eligibility.status,200);assert.deepEqual(await eligibility.json(),{ok:true,readOnly:true,role:'worker'});
  assert.equal((await staffRequest(manager.cookie,'true')).status,200);
  assert.equal((await staffRequest('','true')).status,401);
+ // Exercise the real optimized HTTP handler and exact current-access SQL on
+ // the same synthetic D1 binding. No extra production or preview SQL.
+ const oldBinding=f.env.SA_DB;let statements=0;
+ f.env.SA_DB={...oldBinding,prepare(sql){statements++;return oldBinding.prepare(sql);}};
+ try{
+  for(const person of [w,manager]){
+   statements=0;
+   const access=await f.call('access',undefined,{cookie:person.cookie},envCfg,'GET');assert.equal(access.status,200);
+   const expected=await access.json();const oldEligibility=await staffRequest(person.cookie,'true');assert.equal(oldEligibility.status,200);
+   const existing=await oldEligibility.json(),before=statements;
+   statements=0;const combined=await staffRequest(person.cookie,'true',CORE_PREVIEW_ORIGIN,'?session=1');assert.equal(combined.status,200);
+   assert.deepEqual(await combined.json(),{...existing,session:expected});
+   const after=statements;assert.ok(after<before);
+   console.log('V4598 staff access local SQL statements '+expected.role+': '+before+' -> '+after);
+  }
+  for(const search of ['?session=0','?session=1&session=1','?session=1&unknown=1'])assert.equal((await staffRequest(w.cookie,'true',CORE_PREVIEW_ORIGIN,search)).status,400);
+  assert.equal((await staffRequest('','true',CORE_PREVIEW_ORIGIN,'?session=1')).status,401);
+  assert.equal((await staffRequest(w.cookie,'true','https://foreign.invalid','?session=1')).status,403);
+  f.db.prepare("UPDATE sa_user_permissions SET access='none' WHERE organization_id=? AND user_id=? AND module='jobs'").run(org,w.u);
+  const updated=await staffRequest(w.cookie,'true',CORE_PREVIEW_ORIGIN,'?session=1');assert.equal(updated.status,200);assert.equal((await updated.json()).session.permissions.jobs,'none');
+  f.db.prepare("UPDATE sa_user_permissions SET access='view' WHERE organization_id=? AND user_id=? AND module='jobs'").run(org,w.u);
+  f.db.prepare("UPDATE sa_people SET status='nebedirba' WHERE id=?").run(people[0].id);
+  const former=await staffRequest(w.cookie,'true',CORE_PREVIEW_ORIGIN,'?session=1');assert.equal(former.status,403);assert.equal(Object.hasOwn(await former.json(),'session'),false);
+  f.db.prepare("UPDATE sa_people SET status='aktyvus' WHERE id=?").run(people[0].id);
+  f.db.prepare("UPDATE sa_sessions SET revoked_at=? WHERE user_id=?").run(stamp,w.u);
+  const revoked=await staffRequest(w.cookie,'true',CORE_PREVIEW_ORIGIN,'?session=1');assert.equal(revoked.status,401);assert.equal(Object.hasOwn(await revoked.json(),'session'),false);
+  f.db.prepare("UPDATE sa_sessions SET revoked_at=NULL WHERE user_id=?").run(w.u);
+ }finally{f.env.SA_DB=oldBinding;}
  let handlerCalls=0;const guarded=staffPreviewOnly(async()=>{handlerCalls++;return new Response('synthetic')});
  assert.equal((await guarded({request:new Request(CORE_PREVIEW_ORIGIN+'/api/workspace/scoped'),env:{SA_V4_AUTH_ENABLED:'true',SA_V4_ORIGIN:CORE_PREVIEW_ORIGIN}})).status,403);
  assert.equal(handlerCalls,0);
