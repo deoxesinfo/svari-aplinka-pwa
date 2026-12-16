@@ -54,19 +54,15 @@ export function WorkspaceGate({children}:{children:ReactNode}){
   const check=async()=>{
    if(!alive||busy||document.visibilityState!=="visible"||!cadence.start(Date.now()))return;busy=true;
    try{
-    const r=await request("/api/auth/access");
-    if(!alive||current!==epoch.current)return;
-    if(r.status===401){clearSAAccess();setSession(null);location.replace(loginRedirectForNotification(location.hash));return;}
-    if(!r.ok)throw Error("ACCESS_UNAVAILABLE");
-    const value:Session|null=parseSession(await r.json());
-    if(!alive||current!==epoch.current)return;
-    if(!value||value.user.id!==session.user.id||value.organization.id!==session.organization.id||value.role!==session.role)throw Error("ACCESS_CHANGED");
-    const staff=await request("/api/workspace/staff-access");
+    // A single authenticated staff read returns the same live access snapshot only
+    // after the existing independent session/person/role eligibility SQL succeeds.
+    const staff=await request("/api/workspace/staff-access?session=1");
     if(!alive||current!==epoch.current)return;
     if(staff.status===401){clearSAAccess();setSession(null);location.replace(loginRedirectForNotification(location.hash));return;}
     if(!staff.ok)throw Error("STAFF_ACCESS_DENIED");
-    const eligible=await staff.json();
+    const eligible=await staff.json(),value:Session|null=parseSession(eligible?.session);
     if(!alive||current!==epoch.current)return;
+    if(!value||value.user.id!==session.user.id||value.organization.id!==session.organization.id||value.role!==session.role)throw Error("ACCESS_CHANGED");
     if(eligible?.ok!==true||eligible.role!==value.role||eligible.readOnly!==true)throw Error("STAFF_ACCESS_DENIED");
     value.director=value.role==="manager"&&eligible.director===true;
     if(JSON.stringify(value.permissions)!==JSON.stringify(session.permissions)||JSON.stringify(value.routePermissions)!==JSON.stringify(session.routePermissions)||Boolean(value.privateVehicles)!==Boolean(session.privateVehicles)||Boolean(value.director)!==Boolean(session.director)){setSAAccess(value.role,value.permissions as SAPermissionMap);setSession(value);}

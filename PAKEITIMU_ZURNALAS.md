@@ -1,3 +1,10 @@
+### 2026-12-16 — V4.5.98 SMART D1 READ OPTIMIZATION (TEST kandidatas)
+- Darbų ir kalendoriaus ribotose užklausose naudojamas esamas įmonės ir ID indeksas; autorizuoto seanso, įmonės, aktyvaus darbuotojo, atšauktų teisių ir duomenų projekcijos sąlygos nekinta. Apžvalgos, nuotraukų ir analitikos užklausos išlaiko ankstesnes ribas bei rezultatus.
+- Periodinė darbuotojo teisių patikra viena HTTP užklausa grąžina aktualią sesiją tik po esamo nepriklausomo darbuotojo tinkamumo patvirtinimo. 30 sekundžių dažnis, serverio apsaugos, PUSH, istorija, GPS, tabelis bei įrašymo funkcijos nekeičiami.
+- Vietinė SQLite regresija lygina identiškus rezultatus ir kandidatų tikrinimą. Faktinis Cloudflare TEST D1 sutaupymas ir pilnas Build dar turi būti patvirtinti. Jokių migracijų, saugyklų ar duomenų pakeitimų.
+- DATA PROTECTION FIRST: LIVE SHA 53e39dc4a65f322fbe2c2400fec6f2fe76110e18, rollback 7e48353c-97a9-44b1-a086-f1f31d33a28f; providerio D1 ir R2 nesidalijami tarp TEST ir LIVE. Tik suderinamo kodo pakeitimas; jokių duomenų, schemos, konfigūracijos ar planinių užduočių mutacijų.
+- Vietinė tikslinė regresija: 89 PASS, 0 FAIL. Sintetiniai SQL kandidato patikrinimai 2000 → 106–196 (pagal modulį). Tai ne Cloudflare D1 matavimas. Faktinis TEST Build, visa regresija ir D1 matavimai dar neįvykdyti.
+
 ### 2026-12-15 — V4.5.97 SMART SCHEDULE SYNC (TEST kandidatas)
 - Darbuotojo grafiko kortelės periodiškumas ir savaitės dienos skaitomi iš to paties aktualaus aktyvaus priskyrimo kaip redagavimo lange. Visi keturi periodiškumai; laiptinės ir teritorija atskiriamos.
 - Kai aktyvaus priskyrimo nėra, rodoma istorinio grafiko informacija. Atlikto darbo data ir būsena, GPS, nuotraukos, pavadavimai ir tabelis nekeičiami. Esamas patvirtintas duomenų atnaujinimas, be naujų užklausų ar migracijų.
