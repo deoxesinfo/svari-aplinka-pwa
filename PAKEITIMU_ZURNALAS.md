@@ -1,3 +1,10 @@
+### 2026-12-16 — V4.5.99 SMART STABILITY – tarpinis kodo checkpoint (NEIŠLEISTA)
+- LIGHT taisyklė įrašyta į AGENTS.md; esamo Cloudflare build testai lieka privalomi.
+- Centralizuota laiptinių žymės spalva #FEF3C7 / #92400E; kitų paslaugų spalvos nepakeistos.
+- Susieto darbuotojo vardo keitimo validacija leidžia redaguoti vardą nekeičiant ID; būtina patikrinti visas rodomo vardo projekcijas bei runtime.
+- Darbuotojo grafikų kortelės tinklelio išdėstymas saugo adreso stulpelį ir leidžia valdymo veiksmams persikelti.
+- Tarpinis checkpoint: 1, 5, 6 punktų įgyvendinimas ir visų septynių regresija dar nebaigti; TEST/LIVE nediegta. LIVE baseline 01844d6e0439943d8b4f56150af5474ef33adafa, rollback 2fd58566-92c2-4a95-8add-e5de0f82ac3b. TEST/LIVE D1 ir R2 nekerta; duomenys neliesti.
+
 ### 2026-12-16 — V4.5.98 SMART D1 READ OPTIMIZATION & TABELIS LIMIT FIX (konsoliduotas TEST kandidatas)
 - Darbų ir kalendoriaus ribotose užklausose naudojamas esamas įmonės ir ID indeksas; autorizuoto seanso, įmonės, aktyvaus darbuotojo, atšauktų teisių ir duomenų projekcijos sąlygos nekinta. Apžvalgos, nuotraukų ir analitikos užklausos išlaiko ankstesnes ribas bei rezultatus.
 - Periodinė darbuotojo teisių patikra viena HTTP užklausa grąžina aktualią sesiją tik po esamo nepriklausomo darbuotojo tinkamumo patvirtinimo. 30 sekundžių dažnis, serverio apsaugos, PUSH, istorija, GPS, tabelis bei įrašymo funkcijos nekeičiami.

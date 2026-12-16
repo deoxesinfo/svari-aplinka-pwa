@@ -25,7 +25,7 @@ test("active personnel may retain an end date without status change",()=>{const 
 test("editing former personnel may clear unknown end date",()=>{const p=preparePerson({action:"update",id:"p1",expectedUpdatedAt:now,data:{...draft,status:"nebedirba"}},[archived],"unused",now);expect(p.status==="nebedirba"&&!Object.hasOwn(p.data,"endedAt"));});
 
 test("linked profile permits contact/notes only without changing identity",()=>{const p=preparePerson({action:"update",id:old.id,expectedUpdatedAt:now,data:{...draft,notes:"Updated",phone:"+370 611 11111"}},[old],"unused",now);expect(linkedProfileEditAllowed(old,p));});
-test("linked profile identity change remains guarded",()=>{const p=preparePerson({action:"update",id:old.id,expectedUpdatedAt:now,data:{...draft,name:"Kita"}},[old],"unused",now);expect(!linkedProfileEditAllowed(old,p));});
+test("linked profile display-name edit preserves immutable ID",()=>{const p=preparePerson({action:"update",id:old.id,expectedUpdatedAt:now,data:{...draft,name:"Kita"}},[old],"unused",now);expect(linkedProfileEditAllowed(old,p)&&p.id===old.id&&p.data.name==="Kita"&&p.data.role===old.role);});
 test("linked profile dates remain guarded",()=>{const p=preparePerson({action:"update",id:old.id,expectedUpdatedAt:now,data:{...draft,startedAt:"2026-02-01"}},[old],"unused",now);expect(!linkedProfileEditAllowed(old,p));});
 test("linked archive remains guarded",()=>{const p=preparePerson({action:"archive",id:old.id,expectedUpdatedAt:now,endedAt:"2026-11-01"},[old],"unused",now);expect(!linkedProfileEditAllowed(old,p));});
 

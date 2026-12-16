@@ -69,10 +69,10 @@ export function preparePerson(command,people,id,now){
 }
 
 // Linked profiles can edit non-identity fields without invalidating existing assignments.
-// Role, status, name and dates remain guarded until coordinated lifecycle is implemented.
+// Display-name edits retain the immutable person ID. Role, status and employment dates remain guarded.
 export function linkedProfileEditAllowed(previous,plan){
  if(!previous||plan?.action!=="update"||plan.id!==previous.id||plan.expectedUpdatedAt!==previous.updatedAt||!plan.data)return false;
- return previous.status===plan.status&&["name","role","endedAt"].every(k=>(previous[k]??null)===(plan.data[k]??null))&&((previous.startedAt??null)===(plan.data.startedAt??null)||(!previous.startedAt&&working(previous.status)&&!!plan.data.startedAt&&!previous.employmentPeriods?.some(p=>p.startedAt&&!p.endedAt)));
+ return previous.status===plan.status&&["role","endedAt"].every(k=>(previous[k]??null)===(plan.data[k]??null))&&((previous.startedAt??null)===(plan.data.startedAt??null)||(!previous.startedAt&&working(previous.status)&&!!plan.data.startedAt&&!previous.employmentPeriods?.some(p=>p.startedAt&&!p.endedAt)));
 }
 
 // A status-only departure may suspend the linked login, not change identity.
