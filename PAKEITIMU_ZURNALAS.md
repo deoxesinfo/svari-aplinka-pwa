@@ -1,3 +1,10 @@
+### 2026-12-16 — V4.5.99 SMART COMPLETE ADDRESS INFORMATION (TEST kandidatas)
+- Grafiko papildoma informacija (pastabos), transportas, grafiko pradžia ir įmonės bilieto galiojimas rodomi tiesiogiai priskirto darbuotojo bloke adresų sąraše, greitoje peržiūroje ir pilnoje objekto kortelėje. Skirtingų grafikų sąlygos nesuplakamos.
+- Užpildyti bendri laiptinių apskaitos koeficientai, individualūs aukštų skirtumai, aptarnavimo datos ir GPS būsena rodomi ten, kur jų trūko. Paliktas esamas kompaktiškas dizainas, planai, nuotraukos, mygtukai ir teisių ribos.
+- Naudojami jau autorizuoti adreso ir grafiko duomenys; papildomų D1 užklausų, migracijų, duomenų rašymo ar naujų leidimų nėra.
+- Priežastis: grafiko laukas notes jau grąžinamas autorizuotoje projekcijoje; bendras ServiceAssignmentPanel rodė tik periodiškumą, dienas, laiką ir laiptinių apimtį, o ne užpildytas grafiko pastabas bei transportą. LIVE V4.5.98 01844d6, rollback diegtis 2fd58566-92c2-4a95-8add-e5de0f82ac3b. TEST/LIVE izoliacija; tik peržiūros kodas, 0 migracijų.
+- Vietinė pilna automatinė regresija: 1263 PASS (169 + 1094), 0 FAIL, iš jų 5 nauji tiksliniai testai. Statinis Build PASS. Cloudflare TEST Vite Build ir faktinė vizualinė peržiūra dar nepatvirtinti.
+
 ### 2026-12-16 — V4.5.98 SMART D1 READ OPTIMIZATION & TABELIS LIMIT FIX (konsoliduotas TEST kandidatas)
 - Darbų ir kalendoriaus ribotose užklausose naudojamas esamas įmonės ir ID indeksas; autorizuoto seanso, įmonės, aktyvaus darbuotojo, atšauktų teisių ir duomenų projekcijos sąlygos nekinta. Apžvalgos, nuotraukų ir analitikos užklausos išlaiko ankstesnes ribas bei rezultatus.
 - Periodinė darbuotojo teisių patikra viena HTTP užklausa grąžina aktualią sesiją tik po esamo nepriklausomo darbuotojo tinkamumo patvirtinimo. 30 sekundžių dažnis, serverio apsaugos, PUSH, istorija, GPS, tabelis bei įrašymo funkcijos nekeičiami.

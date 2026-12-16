@@ -7,6 +7,7 @@ import {AddressIdentity,AddressService} from "./SharedRecordPresentation";
 import { MapsLink,MapPinLink } from "./MapsLink";
 import { OBJECT_STATUS_LABEL,type Address } from "@/lib/types";
 import {propertyAdministratorLabel} from "@/lib/address-extensions.mjs";
+import {stairMultiplierFor,configuredStairWeights} from "@/lib/stair-multiplier.mjs";
 import {TerritoryPlanLink} from "./ObjectPlanGallery";
 import {addressCardAccess} from "@/lib/address-card-access.mjs";
 import {ServiceAssignmentPanel,type Service,type ServiceInfo,type ServiceActions} from "./ServiceAssignmentPanel";
@@ -51,7 +52,7 @@ export function AddressCard({address:a,jobCount,photoCount,onAssign,onEdit,onRem
         {OBJECT_STATUS_LABEL[a.status||"aktyvus"]}</Pill>}
       </div>
       <div className="min-w-0 space-y-1 rounded-lg bg-muted/35 px-3 py-2 text-xs text-muted-foreground">
-       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><Building2 className="size-4 shrink-0" aria-hidden="true"/>{summary.buildingFloors!==null&&<strong className="text-foreground">Namas: {summary.buildingFloors} aukšt.</strong>}{a.type!=="teritorija"&&<span>{a.entranceDetails?.length??a.entrances??0} laipt.</span>}<span>{jobCount===null?"Darbai –":jobCount+" darbai"}</span><span className="ml-auto flex items-center gap-1"><Image className="size-3.5" aria-hidden="true"/>{photoCount===null?"Nuotr. –":photoCount+" nuotr."}</span></div>
+       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><Building2 className="size-4 shrink-0" aria-hidden="true"/>{summary.buildingFloors!==null&&<strong className="text-foreground">Namas: {summary.buildingFloors} aukšt.</strong>}{a.type!=="teritorija"&&<span>{a.entranceDetails?.length??a.entrances??0} laipt.</span>}{a.type!=="teritorija"&&configuredStairWeights(a)&&<span>Laiptinių apskaita ×{stairMultiplierFor(a)}</span>}<span>{jobCount===null?"Darbai –":jobCount+" darbai"}</span><span className="ml-auto flex items-center gap-1"><Image className="size-3.5" aria-hidden="true"/>{photoCount===null?"Nuotr. –":photoCount+" nuotr."}</span></div>
       </div>
       {inlineAccess&&!selection&&<AddressAccessSummary address={a} showAccessCodes={showAccessCodes} context={serviceContext} ready={assignmentsReady} restricted={assignmentsRestricted} onServiceAssign={onServiceAssign} onServiceEdit={onServiceEdit} onServiceTransfer={onServiceTransfer} onServiceRemove={onServiceRemove}/>}
     </div>
@@ -91,7 +92,7 @@ function AddressAccessSummary({address,showAccessCodes,context,ready,restricted,
  {address.type!=="teritorija"&&<section className="min-w-0 space-y-2 rounded-lg border p-2.5" aria-label="Laiptinės">
   <div className="flex flex-wrap items-center gap-1.5"><Building2 className="size-4 shrink-0 text-primary"/><strong className="text-sm">Laiptinės</strong>{address.stairwellVisitsPerWeek!=null&&<span className="ml-auto text-muted-foreground">{address.stairwellVisitsPerWeek} k./sav.</span>}</div>
   {assignments("laiptine")}
-  {rows.map(r=><div key={r.number} className="min-w-0 space-y-1 rounded-md bg-muted/35 px-2 py-1.5"><div className="flex min-w-0 flex-wrap items-center gap-1.5"><strong className="flex-1">{r.number} laiptinė</strong>{r.code&&code(r.code)}</div>{field("Vanduo",r.water)}{field("Įrankiai",r.tools)}{field("Instrukcijos",r.instructions??"")}{field("Pastabos",r.notes)}</div>)}
+  {rows.map(r=><div key={r.number} className="min-w-0 space-y-1 rounded-md bg-muted/35 px-2 py-1.5"><div className="flex min-w-0 flex-wrap items-center gap-1.5"><strong className="flex-1">{r.number} laiptinė{r.floorCount!=null&&r.floorCount!==info.buildingFloors?" · "+r.floorCount+" aukšt.":""}</strong>{r.code&&code(r.code)}</div>{field("Vanduo",r.water)}{field("Įrankiai",r.tools)}{field("Instrukcijos",r.instructions??"")}{field("Pastabos",r.notes)}</div>)}
   {info.legacyCode&&<div className="flex flex-wrap items-center justify-between gap-2"><span className="text-muted-foreground">Bendras durų kodas</span>{code(info.legacyCode)}</div>}
  </section>}
  {info.territory&&<section className="min-w-0 space-y-2 rounded-lg border p-2.5" aria-label="Teritorija">
@@ -103,6 +104,6 @@ function AddressAccessSummary({address,showAccessCodes,context,ready,restricted,
  </section>}
  </div>
  {!info.territory&&address.id&&(address.territoryAreaM2!=null||address.territoryObservations||address.planPhotoIds?.length)?<div className="space-y-1">{field("Pastebėjimai",address.territoryObservations??"")}<TerritoryPlanLink addressId={address.id} thumbnail/></div>:null}
- {(info.water||info.tools||info.notes||address.instructions||address.serviceStartedAt||address.serviceEndedAt)&&<div className="space-y-1 rounded-md bg-muted/35 px-2 py-2"><strong>Bendra informacija</strong>{field("Bendra vandens vieta",info.water)}{field("Bendra įrankių vieta",info.tools)}{field("Bendros valymo instrukcijos",address.instructions??"")}{field("Objekto pastabos",info.notes)}{field("Aptarnavimo pradžia",address.serviceStartedAt??"")}{field("Aptarnavimo pabaiga",address.serviceEndedAt??"")}</div>}
+ {(info.water||info.tools||info.notes||address.instructions||address.serviceStartedAt||address.serviceEndedAt||address.gpsLocationConfirmed||address.gpsProtectionEnabled)&&<div className="space-y-1 rounded-md bg-muted/35 px-2 py-2"><strong>Bendra informacija</strong>{field("Bendra vandens vieta",info.water)}{field("Bendra įrankių vieta",info.tools)}{field("Bendros valymo instrukcijos",address.instructions??"")}{field("Objekto pastabos",info.notes)}{field("Aptarnavimo pradžia",address.serviceStartedAt??"")}{field("Aptarnavimo pabaiga",address.serviceEndedAt??"")}{address.gpsLocationConfirmed&&field("GPS vieta","Patvirtinta")}{address.gpsProtectionEnabled&&field("GPS apsauga","Įjungta")}</div>}
  </section>;
 }

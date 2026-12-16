@@ -50,6 +50,27 @@ export function serviceScheduleLabels(rules,service){
  g.days=sorted([...g.days,...(service==="laiptine"?r.stair_days:r.yard_days)]);}
  return [...new Set([...groups.values()].map(({r,days})=>(r.recurrence==="once"?"Vienkartinis · "+r.single_date:r.recurrence==="monthly"?"Kas mėnesį · "+Number(r.start_date.slice(-2))+" d.":(r.recurrence==="biweekly"?"Kas dvi savaites":"Kiekvieną savaitę")+" · "+days.map(d=>DAYS[d-1]).join(", "))+(r.start_time?" · "+r.start_time:"")+(service==="laiptine"&&r.stair_entrance_numbers?.length?" · Laiptinės "+r.stair_entrance_numbers.join(", "):"")))];
 }
+
+/** Display existing schedule fields without merging different employee/service terms or changing data.
+ * This helper receives only the rules already admitted by the shared assignment panel. */
+export function serviceScheduleDetails(rules,service){
+ const groups=new Map(),text=v=>typeof v==="string"?v.trim():"";
+ const transport={self:"Savo transportu",public:"Viešasis transportas",company:"Įmonės automobilis"};
+ for(const r of rules){
+  const startDate=r.recurrence==="once"?"":text(r.start_date);
+  const travel=transport[r.travel_mode]??"";
+  const companyPass=r.travel_mode==="public"&&r.company_pass===true;
+  const passUntil=companyPass?text(r.pass_valid_until):"";
+  const notes=text(r.notes);
+  if(!startDate&&!travel&&!notes&&!companyPass)continue;
+  const key=JSON.stringify([startDate,travel,companyPass,passUntil,notes]);
+  let group=groups.get(key);
+  if(!group){group={rules:[],startDate,travel,companyPass,passUntil,notes};groups.set(key,group);}
+  group.rules.push(r);
+ }
+ return [...groups.values()].map(({rules,...v})=>({...v,label:serviceScheduleLabels(rules,service).join(" / ")}));
+}
+
 export function assignmentError(e){
  const code=e instanceof Error?e.message:String(e);
  return ({SCHEDULE_GROUP_CHANGED:"Priskyrimas pasikeitė. Atnaujinkite adresą ir bandykite dar kartą.",SCHEDULE_GROUP_OVERLAP:"Pasirinktas darbuotojas jau turi sutampantį vizitą. Pasirinkite kitą darbuotoją arba grafiką.",SCHEDULE_GROUP_LIMIT:"Priskyrimo apimtis viršija saugią vieno veiksmo ribą. Duomenys nepakeisti.",SCHEDULE_GROUP_COLLISION:"Tą dieną jau yra kitas priskirtas darbas. Duomenys nepakeisti.",SCHEDULE_CONFLICT:"Duomenys pasikeitė atliekant veiksmą. Atnaujinkite adresą.",SCHEDULE_WORKER_UNAVAILABLE:"Darbuotojas neaktyvus arba nepasiekiamas.",SCHEDULE_DATE_INVALID:"Patikrinkite grafiko pradžios datą.",SCHEDULE_ENTRANCES_SCHEMA_REQUIRED:"Konkrečių laiptinių pasirinkimas šioje aplinkoje dar neįjungtas.",SCHEDULE_CADENCE_SCHEMA_REQUIRED:"Šis periodiškumas šioje aplinkoje dar neįjungtas.",SCHEDULE_ENTRANCES_INVALID:"Patikrinkite pasirinktas laiptines.",CORE_BUSY:"Vykdomas kitas veiksmas. Pabandykite jam pasibaigus.",SCHEDULE_MONTHLY_ANCHOR_REVIEW:"Pasirinkite tinkamą mėnesinio grafiko pradžią.",SCHEDULE_GPS_PIN_REQUIRED:"Pirmiausia patvirtinkite adreso GPS vietą.",SCHEDULE_DAYS_INVALID:"Pasirinkite bent vieną darbo dieną.",SCHEDULE_WRITE_UNCONFIRMED:"Įrašymo rezultatas nepatvirtintas. Atnaujinkite adresą ir patikrinkite, ar veiksmas atliktas; nekartokite automatiškai."})[code]??"Nepavyko patvirtinti priskyrimo. Atnaujinkite adresą prieš kartodami.";
