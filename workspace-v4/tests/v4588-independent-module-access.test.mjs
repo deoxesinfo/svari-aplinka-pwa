@@ -18,7 +18,8 @@ test("independent Jobs route denial, calendar management and attendance",()=>{
  assert.equal(canScopedRead(s,"jobs","jobs"),false);assert.equal(canScopedRead(s,"jobs","calendar"),true);
  assert.deepEqual(applicationReadPlan(s).find(x=>x.kind==="jobs"),{kind:"jobs",module:"calendar"});
  for(const a of ["create","update","transfer","temporaryTransfer","status","missed","undoOutcome","cancelOverdue","archive","restore","comment"])assert.equal(applicationJobAction(s,a),true,a);
- assert.equal(applicationJobAction(s,"purge"),false);assert.equal(applicationJobAction(s,"inspection"),false);assert.equal(applicationAddressAction(s,"archive"),false);
+ assert.equal(applicationJobAction(s,"purge"),false);assert.equal(applicationJobAction(s,"inspection"),false);assert.equal(applicationAddressAction(s,"archive"),true);assert.equal(applicationAddressAction(s,"restore"),true);assert.equal(applicationAddressAction(s,"purge"),false);
+ for(const a of ["archive","restore"]){assert.equal(applicationAddressAction(actor("manager",{...base,addresses:"view"}),a),false);assert.equal(applicationAddressAction(actor("manager",{...base,calendar:"view"}),a),false);assert.equal(applicationAddressAction(actor("worker",base),a),false);}
  assert.equal(applicationScheduleEdit(s),true);
  assert.equal(employeeTabelisAccess(actor("manager",{...base,people:"view"})),"view");
  assert.equal(employeeTabelisAccess(actor("manager",{...base,people:"none"})),"none");

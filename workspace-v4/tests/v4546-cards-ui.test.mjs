@@ -2,7 +2,8 @@ import test from "node:test";import assert from "node:assert/strict";import {rea
 const read=p=>readFileSync(new URL("../src/"+p,import.meta.url),"utf8");
 test("approved palette shared by work and address views without replacing status colors",()=>{
  const ui=read("components/app/ui-bits.tsx");
- for(const color of ["#D5F3DF","#155E38","#D5EAF6","#124A68","#EADDF5","#602B80"])assert.ok(ui.includes(color));
+ for(const color of ["#FEF3C7","#92400E","#D5EAF6","#124A68","#EADDF5","#602B80"])assert.ok(ui.includes(color));
+ assert.match(ui,/laiptine:\{backgroundColor:"#FEF3C7",color:"#92400E"\}/);
  for(const p of ["components/app/JobRow.tsx","components/app/Dashboard.tsx","components/app/AssignedSchedules.tsx","components/app/EmployeeAssignments.tsx","components/app/JobDetailDialog.tsx","routes/staff-candidate.tsx","routes/address-detail-candidate.tsx"])assert.match(read(p),/<ServiceTypePill /);
  assert.match(read("components/app/AddressCard.tsx"),/<AddressService type=\{a.type\}/);
  assert.match(read("components/app/SharedRecordPresentation.tsx"),/function AddressService[\s\S]*?<ServiceTypePill type=\{type\} label=\{ADDRESS_TYPE_LABEL/);
