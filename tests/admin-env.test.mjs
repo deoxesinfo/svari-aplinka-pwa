@@ -516,7 +516,7 @@ check('staged account management creates linked pending identity, minimal access
  const oldUser=item.userId;
  const reused=await req(command);assert.equal(reused.status,201);let nextAccount=(await reused.json()).account;
  assert.notEqual(nextAccount.userId,oldUser);assert.equal(nextAccount.permissions.jobs,'none');
- const endedAgain=await pr({action:'update',id:person.id,expectedUpdatedAt:rehired.updatedAt,data:{...draft,startedAt:'2026-12-02',status:'nebedirba'}});assert.equal(endedAgain.status,200);const finalArchived=(await endedAgain.json()).person;
+ const endedAgain=await pr({action:'update',id:person.id,expectedUpdatedAt:rehired.updatedAt,data:{...draft,name:renamed.name,startedAt:'2026-12-02',status:'nebedirba'}});assert.equal(endedAgain.status,200);const finalArchived=(await endedAgain.json()).person;
  const blockedPurge=await pr({action:'purge',id:person.id,expectedUpdatedAt:finalArchived.updatedAt,confirmation:'PAŠALINTI'});assert.equal(blockedPurge.status,503);assert.equal((await blockedPurge.json()).code,'PERSON_PURGE_MEDIA_DISABLED');assert.equal(f.db.prepare('SELECT deleted_at FROM sa_people WHERE id=?').get(person.id).deleted_at,null);
  const trash=await pr({action:'trash',id:person.id,expectedUpdatedAt:finalArchived.updatedAt});assert.equal(trash.status,200);
  const trashRow=()=>f.db.prepare('SELECT deleted_at,updated_at FROM sa_people WHERE id=?').get(person.id);
