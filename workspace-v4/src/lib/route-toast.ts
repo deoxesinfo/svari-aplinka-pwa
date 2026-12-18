@@ -9,7 +9,7 @@ export function useRouteToast(){
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false}},[]);
  const show=(kind:"success"|"error"|"info",message:string,undo?:()=>void)=>{
   if(!toastStillCurrent(mounted.current,path,router.state.location.pathname))return;
-  sonner[kind](message,{id:toastKey(kind,message),duration:undo?10000:3000,...(undo?{action:{label:"Atšaukti",onClick:()=>{if(toastStillCurrent(mounted.current,path,router.state.location.pathname))undo();}}}:{})});
+  sonner[kind](message,{id:toastKey(kind,message),duration:3000,...(undo?{duration:10000,action:{label:"Atšaukti",onClick:()=>{if(toastStillCurrent(mounted.current,path,router.state.location.pathname))undo();}}}:{})});
  };
  return {success:(m:string,undo?:()=>void)=>show("success",m,undo),error:(m:string)=>show("error",m),info:(m:string)=>show("info",m)};
 }
