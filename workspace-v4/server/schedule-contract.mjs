@@ -8,12 +8,13 @@ function weekday(d){return (new Date(d+"T00:00:00Z").getUTCDay()+6)%7+1;}
 function activeAddress(a){return !!a&&!a.archivedAt&&!a.deletedAt&&!["sustabdytas","nebeaptarnaujamas"].includes(a.status);}
 function activeWorker(p){return p?.role==="darbuotojas"&&p.status==="aktyvus";}
 function days(v){if(!Array.isArray(v)||v.length>7||new Set(v).size!==v.length||v.some(x=>!Number.isInteger(x)||x<1||x>7))throw Error("SCHEDULE_DAYS_INVALID");return [...v].sort((a,b)=>a-b);}
-export function validateScheduleDraft(d,state,today){
+export function validateScheduleDraft(d,state,today,{existing=false}={}){
  if(!d||typeof d!=="object"||Array.isArray(d)||Object.keys(d).some(k=>!fields.includes(k))||!day(today))throw Error("SCHEDULE_DRAFT_INVALID");
  const address=state.addresses.find(a=>a.id===d.address_id),person=state.people.find(p=>p.id===d.person_id);
  if(!activeAddress(address))throw Error("SCHEDULE_ADDRESS_UNAVAILABLE");
  if(!activeWorker(person))throw Error("SCHEDULE_WORKER_UNAVAILABLE");
  if(!["once","weekly","biweekly","monthly"].includes(d.recurrence)||!Array.isArray(d.service_types)||d.service_types.length<1||d.service_types.length>2||new Set(d.service_types).size!==d.service_types.length||d.service_types.some(t=>!["laiptine","teritorija"].includes(t)||address.type!=="abu"&&address.type!==t))throw Error("SCHEDULE_SERVICE_INVALID");
+ if(!existing&&!person.temporaryWorker&&((person.position==="valytojas"&&d.service_types.includes("teritorija"))||(person.position==="kiemsargis"&&d.service_types.includes("laiptine"))))throw Error("SCHEDULE_WORKER_SERVICE_CONFLICT");
  const stair=days(d.stair_days),yard=days(d.yard_days);
  let selected; if(d.stair_entrance_numbers!=null){try{if(!d.service_types.includes("laiptine"))throw Error("INVALID");selected=normalizeJobEntrances(d.stair_entrance_numbers,address,"laiptine");}catch{throw Error("SCHEDULE_ENTRANCES_INVALID");}}
  if(!day(d.start_date)||d.recurrence==="once"&&(!day(d.single_date)||d.single_date<today))throw Error("SCHEDULE_DATE_INVALID");
@@ -31,7 +32,7 @@ export function planOccurrences(rule,state,existing,today,horizon=28){
  const address=state.addresses.find(a=>a.id===rule.address_id),person=state.people.find(p=>p.id===rule.person_id);
  if(!activeAddress(address)||!activeWorker(person))return [];
  if(rule.recurrence==="once"&&day(rule.single_date)&&rule.single_date<today)return [];
- const d=validateScheduleDraft(Object.fromEntries(fields.map(k=>[k,rule[k]])),state,today);
+ const d=validateScheduleDraft(Object.fromEntries(fields.map(k=>[k,rule[k]])),state,today,{existing:true});
  const seen=new Set(existing.map(o=>occurrenceKey(o.schedule_id,o.work_date,o.service)));
  const out=[],matches=new Map(),allEntranceNumbers=entranceNumbersFor(address),stairNumbers=d.stair_entrance_numbers??(allEntranceNumbers.length?allEntranceNumbers:undefined);
  if(d.recurrence!=="once")for(const service of d.service_types){const spec=d.recurrence==="monthly"?{kind:"monthly",anchorDate:d.start_date,monthDay:Number(d.start_date.slice(-2))}:{kind:d.recurrence,anchorDate:d.start_date,weekdays:service==="laiptine"?d.stair_days:d.yard_days};matches.set(service,new Set(cadenceDates(spec,today,plusDay(today,horizon-1))));}
