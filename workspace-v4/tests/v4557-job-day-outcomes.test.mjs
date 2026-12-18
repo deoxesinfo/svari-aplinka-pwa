@@ -35,6 +35,9 @@ test("management can complete earlier, today and future pending work with actual
   assert.throws(()=>prepareJob(c,{...st,jobs:[{...j,gpsRequired:true}]},"x",now,manager));
   assert.throws(()=>prepareJob(c,{...st,jobs:[{...j,archivedAt:now}]},"x",now,manager));
   assert.throws(()=>prepareJob(c,{...st,jobs:[p]},"x",now,manager));
-  if(date!==today){assert.throws(()=>prepareJob(c,st,"x",now,{...manager,management:false}));assert.throws(()=>prepareJob(cmd("missed",{day:date}),st,"x",now,manager));}
+  // A past uncompleted occurrence was already actionable as overdue today for a scoped manager.
+  if(date===tomorrow)assert.throws(()=>prepareJob(c,st,"x",now,{...manager,management:false}));
+  else assert.equal(prepareJob(c,st,"x",now,{...manager,management:false}).record.status,"atlikta");
+  if(date!==today)assert.throws(()=>prepareJob(cmd("missed",{day:date}),st,"x",now,manager));
  }
 });
