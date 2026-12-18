@@ -52,7 +52,7 @@ export function makeTabelis(source,month,today,service,filters={}){
  }
  for(const j of source.jobs){
   if(!cleaningType(j.type)||!serviceOf(j.type,service)||typeof j.date!=="string")continue;
-  if(j.scheduleId)planKeys.add(JSON.stringify([j.scheduleId,j.date,service]));
+  if(j.scheduleId)planKeys.add(JSON.stringify([j.scheduleId,j.occurrenceDate??j.date,service]));
   if(!j.deletedAt&&!j.archivedAt)occupied.add(JSON.stringify([j.addressId,j.date,service]));
   const currentPlan=currentStairPlan(j,addresses.get(j.addressId),today),plan=currentPlan?.version===1?currentPlan:null,completion=j.tabelisCompletion?.version===1?j.tabelisCompletion:null;
   const history=j.history??[],misses=activeMisses(j);
@@ -131,7 +131,7 @@ export function makeTabelis(source,month,today,service,filters={}){
   add({id:e.id,addressId:e.addressId,date:e.day},e.day,"done",{addressName:e.addressName},{id:e.personId,name:e.personName},e.quantity,{manual:true,reason:e.reason,actualDate:e.day,planned:credited>0,planQty:credited||null});
  }
  // Include assigned addresses without work in the chosen month for active staff, but not fabricated work.
- if(to>=today)for(const a of addresses.values())if(!a.archivedAt&&!a.deletedAt&&serviceOf(a.type,service))for(const id of a.assignedPersonIds??[]){const p=people.get(id);if(p?.status==="aktyvus"&&(!positionFilter||positionSupports(p,service)))rowFor(id,p.name,a.id,a.name);}
+ if(to>=today)for(const a of addresses.values())if(!a.archivedAt&&!a.deletedAt&&serviceOf(a.type,service))for(const id of a.assignedPersonIds??[]){const p=people.get(id);if(p?.status==="aktyvus"&&(!positionFilter||positionSupports(p,service))&&(!positionFilter||a.type!=="abu"||source.schedules.some(r=>r.active&&r.address_id===a.id&&r.person_id===id&&r.service_types.includes(service))||source.jobs.some(j=>!j.deletedAt&&!j.archivedAt&&j.addressId===a.id&&j.assignedPersonId===id&&serviceOf(j.type,service))))rowFor(id,p.name,a.id,a.name);}
  const rows=[...rowMap.values()].sort((a,b)=>byName(a.person.name,b.person.name)||byName(a.address,b.address));
  const stats={planned:0,done:0,missed:0,pending:0,fulfilled:0,unknown:0,days:0,...(separateCancelled?{cancelled:0}:{})};
  const worked=new Set(),dayTotals=Object.fromEntries(days.map(d=>[d,0]));

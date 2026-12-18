@@ -7,7 +7,7 @@ export const NAV_GROUPS=Object.freeze({
  management:Object.freeze(["/patikrinimai","/analitika"]),
  administration:Object.freeze(["/paskyru-valdymas"]),
  settings:Object.freeze(["/nustatymai","/nustatymai/gpt","/saugykla","/istorija","/pakeitimai"]),
- archive:Object.freeze(["/archyvas","/siuksliadeze"]),
+ archive:Object.freeze(["/archyvas","/archyvas/adresai","/siuksliadeze"]),
  personal:Object.freeze(["/paskyra"])
 });
 export const ADMIN_ONLY_NAV=Object.freeze(["/tabelis","/skelbimai","/paskyru-valdymas","/nustatymai/gpt","/archyvas","/siuksliadeze"]);

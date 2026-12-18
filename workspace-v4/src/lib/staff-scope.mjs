@@ -1,5 +1,5 @@
 // Staff adapter contract; route-specific data only. No UI or mutation activation.
-const routePlan={"/":{"kind":"overview","module":"overview"},"/darbai":{"kind":"jobs","module":"jobs"},"/kalendorius":{"kind":"jobs","module":"calendar"},"/adresai":{"kind":"addresses","module":"addresses"},"/darbuotojai":{"kind":"people","module":"people"},"/nuotraukos":{"kind":"jobs","module":"photos"},"/patikrinimai":{"kind":"jobs","module":"inspections"}};
+const routePlan={"/":{"kind":"overview","module":"overview"},"/darbai":{"kind":"jobs","module":"jobs"},"/kalendorius":{"kind":"jobs","module":"calendar"},"/adresai":{"kind":"addresses","module":"addresses"},"/archyvas/adresai":{"kind":"addresses","module":"addresses"},"/darbuotojai":{"kind":"people","module":"people"},"/nuotraukos":{"kind":"jobs","module":"photos"},"/patikrinimai":{"kind":"jobs","module":"inspections"}};
 export function staffReadPlan(session,path){
  if(!session||!["manager","worker"].includes(session.role)||typeof path!=="string")return null;
  const match=path.match(/^\/(darbai|adresai)\/([A-Za-z0-9_-]{1,128})$/);

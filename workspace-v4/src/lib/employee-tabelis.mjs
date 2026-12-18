@@ -42,6 +42,12 @@ export const workedDays=t=>(t?.D??0)+(t?.PD??0);
 export const ATTENDANCE_NOTE_MAX=160;
 export function attendanceNote(code,note){if(code!=="K"){if(note!==undefined)throw Error("ATTENDANCE_NOTE_INVALID");return "";}if(typeof note!=="string"||!note.trim()||note.trim().length>ATTENDANCE_NOTE_MAX||/[\u0000-\u001f\u007f]/.test(note))throw Error("ATTENDANCE_NOTE_INVALID");return note.trim();}
 export function validateAttendanceCommand(c,today){if(!c||Object.keys(c).sort().join(",")!==(c.code==="K"?"code,day,expectedId,note,personId":"code,day,expectedId,personId")||typeof c.personId!=="string"||!c.personId||c.personId.length>128||!attendanceDay(c.day)||c.day.slice(0,7)<FIRST_MONTH||c.day>String(Number(today.slice(0,4))+1)+"-12-31"||c.expectedId!==null&&!(typeof c.expectedId==="string"&&/^[a-f0-9-]{36}$/i.test(c.expectedId))||c.code!==null&&(!Object.hasOwn(ATTENDANCE_CODES,c.code)||c.code==="AT")||c.day>today&&["D","PD","N","G"].includes(c.code))throw Error("ATTENDANCE_INVALID");const note=attendanceNote(c.code,c.note);return c.code==="K"?{...c,note}:c;}
+export function validateAttendanceBatch(c,today){
+ if(!c||Object.keys(c).sort().join(",")!=="commands"||!Array.isArray(c.commands)||!c.commands.length||c.commands.length>31)throw Error("ATTENDANCE_INVALID");
+ const commands=c.commands.map(x=>validateAttendanceCommand(x,today)),first=commands[0];
+ if(commands.some(x=>x.personId!==first.personId||x.day.slice(0,7)!==first.day.slice(0,7)||x.code!==first.code||x.note!==first.note)||new Set(commands.map(x=>x.day)).size!==commands.length)throw Error("ATTENDANCE_INVALID");
+ return commands;
+}
 export function employeeReport(people,jobs,events,month,today,filters={}){
  const days=monthDays(month),byId=new Map(people.filter(p=>p.role!=="kandidatas"&&p.status!=="kandidatas").map(p=>[p.id,p])),latest=new Map(),evidence=new Map();
  for(const event of events){if(!byId.has(event.personId)&&event.person?.id===event.personId)byId.set(event.personId,{...event.person,status:"nebedirba",deletedAt:true});latest.set(event.personId+":"+event.day,event);}

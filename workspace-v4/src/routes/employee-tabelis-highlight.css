@@ -1,20 +1,28 @@
 /* A translucent background-image keeps every original background-color,
    sticky cell, badge and number intact; no overlay intercepts cell clicks. */
-.employee-attendance-table .employee-attendance-row[data-highlighted="true"] > :is(th, td) {
+.universal-tabelis .universal-tabelis-row[data-highlighted="true"] > :is(th, td) {
   background-image: linear-gradient(rgba(22, 101, 52, .12), rgba(22, 101, 52, .12));
 }
-.employee-attendance-table .employee-attendance-row[data-highlighted="true"] > th {
+.universal-tabelis .universal-tabelis-row[data-highlighted="true"] > th {
   background-image: linear-gradient(rgba(22, 101, 52, .20), rgba(22, 101, 52, .20));
 }
 @media (hover: hover) and (pointer: fine) {
   /* When a mouse moves to another row, show just that row; restore the pin on exit. */
-  .employee-attendance-table:has(.employee-attendance-row:hover) .employee-attendance-row[data-highlighted="true"]:not(:hover) > :is(th, td) {
+  .universal-tabelis:has(.universal-tabelis-row:hover) .universal-tabelis-row[data-highlighted="true"]:not(:hover) > :is(th, td) {
     background-image: none;
   }
-  .employee-attendance-table .employee-attendance-row:hover > :is(th, td) {
+  .universal-tabelis .universal-tabelis-row:hover > :is(th, td) {
     background-image: linear-gradient(rgba(22, 101, 52, .12), rgba(22, 101, 52, .12));
   }
-  .employee-attendance-table .employee-attendance-row:hover > th {
+  .universal-tabelis .universal-tabelis-row:hover > th {
     background-image: linear-gradient(rgba(22, 101, 52, .20), rgba(22, 101, 52, .20));
   }
 }
+
+.universal-tabelis .universal-tabelis-cell { position: relative; min-height: 2rem; min-width: 2rem; width: 100%; }
+.universal-tabelis .universal-tabelis-day { position: relative; }
+@media (hover: hover) and (pointer: fine) {
+ .universal-tabelis .universal-tabelis-day:hover { outline: 1px solid #36805a; outline-offset: -1px; }
+}
+.universal-tabelis .universal-tabelis-cell:focus-visible, .universal-tabelis .universal-tabelis-day[data-range-selected="true"] { outline: 2px solid #36805a; outline-offset: -2px; }
+.universal-tabelis .universal-tabelis-day[data-range-selected="true"] { background-image: linear-gradient(rgba(22,101,52,.20),rgba(22,101,52,.20)); }

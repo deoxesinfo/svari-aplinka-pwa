@@ -917,3 +917,9 @@ Darbuotojo priskyrimas veikia pagal esamo Personalo įrašo ID, nepriklausomai n
 - Faktinė Preview konfigūracija: SA_V4_MEDIA_PREVIEW_ENABLED=false, SA_V4_MEDIA_SCHEMA_READY=false. Production atitinkami flag true. Esamas MEDIA_DISABLED / schema gate paliktas, be schema/teisių pakeitimų. Aiškios būsenos vietoje bendros klaidos.
 - Kompaktiškos dienos/mėnesio/talpos ribos, realių saugyklos matavimų ir Free orientyrų atskyrimas; D1 vienos DB orientyras, R2 dabartinis dydis nėra GB-month. Faktinė paskyros Analytics neprijungta: esama DC autorizacija veikia (HTTP 200), bet PWA neturi saugaus esamo ryšio. Jokios naujos jungties ar slaptų raktų.
 - Ankstesnis TEST cc14285f-2baf-4104-9e6f-c73d036300a4: provider verified, 1090 automatinių testų; naujas SHA dar netestuotas Cloudflare. 0 migracijų, duomenų, nustatymų ar kitų funkcijų pakeitimų.
+
+
+## V4.5.101 — SMART UNIVERSAL SYSTEM UPDATE — development checkpoint (not released)
+- Shared table presentation, range attendance command and atomic revision-checked attendance write; early completion candidate records actual date separately.
+- Typed assignment row fallback, duplicate-visit conflict details, central address archive navigation and single-address reversible archive Undo.
+- Read-only audit identified a genuine service assignment mismatch; no live rows were changed. Restore target was found active, no speculative restoration. Further acceptance checks and existing incorrect assignment correction remain pending; no build, regression execution or deploy was started.

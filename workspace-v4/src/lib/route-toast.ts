@@ -7,9 +7,9 @@ import {toastKey,toastStillCurrent} from "./ux-contract.mjs";
 export function useRouteToast(){
  const router=useRouter(),path=useRouterState({select:r=>r.location.pathname}),mounted=useRef(false);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false}},[]);
- const show=(kind:"success"|"error"|"info",message:string)=>{
+ const show=(kind:"success"|"error"|"info",message:string,undo?:()=>void)=>{
   if(!toastStillCurrent(mounted.current,path,router.state.location.pathname))return;
-  sonner[kind](message,{id:toastKey(kind,message),duration:3000});
+  sonner[kind](message,{id:toastKey(kind,message),duration:undo?10000:3000,...(undo?{action:{label:"Atšaukti",onClick:()=>{if(toastStillCurrent(mounted.current,path,router.state.location.pathname))undo();}}}:{})});
  };
- return {success:(m:string)=>show("success",m),error:(m:string)=>show("error",m),info:(m:string)=>show("info",m)};
+ return {success:(m:string,undo?:()=>void)=>show("success",m,undo),error:(m:string)=>show("error",m),info:(m:string)=>show("info",m)};
 }

@@ -1,5 +1,13 @@
 # Švari Aplinka PWA – kūrimo taisyklės
 
+## UNIVERSAL SYSTEM V4.5.101 — mandatory owner rules
+
+- UNIVERSAL TABELIS DESIGN: both address and employee timesheets share the visual CSS and interaction patterns; change both together, without changing distinct data, calculations or permissions. Empty cells have no dots or plus signs. Preserve meaningful status markers, row highlighting and green cell outline.
+- UNIVERSAL DATA SYNC: calendar, jobs, both timesheets, address book and personnel cards use authoritative IDs, typed schedule/occurrence links and actual completion dates; never infer a second service solely from a combined address. Preserve immutable planned dates, actual dates, historical reports, permissions and GPS. Conflicts must explain the conflicting service, worker and dates; do not silently discard valid separate visits.
+- ONE UNIVERSAL ARCHIVE: central navigation for recoverable address/person archives and trash; keep existing permission boundaries and record revision checks. Offer Undo only for actually reversible confirmed actions; never pretend permanent purges can be undone.
+- LIMIT SAVING / STOP BEFORE BUILD: code-only checkpoint first; no build, preview, deploy or automatic retry without separate owner approval. After explicitly authorized TEST or LIVE build/deploy is queued, immediately stop, provide the actual monitoring URL and wait for the owner to request continuation. Do not poll or run duplicate audits while waiting. This operational stop rule supersedes older conflicting release cadence instructions.
+
+
 ## DATA PROTECTION FIRST V1.0 — mandatory owner rule, 2026-12-11
 
 **Existing live business data is authoritative. Protect it before every task, including new chats, resumed tasks, ordinary UI changes, imports, optimization, account changes, deployments and rollback.** This rule takes precedence over speed, batching and convenience, and supplements all existing security, approval and release gates. Read the current default-branch AGENTS.md as well as the actual candidate instructions before the first change in every session; a stale feature branch or a new conversation does not waive this rule. DC Intelligence applies it to every existing and future managed client, with exact client/resource/environment isolation.

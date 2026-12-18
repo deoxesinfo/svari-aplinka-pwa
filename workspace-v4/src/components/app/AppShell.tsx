@@ -32,6 +32,7 @@ export const NAV = [
   { to: "/paskyru-valdymas", label: "Paskyrų valdymas", icon: Users },
   { to: "/nustatymai/gpt", label: "GPT Control Center", icon: ShieldCheck },
   { to: "/archyvas", label: "Personalo archyvas", icon: Archive },
+  { to: "/archyvas/adresai", label: "Adresų archyvas", icon: Archive },
   { to: "/pranesimai", label: "Pranešimai", icon: MessageSquare },
   { to: "/analitika", label: "Ataskaitos", icon: ChartNoAxesCombined },
   { to: "/nuotraukos", label: "Nuotraukos", icon: Images },

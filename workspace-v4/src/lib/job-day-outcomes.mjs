@@ -54,7 +54,7 @@ export function predictJobOutcome(job,command,now){
  const entry=(workAction,workDay,extra={})=>[...history,{at,text:"Saugoma…",workAction,workDay,...extra}];
  if(command.action==="archive"&&!job.archivedAt&&!job.deletedAt)return {...job,archivedAt:at,history:entry("archived",today)};
  if(command.action==="missed"&&canActOnDay(job,command.day,today))return {...job,history:entry("missed",command.day)};
- if(command.action==="status"&&command.status==="atlikta"&&job.status==="laukia"&&!job.archivedAt&&!job.deletedAt)return {...job,status:"atlikta",completedAt:at,tabelisCompletion:job.tabelisPlan?captureCompletion(job,null,at,command.completedEntranceNumbers,command.territoryCompleted):undefined,history:entry("completed",today)};
+ if(command.action==="status"&&command.status==="atlikta"&&job.status==="laukia"&&!job.archivedAt&&!job.deletedAt)return {...job,status:"atlikta",completedAt:command.completionDay&&command.completionDay!==today?command.completionDay+"T12:00:00.000Z":at,tabelisCompletion:job.tabelisPlan?captureCompletion(job,null,at,command.completedEntranceNumbers,command.territoryCompleted):undefined,history:entry("completed",command.completionDay??today)};
  if(command.action==="cancelOverdue"&&canCancelOnDay(job,command.day??today,today))return {...job,archivedAt:at,history:entry("cancelled",dayOutcome(job,command.day??today,today)==="pending"?command.day??today:today)};
  if(command.action==="undoOutcome"){
   const target=undoTarget(job,command.day,today);

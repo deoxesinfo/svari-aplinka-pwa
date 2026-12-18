@@ -3,7 +3,7 @@ import {useNavigate} from "@tanstack/react-router";
 import {useAppConfirm} from "@/components/app/AppConfirmProvider";
 import {PILOT_ADDRESS,PILOT_TEST_HOST} from "@/lib/territory-pilot.mjs";
 import {addressRemovalError} from "@/lib/address-removal-message.mjs";
-import {LegacyArchivedRecords} from "@/components/app/RecordTrash";
+
 import {RecordShare} from "@/components/app/RecordShare";
 import {useCoreShell,CoreShellStatus,type CoreAddress,type CoreSchedule} from "@/lib/core-data";
 import { useEffect,useMemo,useRef,useState,type ComponentProps } from "react";
@@ -31,9 +31,10 @@ type SortKey=keyof typeof ADDRESS_SORTS;
 type ListFilters={city:string;type:string;person:string;code:string;assigned:string;status:string};
 function CountedAddressCard({fullReady,...props}:Omit<ComponentProps<typeof AddressCard>,"photoCount"|"onPreview">&{fullReady:boolean}){const photoCount=usePhotoCount("addresses",props.address.id);const [preview,setPreview]=useState(false);const trigger=useRef<HTMLButtonElement|null>(null);const {session}=useWorkspace();const allowed=applicationView(session,"addresses");return <><AddressCard {...props} photoCount={photoCount} inlineAccess={allowed} showAccessCodes={applicationAddressAction(session,"update")} onPreview={fullReady&&allowed&&!props.selection?button=>{trigger.current=button;setPreview(true)}:undefined}/>{fullReady&&allowed&&preview&&<AddressQuickView addressId={props.address.id} photoCount={photoCount} open={preview} onOpenChange={v=>{setPreview(v);if(!v)requestAnimationFrame(()=>trigger.current?.focus())}}/>}</>;}
 export function AddressesCandidate(){return <Addresses/>;}
+export function AddressArchiveCandidate(){return <Addresses archiveMode/>;}
 let remembered:{scope:string;term:string;priority:boolean;archived:boolean;sort:SortKey;filters:ListFilters;page:number;scroll:number}|null=null;
-function Addresses(){
- const {session}=useWorkspace(),scope=session.organization.id+":"+session.user.id;
+function Addresses({archiveMode=false}:{archiveMode?:boolean}){
+ const {session}=useWorkspace(),scope=session.organization.id+":"+session.user.id+":"+(archiveMode?"archive":"active");
  const canEdit=applicationAddressAction(session,"update"),canCreate=applicationAddressAction(session,"create"),canArchive=applicationAddressAction(session,"archive"),canPurge=applicationAddressAction(session,"purge"),canAssign=applicationScheduleEdit(session);
  const restore=remembered?.scope===scope?remembered:null;
  const toast=useRouteToast(),navigate=useNavigate(),ask=useAppConfirm(),pilotLock=useRef(false);
@@ -41,7 +42,7 @@ function Addresses(){
  const addressReady=ready||Array.isArray(readParts.addresses);
  const [term,setTerm]=useState(restore?.term??"");
  const [priorityOnly,setPriorityOnly]=useState(restore?.priority??false);
- const [archived,setArchived]=useState(restore?.archived??false);
+ const archived=archiveMode;
  const [sort,setSort]=useState<SortKey>(restore?.sort??"az"),[filters,setFilters]=useState<ListFilters>(restore?.filters??{...DEFAULT_ADDRESS_FILTERS});
  const [panel,setPanel]=useState<"sort"|"filter"|null>(null);
  const updateFilter=(key:keyof ListFilters,value:string)=>{setFilters(f=>({...f,[key]:value}));setPage(1);};
@@ -80,11 +81,12 @@ function Addresses(){
  useEffect(()=>{if(listReady&&page!==w.page)setPage(w.page);},[listReady,w.page,page]);
  useEffect(()=>{if(restore?.scroll)requestAnimationFrame(()=>window.scrollTo(0,restore.scroll));},[]);
  useEffect(()=>{const save=()=>{remembered={scope,term,priority:priorityOnly,archived,sort,filters,page:w.page,scroll:window.scrollY}};save();window.addEventListener("scroll",save,{passive:true});return()=>window.removeEventListener("scroll",save)},[scope,term,priorityOnly,archived,sort,filters,w.page]);
+ const undoArchive=(a:CoreAddress,result:any)=>result.item?.id===a.id&&result.item?.updatedAt?async()=>{try{await mutate("addresses",{action:"restore",id:a.id,expectedUpdatedAt:result.item.updatedAt});toast.success("Adresas atkurtas");}catch{toast.error("Atkurti nepavyko. Patikrinkite adresų archyvą.");}}:undefined;
  const submitArchive=async()=>{
    const a=archiveConfirm;if(!a||busy)return;
    try{
-    await mutate("addresses",{action:a.archivedAt?"restore":"archive",id:a.id,expectedUpdatedAt:a.updatedAt},undefined,()=>setArchiveConfirm(null));
-    toast.success(a.archivedAt?"Adresas atkurtas":"Adresas archyvuotas, būsimi darbai sustabdyti");
+    const result=await mutate("addresses",{action:a.archivedAt?"restore":"archive",id:a.id,expectedUpdatedAt:a.updatedAt},undefined,()=>setArchiveConfirm(null));
+    toast.success(a.archivedAt?"Adresas atkurtas":"Adresas archyvuotas, būsimi darbai sustabdyti",!a.archivedAt?undoArchive(a,result):undefined);
    }catch(e){toast.error(e instanceof Error?e.message:"Veiksmas negalimas")}
 
  };
@@ -98,13 +100,13 @@ function Addresses(){
    const a=remove;if(!a||busy)return;
    try{
      const result=await mutate("addresses",a.archivedAt?{action:"purge",id:a.id,expectedUpdatedAt:a.updatedAt,confirmed:true}:{action:"archive",id:a.id,expectedUpdatedAt:a.updatedAt},undefined,()=>{setRemove(null);clearSelection();});
-     toast.success(a.archivedAt?(result.retainedForPhotos?"Adresas pašalintas, susietos nuotraukos – šiukšliadėžėje":"Adresas ištrintas"):"Adresas perkeltas į archyvą");
+     toast.success(a.archivedAt?(result.retainedForPhotos?"Adresas pašalintas, susietos nuotraukos – šiukšliadėžėje":"Adresas ištrintas"):"Adresas perkeltas į archyvą",!a.archivedAt?undoArchive(a,result):undefined);
    }catch(e){toast.error(addressRemovalError(e))}
 
  };
  return <div>
-  <PageHeader title="Adresai" subtitle={addressReady?"Objektai: "+active.length+" · Archyve: "+archivedAddresses.length:"Objektų sąrašas"}
-   actions={canCreate?<div className="flex flex-wrap gap-2"><Button disabled={!ready||busy} onClick={()=>{setEdit(undefined);setOpen(true)}}><Plus/>Pridėti adresą</Button>{pilotSeedAllowed&&<Button type="button" variant="outline" disabled={busy} onClick={()=>void seedPilot()}>Parengti V. Krėvės pr. 65 TEST</Button>}</div>:undefined}/>
+  <PageHeader title={archived?"Adresų archyvas":"Adresai"} subtitle={addressReady?"Objektai: "+(archived?archivedAddresses.length:active.length):"Objektų sąrašas"}
+   actions={!archived&&canCreate?<div className="flex flex-wrap gap-2"><Button disabled={!ready||busy} onClick={()=>{setEdit(undefined);setOpen(true)}}><Plus/>Pridėti adresą</Button>{pilotSeedAllowed&&<Button type="button" variant="outline" disabled={busy} onClick={()=>void seedPilot()}>Parengti V. Krėvės pr. 65 TEST</Button>}</div>:undefined}/>
   <div className="mb-3 flex min-w-0 items-center gap-2">
    <div className="relative min-w-0 flex-1"><Search className="absolute left-3 top-3 size-4 text-muted-foreground pointer-events-none"/>
     <input aria-label="Ieškoti adresų" className={inputCls+" pl-10 w-full min-w-0"} placeholder="Ieškoti pagal gatvę arba miestą…"
@@ -127,10 +129,6 @@ function Addresses(){
    <label className="flex min-h-10 w-fit cursor-pointer items-center gap-2 text-sm font-medium"><input type="checkbox" checked={priorityOnly} onChange={e=>{setPriorityOnly(e.target.checked);setPage(1)}} className="size-4 accent-primary"/>Tik prioritetiniai objektai</label>
    <div className="flex flex-wrap gap-2"><Button type="button" size="sm" variant="outline" onClick={()=>{setFilters({...DEFAULT_ADDRESS_FILTERS});setPriorityOnly(false);setPage(1)}}>Išvalyti filtrus</Button><Button type="button" size="sm" onClick={()=>setPanel(null)}>Taikyti ({ready?filtered.length:"—"})</Button></div>
   </section>}
-  <div className="mb-3 flex flex-wrap gap-2">
-   <Button type="button" size="sm" variant={archived?"outline":"default"} onClick={()=>{setArchived(false);setPage(1)}}>Aktyvūs ({addressReady?active.length:"—"})</Button>
-   <Button type="button" size="sm" variant={archived?"default":"outline"} onClick={()=>{setArchived(true);setPage(1)}}>Archyvas ({addressReady?archivedAddresses.length:"—"})</Button>
-  </div>
   <CoreShellStatus required={listReady?["addresses"]:undefined}/>
   {listReady&&<><div className="mb-3 flex flex-wrap items-center gap-2">
    <Button type="button" size="sm" variant={selectMode?"default":"outline"} aria-pressed={selectMode} disabled={busy} onClick={()=>selectMode?clearSelection():setSelectMode(true)}>{selectMode?"Atšaukti pasirinkimą":"Pasirinkti"}</Button>
@@ -152,7 +150,7 @@ function Addresses(){
 
   </section>}
   <Pagination total={filtered.length} page={w.page} size={size} onPage={p=>{setPage(p);window.scrollTo(0,0)}}/>
-  {ready&&archived&&canPurge&&<LegacyArchivedRecords kind="addresses"/>}
+
   {ready&&canEdit&&<AddressFormDialog open={open} onOpenChange={setOpen} address={edit}/>}
   {ready&&canAssign&&transfer&&<AddressScheduleTransferDialog key={transfer.rules[0].id+":"+transfer.service} {...transfer} onClose={()=>setTransfer(null)}/>}
   {ready&&canAssign&&<WorkAssignmentDialog address={assignTo} open={Boolean(assignTo)} service={assignService} editRule={editRule} groupRules={groupRules} onOpenChange={v=>{if(!foregroundBusy&&!v){setAssignTo(null);setAssignService(undefined);setEditRule(null);setGroupRules(null);}}}/>}

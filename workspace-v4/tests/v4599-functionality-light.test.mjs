@@ -30,7 +30,7 @@ test("V4.5.99 exact isolated TEST branch is admitted without widening build guar
 test("address timesheet keeps clickable historical cells without a visible plus",()=>{
  const s=read("../src/routes/tabelis-candidate.tsx");
  assert.ok(s.includes("canManual&&d<today&&!r.person.unresolved"));
- assert.ok(s.includes("hover:bg-green-100"));
+ assert.ok(s.includes("universal-tabelis-day"));
  assert.ok(s.includes("Įvesti atliktą darbą"));
  assert.ok(!s.includes('!events.length&&<span className="text-muted-foreground">+</span>'));
 });

@@ -8,7 +8,7 @@ import {useCoreData,type CoreSchedule} from "@/lib/core-data";
 import {DAYS} from "@/lib/assignment-labels";
 import {entranceNumbersFor} from "@/lib/job-entrances.mjs";
 import {assignmentRefs,assignmentError,serviceDrafts,serviceScheduleLabels} from "@/lib/service-assignment.mjs";
-import {classifyScheduleConversion,conversionRefs,scheduleConversionToday} from "@/lib/schedule-conversion.mjs";
+import {sameVisitOverlap,classifyScheduleConversion,conversionRefs,scheduleConversionToday} from "@/lib/schedule-conversion.mjs";
 import {weekDate} from "@/lib/employee-schedule-view.mjs";
 import {defaultCleaningServices} from "@/lib/cleaning-defaults.mjs";
 type CleaningService="laiptine"|"teritorija";type TransportMode="self"|"public"|"company";type AssignmentDraft=Omit<CoreSchedule,"id"|"active"|"created_at"|"updated_at">;
@@ -28,6 +28,7 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
  const normalizedDraft=draft?{...draft,company_pass:draft.travel_mode==="public"&&draft.company_pass,pass_valid_until:draft.travel_mode==="public"&&draft.company_pass?draft.pass_valid_until:null,notes:draft.notes.trim().slice(0,2000),start_time:draft.start_time||null}:null;
  // Incomplete form fields may not describe a valid cadence yet; the server always rechecks.
  const conversion=(()=>{try{return !group&&editRule&&normalizedDraft?classifyScheduleConversion(editRule,{...normalizedDraft,active:true},schedules,cutoff,address):{merge:[],blocked:[]};}catch{return {merge:[],blocked:[]};}})();
+ const conflictingVisits=normalizedDraft&&!editRule&&!group?schedules.filter(r=>sameVisitOverlap({...normalizedDraft,active:true},r,cutoff)):[];
  const mergeRefs=conversionRefs(conversion.merge),mergeSignature=JSON.stringify([editRule?.id,editRule?.updated_at,normalizedDraft,cutoff,mergeRefs]);
  const mergeApproved=mergeRefs.length>0&&approvedMerge===mergeSignature;
  useEffect(()=>{
@@ -187,11 +188,12 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
        {group&&groupDrafts.length>1&&<section className="space-y-2 rounded-lg border p-3 text-sm"><strong>Dabartinės darbo dienos</strong>{serviceScheduleLabels(groupRules,service).map(label=><p key={label}>{label}</p>)}<label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={replaceConfirmed} onChange={e=>setReplaceConfirmed(e.target.checked)}/>Patvirtinu, kad visos būsimos šio darbuotojo valymo dienos ir skirtingi periodai bus pakeisti pasirinktu grafiku. Apsaugoti darbai išliks.</label></section>}
        {group&&<p className="rounded-lg bg-muted/50 p-3 text-xs">Pakeitimas nuo rytojaus. Ankstesni ir šiandienos darbai bei darbai su nuotraukomis, istorija ar pavadavimais išsaugomi. Kitas valymo tipas nekeičiamas.</p>}
        {editRule&&!group&&<p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900">Visas grafikas keičiamas nuo rytojaus. Ankstesni ir šiandienos darbai išsaugomi; būsimi nepakeisti darbai archyvuojami ir generuojami iš naujo. Darbai su nuotraukomis, pakeitimais ar pavadavimais blokuos pakeitimą. Paspaudę „Išsaugoti grafiką“ patvirtinsite pakeitimą.</p>}
+       {conflictingVisits.length>0&&<section className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-900"><strong>Šiam adresui jau priskirtas sutampantis vizitas</strong>{conflictingVisits.map(r=><p key={r.id}>{people.find(p=>p.id===r.person_id)?.name||"Darbuotojas"} · {r.service_types.map(s=>s==="laiptine"?"Laiptinės":"Teritorija").join(", ")} · {r.single_date||r.start_date} · {r.start_time||"Be laiko"}</p>)}</section>}
        {editRule&&conversion.blocked.length>0&&<section className="space-y-2 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-900"><strong>Nesuderinami grafikai – automatiškai nekeičiami</strong>{conversion.blocked.map(r=><p key={r.id}>{r.single_date||r.start_date} · {people.find(p=>p.id===r.person_id)?.name||"Kitas priskyrimas"} · {r.service_types.map(s=>s==="laiptine"?"Laiptinės":"Teritorija").join(", ")} · {r.recurrence==="once"?"Skiriasi darbuotojas, valymo apimtis arba grafiko nustatymai":"Jau yra pasikartojantis grafikas"}</p>)}</section>}
        {editRule&&mergeRefs.length>0&&<section className="space-y-2 rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm"><strong>Sujungti suderinamus grafikus ({mergeRefs.length})</strong><p>Šie darbai sutampa su nauju periodiškumu. Ankstesnė istorija išliks; nepakeisti būsimi darbai bus archyvuojami ir sugeneruojami be dublikatų.</p>{conversion.merge.map(r=><p key={r.id}>{r.single_date||r.start_date} · {r.recurrence==="weekly"?"Kiekvieną savaitę · ":"Vienkartinis · "}{r.service_types.map(s=>s==="laiptine"?"Laiptinių valymas: "+r.stair_days.map(d=>DAYS[d-1]).join(", "):"Teritorijos valymas: "+r.yard_days.map(d=>DAYS[d-1]).join(", ")).join(" · ")}</p>)}<label className="flex items-start gap-2"><input type="checkbox" className="mt-1 size-4 accent-primary" checked={mergeApproved} onChange={e=>setApprovedMerge(e.target.checked?mergeSignature:"")}/>Patvirtinu išvardytų grafikų sujungimą.</label></section>}
        <DialogFooter className="mt-3 flex flex-col-reverse gap-4 border-t pt-5 pb-[max(1rem,env(safe-area-inset-bottom))] sm:flex-row sm:gap-4 sm:space-x-0 [&>button]:min-h-11">
          <Button type="button" variant="outline" disabled={saving} onClick={()=>{if(!savingLock.current)onOpenChange(false)}}>Atšaukti</Button>
-         <Button type="submit" disabled={busy||saving||!workers.length||group&&groupDrafts.length>1&&!replaceConfirmed||conversion.blocked.length>0||mergeRefs.length>0&&!mergeApproved}><Save className="size-4"/>
+         <Button type="submit" disabled={busy||saving||!workers.length||group&&groupDrafts.length>1&&!replaceConfirmed||conversion.blocked.length>0||conflictingVisits.length>0||mergeRefs.length>0&&!mergeApproved}><Save className="size-4"/>
            {saving?"Saugoma…":busy?"Baigiamas duomenų atnaujinimas…":editRule?"Išsaugoti grafiką":"Išsaugoti priskyrimą"}
          </Button>
        </DialogFooter>
