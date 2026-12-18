@@ -6,6 +6,7 @@ import {staffReadPlan} from "./staff-scope.mjs";
 export function staffReleaseEnabled(previewAllowed,flag){return previewAllowed===true&&flag==="true";}
 export function routeAudience(session,path){
  if(!session||!["admin","worker","manager"].includes(session.role)||typeof path!=="string")return "denied";
+ if(path==="/archyvas")return session.role==="admin"?"admin":routeAudience(session,"/darbuotojai");
  if(path==="/archyvas/adresai")return session.role==="admin"?"admin":routeAudience(session,"/adresai");
  if(path==="/paskyra")return "account";
  if(path.startsWith("/inventorius/")){const m=inventoryModuleForPath(path);return !m?"denied":session.role==="admin"?"admin":inventoryRouteAccess(session,m.kind)!=="none"?"shared":"denied";}

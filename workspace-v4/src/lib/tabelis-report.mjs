@@ -23,7 +23,10 @@ export function makeTabelis(source,month,today,service,filters={}){
  const legacy=filters.reportVersion===1,modern=filters.reportVersion===undefined||filters.reportVersion>=3,positionFilter=filters.positionFilter===true,separateCancelled=(filters.reportVersion??4)>=4;
  const fullDays=monthDays(month),viewStart=validViewStart(fullDays,filters.fromDay,today),days=viewStart?fullDays.filter(d=>d>=viewStart):fullDays,from=days[0],to=days.at(-1),inMonth=d=>typeof d==="string"&&d>=from&&d<=to;
  if(!["laiptine","teritorija"].includes(service)||!Array.isArray(source?.jobs)||!Array.isArray(source?.people)||!Array.isArray(source?.addresses)||!Array.isArray(source?.schedules))throw Error("TABELIS_SOURCE_INVALID");
- const people=new Map(source.people.map(p=>[p.id,p])),addresses=new Map(source.addresses.map(a=>[a.id,a])),allPeople=new Map(),allAddresses=new Map(),rowMap=new Map(),planKeys=new Set(),occupied=new Set();
+ const people=new Map(source.people.map(p=>[p.id,p])),addresses=new Map(source.addresses.map(a=>[a.id,a])),allPeople=new Map(),allAddresses=new Map(),rowMap=new Map(),planKeys=new Set(),occupied=new Map();
+ const visitKey=(a,d,p,time)=>JSON.stringify(positionFilter?[a,d,service,p??null,time??null]:[a,d,service]);
+ const occupy=(key,numbers)=>{const before=occupied.get(key)??[];occupied.set(key,[...before,numbers]);};
+ const overlap=(key,numbers)=>occupied.has(key)&&(!positionFilter||service!=="laiptine"||occupied.get(key).some(x=>!x?.length||!numbers?.length||x.some(n=>numbers.includes(n))));
  const personKey=(id,name)=>id||("unresolved:"+(name||"Nepriskirta"));
  const personInfo=(id,name)=>({id:personKey(id,name),name:people.get(id)?.name||name||"Nepriskirta",archived:id?(!people.has(id)||people.get(id).status==="nebedirba"||!!people.get(id).deletedAt):false,unresolved:!id,temporary:!!people.get(id)?.temporaryWorker});
  for(const p of people.values())if(p.role==="darbuotojas"&&!p.deletedAt&&["aktyvus","atostogos"].includes(p.status)&&(!positionFilter||positionSupports(p,service)))allPeople.set(p.id,personInfo(p.id,p.name));
@@ -53,7 +56,7 @@ export function makeTabelis(source,month,today,service,filters={}){
  for(const j of source.jobs){
   if(!cleaningType(j.type)||!serviceOf(j.type,service)||typeof j.date!=="string")continue;
   if(j.scheduleId)planKeys.add(JSON.stringify([j.scheduleId,j.occurrenceDate??j.date,service]));
-  if(!j.deletedAt&&!j.archivedAt)occupied.add(JSON.stringify([j.addressId,j.date,service]));
+  if(!j.deletedAt&&!j.archivedAt)occupy(visitKey(j.addressId,j.date,j.assignedPersonId??j.retainedPersonId,j.startTime),j.entranceNumbers);
   const currentPlan=currentStairPlan(j,addresses.get(j.addressId),today),plan=currentPlan?.version===1?currentPlan:null,completion=j.tabelisCompletion?.version===1?j.tabelisCompletion:null;
   const history=j.history??[],misses=activeMisses(j);
   const completed=j.status==="atlikta"&&j.completedAt?workDay(j.completedAt):null;
@@ -108,8 +111,8 @@ export function makeTabelis(source,month,today,service,filters={}){
   let dates=[];
   try{dates=r.recurrence==="once"?(r.singleDate>=start&&r.singleDate<=to?[r.singleDate]:[]):cadenceDates(r.recurrence==="monthly"?{kind:"monthly",anchorDate:r.startDate,monthDay:Number(r.startDate.slice(-2))}:{kind:r.recurrence,anchorDate:r.startDate,weekdays:service==="laiptine"?r.stairDays:r.yardDays},start,to);}catch{warnings.add("Nepavyko apskaičiuoti vieno grafiko");if((!filters.person||filters.person===p.id)&&(!filters.address||filters.address===a.id))issues.push({kind:"schedule",id:r.id,personName:p.name,address:a.name,day:r.startDate,projected:true,message:"Nepavyko apskaičiuoti grafiko."});continue;}
   for(const date of dates){
-   if(a.serviceEndedAt&&date>a.serviceEndedAt||planKeys.has(JSON.stringify([r.id,date,service]))||occupied.has(JSON.stringify([r.addressId,date,service])))continue;
-   occupied.add(JSON.stringify([r.addressId,date,service]));
+   if(a.serviceEndedAt&&date>a.serviceEndedAt||planKeys.has(JSON.stringify([r.id,date,service]))||overlap(visitKey(r.addressId,date,r.personId,r.startTime),r.stairEntranceNumbers))continue;
+   occupy(visitKey(r.addressId,date,r.personId,r.startTime),r.stairEntranceNumbers);
    const selected=modern&&service==="laiptine"?r.stairEntranceNumbers:null;
    if(selected!=null&&(!validEntranceSelection(selected)||selected.some(n=>Array.isArray(a.entranceNumbers)?!a.entranceNumbers.includes(n):!known(a.entrances)||n>a.entrances))){warnings.add("Grafiko laiptinės nebeatitinka objekto. Reikia peržiūrėti priskyrimą.");if((!filters.person||filters.person===p.id)&&(!filters.address||filters.address===a.id)&&!issues.some(x=>x.kind==="schedule"&&x.id===r.id))issues.push({kind:"schedule",id:r.id,personName:p.name,address:a.name,day:date,projected:true,message:"Grafiko laiptinės nebeatitinka objekto."});continue;}
    const qty=quantityOf(a,service,selected??undefined);
@@ -131,7 +134,7 @@ export function makeTabelis(source,month,today,service,filters={}){
   add({id:e.id,addressId:e.addressId,date:e.day},e.day,"done",{addressName:e.addressName},{id:e.personId,name:e.personName},e.quantity,{manual:true,reason:e.reason,actualDate:e.day,planned:credited>0,planQty:credited||null});
  }
  // Include assigned addresses without work in the chosen month for active staff, but not fabricated work.
- if(to>=today)for(const a of addresses.values())if(!a.archivedAt&&!a.deletedAt&&serviceOf(a.type,service))for(const id of a.assignedPersonIds??[]){const p=people.get(id);if(p?.status==="aktyvus"&&(!positionFilter||positionSupports(p,service))&&(!positionFilter||a.type!=="abu"||source.schedules.some(r=>r.active&&r.addressId===a.id&&r.personId===id&&r.serviceTypes?.includes(service))||source.jobs.some(j=>!j.deletedAt&&!j.archivedAt&&j.addressId===a.id&&j.assignedPersonId===id&&serviceOf(j.type,service))))rowFor(id,p.name,a.id,a.name);}
+ if(to>=today)for(const a of addresses.values())if(!a.archivedAt&&!a.deletedAt&&serviceOf(a.type,service))for(const id of a.assignedPersonIds??[]){const p=people.get(id);if(p?.status==="aktyvus"&&(!positionFilter||positionSupports(p,service))&&(!positionFilter||a.type!=="abu"||["valytojas","kiemsargis"].includes(p.position)&&positionSupports(p,service)||source.schedules.some(r=>r.active&&r.addressId===a.id&&r.personId===id&&r.serviceTypes?.includes(service))||source.jobs.some(j=>!j.deletedAt&&!j.archivedAt&&j.addressId===a.id&&j.assignedPersonId===id&&serviceOf(j.type,service))))rowFor(id,p.name,a.id,a.name);}
  const rows=[...rowMap.values()].sort((a,b)=>byName(a.person.name,b.person.name)||byName(a.address,b.address));
  const stats={planned:0,done:0,missed:0,pending:0,fulfilled:0,unknown:0,days:0,...(separateCancelled?{cancelled:0}:{})};
  const worked=new Set(),dayTotals=Object.fromEntries(days.map(d=>[d,0]));

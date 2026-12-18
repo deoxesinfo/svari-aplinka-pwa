@@ -176,10 +176,10 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
     setOpened(true);
   };
 
-  if(!ready)return <div><PageHeader title={tab==="skelbimai"?"Skelbimai":fixedTab==="archyvas"?"Personalo archyvas":"Darbuotojai"} subtitle="Personalas, priskirti objektai ir darbo laikotarpių istorija"/>{!fixedTab&&tab!=="skelbimai"&&<div className="mb-4 grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">{([["personalas","Personalas",Users],["archyvas","Archyvas",Archive]] as const).map(([v,l,Icon])=><button type="button" key={v} onClick={()=>setTab(v)} className={"flex items-center justify-center gap-1 rounded-md p-3 text-sm font-semibold "+(tab===v?"bg-card shadow":"text-muted-foreground")}><Icon className="size-4"/>{l}</button>)}</div>}{tab!=="skelbimai"&&<input className={inputCls} placeholder="Ieškoti darbuotojo…" aria-label="Ieškoti darbuotojo" value={search} onChange={e=>setSearch(e.target.value)}/>}<CoreShellStatus/></div>;
+  if(!ready)return <div><PageHeader title={tab==="skelbimai"?"Skelbimai":fixedTab==="archyvas"?"Personalo archyvas":"Darbuotojai"} subtitle="Personalas, priskirti objektai ir darbo laikotarpių istorija"/>{tab!=="skelbimai"&&<input className={inputCls} placeholder="Ieškoti darbuotojo…" aria-label="Ieškoti darbuotojo" value={search} onChange={e=>setSearch(e.target.value)}/>}<CoreShellStatus/></div>;
   return <div>
     {tab==="skelbimai"?<PageHeader title="Skelbimai" subtitle="Darbo skelbimų nuorodos ir priminimai"/>:<><PageHeader title={fixedTab==="archyvas"?"Personalo archyvas":"Darbuotojai"} subtitle="Personalas, priskirti objektai ir darbo laikotarpių istorija"
-      actions={canCreate?<div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy} onClick={()=>{setImportError("");setImportOpen(true)}}>Importuoti</Button><Button disabled={busy} onClick={()=>openForm()}><Plus/> Pridėti asmenį</Button></div>:undefined}/>
+      actions={!fixedTab&&canCreate?<div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy} onClick={()=>{setImportError("");setImportOpen(true)}}>Importuoti</Button><Button disabled={busy} onClick={()=>openForm()}><Plus/> Pridėti asmenį</Button></div>:undefined}/>
     <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
       {[
         ["Dirbantys",active],["Archyve",archived],["Vadybininkai",people.filter(p=>p.role==="vadybininkas"&&p.status!=="nebedirba").length],["Darbo laikotarpiai",totalHires]
@@ -188,13 +188,7 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
         <div className="mt-1 text-2xl font-bold tabular-nums">{value}</div>
       </div>)}
     </div>
-    {!fixedTab&&<div className="mb-4 grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
-      {([["personalas","Personalas",Users],["archyvas","Archyvas",Archive]] as const).map(([v,l,Icon])=>
-        <button type="button" key={v} onClick={()=>setTab(v)}
-          className={"flex min-w-0 items-center justify-center gap-1 rounded-md p-3 text-xs font-semibold sm:text-sm "+(tab===v?"bg-card shadow":"text-muted-foreground")}>
-          <Icon className="size-4 shrink-0"/>{l}
-        </button>)}
-    </div>}</>}
+</>}
     {tab==="skelbimai"?<>
       <div className="mb-3 grid grid-cols-3 gap-2">{([["all","Visi"],["active","Aktyvūs"],["inactive","Neaktyvūs"]] as const).map(([v,label])=><button key={v} type="button" aria-pressed={adFilter===v} onClick={()=>setAdFilter(v)} className={"card-surface min-w-0 rounded-lg border p-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary "+(adFilter===v?"border-primary bg-primary/10":"border-transparent")}><span className="block text-xs text-muted-foreground">{label}</span><strong className={"mt-1 block text-2xl tabular-nums "+(adFilter===v?"text-primary":"")}>{adCounts[v]}</strong></button>)}</div>
       <CompactSettingsCard className="mb-3" title="Darbo skelbimų nuorodos" subtitle="Pridėti naują skelbimą" icon={Link2}>
@@ -316,7 +310,7 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
           <DialogFooter><Button type="button" variant="outline" disabled={avatarSaving||avatarPreparing||driverBusy} onClick={()=>{setAvatarDraft(null);setOpened(false)}}>Atšaukti</Button><Button type="submit" form="sa-person-profile-form" disabled={busy||avatarSaving||avatarPreparing||driverBusy}>{avatarSaving?"Saugoma…":"Išsaugoti"}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
-    {privateAdmin&&tab==="archyvas"&&<LegacyArchivedRecords kind="people"/>}{tab==="skelbimai"&&<LegacyArchivedRecords kind="links"/>}
+    {tab==="skelbimai"&&<LegacyArchivedRecords kind="links"/>}
     <Confirm open={!!archiving} onOpenChange={o=>!foregroundBusy&&!o&&setArchiving(null)} title="Perkelti darbuotoją į archyvą?"
       text="Profilis nebus ištrintas. Išliks darbo laikotarpiai ir ankstesni darbai. Pabaigos data bus šiandienos. Susietos paskyros prisijungimas bus sustabdytas."
       confirmLabel="Archyvuoti" busy={busy} closeBusy={foregroundBusy} onConfirm={async()=>{

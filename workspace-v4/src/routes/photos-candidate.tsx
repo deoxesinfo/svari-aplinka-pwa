@@ -9,7 +9,7 @@ import {PhotoJobSelection} from "@/components/app/PhotoJobSelection";
 import {ObjectPlanTrash} from "@/components/app/ObjectPlanGallery";
 import {InventoryMediaTrash} from "@/components/app/InventoryGallery";
 import {RecordTrash,LegacyArchivedRecords} from "@/components/app/RecordTrash";
-export function TrashCandidate(){return <CoreDataGate><div className="space-y-4"><PageHeader title="Šiukšliadėžė"/><section className="card-surface space-y-3 p-4"><h2 className="text-lg font-semibold">Darbo nuotraukos</h2><PagedPhotoGallery trash/></section><ObjectPlanTrash/><InventoryMediaTrash/><RecordTrash/><LegacyArchivedRecords kind="addresses"/></div></CoreDataGate>}
+export function TrashCandidate(){return <CoreDataGate><div className="space-y-4"><PageHeader title="Šiukšliadėžė"/><section className="card-surface space-y-3 p-4"><h2 className="text-lg font-semibold">Darbo nuotraukos</h2><PagedPhotoGallery trash/></section><ObjectPlanTrash/><InventoryMediaTrash/><RecordTrash/><LegacyArchivedRecords kind="addresses"/><LegacyArchivedRecords kind="people"/></div></CoreDataGate>}
 export function PhotosCandidate(){return <PhotoPage storage={false}/>;}
 export function StorageCandidate(){return <PhotoPage storage/>;}
 function PhotoPage({storage}:{storage:boolean}){
