@@ -30,7 +30,7 @@ export type CoreSchedule={id:string;address_id:string;person_id:string;recurrenc
 export type CoreOverview={ok:true;date:string;jobs?:{id:string;date:string;type:string;status:"laukia"|"atlikta";priority?:string;street?:string;city?:string;worker?:string}[];summary:{all:number;done:number;pending:number;overdue:number}};
 type Data={people:CorePerson[];addresses:CoreAddress[];jobs:CoreJob[];recruitmentLinks:RecruitmentLink[];schedules:CoreSchedule[];overview?:CoreOverview;analytics?:{addresses:CoreAddress[];jobs:CoreJob[];people:CorePerson[]};analyticsError?:boolean};
 type Command={action:string;id?:string;expectedUpdatedAt?:string;data?:unknown;[key:string]:unknown};
-type State={data:Data;fastBusy:boolean;recordPending:(kind:string,id:string)=>boolean;jobPending:(id:string)=>boolean;mutateJobOutcome:(job:CoreJob,command:Command)=>Promise<any>;busy:boolean;foregroundBusy:boolean;refresh:()=>void;mutate:(kind:string,command:Command,onConfirmed?:(result:any)=>void,onQueued?:()=>void)=>Promise<any>;fillSchedules:(today:string,offset?:number)=>Promise<{processed:number;generated:number;remaining:number;nextOffset:number|null}>};
+type State={data:Data;fastBusy:boolean;recordPending:(kind:string,id:string)=>boolean;jobPending:(id:string)=>boolean;mutateJobOutcome:(job:CoreJob,command:Command,onQueued?:()=>void)=>Promise<any>;busy:boolean;foregroundBusy:boolean;refresh:()=>void;mutate:(kind:string,command:Command,onConfirmed?:(result:any)=>void,onQueued?:()=>void)=>Promise<any>;fillSchedules:(today:string,offset?:number)=>Promise<{processed:number;generated:number;remaining:number;nextOffset:number|null}>};
 type ProviderState=Omit<State,"data">&{runInventoryAction:(run:(signal:AbortSignal)=>Promise<void>,onQueued?:()=>void)=>Promise<void>;inventoryRevision:number;routeMemory:ReturnType<typeof createSessionRouteMemory>;data:Data|null;readParts:Partial<Data>;scheduleNotice:string;error:string;retry:()=>void;refreshIfStale:()=>void};
 const Ctx=createContext<ProviderState|null>(null);
 export function useOptionalCoreData(){return useContext(Ctx);}
@@ -224,12 +224,12 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
   },()=>{accepted=true;setOperationNotice(old=>queue.size===1?"":old);if(preview){setOptimistic(old=>new Map(old).set(preview.id,preview));setFastBusy(true);}onQueued?.();});
   return task.finally(()=>{release();if(accepted&&current===epoch.current&&preview){setOptimistic(old=>{const next=new Map(old);next.delete(preview.id);return next;});setFastBusy(false);}});
  }
- async function mutateJobOutcome(job:CoreJob,command:Command){
+ async function mutateJobOutcome(job:CoreJob,command:Command,onQueued?:()=>void){
   if(!dataRef.current||command.id!==job.id||command.expectedUpdatedAt!==job.updatedAt||queue.has("jobs:"+job.id))throw Error("CORE_BUSY");
   const confirmed=dataRef.current.jobs.find(j=>j.id===job.id);
   if(!confirmed||confirmed.updatedAt!==job.updatedAt)throw Error("CORE_CONFLICT");
   const preview=predictJobOutcome(confirmed,command,new Date().toISOString()) as CoreJob;
-  return enqueueMutation("jobs",command,undefined,undefined,preview);
+  return enqueueMutation("jobs",command,undefined,onQueued,preview);
  }
  async function mutate(kind:string,command:Command,onConfirmed?:(result:any)=>void,onQueued?:()=>void){
   return enqueueMutation(kind,command,onConfirmed,onQueued);

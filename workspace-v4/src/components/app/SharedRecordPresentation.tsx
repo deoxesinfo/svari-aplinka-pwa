@@ -61,12 +61,12 @@ export function JobCardHeading({job,street,city,done,overdue,overdueCard,calenda
           <ChevronRight aria-hidden="true" className="mt-2 size-5 shrink-0 text-muted-foreground"/>
 
 </>;}
-export function CalendarOutcomeButtons({overdueCard,disabled,complete,missed,cancel,cancelDisabled,completeDisabled=false,completeTitle="Atlikta"}:{overdueCard:boolean;disabled:boolean;complete?:()=>void;missed?:()=>void;cancel?:()=>void;cancelDisabled?:boolean;completeDisabled?:boolean;completeTitle?:string}){
+export function CalendarOutcomeButtons({overdueCard,disabled,complete,missed,cancel,cancelDisabled,missedDisabled=false,completeDisabled=false,completeTitle="Atlikta"}:{overdueCard:boolean;disabled:boolean;complete?:()=>void;missed?:()=>void;cancel?:()=>void;cancelDisabled?:boolean;missedDisabled?:boolean;completeDisabled?:boolean;completeTitle?:string}){
  const count=Number(!!complete)+Number(!!missed)+Number(!!cancel);
  if(!count)return null;
  return <div className={cn("grid gap-2",count===3?"grid-cols-3":count===2?"grid-cols-2":"grid-cols-1")}>
  {complete&&<Button type="button" className={cn("min-h-11 justify-center bg-[#d0efde] text-[#155b3c] hover:bg-[#bfe6d1]",(overdueCard||count===3)&&"gap-1 px-1 text-xs sm:text-sm")} disabled={disabled||completeDisabled} title={completeTitle} onClick={complete}><Check/>Atlikta</Button>}
- {missed&&<Button type="button" className={cn("min-h-11 justify-center bg-[#fbe4e9] text-[#a73b50] hover:bg-[#f5d6df]",(overdueCard||count===3)&&"gap-1 px-1 text-xs sm:text-sm")} disabled={disabled} onClick={missed}><RotateCw/>Neatlikta</Button>}
+ {missed&&<Button type="button" className={cn("min-h-11 justify-center bg-[#fbe4e9] text-[#a73b50] hover:bg-[#f5d6df]",(overdueCard||count===3)&&"gap-1 px-1 text-xs sm:text-sm")} disabled={disabled||missedDisabled} onClick={missed}><RotateCw/>Neatlikta</Button>}
  {cancel&&<Button type="button" variant="outline" className="min-h-11 justify-center gap-1 px-1 text-xs bg-[#edf0ef] text-[#485753] sm:text-sm" disabled={cancelDisabled??disabled} onClick={cancel}><X className="size-4"/>Atšaukti</Button>}
  </div>;
 }

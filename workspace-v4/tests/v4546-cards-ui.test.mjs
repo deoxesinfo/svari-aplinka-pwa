@@ -12,7 +12,7 @@ test("job management uses scroll content instead of sticky footer and retains gu
  const s=read("components/app/JobDetailDialog.tsx"),start=s.indexOf('aria-label="Darbo valdymas"'),end=s.indexOf("<JobFormDialog open={editOpen}",start),card=s.slice(start,end);
  assert.ok(start>=0&&end>start);assert.doesNotMatch(s,/<footer/);
  for(const label of ["Išsaugoti","Redaguoti","Pašalinti","Užbaigti darbą","Atšaukti"])assert.ok(card.includes(label));
- assert.match(card,/onClick=\{save\}/);assert.match(card,/setFinishOpen\(true\)/);assert.match(card,/gpsProtectionEnabled/);assert.match(card,/pending>0/);
+ assert.match(card,/onClick=\{save\}/);assert.match(card,/changeStatus\("atlikta"\)/);assert.doesNotMatch(card,/setFinishOpen/);assert.match(card,/gpsProtectionEnabled/);assert.match(card,/pending>0/);
  assert.match(s,/expectedUpdatedAt:job.updatedAt/);assert.match(s,/action:"archive"/);
 });
 test("address detail retains assignments and create through the shared empty-service plus, not a redundant create button",()=>{

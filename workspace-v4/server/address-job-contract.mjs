@@ -176,8 +176,8 @@ export function prepareJob(cmd,state,id,now,author=null){
   }else if(cmd.action==="status"){
    const status=one(cmd.status,["laukia","atlikta"]);
    if(status===j.status||status!=="atlikta"&&(Object.hasOwn(cmd,"completedEntranceNumbers")||Object.hasOwn(cmd,"territoryCompleted")))throw Error("JOB_STATE_INVALID");
-   if((author?.role==="manager"||author?.management===true)&&(!statusActive(address)||status==="laukia"&&!author.management||status==="atlikta"&&(!canActOnDay(j,workDay(now),workDay(now))||j.gpsRequired===true||["laiptine","abu"].includes(j.type)&&j.entranceNumbers?.length&&!Array.isArray(cmd.completedEntranceNumbers))))throw Error("JOB_STATE_INVALID");
-   if(status==="atlikta"&&address?.gpsProtectionEnabled===true)throw Error("JOB_GPS_PROOF_REQUIRED");
+   if((author?.role==="manager"||author?.management===true)&&(!statusActive(address)||status==="laukia"&&!author.management||status==="atlikta"&&((author.management===true?!day(j.date):!canActOnDay(j,workDay(now),workDay(now)))||j.gpsRequired===true||["laiptine","abu"].includes(j.type)&&j.entranceNumbers?.length&&!Array.isArray(cmd.completedEntranceNumbers))))throw Error("JOB_STATE_INVALID");
+   if(status==="atlikta"&&(address?.gpsProtectionEnabled===true||j.gpsRequired===true))throw Error("JOB_GPS_PROOF_REQUIRED");
    if(status==="atlikta"&&!available(address))throw Error("JOB_ADDRESS_UNAVAILABLE");
    j=history({...j,status,completedAt:status==="atlikta"?updatedAt:undefined,inspection:status==="laukia"?null:j.inspection},updatedAt,status==="atlikta"?"Darbas užbaigtas":"Darbas atidarytas iš naujo",author?{workAction:status==="atlikta"?"completed":"reopened",workDay:workDay(now),personId:j.assignedPersonId??null,personName:j.worker,actorId:author.id,originalDate:j.date}:{});
   }else if(cmd.action==="inspection"){

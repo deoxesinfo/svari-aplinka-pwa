@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {dayOutcome,outcomeCounts,workDay,nextWorkDay} from "../src/lib/job-day-outcomes.mjs";
+import {dayOutcome,outcomeCounts,workDay,nextWorkDay,canCompleteOnDay,canActOnDay} from "../src/lib/job-day-outcomes.mjs";
 import {prepareJob} from "../server/address-job-contract.mjs";
 import {buildWriteBatch} from "../server/core-write-sql.mjs";
 const now="2026-12-09T10:00:00.000Z",today="2026-12-09",tomorrow="2026-12-10";
@@ -19,3 +19,22 @@ test("cancel pending and future occurrence without changing schedule or deleting
  const batch=buildWriteBatch(p,{org:"o",actor:"admin",sessionHash:"h",auditId:"audit",state:state2},"SELECT ? AS token,'admin' AS userId,'o' AS organizationId,'admin' AS role");assert.ok(batch.every(x=>!x.sql.includes("sa_schedule_rules")));
  assert.throws(()=>prepareJob({action:"cancelOverdue",id:"j",expectedUpdatedAt:p.record.updatedAt,day:date},{...state2,jobs:[p.record]},"x",now,actor));
 }});
+
+test("management can complete earlier, today and future pending work with actual date and unchanged occurrence",()=>{
+ const manager={id:"m",role:"manager",management:true,displayName:"Manager"};
+ for(const date of ["2026-12-08",today,tomorrow]){
+  const j={...job,date,type:"laiptine",entranceNumbers:[1,2]},st={...state,jobs:[j]};
+  assert.equal(canCompleteOnDay(j,date,today),true);
+  assert.equal(canActOnDay(j,date,today),date===today);
+  const c=cmd("status",{status:"atlikta",completedEntranceNumbers:[1,2]});
+  const p=prepareJob(c,st,"x",now,manager).record;
+  assert.equal(p.id,j.id);assert.equal(p.date,date);assert.equal(workDay(p.completedAt),today);
+  assert.equal(p.history.at(-1).originalDate,date);assert.equal(p.history.at(-1).workDay,today);
+  assert.equal(canCompleteOnDay(p,date,today),false);
+  assert.throws(()=>prepareJob(c,{...st,addresses:[{...address,gpsProtectionEnabled:true}]},"x",now,manager));
+  assert.throws(()=>prepareJob(c,{...st,jobs:[{...j,gpsRequired:true}]},"x",now,manager));
+  assert.throws(()=>prepareJob(c,{...st,jobs:[{...j,archivedAt:now}]},"x",now,manager));
+  assert.throws(()=>prepareJob(c,{...st,jobs:[p]},"x",now,manager));
+  if(date!==today){assert.throws(()=>prepareJob(c,st,"x",now,{...manager,management:false}));assert.throws(()=>prepareJob(cmd("missed",{day:date}),st,"x",now,manager));}
+ }
+});

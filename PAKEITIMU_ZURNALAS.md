@@ -1,3 +1,11 @@
+### 2026-12-18 — V4.5.100 SMART TABELIS & JOB COMPLETION UX (TEST kandidatas)
+- Adresų tabelyje ankstesnių datų tušti langeliai be pliuso; rankinis įvedimas, sumos ir eksportas nekeičiami.
+- Kalendoriuje valdymo teisę turinčių paskyrų „Atlikta“ tiesiogiai užbaigia visas priskirtas laiptines ir teritoriją; dalinio atlikimo pasirinkimas išlieka darbo kortelėje.
+- Darbo kortelėje pašalintas papildomas užbaigimo dialogas; saugojimas per esamą optimistinę eilę, su revizijų ir pakartotinių veiksmų apsaugomis. Kortelė uždaroma priėmus veiksmą į eilę, sėkmė rodoma tik gavus patvirtinimą.
+- Valdymo teisę turinčioms paskyroms galima užbaigti ankstesnį, šiandienos ir būsimą suplanuotą darbą. Faktinė data šiandienos; numatyta data, ID, istorija, GPS bei kiti veiksmai išsaugoti.
+- DATA PROTECTION FIRST: LIVE SHA 2a5f22bf17a225ec9a385d4a98767775223f00d3, Cloudflare 0296c539-1aa6-416e-a090-8296d43aff31; TEST D1/R2 atskirti nuo LIVE, automatiniai build išjungti. Code-only, esama transakcija, CAS, leidimai ir GPS apsaugos; nėra migracijų, duomenų ar infrastruktūros rašymo. Pakartotinai naudojama jau leidžiama release/sa-v4-5-99-stability šaka nuo tikslaus LIVE SHA.
+- Build ir runtime TEST nevykdyti: STOP BEFORE BUILD, reikalingas atskiras MASTER TEST APPROVE. LIVE nepakeista.
+
 ### 2026-12-16 — V4.5.99 SMART STABILITY & FUNCTIONALITY PROTECTION (TEST kandidatas)
 - Atkurti adresų archyvavimo ir trynimo veiksmai vadovams su adresų ir kalendoriaus redagavimo teisėmis; negrįžtamas pašalinimas lieka administratoriui. Esami istorijos ir nuotraukų saugos veiksmai išsaugoti.
 - FUNCTIONALITY PROTECTION LIGHT taisyklė AGENTS.md ir tikslinė regresija; esamas pilnas Cloudflare Build tikrinimas išlieka.

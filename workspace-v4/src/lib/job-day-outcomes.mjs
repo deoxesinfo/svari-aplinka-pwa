@@ -35,6 +35,10 @@ export function canActOnDay(job,day,today){
  const outcome=dayOutcome(job,day,today);
  return day===today&&["pending","overdue"].includes(outcome)||day===nextWorkDay(today)&&outcome==="overdue";
 }
+// Completion may be recorded for any displayed pending occurrence by a management-authorized caller.
+export function canCompleteOnDay(job,day,today){
+ return job.status==="laukia"&&!job.archivedAt&&!job.deletedAt&&typeof day==="string"&&["pending","overdue"].includes(dayOutcome(job,day,today));
+}
 // Cancellation retains the same occurrence and is independent of completion/missed actions.
 export function canCancelOnDay(job,day,today){return !job.archivedAt&&!job.deletedAt&&job.status==="laukia"&&(canActOnDay(job,day,today)||typeof day==="string"&&day>=today&&dayOutcome(job,day,today)==="pending");}
 export function undoTarget(job,day,today){

@@ -26,3 +26,24 @@ test("V4.5.99 exact isolated TEST branch is admitted without widening build guar
  assert.ok(s.includes("branches.has(process.env.CF_PAGES_BRANCH)"));
  assert.ok(s.includes('throw Error("WORKSPACE_PREVIEW_BRANCH_REQUIRED")'));
 });
+
+test("address timesheet keeps clickable historical cells without a visible plus",()=>{
+ const s=read("../src/routes/tabelis-candidate.tsx");
+ assert.ok(s.includes("canManual&&d<today&&!r.person.unresolved"));
+ assert.ok(s.includes("hover:bg-green-100"));
+ assert.ok(s.includes("Įvesti atliktą darbą"));
+ assert.ok(!s.includes('!events.length&&<span className="text-muted-foreground">+</span>'));
+});
+test("calendar completion is direct while missed and GPS gates remain independent",()=>{
+ const row=read("../src/components/app/JobRow.tsx"),detail=read("../src/components/app/JobDetailDialog.tsx");
+ assert.ok(row.includes("canCompleteOnDay(job,inspectionDate,today)"));
+ assert.ok(row.includes("missedDisabled={!actionable}"));
+ assert.ok(row.includes("completedEntranceNumbers:numbers"));
+ assert.ok(row.includes("territoryCompleted:true"));
+ assert.ok(row.includes('if(!missed&&ownProof){setDetailsOpen(true);return;}'));
+ assert.ok(row.includes("job.gpsRequired===true"));
+ assert.ok(detail.includes("mutateJobOutcome(job,"));
+ assert.ok(detail.includes("},onClose);"));
+ assert.ok(!detail.includes("finishOpen"));
+ assert.ok(detail.includes("Nepasirinktos laiptinės arba teritorija bus apskaitytos kaip neatliktos."));
+});
