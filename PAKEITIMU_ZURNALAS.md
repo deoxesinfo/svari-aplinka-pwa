@@ -1,3 +1,8 @@
+### 2026-12-21 — SMART SIMPLIFICATION, GPS pirmojo bandymo pataisa (kodas, NE išleidimas)
+- Darbuotojo užbaigimo valdiklis pagal esamo objekto GPS apsaugą iškart prašo šviežios telefono vietos; jei objektas nerodomas, naudojamas serverio pateiktas darbo GPS reikalavimas. Serverio GPS patikra, 50 m riba, nuotraukos įrodymas ir autorizacija nepakeisti.
+- Atskirtos GPS per mažo tikslumo, per didelio atstumo ir nepatvirtintos objekto vietos klaidos. Jei GPS reikalavimas pasikeičia, serverio atsakymas ir toliau įjungia GPS prieš pakartotinį bandymą.
+- DATA PROTECTION FIRST: faktinė LIVE V4.5.101 versija ir ankstesnis SHA/deployment nepakitę. TEST ir LIVE atskirti, patikrinta media lentelių bei reikiamų stulpelių buvimo informacija (ne duomenų turinys). Tik kliento sąsaja ir testai; realaus telefono GPS, upload ir serverio rašymo patikra dar nevykdyta. Vadybininko GPS užbaigimo ir savęs priskyrimo funkcijos dar neužbaigtos. Jokio build ar diegimo.
+
 ### 2026-12-21 — SMART SIMPLIFICATION, darbų vykdymo kodo kontrolinis taškas (NE išleidimas)
 - Darbų sąraše naudojamos esamos kalendoriaus dienos būsenos ir esamas JobRow vykdymo valdiklis; pridėta neatliktų ir atšauktų darbų pasirinkta data. Esamos autorizacijos, GPS ir nuotraukų patikros, istorija ir neatlikto darbo perkėlimas nepakeisti.
 - Darbų formos, kalendoriaus senieji veiksmai ir personalo/adresų priskyrimų įėjimai palikti tol, kol nauja vieta bus patikrinta realiame TEST. Nauja prieiga ar vykdytojo rolė nesuteikta. Vadybininko savęs priskyrimas ir TEST media įjungimas lieka atskiri blokatoriai, reikalaujantys suderinamo sprendimo.
