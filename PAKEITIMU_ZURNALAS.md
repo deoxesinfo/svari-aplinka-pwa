@@ -1,3 +1,8 @@
+### 2026-12-21 — SMART SIMPLIFICATION, planavimo ir vykdymo nukreipimų kontrolinis taškas (NE išleidimas)
+- Darbo kortelė iš Kalendoriaus nukreipia į Darbai su pasirinkta data; Darbai redagavimą nukreipia į Kalendorių. Kalendoriuje būsena tik peržiūrima, jeigu pasiekiama Darbai skiltis. Nepriklausomų modulių teisės išsaugotos. 60 grynosios logikos patikrų per V8 praėjo; visas build ir naršyklės regresija neatlikti.
+- TEST sukurtas sintetinis vadybininko personalo profilis ir darbuotojo kvietimas; prisijungimai dar neaktyvūs. Vadybininko savęs priskyrimas ir realaus įrenginio GPS nepatvirtinti. Jokie LIVE pakeitimai neatlikti.
+- Kodo pakeitimai tik saugioje TEST šakoje. Darbų atlikimo, serverio GPS, autorizacijos, būsenų duomenų ir planuoklio sutarčių nekeista; naujo diegimo nėra.
+
 ### 2026-12-21 — SMART SIMPLIFICATION, TEST runtime ir navigacijos kodo kontrolinis taškas (NE išleidimas)
 - Patikrintame TEST diegime administratoriaus paskyra per kalendorių sėkmingai sukūrė vienkartinį ir savaitinį darbą, pakeitė laiką, perleido vieną darbą, pakeitė nuolatinį darbuotoją ir sustabdė sintetinį grafiką; atskirai perleistas darbas išsaugotas.
 - Per Darbai patikrinta: sintetinės nuotraukos įkėlimas, atidarymas, komentaras, neatlikimas, grąžinimas, atlikimas ir kokybės patikra; abu tabeliai užsikrovė, eksportas tapo prieinamas.

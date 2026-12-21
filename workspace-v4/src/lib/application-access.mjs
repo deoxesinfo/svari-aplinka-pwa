@@ -42,3 +42,6 @@ export function applicationBackgroundReadAllowed({hasSnapshot,writeBusy,readBusy
 
 // Background reads and generation are not user-facing busy states. An actual write, pending proof or row mutation is.
 export function applicationActionBusy({foregroundBusy,fastBusy,rowPending}){return rowPending===true||foregroundBusy===true&&fastBusy!==true;}
+
+// Navigation-only decision; never grants an additional module or server action.
+export function canonicalWorkSurface(session,surface){return {planningOnly:surface==="planning"&&applicationView(session,"jobs"),editInCalendar:surface==="execution"&&applicationView(session,"calendar")};}

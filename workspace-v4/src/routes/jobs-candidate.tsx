@@ -2,7 +2,7 @@ import {RemovedJobs} from "@/components/app/RecordTrash";
 import {useCoreShell,CoreShellStatus} from "@/lib/core-data";
 import {useWorkspace} from "@/lib/workspace";
 import {applicationJobAction,applicationView} from "@/lib/application-access.mjs";
-import {Link} from "@tanstack/react-router";
+import {Link,useRouterState} from "@tanstack/react-router";
 import { useState } from "react";
 import { Plus, ClipboardList, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import {useRouteToast} from "@/lib/route-toast";
 import { sortJobs } from "@/lib/scheduling";
 import { addDays, startOfWeek, todayISO } from "@/lib/dates";
 import { workDay,dayOutcome } from "@/lib/job-day-outcomes.mjs";
+import {linkedWorkDay} from "@/lib/calendar-presentation.mjs";
 import { JOB_TYPE_LABEL } from "@/lib/types";
 import { JobRow } from "@/components/app/JobRow";
 import {JobListControls} from "@/components/app/SharedJobListControls";
@@ -45,6 +46,9 @@ function Jobs() {
   const [to,setTo] = useState("");
   const [open, setOpen] = useState(false);
   const today = workDay();
+  const search=useRouterState({select:r=>r.location.search}) as {jobId?:unknown;day?:unknown};
+  const linkedJob=typeof search.jobId==="string"?search.jobId:"";
+  const linkedDay=linkedWorkDay(search.day);
   const [outcomeDate,setOutcomeDate]=useState(today);
   const [outcomeKind,setOutcomeKind]=useState<"missed"|"cancelled">("missed");
   const active = jobs.filter(j => !j.archivedAt && !j.deletedAt);
@@ -68,33 +72,33 @@ function Jobs() {
     const hay = [a?.street,a?.city,j.worker].join(" ").toLocaleLowerCase("lt");
     return hay.includes(q.toLocaleLowerCase("lt")) && (!type || j.type === type);
   });
-  const list = view === "archive"
+  const list = linkedJob?jobs.filter(j=>j.id===linkedJob&&!j.deletedAt):view === "archive"
     ? filtered.sort((a,b)=>(b.archivedAt||"").localeCompare(a.archivedAt||""))
     : view==="removed"?filtered.sort((a,b)=>(b.deletedAt||"").localeCompare(a.deletedAt||""))
     : sortJobs(filtered,today);
   return <div>
     <PageHeader title="Darbai" subtitle={ready?`Šiandien liko: ${pending.length} · Atlikta: ${done.length}`:"Darbų sąrašas"}
       actions={!employee?(calendarPlanningHome?<Button asChild variant="outline"><Link to="/kalendorius">Planuoti kalendoriuje</Link></Button>:<Button disabled={!ready} onClick={() => setOpen(true)}><Plus /> Naujas darbas</Button>):undefined}/>
-    <JobListControls dataPending={!ready} {...{tabs,view,setView,doneRange,setDoneRange,from,setFrom,to,setTo,q,setQ,type,setType}}/>
-    {view==="missed"&&<div className="mb-3 grid gap-2 sm:grid-cols-2"><label className="text-sm">Diena<input aria-label="Neatlikto darbo data" type="date" className={inputCls} value={outcomeDate} max={today} onChange={e=>{if(e.target.value)setOutcomeDate(e.target.value)}}/></label><label className="text-sm">Būsena<select className={inputCls} value={outcomeKind} onChange={e=>setOutcomeKind(e.target.value as "missed"|"cancelled")}><option value="missed">Neatlikti</option><option value="cancelled">Atšaukti</option></select></label></div>}
+    {linkedJob?<div className="mb-3 flex items-center justify-between gap-2 text-sm"><span>Pasirinktas darbas{linkedDay?" · "+linkedDay:""}</span><Link to="/darbai" search={{}} className="font-semibold text-primary underline">Visi darbai</Link></div>:<JobListControls dataPending={!ready} {...{tabs,view,setView,doneRange,setDoneRange,from,setFrom,to,setTo,q,setQ,type,setType}}/>}
+    {!linkedJob&&view==="missed"&&<div className="mb-3 grid gap-2 sm:grid-cols-2"><label className="text-sm">Diena<input aria-label="Neatlikto darbo data" type="date" className={inputCls} value={outcomeDate} max={today} onChange={e=>{if(e.target.value)setOutcomeDate(e.target.value)}}/></label><label className="text-sm">Būsena<select className={inputCls} value={outcomeKind} onChange={e=>setOutcomeKind(e.target.value as "missed"|"cancelled")}><option value="missed">Neatlikti</option><option value="cancelled">Atšaukti</option></select></label></div>}
     <CoreShellStatus/>
     {ready&&<><div className="space-y-2">
-      {list.length ? list.map(j=>view==="removed"?<div key={j.id} className="card-surface space-y-2 p-4">
+      {list.length ? list.map(j=>!linkedJob&&view==="removed"?<div key={j.id} className="card-surface space-y-2 p-4">
           <p className="font-semibold">{addresses.find(a=>a.id===j.addressId)?.street||"Nežinomas adresas"}</p>
           <p className="text-sm text-muted-foreground">{JOB_TYPE_LABEL[j.type]} · {j.date} · {j.worker||"Nepriskirta"}</p>
           <p className="text-xs text-muted-foreground">Pašalintas darbas. Adresas ir kiti darbai nebuvo ištrinti.</p>
           {canRestoreDeleted&&<Button variant="outline" className="min-h-11" disabled={busy} onClick={async()=>{try{await mutate("jobs",{action:"restoreDeleted",id:j.id,expectedUpdatedAt:j.updatedAt});toast.success("Tas pats darbas atkurtas su visa istorija");}catch{toast.error("Darbo atkūrimas nepatvirtintas.");}}}><RotateCcw className="size-4"/> Atkurti šį darbą</Button>}
-        </div>:(()=>{const executionDay=view==="today"?today:view==="missed"?outcomeDate:j.status==="atlikta"?(j.completedAt?workDay(j.completedAt):j.date):j.date>today?j.date:today;const outcome=view==="archive"?undefined:dayOutcome(j,executionDay,today)??undefined;return <JobRow key={j.id} job={j} showDate surface="execution" inspectionDate={executionDay} calendarOutcome={outcome} calendarToday={today}/>;})())
+        </div>:(()=>{const executionDay=linkedJob?(linkedDay||j.date):view==="today"?today:view==="missed"?outcomeDate:j.status==="atlikta"?(j.completedAt?workDay(j.completedAt):j.date):j.date>today?j.date:today;const outcome=!linkedJob&&view==="archive"?undefined:dayOutcome(j,executionDay,today)??undefined;return <JobRow key={j.id} job={j} showDate surface="execution" inspectionDate={executionDay} calendarOutcome={outcome} calendarToday={today}/>;})())
        : <EmptyState icon={<ClipboardList className="size-8"/>}
-           title={view==="today"?"Šiandien neatliktų darbų nėra":view==="done"?"Atliktų darbų pagal filtrą nėra":"Darbų nerasta"}/>}
+           title={linkedJob?"Pasirinktas darbas nepasiekiamas":view==="today"?"Šiandien neatliktų darbų nėra":view==="done"?"Atliktų darbų pagal filtrą nėra":"Darbų nerasta"}/>}
     </div>
-    <div className="mt-5 flex flex-wrap gap-4 text-sm">
+    {!linkedJob&&<div className="mt-5 flex flex-wrap gap-4 text-sm">
       <button type="button" className="text-muted-foreground underline" onClick={()=>setView(view==="archive"?"all":"archive")}>
         {view==="archive"?"Grįžti į visus darbus":`Archyvas (${jobs.filter(j=>j.archivedAt&&!j.deletedAt).length})`}
       </button>
 
-    </div>
-    {view==="archive"&&canRestoreDeleted&&jobs.some(j=>j.deletedAt)&&<RemovedJobs/>}
+    </div>}
+    {!linkedJob&&view==="archive"&&canRestoreDeleted&&jobs.some(j=>j.deletedAt)&&<RemovedJobs/>}
     {!employee&&!calendarPlanningHome&&<JobFormDialog open={open} onOpenChange={setOpen}/>}</>}
   </div>;
 }

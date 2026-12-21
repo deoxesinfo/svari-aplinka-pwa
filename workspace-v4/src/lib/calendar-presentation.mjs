@@ -11,3 +11,5 @@ export function assignedStartTime(job){
  const time=typeof job.startTime==="string"?job.startTime.trim():"";
  return /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)?time:"";
 }
+
+export function linkedWorkDay(value){if(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(value))return "";const ms=Date.parse(value+"T12:00:00Z");return Number.isFinite(ms)&&new Date(ms).toISOString().slice(0,10)===value?value:"";}

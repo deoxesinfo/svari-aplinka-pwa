@@ -188,9 +188,9 @@ export function AddressFormDialog({
 }
 
 export function JobFormDialog({
-  open, onOpenChange, job, defaultAddressId, defaultDate, defaultType, defaultPersonId, onSaved, inspectionSource, manualSelection=false,
+  open, onOpenChange, job, defaultAddressId, defaultDate, defaultType, defaultPersonId, onSaved, inspectionSource, manualSelection=false,planningOnly=false,
 }: {
-  open: boolean; onOpenChange: (o: boolean) => void; job?: CoreJob; defaultAddressId?: string; defaultDate?: string; defaultType?: JobInput["type"]; defaultPersonId?:string; onSaved?: (j: CoreJob) => void; inspectionSource?: CoreJob; manualSelection?:boolean;
+  open: boolean; onOpenChange: (o: boolean) => void; job?: CoreJob; defaultAddressId?: string; defaultDate?: string; defaultType?: JobInput["type"]; defaultPersonId?:string; onSaved?: (j: CoreJob) => void; inspectionSource?: CoreJob; manualSelection?:boolean; planningOnly?:boolean;
 }) {
  const toast=useRouteToast(),ask=useAppConfirm();
   const {data:{addresses,people},busy,mutate}=useCoreData();
@@ -297,11 +297,11 @@ export function JobFormDialog({
                 {Object.entries(PRIORITY_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
               </select>
             </Field>
-            <Field label="Būsena">
+            {planningOnly?<Field label="Būsena"><p className="min-h-10 rounded-md border bg-muted/40 px-3 py-2 text-sm">{STATUS_LABEL[v.status]} · keičiama skiltyje „Darbai“</p></Field>:<Field label="Būsena">
               <select className={inputCls} value={v.status} disabled={Boolean(inspectionSource)} onChange={(e) => up("status", e.target.value as JobInput["status"])}>
                 {Object.entries(STATUS_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
               </select>
-            </Field>
+            </Field>}
           </div>
           {addresses.find(a=>a.id===v.addressId)?.gpsProtectionEnabled&&<p className="rounded-lg border p-3 text-xs text-muted-foreground">Šiam objektui įjungta GPS apsauga (50 m). Nustatymas valdomas tik objekto kortelėje.</p>}
           <Field label="Instrukcijos" hint="Palikus tuščią – naudojamos adreso instrukcijos.">

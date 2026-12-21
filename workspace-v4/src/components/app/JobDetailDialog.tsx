@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link,useNavigate } from "@tanstack/react-router";
 import {
   ArrowLeft, Camera, CheckCircle2, Clock3, MapPin, MessageSquare,
   Pencil, RotateCcw, Save, ShieldCheck, AlertCircle, Trash2, Star, LoaderCircle, X
@@ -16,7 +16,7 @@ import {usePendingPhotos} from "@/lib/photo-pending";
 import {pendingPhotos} from "@/lib/pwa-update-contract.mjs";
 import {useCoreData} from "@/lib/core-data";
 import {useWorkspace} from "@/lib/workspace";
-import {applicationJobAction,applicationEdit,applicationView,applicationActionBusy} from "@/lib/application-access.mjs";
+import {applicationJobAction,applicationEdit,applicationView,applicationActionBusy,canonicalWorkSurface} from "@/lib/application-access.mjs";
 import {WorkerCompletion} from "./WorkerCompletion";
 import { JOB_TYPE_LABEL, type Job } from "@/lib/types";
 import {selectedEntranceInfo,isStairJob,territoryAccessInfo} from "@/lib/job-entrances.mjs";
@@ -24,22 +24,22 @@ import {EntranceCompletionPicker} from "./EntranceCompletionPicker";
 
 import { fmtDateTime, fmtLong, overdueLabel, todayISO } from "@/lib/dates";
 
-type Props = { jobId: string; open: boolean; onOpenChange: (open: boolean) => void };
+type Props = { jobId: string; open: boolean; onOpenChange: (open: boolean) => void; surface?:"legacy"|"execution" };
 
 // This dialog deliberately does not navigate or reload the page. It works in a
 // normal browser tab, iOS Safari/Chrome, Android, and when installed as a PWA.
-export function JobDetailDialog({ jobId, open, onOpenChange }: Props) {
+export function JobDetailDialog({ jobId, open, onOpenChange,surface="legacy" }: Props) {
   return (
     <Dialog open={open} onOpenChange={o=>{if(o||!pendingPhotos())onOpenChange(o);}}>
       <DialogContent className="flex h-screen h-[100dvh] w-screen max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 p-0 sm:h-[min(92dvh,920px)] sm:max-w-4xl sm:rounded-2xl sm:border">
-        <JobDialogContent jobId={jobId} onClose={() => {if(!pendingPhotos())onOpenChange(false);}} />
+        <JobDialogContent jobId={jobId} surface={surface} onClose={() => {if(!pendingPhotos())onOpenChange(false);}} />
       </DialogContent>
     </Dialog>
   );
 }
 
-function JobDialogContent({ jobId, onClose }: { jobId: string; onClose: () => void }) {
- const toast=useRouteToast();
+function JobDialogContent({ jobId, onClose,surface }: { jobId: string; onClose: () => void; surface:"legacy"|"execution" }) {
+ const toast=useRouteToast(),navigate=useNavigate();
   const {data:{jobs,addresses,people},busy:coreBusy,foregroundBusy,fastBusy,mutate,mutateJobOutcome,jobPending,refresh}=useCoreData();const pending=usePendingPhotos();const busy=coreBusy||pending>0||jobPending(jobId);
   const job = jobs.find(j => j.id === jobId);
   const address = addresses.find(a => a.id === job?.addressId);
@@ -51,6 +51,7 @@ function JobDialogContent({ jobId, onClose }: { jobId: string; onClose: () => vo
 
   const [deleteOpen, setDeleteOpen] = useState(false);
   const {session}=useWorkspace();const canComment=applicationJobAction(session,"comment"),canInspect=applicationJobAction(session,"inspection"),canEditJob=applicationJobAction(session,"update"),canArchive=applicationJobAction(session,"archive"),canOutcome=applicationJobAction(session,"status");
+  const {editInCalendar}=canonicalWorkSurface(session,surface);
   const ownProof=!canOutcome&&job?.canCompleteOwn===true&&applicationEdit(session,"jobs")&&applicationEdit(session,"photos");
   const canRemove=job?.archivedAt?applicationJobAction(session,"purge"):canArchive,employee=!(canComment||canEditJob||canRemove||canOutcome);
 
@@ -184,8 +185,8 @@ function JobDialogContent({ jobId, onClose }: { jobId: string; onClose: () => vo
         </Button>}
         <p role="status" className="text-xs text-muted-foreground">{pending>0?"Nuotraukos saugomos…":noteState==="error"?"Pastabos išsaugojimas nepatvirtintas. Patikrinkite istoriją.":draft.trim()?"Yra neišsaugota pastaba.":"Nėra neišsaugotų pastabų."}</p>
         <div className="grid grid-cols-2 gap-2">
-          {canEditJob&&<Button type="button" variant="outline" className="min-h-11 w-full whitespace-normal border-primary text-primary" disabled={busy} onClick={() => setEditOpen(true)}>
-            <Pencil className="size-4"/> Redaguoti
+          {canEditJob&&<Button type="button" variant="outline" className="min-h-11 w-full whitespace-normal border-primary text-primary" disabled={busy||editInCalendar&&!!draft.trim()} onClick={() => {if(editInCalendar){void navigate({to:"/kalendorius",search:{editJobId:job.id,day:job.date}});}else setEditOpen(true);}}>
+            <Pencil className="size-4"/> {editInCalendar?"Redaguoti kalendoriuje":"Redaguoti"}
           </Button>}
           {canRemove&&<Button type="button" variant="outline" className="min-h-11 w-full whitespace-normal border-destructive text-destructive hover:bg-destructive/10 hover:text-destructive" disabled={busy} onClick={() => setDeleteOpen(true)}>
             <Trash2 className="size-4"/> Pašalinti
@@ -199,7 +200,7 @@ function JobDialogContent({ jobId, onClose }: { jobId: string; onClose: () => vo
       </section>}
     </div>
 
-    {canEditJob&&<JobFormDialog open={editOpen} onOpenChange={setEditOpen} job={job} />}
+    {canEditJob&&!editInCalendar&&<JobFormDialog open={editOpen} onOpenChange={setEditOpen} job={job} />}
     {canRemove&&<Confirm open={deleteOpen} onOpenChange={setDeleteOpen} title={job.archivedAt?"Ištrinti šį darbą visam laikui?":"Archyvuoti šį darbą?"}
       text={job.archivedAt?"Galutinis ištrynimas galimas tik kai nėra saugomų priklausomybių.":"Darbas ir jo istorija bus archyvuoti. Adresas ir kiti darbai išliks."}
       confirmLabel="Taip, pašalinti šį darbą"
