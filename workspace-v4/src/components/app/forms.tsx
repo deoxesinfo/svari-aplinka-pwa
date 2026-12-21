@@ -188,20 +188,21 @@ export function AddressFormDialog({
 }
 
 export function JobFormDialog({
-  open, onOpenChange, job, defaultAddressId, defaultDate, defaultType, onSaved, inspectionSource, manualSelection=false,
+  open, onOpenChange, job, defaultAddressId, defaultDate, defaultType, defaultPersonId, onSaved, inspectionSource, manualSelection=false,
 }: {
-  open: boolean; onOpenChange: (o: boolean) => void; job?: CoreJob; defaultAddressId?: string; defaultDate?: string; defaultType?: JobInput["type"]; onSaved?: (j: CoreJob) => void; inspectionSource?: CoreJob; manualSelection?:boolean;
+  open: boolean; onOpenChange: (o: boolean) => void; job?: CoreJob; defaultAddressId?: string; defaultDate?: string; defaultType?: JobInput["type"]; defaultPersonId?:string; onSaved?: (j: CoreJob) => void; inspectionSource?: CoreJob; manualSelection?:boolean;
 }) {
  const toast=useRouteToast(),ask=useAppConfirm();
   const {data:{addresses,people},busy,mutate}=useCoreData();
   const availableAddresses = addresses.filter(isAvailableJobAddress);
   const workerChoices=people.filter(p=>p.role==="darbuotojas" && (p.status==="aktyvus"||!inspectionSource&&(p.status==="atostogos"||p.id===job?.assignedPersonId))&&(!inspectionSource||(inspectionSource.assignedPersonId?p.id!==inspectionSource.assignedPersonId:p.name!==inspectionSource.worker)));
   const managers=people.filter(p=>p.role==="vadybininkas" && p.status!=="nebedirba");
+  const defaultWorker=workerChoices.find(p=>p.id===defaultPersonId);
   const blank = (): JobInput => ({
     addressId: manualSelection?(availableAddresses.some(a=>a.id===defaultAddressId)?defaultAddressId!:""):selectDefaultJobAddressId(addresses, defaultAddressId),
     type: defaultType ?? "laiptine",
-    worker: inspectionSource||manualSelection?"":workerChoices[0]?.name ?? "",
-    assignedPersonId:inspectionSource||manualSelection?undefined:workerChoices[0]?.id,
+    worker: defaultWorker?.name??(inspectionSource||manualSelection?"":workerChoices[0]?.name ?? ""),
+    assignedPersonId:defaultWorker?.id??(inspectionSource||manualSelection?undefined:workerChoices[0]?.id),
     managerId: "",
     date: defaultDate ?? todayISO(),
     priority: "vidutine",
@@ -210,13 +211,13 @@ export function JobFormDialog({
     notes: ""
   });
   const [v,setV]=useState<JobInput>(blank);
-  const [typeChosen,setTypeChosen]=useState(!manualSelection);
+  const [typeChosen,setTypeChosen]=useState(!manualSelection||Boolean(defaultType));
   const selectedAddress=addresses.find(a=>a.id===v.addressId),entranceOptions=entranceNumbersFor(selectedAddress) as number[],selectedEntrances=v.entranceNumbers??[],stairSelectionLocked=!!job&&(hasWorkEvidence(job)||job.date<todayISO());
   const [saveState,setSaveState]=useState<"saved"|"dirty"|"saving"|"error">("saved");
   const baseline=useRef(""),revision=useRef(""),initialStatus=useRef<JobInput["status"]>("laukia"),lock=useRef(false);
   const fingerprint=(x:JobInput)=>JSON.stringify(jobPayload(x));
   useEffect(()=>{
-    if(open){const next=job?{...job}:blank();setTypeChosen(!!job||!manualSelection);setV(next);baseline.current=fingerprint(next);revision.current=job?.updatedAt??"";initialStatus.current=next.status;setSaveState("saved");}
+    if(open){const next=job?{...job}:blank();setTypeChosen(!!job||!manualSelection||Boolean(defaultType));setV(next);baseline.current=fingerprint(next);revision.current=job?.updatedAt??"";initialStatus.current=next.status;setSaveState("saved");}
     // Reset only when opening a different card, not on server refresh during autosave.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[open,job?.id]);

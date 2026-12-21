@@ -1,3 +1,8 @@
+### 2026-12-21 — SMART SIMPLIFICATION, STAGE 3 (kodo kontrolinis taškas, NE išleidimas)
+- DATA PROTECTION FIRST: Production V4.5.101, commit ec978a5c9fb3961c8cab20221dffb4e28d720480, deployment 1d96a910-e191-4a96-9385-e3b1ccfb4934; atskira backup/sa-v4-5-101-smart-simplification šaka; TEST D1 ir R2 atskirti, push ir scheduler išjungti. TEST autentifikuotas administratoriaus V4.5.98 ekranas; media Preview ir schema-ready flag išjungti. Jokio LIVE ar duomenų pakeitimo.
+- Kalendoriaus kandidate prijungti esami darbuotojo ir adreso priskyrimų valdikliai, pasirinkta data bei darbuotojas perduodami į esamas formas. Esami grafikų redagavimo, perkėlimo, grupinio pašalinimo ir istorijos apsaugų serverio metodai nekeičiami.
+- Ankstesni įėjimai palikti iki funkcijų lygiavertiškumo patikros. Darbų vykdymo centralizavimas, vadybininko kaip vykdytojo autorizacijos suderinimas bei TEST media patikra dar neužbaigti. Pridėti regresijos testai, tačiau build ir runtime patikros šiam commit dar NEVYKDYTOS. V4.5.101 versijos numeris nepakeistas. Jokio diegimo.
+
 ### 2026-12-18 — V4.5.100 SMART TABELIS & JOB COMPLETION UX (TEST kandidatas)
 - Adresų tabelyje ankstesnių datų tušti langeliai be pliuso; rankinis įvedimas, sumos ir eksportas nekeičiami.
 - Kalendoriuje valdymo teisę turinčių paskyrų „Atlikta“ tiesiogiai užbaigia visas priskirtas laiptines ir teritoriją; dalinio atlikimo pasirinkimas išlieka darbo kortelėje.

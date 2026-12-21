@@ -15,8 +15,8 @@ type CleaningService="laiptine"|"teritorija";type TransportMode="self"|"public"|
 import { todayISO } from "@/lib/dates";
 import type { Address } from "@/lib/types";
 
-export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialPersonId,initialDay,editRule,service,repairDraft,groupRules}:{
- address:Address|null;open:boolean;onOpenChange:(open:boolean)=>void;onSaved?:()=>void;initialPersonId?:string;initialDay?:number;editRule?:CoreSchedule|null;service?:CleaningService;repairDraft?:AssignmentDraft|null;groupRules?:CoreSchedule[]|null
+export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialPersonId,initialDay,initialDate,editRule,service,repairDraft,groupRules}:{
+ address:Address|null;open:boolean;onOpenChange:(open:boolean)=>void;onSaved?:()=>void;initialPersonId?:string;initialDay?:number;initialDate?:string;editRule?:CoreSchedule|null;service?:CleaningService;repairDraft?:AssignmentDraft|null;groupRules?:CoreSchedule[]|null
 }){
  const toast=useRouteToast();
  const {data:{people,schedules},busy,mutate}=useCoreData();
@@ -44,14 +44,14 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
     address_id:address.id,person_id:initialPersonId||"",
     service_types:types,recurrence:"weekly",
     stair_days:initialDay&&types.includes("laiptine")?[initialDay]:[],yard_days:initialDay&&types.includes("teritorija")?[initialDay]:[],single_date:null,
-    start_date:todayISO(),start_time:null,
+    start_date:initialDate&&initialDate>=todayISO()?initialDate:todayISO(),start_time:null,
     travel_mode:"self",company_pass:false,pass_valid_until:null,notes:""
    });
- },[open,address?.id,initialPersonId,initialDay,editRule?.id,service,repairDraft,groupRules]);
+ },[open,address?.id,initialPersonId,initialDay,initialDate,editRule?.id,service,repairDraft,groupRules]);
  const update=(patch:Partial<AssignmentDraft>)=>{setApprovedMerge("");setDraft(d=>d?{...d,...patch}:d);};
  const setRecurrence=(recurrence:AssignmentDraft["recurrence"])=>{
   if(!draft)return;
-  const patch:Partial<AssignmentDraft>={recurrence,single_date:recurrence==="once"?(editRule?cutoff:todayISO()):null};
+  const patch:Partial<AssignmentDraft>={recurrence,single_date:recurrence==="once"?(editRule?cutoff:initialDate&&initialDate>=todayISO()?initialDate:todayISO()):null};
   if(draft.recurrence==="once"&&(recurrence==="weekly"||recurrence==="biweekly")&&draft.single_date){
    const day=(new Date(draft.single_date+"T00:00:00Z").getUTCDay()+6)%7+1;
    if(draft.service_types.includes("laiptine")&&!draft.stair_days.length)patch.stair_days=[day];
