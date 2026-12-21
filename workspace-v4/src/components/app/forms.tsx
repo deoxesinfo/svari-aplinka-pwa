@@ -211,13 +211,13 @@ export function JobFormDialog({
     notes: ""
   });
   const [v,setV]=useState<JobInput>(blank);
-  const [typeChosen,setTypeChosen]=useState(!manualSelection||Boolean(defaultType));
+  const [typeChosen,setTypeChosen]=useState(!manualSelection);
   const selectedAddress=addresses.find(a=>a.id===v.addressId),entranceOptions=entranceNumbersFor(selectedAddress) as number[],selectedEntrances=v.entranceNumbers??[],stairSelectionLocked=!!job&&(hasWorkEvidence(job)||job.date<todayISO());
   const [saveState,setSaveState]=useState<"saved"|"dirty"|"saving"|"error">("saved");
   const baseline=useRef(""),revision=useRef(""),initialStatus=useRef<JobInput["status"]>("laukia"),lock=useRef(false);
   const fingerprint=(x:JobInput)=>JSON.stringify(jobPayload(x));
   useEffect(()=>{
-    if(open){const next=job?{...job}:blank();setTypeChosen(!!job||!manualSelection||Boolean(defaultType));setV(next);baseline.current=fingerprint(next);revision.current=job?.updatedAt??"";initialStatus.current=next.status;setSaveState("saved");}
+    if(open){const next=job?{...job}:blank();setTypeChosen(!!job||!manualSelection);setV(next);baseline.current=fingerprint(next);revision.current=job?.updatedAt??"";initialStatus.current=next.status;setSaveState("saved");}
     // Reset only when opening a different card, not on server refresh during autosave.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[open,job?.id]);
