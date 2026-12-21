@@ -14,7 +14,7 @@ const Ctx=createContext<{session:Session;logout:()=>Promise<void>}|null>(null);
 export function useWorkspace(){const value=useContext(Ctx);if(!value)throw Error("WORKSPACE_SESSION_REQUIRED");return value;}
 async function request(path:string,method="GET"){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
- try{return await fetch(path,{method,signal:controller.signal,cache:"no-store",credentials:"same-origin",redirect:"error",referrerPolicy:"no-referrer"});}finally{clearTimeout(timer);}
+ try{return await fetch(path,{method,signal:controller.signal,cache:"no-store",credentials:"same-origin",redirect:"error",referrerPolicy:method==="POST"?"strict-origin":"no-referrer"});}finally{clearTimeout(timer);}
 }
 export async function getOverview(){const r=await request("/api/workspace/overview");if(!r.ok)throw Error("WORKSPACE_DATA_UNAVAILABLE");return r.json();}
 export function WorkspaceGate({children}:{children:ReactNode}){

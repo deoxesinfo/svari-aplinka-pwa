@@ -176,6 +176,7 @@ function JobDialogContent({ jobId, onClose,surface }: { jobId: string; onClose: 
         </section>
       </div>
 
+      {!canOutcome&&job.canCompleteOwn===true&&applicationEdit(session,"jobs")&&!applicationEdit(session,"photos")&&<p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Darbo užbaigimui reikalinga nuotraukų įkėlimo teisė. Kreipkitės į vadybininką arba administratorių.</p>}
       {ownProof&&<section className="card-surface space-y-3 p-4 sm:p-5"><h3 className="text-base font-bold">Darbo valdymas</h3><WorkerCompletion key={job.id+":"+job.updatedAt} item={job} refresh={refresh} gpsRequired={address?address.gpsProtectionEnabled===true:job.gpsRequired===true}/></section>}
       {!employee&&<section className="card-surface space-y-3 border border-input p-4 sm:p-5" aria-label="Darbo valdymas">
         <h3 className="text-base font-bold">Darbo valdymas</h3>

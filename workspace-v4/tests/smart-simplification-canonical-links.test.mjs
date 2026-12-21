@@ -36,3 +36,10 @@ test("planning and execution separation retains legacy rights and exact selected
  assert.ok(calendar.includes('surface="planning"'));assert.ok(read('components/app/forms.tsx').includes('planningOnly?<Field label="Būsena"'));assert.ok(calendar.includes('j.id===linkedEdit&&!j.deletedAt'));
  assert.ok(jobs.includes('j.id===linkedJob&&!j.deletedAt'));assert.ok(jobs.includes('linkedJob?(linkedDay||j.date)'));
 });
+
+test("own work without photo edit shows a permission explanation, never a proof bypass",()=>{
+ const detail=read("components/app/JobDetailDialog.tsx");
+ assert.ok(detail.includes('job.canCompleteOwn===true&&applicationEdit(session,"jobs")&&!applicationEdit(session,"photos")'));
+ assert.ok(detail.includes('Darbo užbaigimui reikalinga nuotraukų įkėlimo teisė'));
+ assert.ok(detail.includes('const ownProof=!canOutcome&&job?.canCompleteOwn===true&&applicationEdit(session,"jobs")&&applicationEdit(session,"photos")'));
+});
