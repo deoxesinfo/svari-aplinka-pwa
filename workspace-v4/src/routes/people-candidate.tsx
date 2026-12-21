@@ -1,5 +1,6 @@
 import {useWorkspace} from "@/lib/workspace";
-import {applicationPersonnelAction,applicationScheduleEdit} from "@/lib/application-access.mjs";
+import {applicationPersonnelAction,applicationScheduleEdit,applicationView} from "@/lib/application-access.mjs";
+import {Link} from "@tanstack/react-router";
 import {DriverDocumentsCard} from "@/components/app/DriverDocumentsCard";
 import {LegacyArchivedRecords} from "@/components/app/RecordTrash";
 import {RecordShare} from "@/components/app/RecordShare";
@@ -40,6 +41,7 @@ const newPerson=():PersonInput=>({
 });
 function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
  const toast=useRouteToast(),{session}=useWorkspace();const privateAdmin=session.role==="admin",canEdit=applicationPersonnelAction(session,"update"),canCreate=applicationPersonnelAction(session,"create"),canArchive=applicationPersonnelAction(session,"archive"),canAssign=applicationScheduleEdit(session);
+ const calendarPlanningHome=applicationView(session,"calendar")&&applicationView(session,"people")&&applicationView(session,"addresses");
   const {data:{people,jobs,addresses,recruitmentLinks,schedules:workAssignments},busy,foregroundBusy,mutate,ready,recordPending}=useCoreShell();
   // This page is behind the admin-only CoreDataGate; the account API independently checks admin access.
   const [accountEmails,setAccountEmails]=useState<Record<string,string>|null>(null),[accountInfo,setAccountInfo]=useState<Record<string,{role:string;state:string;active:boolean}>|null>(null),[emailError,setEmailError]=useState(false);
@@ -235,7 +237,7 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
               {privateAdmin&&tab==="archyvas"&&<Button variant="destructive" size="sm" disabled={busy||recordPending("people",p.id)} onClick={()=>setPurging(p)}><Trash2 className="size-4"/> Pašalinti</Button>}
               {canEdit&&<Button variant="outline" size="sm" className="min-h-10 w-full gap-1.5 sm:w-auto" disabled={recordPending("people",p.id)} onClick={()=>openForm(p)}><Pencil className="size-4"/> Redaguoti</Button>}
             </>}>
-          {p.role==="darbuotojas"&&<EmployeeAssignments person={p} rules={workAssignments} addresses={addresses} jobs={jobs} canEdit={canAssign&&p.status==="aktyvus"&&tab!=="archyvas"}/>}
+          {p.role==="darbuotojas"&&(calendarPlanningHome?<Link to="/kalendorius" search={{personId:p.id}} className="mt-2 inline-flex items-center gap-2 text-sm font-semibold text-primary underline"><CalendarDays className="size-4"/> Darbuotojo grafikas kalendoriuje</Link>:<EmployeeAssignments person={p} rules={workAssignments} addresses={addresses} jobs={jobs} canEdit={canAssign&&p.status==="aktyvus"&&tab!=="archyvas"}/>)}
           {p.notes&&<p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">{p.notes}</p>}
           <details className="mt-3 rounded-lg border p-3">
             <summary className="cursor-pointer text-sm font-semibold"><History className="mr-2 inline size-4"/>Darbo laikotarpių istorija ({periods.length})</summary>
@@ -254,7 +256,7 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
           <PersonnelIdentity person={viewedPerson} avatar={<PersonAvatar person={viewedPerson} revision={avatarRevision[viewedPerson.id]||0}/>}/>
           <dl className="divide-y rounded-lg border px-3 text-sm">{[["Telefonas",viewedPerson.phone],["Kontaktinis el. paštas",viewedPerson.contactEmail],["Paskyra / el. paštas",viewedPerson.role==="kandidatas"?"Netaikoma":registeredEmail(viewedPerson)],["Paskyros būsena",accountState(viewedPerson)],["Paskyros rolė",accountRole(viewedPerson)],["Personalo grupė",personGroupLabel(viewedPerson)],["Pareigos",personPositionLabel(viewedPerson)],["Įrašo sukūrimo data",viewedPerson.createdAt?.slice(0,10)],["Gyvenamoji vieta",[viewedPerson.homeAddress,viewedPerson.homeCity==="Kitas"?viewedPerson.homeCityOther:viewedPerson.homeCity].filter(Boolean).join(", ")],["Darbo pradžia",viewedPerson.startedAt],["Darbo pabaiga",viewedPerson.endedAt],["Laikinas darbuotojas",viewedPerson.temporaryWorker?"Taip":"Ne"]].map(([label,value])=><div key={label} className="grid gap-1 py-2 sm:grid-cols-2"><dt className="text-muted-foreground">{label}</dt><dd className="break-words font-medium">{value||"Neįvesta"}</dd></div>)}</dl>
           {privateAdmin&&viewedPerson.role!=="kandidatas"&&<DriverDocumentsCard key={viewedPerson.id} personId={viewedPerson.id} name={viewedPerson.name} readOnly/>}
-          {viewedPerson.role==="darbuotojas"&&<EmployeeAssignments person={viewedPerson} rules={workAssignments} addresses={addresses} jobs={jobs} canEdit={false}/>}
+          {viewedPerson.role==="darbuotojas"&&(calendarPlanningHome?<Link to="/kalendorius" search={{personId:viewedPerson.id}} className="inline-flex items-center gap-2 text-sm font-semibold text-primary underline" onClick={()=>setViewPersonId(null)}><CalendarDays className="size-4"/> Darbuotojo grafikas kalendoriuje</Link>:<EmployeeAssignments person={viewedPerson} rules={workAssignments} addresses={addresses} jobs={jobs} canEdit={false}/>)}
           <details className="rounded-lg border p-3"><summary className="cursor-pointer font-semibold text-sm">Darbų statistika</summary>{(()=>{const items=jobs.filter(j=>!j.archivedAt&&!j.deletedAt&&(viewedPerson.role==="vadybininkas"?j.managerId===viewedPerson.id:j.assignedPersonId===viewedPerson.id));return <div className="mt-2 text-sm space-y-1"><p>Visi darbai: {items.length}</p><p>Atlikta: {items.filter(j=>j.status==="atlikta").length}</p><p>Laukia atlikimo: {items.filter(j=>j.status==="laukia").length}</p></div>})()}</details>
           <details className="rounded-lg border p-3"><summary className="cursor-pointer font-semibold text-sm">Darbo laikotarpių istorija ({viewedPerson.employmentPeriods?.length||0})</summary><div className="mt-2 space-y-1 text-sm">{(viewedPerson.employmentPeriods||[]).map((period,i)=><p key={i}>{period.startedAt||"Pradžia nežinoma"} → {period.endedAt||"Pabaiga nenurodyta"}</p>)}{!viewedPerson.employmentPeriods?.length&&<p className="text-muted-foreground">Istorijos nėra.</p>}</div></details>
           <details className="rounded-lg border p-3"><summary className="cursor-pointer font-semibold text-sm">Pastabos</summary><p className="mt-2 whitespace-pre-wrap break-words text-sm">{viewedPerson.notes||"Pastabų nėra."}</p></details>

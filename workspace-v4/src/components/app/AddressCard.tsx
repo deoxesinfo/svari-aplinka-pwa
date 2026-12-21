@@ -12,9 +12,9 @@ import {addressCardAccess} from "@/lib/address-card-access.mjs";
 import {ServiceAssignmentPanel,type Service,type ServiceInfo,type ServiceActions} from "./ServiceAssignmentPanel";
 type ServiceContext=Record<Service,ServiceInfo>;
 
-export function AddressCard({address:a,jobCount,photoCount,onAssign,onEdit,onRemove,onArchive,onPreview,selection,inlineAccess=false,showAccessCodes=false,serviceContext,assignmentsReady=false,assignmentsRestricted=false,onServiceAssign,onServiceEdit,onServiceTransfer,onServiceRemove}:{
+export function AddressCard({address:a,jobCount,photoCount,onAssign,onOpenCalendar,onEdit,onRemove,onArchive,onPreview,selection,inlineAccess=false,showAccessCodes=false,serviceContext,assignmentsReady=false,assignmentsRestricted=false,onServiceAssign,onServiceEdit,onServiceTransfer,onServiceRemove}:{
  address:Pick<Address,"id"|"street"|"city"|"type">&Partial<Address>;jobCount:number|null;photoCount:number|null;
- onAssign?:()=>void;onEdit?:()=>void;onRemove?:()=>void;onArchive?:()=>void;onPreview?:(trigger:HTMLButtonElement)=>void;
+ onAssign?:()=>void;onOpenCalendar?:()=>void;onEdit?:()=>void;onRemove?:()=>void;onArchive?:()=>void;onPreview?:(trigger:HTMLButtonElement)=>void;
  selection?:{checked:boolean;disabled?:boolean;onChange:()=>void};
  inlineAccess?:boolean;showAccessCodes?:boolean;serviceContext?:ServiceContext;assignmentsReady?:boolean;assignmentsRestricted?:boolean;
 }&ServiceActions){
@@ -57,6 +57,7 @@ export function AddressCard({address:a,jobCount,photoCount,onAssign,onEdit,onRem
     </div>
     <div className="mt-4 flex min-w-0 flex-nowrap items-center gap-1 border-t pt-3 sm:gap-2">
      {!inlineAccess&&!a.archivedAt&&onAssign&&<Button type="button" size="sm" className="min-h-10 min-w-0 shrink gap-1 rounded-lg px-1.5 text-[11px] sm:gap-2 sm:px-3 sm:text-xs" onClick={onAssign} aria-label="Sukurti darbą"><Plus className="size-4"/><span className="truncate">Sukurti darbą</span></Button>}
+     {onOpenCalendar&&!selection&&<Button type="button" size="sm" variant="outline" className="min-h-10 shrink-0 text-xs" onClick={onOpenCalendar}>Grafikas</Button>}
      {onPreview&&<Button type="button" size="icon" variant="outline" className="size-10 shrink-0 rounded-lg text-primary" title="Peržiūrėti adresą" aria-label={"Peržiūrėti "+a.street} aria-haspopup="dialog" onClick={e=>onPreview(e.currentTarget)}><Eye className="size-4"/></Button>}
      <div className="ml-auto"/>
      <MapPinLink street={a.street} city={a.city} latitude={a.latitude} longitude={a.longitude} confirmed={Boolean(a.gpsLocationConfirmed)}/>

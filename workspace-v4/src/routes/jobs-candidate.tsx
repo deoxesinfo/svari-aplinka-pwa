@@ -1,7 +1,8 @@
 import {RemovedJobs} from "@/components/app/RecordTrash";
 import {useCoreShell,CoreShellStatus} from "@/lib/core-data";
 import {useWorkspace} from "@/lib/workspace";
-import {applicationJobAction} from "@/lib/application-access.mjs";
+import {applicationJobAction,applicationView} from "@/lib/application-access.mjs";
+import {Link} from "@tanstack/react-router";
 import { useState } from "react";
 import { Plus, ClipboardList, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -35,6 +36,7 @@ function Jobs() {
  const toast=useRouteToast();
   const {data:{jobs,addresses},busy,mutate,ready}=useCoreShell();
   const {session}=useWorkspace();const employee=!applicationJobAction(session,"create"),canRestoreDeleted=applicationJobAction(session,"restoreDeleted");
+  const calendarPlanningHome=applicationView(session,"calendar");
   const [q, setQ] = useState("");
   const [type, setType] = useState("");
   const [view, setView] = useState<View>("today");
@@ -72,7 +74,7 @@ function Jobs() {
     : sortJobs(filtered,today);
   return <div>
     <PageHeader title="Darbai" subtitle={ready?`Šiandien liko: ${pending.length} · Atlikta: ${done.length}`:"Darbų sąrašas"}
-      actions={!employee?<Button disabled={!ready} onClick={() => setOpen(true)}><Plus /> Naujas darbas</Button>:undefined}/>
+      actions={!employee?(calendarPlanningHome?<Button asChild variant="outline"><Link to="/kalendorius">Planuoti kalendoriuje</Link></Button>:<Button disabled={!ready} onClick={() => setOpen(true)}><Plus /> Naujas darbas</Button>):undefined}/>
     <JobListControls dataPending={!ready} {...{tabs,view,setView,doneRange,setDoneRange,from,setFrom,to,setTo,q,setQ,type,setType}}/>
     {view==="missed"&&<div className="mb-3 grid gap-2 sm:grid-cols-2"><label className="text-sm">Diena<input aria-label="Neatlikto darbo data" type="date" className={inputCls} value={outcomeDate} max={today} onChange={e=>{if(e.target.value)setOutcomeDate(e.target.value)}}/></label><label className="text-sm">Būsena<select className={inputCls} value={outcomeKind} onChange={e=>setOutcomeKind(e.target.value as "missed"|"cancelled")}><option value="missed">Neatlikti</option><option value="cancelled">Atšaukti</option></select></label></div>}
     <CoreShellStatus/>
@@ -93,6 +95,6 @@ function Jobs() {
 
     </div>
     {view==="archive"&&canRestoreDeleted&&jobs.some(j=>j.deletedAt)&&<RemovedJobs/>}
-    {!employee&&<JobFormDialog open={open} onOpenChange={setOpen}/>}</>}
+    {!employee&&!calendarPlanningHome&&<JobFormDialog open={open} onOpenChange={setOpen}/>}</>}
   </div>;
 }

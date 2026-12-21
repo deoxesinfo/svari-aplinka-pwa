@@ -3,6 +3,7 @@ import {useWorkspace} from "@/lib/workspace";
 import {applicationJobAction,applicationCanPrint,fullAddressEdit,applicationScheduleEdit,applicationView} from "@/lib/application-access.mjs";
 import {parseSession,workspaceAllowed} from "@/lib/session-contract.mjs";
 import { useEffect, useMemo, useState } from "react";
+import {useRouterState} from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, Plus, Printer, Users, ChevronDown, CalendarDays, Clock3, ClipboardList, CheckCircle2, AlertCircle } from "lucide-react";
 import {useRouteToast} from "@/lib/route-toast";
 import { Button } from "@/components/ui/button";
@@ -36,13 +37,17 @@ function CalendarView(){
  const jobs=core?.data?.jobs??core?.readParts.jobs??[],people=core?.data?.people??core?.readParts.people??[],addresses=core?.data?.addresses??core?.readParts.addresses??[];
  useEffect(()=>{core?.refreshIfStale()},[]);
  const today=workDay();
+ const search=useRouterState({select:r=>r.location.search}) as {personId?:unknown;addressId?:unknown};
+ const linkedPerson=typeof search.personId==="string"?search.personId:"",linkedAddress=typeof search.addressId==="string"?search.addressId:"";
  const [day,setDay]=useState(today);
  const [mode,setMode]=useState<CalendarMode>("savaite");
- const [create,setCreate]=useState(false),[createChoice,setCreateChoice]=useState(false),[scheduleAddress,setScheduleAddress]=useState(""),[scheduleOpen,setScheduleOpen]=useState(false),[manageAddress,setManageAddress]=useState("");
+ const [create,setCreate]=useState(false),[createChoice,setCreateChoice]=useState(false),[scheduleAddress,setScheduleAddress]=useState(""),[scheduleOpen,setScheduleOpen]=useState(false),[manageAddress,setManageAddress]=useState(linkedAddress),[addressPanelOpen,setAddressPanelOpen]=useState(Boolean(linkedAddress));
  const canSchedule=applicationScheduleEdit(session), canReadSchedules=applicationView(session,"people")&&applicationView(session,"addresses")&&applicationView(session,"calendar");
  const schedules=core?.data?.schedules??[],availableAddresses=addresses.filter(a=>!a.archivedAt&&!a.deletedAt&&!["sustabdytas","nebeaptarnaujamas"].includes(a.status)).sort((a,b)=>a.street.localeCompare(b.street,"lt"));
  const [outcome,setOutcome]=useState<"pending"|"done"|"missed"|"overdue"|"cancelled">("pending");
- const [personId,setPersonId]=useState("");
+ const [personId,setPersonId]=useState(linkedPerson);
+ // Navigation from a personnel or address card selects the same existing Calendar controls.
+ useEffect(()=>{setPersonId(linkedPerson);setManageAddress(linkedAddress);setAddressPanelOpen(Boolean(linkedAddress));},[linkedPerson,linkedAddress]);
  const [printing,setPrinting]=useState(false),[preparing,setPreparing]=useState(false);
 
  const workers=useMemo(()=>people.filter(p=>p.role==="darbuotojas").sort((a,b)=>a.name.localeCompare(b.name,"lt")),[people]);
@@ -87,7 +92,7 @@ function CalendarView(){
    <CalendarPanel dataPending={!jobsReady||!!personId&&!peopleReady} {...{mode,setMode,day,today,setDay,shift,periodTitle,cells,cellStats,selectedStats,periodStats,categories,filteredJobs}}/>
    {jobsReady&&(!personId||peopleReady)&&<CalendarOutcomeList {...{mode,day,today,selected,selectedStats,categories,outcome,setOutcome}} renderJob={j=>ready?<JobRow job={j} showDate inspectionDate={day} calendarOutcome={outcome} calendarToday={today}/>:<div className="card-surface space-y-1 p-3"><strong>{addresses.find(a=>a.id===j.addressId)?.street||j.street||JOB_TYPE_LABEL[j.type as JobType]}</strong><p className="text-sm text-muted-foreground">{j.worker||" " } · {j.date}</p></div>}/>}
    {ready&&canReadSchedules&&chosen&&<EmployeeAssignments key={chosen.id} person={chosen} rules={schedules} addresses={addresses} jobs={jobs} canEdit={canSchedule&&chosen.status==="aktyvus"} selectedDate={day}/>}
-   {ready&&canReadSchedules&&<details className="card-surface mt-3 space-y-3 p-3"><summary className="cursor-pointer text-sm font-semibold">Grafikų valdymas pagal adresą</summary><Field label="Objektas"><select className={inputCls} value={manageAddress} onChange={e=>setManageAddress(e.target.value)}><option value="">Pasirinkite adresą</option>{availableAddresses.map(a=><option key={a.id} value={a.id}>{a.street}, {a.city}</option>)}</select></Field>{manageAddress&&addresses.some(a=>a.id===manageAddress)&&<AssignedSchedules key={manageAddress} addressId={manageAddress} initialPersonId={chosen?.id} initialDate={day}/>}</details>}
+   {ready&&canReadSchedules&&<details className="card-surface mt-3 space-y-3 p-3" open={addressPanelOpen} onToggle={e=>setAddressPanelOpen(e.currentTarget.open)}><summary className="cursor-pointer text-sm font-semibold">Grafikų valdymas pagal adresą</summary><Field label="Objektas"><select className={inputCls} value={manageAddress} onChange={e=>setManageAddress(e.target.value)}><option value="">Pasirinkite adresą</option>{availableAddresses.map(a=><option key={a.id} value={a.id}>{a.street}, {a.city}</option>)}</select></Field>{manageAddress&&addresses.some(a=>a.id===manageAddress)&&<AssignedSchedules key={manageAddress} addressId={manageAddress} initialPersonId={chosen?.id} initialDate={day}/>}</details>}
    {ready&&canCreate&&<JobFormDialog open={create} onOpenChange={setCreate} defaultDate={day} manualSelection defaultAddressId={manageAddress||undefined} defaultPersonId={chosen?.id}/>}
    {ready&&canSchedule&&<Dialog open={createChoice} onOpenChange={setCreateChoice}><DialogContent className="max-w-md"><DialogHeader><DialogTitle>Pridėti darbą</DialogTitle><DialogDescription>Vienkartinis darbas arba grafikas nuo pasirinktos dienos.</DialogDescription></DialogHeader><Button variant="outline" type="button" onClick={()=>{setCreateChoice(false);setCreate(true)}}>Vienkartinis darbas / patikrinimas</Button><Field label="Adresas grafikui"><select className={inputCls} value={scheduleAddress} onChange={e=>setScheduleAddress(e.target.value)}><option value="">Pasirinkite adresą</option>{availableAddresses.map(a=><option key={a.id} value={a.id}>{a.street}, {a.city}</option>)}</select></Field><DialogFooter><Button variant="outline" onClick={()=>setCreateChoice(false)}>Atšaukti</Button><Button disabled={!availableAddresses.some(a=>a.id===scheduleAddress)} onClick={()=>{setCreateChoice(false);setScheduleOpen(true)}}>Priskirti grafiką</Button></DialogFooter></DialogContent></Dialog>}
    {ready&&canSchedule&&scheduleOpen&&<WorkAssignmentDialog initialDate={day} address={availableAddresses.find(a=>a.id===scheduleAddress)??null} open initialPersonId={chosen?.id} initialDay={(new Date(day+"T00:00:00Z").getUTCDay()+6)%7+1} onOpenChange={setScheduleOpen}/> }
