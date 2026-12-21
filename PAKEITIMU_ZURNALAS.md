@@ -1,3 +1,8 @@
+### 2026-12-21 — SMART SIMPLIFICATION, darbų vykdymo kodo kontrolinis taškas (NE išleidimas)
+- Darbų sąraše naudojamos esamos kalendoriaus dienos būsenos ir esamas JobRow vykdymo valdiklis; pridėta neatliktų ir atšauktų darbų pasirinkta data. Esamos autorizacijos, GPS ir nuotraukų patikros, istorija ir neatlikto darbo perkėlimas nepakeisti.
+- Darbų formos, kalendoriaus senieji veiksmai ir personalo/adresų priskyrimų įėjimai palikti tol, kol nauja vieta bus patikrinta realiame TEST. Nauja prieiga ar vykdytojo rolė nesuteikta. Vadybininko savęs priskyrimas ir TEST media įjungimas lieka atskiri blokatoriai, reikalaujantys suderinamo sprendimo.
+- DATA PROTECTION FIRST: ta pati apsaugota Production V4.5.101 kopija, tik atskiros TEST šakos UI ir testų failai; jokių duomenų, serverio autorizacijos, D1/R2 bindingų ar infrastruktūros pakeitimų. Nauji testai ir code-only kandidatas dar NEPATIKRINTI build arba runtime. Jokio LIVE diegimo.
+
 ### 2026-12-21 — SMART SIMPLIFICATION, STAGE 3 (kodo kontrolinis taškas, NE išleidimas)
 - DATA PROTECTION FIRST: Production V4.5.101, commit ec978a5c9fb3961c8cab20221dffb4e28d720480, deployment 1d96a910-e191-4a96-9385-e3b1ccfb4934; atskira backup/sa-v4-5-101-smart-simplification šaka; TEST D1 ir R2 atskirti, push ir scheduler išjungti. TEST autentifikuotas administratoriaus V4.5.98 ekranas; media Preview ir schema-ready flag išjungti. Jokio LIVE ar duomenų pakeitimo.
 - Kalendoriaus kandidate prijungti esami darbuotojo ir adreso priskyrimų valdikliai, pasirinkta data bei darbuotojas perduodami į esamas formas. Esami grafikų redagavimo, perkėlimo, grupinio pašalinimo ir istorijos apsaugų serverio metodai nekeičiami.

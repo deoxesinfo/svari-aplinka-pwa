@@ -1,9 +1,9 @@
 import {JOB_TYPE_LABEL} from "@/lib/types";
 import {inputCls} from "./ui-bits";
-export type JobListView="today"|"done"|"all"|"archive"|"removed";
+export type JobListView="today"|"done"|"missed"|"all"|"archive"|"removed";
 export type JobDateRange="today"|"yesterday"|"week"|"custom"|"all";
 export function JobListControls({dataPending=false,tabs,view,setView,doneRange,setDoneRange,from,setFrom,to,setTo,q,setQ,type,setType}:{dataPending?:boolean;tabs:{id:JobListView;title:string;count:number}[];view:JobListView;setView:(v:JobListView)=>void;doneRange:JobDateRange;setDoneRange:(v:JobDateRange)=>void;from:string;setFrom:(v:string)=>void;to:string;setTo:(v:string)=>void;q:string;setQ:(v:string)=>void;type:string;setType:(v:string)=>void}){return <>
-    <div className="mb-4 grid grid-cols-3 gap-2" role="tablist" aria-label="Darbų sąrašai">
+    <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4" role="tablist" aria-label="Darbų sąrašai">
       {tabs.map(t=><button key={t.id} type="button" role="tab" aria-selected={view===t.id}
         onClick={()=>setView(t.id)}
         className={`min-h-14 rounded-lg border px-1.5 py-2 text-center text-xs font-semibold sm:text-sm ${view===t.id?"border-primary bg-primary text-primary-foreground":"border-input bg-card text-foreground"}`}>

@@ -10,6 +10,7 @@ import {useRouteToast} from "@/lib/route-toast";
 
 import { sortJobs } from "@/lib/scheduling";
 import { addDays, startOfWeek, todayISO } from "@/lib/dates";
+import { workDay,dayOutcome } from "@/lib/job-day-outcomes.mjs";
 import { JOB_TYPE_LABEL } from "@/lib/types";
 import { JobRow } from "@/components/app/JobRow";
 import {JobListControls} from "@/components/app/SharedJobListControls";
@@ -17,7 +18,7 @@ import { JobFormDialog } from "@/components/app/forms";
 import { EmptyState, PageHeader, inputCls } from "@/components/app/ui-bits";
 
 export function JobsCandidate(){return <Jobs/>;}
-type View = "today" | "done" | "all" | "archive" | "removed";
+type View = "today" | "done" | "missed" | "all" | "archive" | "removed";
 type DateRange = "today" | "yesterday" | "week" | "custom" | "all";
 export function finishedInRange(completedAt: string | undefined, range: DateRange, today: string, from: string, to: string): boolean {
   if (!completedAt) return range === "all";
@@ -41,21 +42,25 @@ function Jobs() {
   const [from,setFrom] = useState("");
   const [to,setTo] = useState("");
   const [open, setOpen] = useState(false);
-  const today = todayISO();
+  const today = workDay();
+  const [outcomeDate,setOutcomeDate]=useState(today);
+  const [outcomeKind,setOutcomeKind]=useState<"missed"|"cancelled">("missed");
   const active = jobs.filter(j => !j.archivedAt && !j.deletedAt);
-  const pending = active.filter(j => j.status !== "atlikta" && j.date <= today);
+  const pending = active.filter(j => ["pending","overdue"].includes(dayOutcome(j,today,today)));
   const done = active.filter(j => j.status === "atlikta");
   const tabs: {id:View; title:string; count:number}[] = [
     {id:"today",title:"Šiandien",count:pending.length},
     {id:"done",title:"Atlikti",count:done.length},
+    {id:"missed",title:"Neatlikti",count:jobs.filter(j=>dayOutcome(j,outcomeDate,today)===outcomeKind).length},
     {id:"all",title:"Visi darbai",count:active.length},
   ];
   const filtered = jobs.filter(j => {
     if (view === "removed"){if(!j.deletedAt)return false;}
     else if(j.deletedAt)return false;
     if (view === "archive") { if(!j.archivedAt) return false; }
-    else if (view!=="removed"&&j.archivedAt) return false;
-    if (view === "today" && !(j.status === "laukia" && j.date <= today)) return false;
+    else if (view!=="removed"&&view!=="missed"&&j.archivedAt) return false;
+    if (view === "today" && !["pending","overdue"].includes(dayOutcome(j,today,today))) return false;
+    if(view==="missed"&&dayOutcome(j,outcomeDate,today)!==outcomeKind)return false;
     if (view === "done" && !(j.status === "atlikta" && finishedInRange(j.completedAt,doneRange,today,from,to))) return false;
     const a = addresses.find(x => x.id === j.addressId);
     const hay = [a?.street,a?.city,j.worker].join(" ").toLocaleLowerCase("lt");
@@ -69,6 +74,7 @@ function Jobs() {
     <PageHeader title="Darbai" subtitle={ready?`Šiandien liko: ${pending.length} · Atlikta: ${done.length}`:"Darbų sąrašas"}
       actions={!employee?<Button disabled={!ready} onClick={() => setOpen(true)}><Plus /> Naujas darbas</Button>:undefined}/>
     <JobListControls dataPending={!ready} {...{tabs,view,setView,doneRange,setDoneRange,from,setFrom,to,setTo,q,setQ,type,setType}}/>
+    {view==="missed"&&<div className="mb-3 grid gap-2 sm:grid-cols-2"><label className="text-sm">Diena<input aria-label="Neatlikto darbo data" type="date" className={inputCls} value={outcomeDate} max={today} onChange={e=>{if(e.target.value)setOutcomeDate(e.target.value)}}/></label><label className="text-sm">Būsena<select className={inputCls} value={outcomeKind} onChange={e=>setOutcomeKind(e.target.value as "missed"|"cancelled")}><option value="missed">Neatlikti</option><option value="cancelled">Atšaukti</option></select></label></div>}
     <CoreShellStatus/>
     {ready&&<><div className="space-y-2">
       {list.length ? list.map(j=>view==="removed"?<div key={j.id} className="card-surface space-y-2 p-4">
@@ -76,7 +82,7 @@ function Jobs() {
           <p className="text-sm text-muted-foreground">{JOB_TYPE_LABEL[j.type]} · {j.date} · {j.worker||"Nepriskirta"}</p>
           <p className="text-xs text-muted-foreground">Pašalintas darbas. Adresas ir kiti darbai nebuvo ištrinti.</p>
           {canRestoreDeleted&&<Button variant="outline" className="min-h-11" disabled={busy} onClick={async()=>{try{await mutate("jobs",{action:"restoreDeleted",id:j.id,expectedUpdatedAt:j.updatedAt});toast.success("Tas pats darbas atkurtas su visa istorija");}catch{toast.error("Darbo atkūrimas nepatvirtintas.");}}}><RotateCcw className="size-4"/> Atkurti šį darbą</Button>}
-        </div>:<JobRow key={j.id} job={j} showDate/>)
+        </div>:(()=>{const executionDay=view==="today"?today:view==="missed"?outcomeDate:j.status==="atlikta"?(j.completedAt?workDay(j.completedAt):j.date):j.date>today?j.date:today;const outcome=view==="archive"?undefined:dayOutcome(j,executionDay,today)??undefined;return <JobRow key={j.id} job={j} showDate surface="execution" inspectionDate={executionDay} calendarOutcome={outcome} calendarToday={today}/>;})())
        : <EmptyState icon={<ClipboardList className="size-8"/>}
            title={view==="today"?"Šiandien neatliktų darbų nėra":view==="done"?"Atliktų darbų pagal filtrą nėra":"Darbų nerasta"}/>}
     </div>
