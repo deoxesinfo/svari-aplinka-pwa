@@ -62,3 +62,17 @@ test("logout with unexpected body is rejected before any session mutation",async
   assert.equal(db.prepare("SELECT count(*) n FROM sa_sessions WHERE revoked_at IS NOT NULL").get().n,0);
  }finally{db.close();}
 });
+
+// Cloudflare can supply an actual zero-byte stream instead of null.
+test("logout accepts an empty HTTP stream, not a nonempty stream or misleading length",async()=>{
+ const {db,ctx}=fixture();try{
+  const c=ctx(),make=(bytes,length)=>{const headers=new Headers(c.request.headers);if(length!==null)headers.set("content-length",length);return new Request(c.request.url,{method:"POST",headers,duplex:"half",body:new ReadableStream({start(controller){for(const chunk of bytes)controller.enqueue(new Uint8Array(chunk));controller.close();}})});};
+  for(const [bytes,length] of [[[[7]],null],[[[7]],"0"],[[],"1"]]){
+   assert.equal((await logout({...c,request:make(bytes,length)})).status,400);
+   assert.equal(db.prepare("SELECT count(*) n FROM sa_sessions WHERE revoked_at IS NOT NULL").get().n,0);
+  }
+  const r=await logout({...c,request:make([[]],"0")});assert.equal(r.status,200);assert.match(r.headers.get("set-cookie"),/Max-Age=0/);
+  assert.equal((await sessionUser(ctx("GET"))).status,401);
+  assert.equal((await sessionUser(ctx("GET","https://test.pages.dev",other))).id,"u");
+ }finally{db.close();}
+});

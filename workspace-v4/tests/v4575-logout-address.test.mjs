@@ -21,3 +21,12 @@ test("logout POST uses strict-origin without weakening the origin or revocation 
  assert.ok(g.includes('request.headers.get("origin") === url.origin'));
  assert.ok(g.includes('site === null || site === "same-origin"'));
 });
+
+// Failure diagnostics cannot include arbitrary response messages or data.
+test("logout diagnostics expose only safe statuses and known codes, never a secret or fake success",async()=>{
+ let post=0;const r=await confirmedLogout(async()=>{post++;return {status:400,ok:false,json:async()=>({ok:false,code:"BODY_NOT_ALLOWED",message:"private"})}},async()=>response(200,true));
+ assert.equal(post,1);assert.equal(r.ok,false);assert.equal(r.postStatus,400);assert.equal(r.postCode,"BODY_NOT_ALLOWED");assert.equal(r.accessCode,"ACCESS_STILL_ACTIVE");
+ const bad=await confirmedLogout(async()=>({status:403,ok:false,json:async()=>({ok:false,code:"private"})}),async()=>({status:503,json:async()=>({ok:false,code:"ACCESS_UNAVAILABLE"})}));
+ assert.equal(bad.ok,false);assert.equal(bad.postCode,"UNEXPECTED_RESPONSE");assert.equal(bad.accessCode,"ACCESS_UNAVAILABLE");assert.doesNotMatch(JSON.stringify(bad),/private/);
+ const lost=await confirmedLogout(async()=>{throw Error("private")},async()=>response(401,false));assert.equal(lost.ok,true);assert.equal(lost.postStatus,null);assert.equal(lost.postCode,"NETWORK_UNCONFIRMED");
+});

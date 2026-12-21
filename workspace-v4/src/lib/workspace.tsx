@@ -19,6 +19,7 @@ async function request(path:string,method="GET"){
 export async function getOverview(){const r=await request("/api/workspace/overview");if(!r.ok)throw Error("WORKSPACE_DATA_UNAVAILABLE");return r.json();}
 export function WorkspaceGate({children}:{children:ReactNode}){
  const [session,setSession]=useState<Session|null>(null),[status,setStatus]=useState("loading"),[retry,setRetry]=useState(0);
+ const [logoutDiagnostic,setLogoutDiagnostic]=useState("");
  const epoch=useRef(0);
  useEffect(()=>{
   let alive=true;const current=++epoch.current;clearSAAccess();setSession(null);setStatus("loading");
@@ -74,15 +75,16 @@ export function WorkspaceGate({children}:{children:ReactNode}){
   return()=>{alive=false;clearInterval(timer);window.removeEventListener("focus",wake);document.removeEventListener("visibilitychange",wake);};
  },[session]);
  async function logout(){
-  ++epoch.current;clearSAAccess();setSession(null);setStatus("loading");
+  ++epoch.current;clearSAAccess();setSession(null);setStatus("loading");setLogoutDiagnostic("");
   try{const result=await confirmedLogout(()=>request("/api/auth/logout","POST"),()=>request("/api/auth/access"));
+   if(!result.ok)setLogoutDiagnostic(`POST HTTP ${result.postStatus??"—"} (${result.postCode}) · Sesija HTTP ${result.status??"—"} (${result.accessCode})`);
    if(!result.ok)throw Error("LOGOUT_UNCONFIRMED");
    try{await disconnectLocalPush();}catch{/* Session already confirmed inaccessible. */}
    location.replace("/");
   }catch{setStatus("logout-unconfirmed");}
  }
  if(!session&&status==="loading")return <main className="grid min-h-dvh place-items-center"><LoadingIndicator compact/></main>;
- if(!session&&status==="logout-unconfirmed")return <main className="grid min-h-dvh place-items-center bg-background p-5"><section className="card-surface w-full max-w-sm space-y-4 p-6 text-center"><div className="mx-auto grid size-14 place-items-center rounded-2xl bg-amber-100 text-amber-800"><ShieldAlert className="size-7"/></div><h1 className="text-xl font-semibold">Patikrinkite atsijungimą</h1><p role="status" className="text-sm text-muted-foreground">Serveris nepatvirtino sesijos užbaigimo. Programėlės duomenys paslėpti. Atsijungimas automatiškai nekartojamas.</p><Button className="w-full" onClick={()=>setRetry(n=>n+1)}>Patikrinti sesiją</Button><a className="inline-flex items-center gap-2 text-sm text-primary underline" href="/"><LogOut className="size-4"/>Grįžti į prisijungimą</a></section></main>;
+ if(!session&&status==="logout-unconfirmed")return <main className="grid min-h-dvh place-items-center bg-background p-5"><section className="card-surface w-full max-w-sm space-y-4 p-6 text-center"><div className="mx-auto grid size-14 place-items-center rounded-2xl bg-amber-100 text-amber-800"><ShieldAlert className="size-7"/></div><h1 className="text-xl font-semibold">Patikrinkite atsijungimą</h1><p role="status" className="text-sm text-muted-foreground">Serveris nepatvirtino sesijos užbaigimo. Programėlės duomenys paslėpti. Atsijungimas automatiškai nekartojamas.</p>{logoutDiagnostic&&<p className="text-xs text-muted-foreground break-words" role="status">{logoutDiagnostic}</p>}<Button className="w-full" onClick={()=>setRetry(n=>n+1)}>Patikrinti sesiją</Button><a className="inline-flex items-center gap-2 text-sm text-primary underline" href="/"><LogOut className="size-4"/>Grįžti į prisijungimą</a></section></main>;
  if(!session)return <main className="mx-auto max-w-xl p-6"><section className="card-surface space-y-4 p-6"><h1 className="text-xl font-semibold">Švari Aplinka</h1><p role="status">{status}</p><button className="text-primary underline" onClick={()=>setRetry(n=>n+1)}>Patikrinti sesiją</button><a className="ml-4 text-primary underline" href="/">Grįžti į prisijungimą</a></section></main>;
  return <Ctx.Provider key={session.user.id+":"+JSON.stringify(session.permissions)+":"+JSON.stringify(session.routePermissions??{})+":"+Boolean(session.privateVehicles)} value={{session,logout}}>{children}</Ctx.Provider>;
 }

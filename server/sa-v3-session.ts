@@ -11,13 +11,42 @@ function loggedOut(): Response {
   return response;
 }
 
+// Pages may deliver an empty HTTP POST as a non-null ReadableStream.
+// Require zero actual bytes; keep a total deadline and reject unexpected payloads.
+// Origin and method validation still run before reading the body.
+async function emptyLogoutBody(request: Request): Promise<boolean> {
+  const length = request.headers.get("content-length");
+  if (length !== null && !/^0+$/.test(length)) return false;
+  if (request.body === null) return true;
+  if (request.body.locked) return false;
+  const reader = request.body.getReader();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let exhausted = false;
+  try {
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(Error("LOGOUT_BODY_TIMEOUT")), 3000);
+    });
+    for (let reads = 0; reads < 8; reads++) {
+      const { done, value } = await Promise.race([reader.read(), deadline]);
+      if (done) { exhausted = true; return true; }
+      if (!value || value.byteLength !== 0) return false;
+    }
+    return false;
+  } catch { return false; }
+  finally {
+    clearTimeout(timer);
+    if (!exhausted) void reader.cancel().catch(() => {});
+    try { reader.releaseLock(); } catch {}
+  }
+}
+
 /** Revokes only the opaque current session. No account-wide mutation.
  * Idempotent for absent, expired or already revoked cookies.
  */
 export async function logout(ctx: SAContext): Promise<Response> {
   if (ctx.request.method !== "POST") return json(405, { ok: false, code: "METHOD_NOT_ALLOWED" });
   if (!sameOriginPost(ctx.request)) return json(403, { ok: false, code: "ORIGIN_DENIED" });
-  if(ctx.request.body !== null) return json(400, {ok:false,code:"BODY_NOT_ALLOWED"});
+  if(!await emptyLogoutBody(ctx.request)) return json(400, {ok:false,code:"BODY_NOT_ALLOWED"});
   const token = cookieValue(ctx.request);
   if (!token) return loggedOut();
   if (!ctx.env?.SA_DB) return json(503, { ok: false, code: "D1_BINDING_MISSING" });
