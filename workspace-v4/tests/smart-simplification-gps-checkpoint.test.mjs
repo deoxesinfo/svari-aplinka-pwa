@@ -15,3 +15,15 @@ test("GPS policy errors have different actionable user feedback",()=>{
  assert.notEqual(GPS_HELP[gpsHelpCode("GPS_OBJECT_PIN_REQUIRED")],GPS_HELP[gpsHelpCode("GPS_OUTSIDE_RADIUS")]);
  assert.notEqual(GPS_HELP[gpsHelpCode("GPS_ACCURACY_LOW")],GPS_HELP[gpsHelpCode("GPS_PERMISSION_DENIED")]);
 });
+
+test("OSM requests identify this application without changing global referrer or GPS protections",()=>{
+ const p=read("AddressLocationPicker.tsx");
+ const g=readFileSync(new URL("../src/lib/geocode-address.ts",import.meta.url),"utf8");
+ const h=readFileSync(new URL("../../site/_headers",import.meta.url),"utf8");
+ assert.match(p,/L\.tileLayer\("https:\/\/tile\.openstreetmap\.org\/\{z\}\/\{x\}\/\{y\}\.png",\{[\s\S]*?referrerPolicy:"strict-origin"/);
+ assert.match(p,/\.on\("tileerror"/);
+ assert.match(p,/Patvirtinti namo vietą/);
+ assert.match(p,/gpsLocationConfirmed:false,gpsReference:""/);
+ assert.match(g,/referrerPolicy:"strict-origin",signal:AbortSignal\.timeout\(12000\)\}\);\s*if\(!res\.ok\)throw Error\("OpenStreetMap paieška nepasiekiama"\)/);
+ assert.match(h,/Referrer-Policy: no-referrer/);
+});

@@ -55,7 +55,8 @@ async function nominatim(street:string,city:string):Promise<AddressCandidate[]>{
  url.searchParams.set("format","jsonv2");url.searchParams.set("addressdetails","1");
  url.searchParams.set("limit","5");url.searchParams.set("countrycodes","lt");
  url.searchParams.set("accept-language","lt");
- const res=await fetch(url.toString(),{headers:{Accept:"application/json"},signal:AbortSignal.timeout(12000)});
+ // Public Nominatim requires truthful application identification; send origin only.
+ const res=await fetch(url.toString(),{headers:{Accept:"application/json"},referrerPolicy:"strict-origin",signal:AbortSignal.timeout(12000)});
  if(!res.ok)throw Error("OpenStreetMap paieška nepasiekiama");
  const data=await res.json() as NominatimPlace[];
  const house=requestedHouseNumber(street);

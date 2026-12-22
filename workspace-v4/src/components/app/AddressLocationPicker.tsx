@@ -19,6 +19,7 @@ export function AddressLocationPicker({value,onChange}:{value:AddressInput;onCha
  const [locating,setLocating]=useState(false);
  const [accuracy,setAccuracy]=useState<number|null>(null);
  const [locationError,setLocationError]=useState("");
+ const [tileError,setTileError]=useState(false);
  const currentQuery=useRef(addressReference(value.street,value.city));
  const lookupRequest=useRef(0);
  const locationRequest=useRef(0);
@@ -44,6 +45,7 @@ export function AddressLocationPicker({value,onChange}:{value:AddressInput;onCha
  };
  useEffect(()=>{
    if(!open||!node.current)return;
+   setTileError(false);
    let active=true;
    let map:import("leaflet").Map|undefined;
    void import("leaflet").then(L=>{
@@ -52,9 +54,12 @@ export function AddressLocationPicker({value,onChange}:{value:AddressInput;onCha
      map=L.map(node.current,{scrollWheelZoom:false}).setView(loc,selected?18:12);
      mapRef.current=map;
      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{
+       // OSM requires the honest application origin; never disclose the page path or query.
+       // Keep the site-wide no-referrer policy for every unrelated request.
+       referrerPolicy:"strict-origin",
        attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors',
        maxZoom:19
-     }).addTo(map);
+     }).on("tileerror",()=>{if(active)setTileError(true)}).addTo(map);
      const pinIcon=L.divIcon({className:"",html:'<div style="display:grid;place-items:center;width:28px;height:34px;font-size:25px;text-shadow:0 1px 4px #fff">📍</div>',iconSize:[28,34],iconAnchor:[14,32]});
      const setMarker=(lat:number,lon:number)=>{
        if(markerRef.current)markerRef.current.setLatLng([lat,lon]);
@@ -182,6 +187,7 @@ export function AddressLocationPicker({value,onChange}:{value:AddressInput;onCha
      </div>}
      {error&&<p role="alert" className="text-xs text-destructive">{error}</p>}
      <div ref={node} className="relative z-0 h-72 w-full min-w-0 max-w-full overflow-hidden rounded-lg border bg-muted sm:h-80" aria-label="Žemėlapis – palieskite tikslų namą arba perkelkite žymeklį"/>
+     {tileError&&<p role="alert" className="text-xs text-destructive">Dalis žemėlapio nepasiekiama. Nesirinkite vietos tuščiame ar klaidos plote; naudokite telefono GPS ir patikrinkite pasiūlytą vietą „Google Maps“ prieš patvirtindami.</p>}
      <p className="text-xs text-muted-foreground">Žemėlapyje bakstelėkite ant namo arba nutempkite žymeklį. Tai svarbu, nes automatinė paieška gali parodyti tik gatvę.</p>
      {selected&&<div className="flex flex-col gap-2 sm:flex-row sm:items-center">
        <Button type="button" size="sm" className="min-h-11 w-full sm:w-auto" onClick={()=>onChange({gpsLocationConfirmed:true,gpsReference:addressReference(value.street,value.city)})}>
