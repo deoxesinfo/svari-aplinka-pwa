@@ -179,7 +179,7 @@ function JobDialogContent({ jobId, onClose,surface }: { jobId: string; onClose: 
       </div>
 
       {!canOutcome&&job.canCompleteOwn===true&&applicationEdit(session,"jobs")&&!applicationEdit(session,"photos")&&<p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Darbo užbaigimui reikalinga nuotraukų įkėlimo teisė. Kreipkitės į vadybininką arba administratorių.</p>}
-      {ownProof&&<section className="card-surface space-y-3 p-4 sm:p-5"><h3 className="text-base font-bold">Darbo valdymas</h3><WorkerCompletion key={job.id+":"+job.updatedAt} item={job} refresh={refreshWorkerCompletion} gpsRequired={address?address.gpsProtectionEnabled===true:job.gpsRequired===true}/></section>}
+      {ownProof&&<section className="card-surface space-y-3 p-4 sm:p-5"><h3 className="text-base font-bold">Darbo valdymas</h3><WorkerCompletion key={job.id+":"+job.updatedAt} item={job} refresh={refreshWorkerCompletion} onCompleted={onClose} gpsRequired={address?address.gpsProtectionEnabled===true:job.gpsRequired===true}/></section>}
       {!employee&&<section className="card-surface space-y-3 border border-input p-4 sm:p-5" aria-label="Darbo valdymas">
         <h3 className="text-base font-bold">Darbo valdymas</h3>
         <p className="text-sm text-muted-foreground">Šie veiksmai skirti tik šiam darbui: {JOB_TYPE_LABEL[job.type]} · {address?.street || "Nežinomas adresas"}, {address?.city || ""}. Adresas ir kiti jo darbai nebus pašalinti.</p>
@@ -195,7 +195,7 @@ function JobDialogContent({ jobId, onClose,surface }: { jobId: string; onClose: 
             <Trash2 className="size-4"/> Pašalinti
           </Button>}
         </div>
-        {inspectionProof&&<WorkerCompletion key={job.id+":"+job.updatedAt} item={job} refresh={refreshWorkerCompletion} gpsRequired={address?address.gpsProtectionEnabled===true:job.gpsRequired===true}/>}
+        {inspectionProof&&<WorkerCompletion key={job.id+":"+job.updatedAt} item={job} refresh={refreshWorkerCompletion} onCompleted={onClose} gpsRequired={address?address.gpsProtectionEnabled===true:job.gpsRequired===true}/>}
         {canOutcome&&!inspectionProof&&(done
           ? <Button type="button" variant="outline" className="min-h-11 w-full" disabled={busy} onClick={()=>void changeStatus("laukia")}><RotateCcw/> Atidaryti iš naujo</Button>
           : <><div>{completionNumbers.length>0&&<EntranceCompletionPicker numbers={completionNumbers} selected={selectedCompletion} onChange={setCompletionSelection} disabled={completionBusy}/>} {combined&&<label className="mt-2 flex items-center gap-2 rounded border p-3 text-sm"><input type="checkbox" className="size-5 accent-primary" checked={territoryDone} disabled={completionBusy} onChange={e=>setTerritoryDone(e.target.checked)}/>Teritorija išvalyta</label>}</div>{partial&&<p className="text-xs text-muted-foreground">Nepasirinktos laiptinės arba teritorija bus apskaitytos kaip neatliktos.</p>}<Button type="button" className="min-h-11 w-full" disabled={completionBusy||Boolean(address?.gpsProtectionEnabled===true||job.gpsRequired===true)||noWork} onClick={()=>void changeStatus("atlikta")}><CheckCircle2/> {partial?"Užbaigti dalinai":"Užbaigti darbą"}</Button></>)}

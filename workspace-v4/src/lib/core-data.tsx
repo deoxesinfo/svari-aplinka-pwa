@@ -30,7 +30,7 @@ export type CoreSchedule={id:string;address_id:string;person_id:string;recurrenc
 export type CoreOverview={ok:true;date:string;jobs?:{id:string;date:string;type:string;status:"laukia"|"atlikta";priority?:string;street?:string;city?:string;worker?:string}[];summary:{all:number;done:number;pending:number;overdue:number}};
 type Data={people:CorePerson[];addresses:CoreAddress[];jobs:CoreJob[];recruitmentLinks:RecruitmentLink[];schedules:CoreSchedule[];overview?:CoreOverview;analytics?:{addresses:CoreAddress[];jobs:CoreJob[];people:CorePerson[]};analyticsError?:boolean};
 type Command={action:string;id?:string;expectedUpdatedAt?:string;data?:unknown;[key:string]:unknown};
-type State={data:Data;fastBusy:boolean;recordPending:(kind:string,id:string)=>boolean;jobPending:(id:string)=>boolean;mutateJobOutcome:(job:CoreJob,command:Command,onQueued?:()=>void)=>Promise<any>;busy:boolean;foregroundBusy:boolean;refresh:()=>void;refreshWorkerCompletion:()=>void;mutate:(kind:string,command:Command,onConfirmed?:(result:any)=>void,onQueued?:()=>void)=>Promise<any>;fillSchedules:(today:string,offset?:number)=>Promise<{processed:number;generated:number;remaining:number;nextOffset:number|null}>};
+type State={data:Data;fastBusy:boolean;recordPending:(kind:string,id:string)=>boolean;jobPending:(id:string)=>boolean;mutateJobOutcome:(job:CoreJob,command:Command,onQueued?:()=>void)=>Promise<any>;busy:boolean;foregroundBusy:boolean;refresh:()=>void;refreshWorkerCompletion:(confirmed?:{id:string;status:"atlikta";updatedAt:string;completedAt:string},expectedUpdatedAt?:string)=>boolean;mutate:(kind:string,command:Command,onConfirmed?:(result:any)=>void,onQueued?:()=>void)=>Promise<any>;fillSchedules:(today:string,offset?:number)=>Promise<{processed:number;generated:number;remaining:number;nextOffset:number|null}>};
 type ProviderState=Omit<State,"data">&{runInventoryAction:(run:(signal:AbortSignal)=>Promise<void>,onQueued?:()=>void)=>Promise<void>;inventoryRevision:number;routeMemory:ReturnType<typeof createSessionRouteMemory>;data:Data|null;readParts:Partial<Data>;scheduleNotice:string;error:string;retry:()=>void;refreshIfStale:()=>void};
 const Ctx=createContext<ProviderState|null>(null);
 export function useOptionalCoreData(){return useContext(Ctx);}
@@ -285,7 +285,24 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
  const retryLoad=()=>{if(applicationBackgroundReadAllowed({hasSnapshot:!!data,writeBusy:lock.current||queue.size>0,readBusy:!!reader.current,held:updateHeld(),editing:editing(),pending:pendingPhotos()>0}))readSnapshot();};
  // A verified, user-initiated worker completion must read back even while its dialog is open.
  // Do not change the automatic background-read guard or bypass other active writes/uploads.
- const refreshWorkerCompletion=()=>{if(!dataRef.current||lock.current||queue.size>0||pendingPhotos()>0)return;cancelRead();readSnapshot();};
+ const completionReadPending=useRef(false);
+ const refreshWorkerCompletion:State["refreshWorkerCompletion"]=(confirmed,expectedUpdatedAt)=>{
+  const snapshot=dataRef.current;if(!snapshot)return false;
+  // Only an exact server-confirmed result can update the displayed status. The
+  // next authoritative read supplies history and accounting, without inventing fields.
+  const existing=confirmed?snapshot.jobs.find(j=>j.id===confirmed.id):undefined;
+  const safe=!lock.current&&!queue.size&&!pendingPhotos();
+  let applied=false;
+  if(safe&&confirmed&&existing&&confirmed.status==="atlikta"&&confirmed.completedAt===confirmed.updatedAt&&Number.isFinite(Date.parse(confirmed.updatedAt))&&existing.updatedAt===expectedUpdatedAt&&existing.status==="laukia"&&Date.parse(confirmed.updatedAt)>Date.parse(existing.updatedAt)){
+   cancelRead();routeMemory.clear();
+   setData(old=>old?{...old,jobs:old.jobs.map(j=>j.id===confirmed.id?{...j,status:"atlikta" as const,updatedAt:confirmed.updatedAt,completedAt:confirmed.completedAt,inspection:undefined,canCompleteOwn:false,canCompleteInspection:false}:j)}:old);
+   applied=true;
+  }else if(existing&&confirmed&&existing.status==="atlikta"&&existing.updatedAt===confirmed.updatedAt&&existing.completedAt===confirmed.completedAt)applied=true;
+  completionReadPending.current=true;
+  if(safe){completionReadPending.current=false;cancelRead();readSnapshot();}
+  return applied;
+ };
+ useEffect(()=>{if(completionReadPending.current&&dataRef.current&&!lock.current&&!queue.size&&!pendingPhotos()){completionReadPending.current=false;cancelRead();readSnapshot();}},[busy,queuedCount,tick]);
  const latestRetry=useRef(retryLoad);latestRetry.current=retryLoad;
  // A foreground admin session maintains rolling schedules; no new background services.
  useEffect(()=>{const wake=()=>{if(document.visibilityState!=="visible")return;if(Date.now()-lastWake.current>=60000&&!lock.current&&!updateHeld()&&!pendingPhotos()&&!document.querySelector('[role="dialog"],[aria-modal="true"],[data-sa-editing="true"]')&&!document.activeElement?.matches("input,textarea,select,[contenteditable=true]")){lastWake.current=Date.now();const mode=coreReadMode(session,routeRef.current),at=mode==="overview"?Math.max(overviewAt.current,loadedAt.current):loadedAt.current;if(mode!=="none"&&(!at||Date.now()-at>=15000))latestRetry.current();}setTick(n=>n+1);};const timer=setInterval(()=>{if(document.visibilityState==="visible"){const mode=coreReadMode(session,routeRef.current);if(mode!=="none"){const at=mode==="overview"?Math.max(overviewAt.current,loadedAt.current):loadedAt.current;if(!at)wake();else setTick(n=>n+1);}}},30000);window.addEventListener("focus",wake);document.addEventListener("visibilitychange",wake);return()=>{clearInterval(timer);window.removeEventListener("focus",wake);document.removeEventListener("visibilitychange",wake);};},[]);
