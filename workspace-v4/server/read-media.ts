@@ -1,3 +1,4 @@
+import {JOB_PHOTO_READ_LIMIT,JOB_PHOTO_WRITE_LIMIT} from "../src/lib/photo-limits.mjs";
 import {dispatch} from "../../server/sa-v4-auth.ts";
 import {json,cookieValue,sha256} from "../../server/sa-v3-access.ts";
 import {CURRENT_ACCESS_SQL} from "../../server/sa-v3-current-access.ts";
@@ -86,7 +87,7 @@ export async function listMedia(ctx:any){
   const t=targetQuery(scope,CURRENT_ACCESS_SQL,"read");
   const readTarget=await media.db.prepare(t.sql).bind(...t.args).first();if(!readTarget)return fail(404,"NOT_FOUND");
   const q=mediaListQuery(scope,CURRENT_ACCESS_SQL),out=await media.db.prepare(q.sql).bind(...q.args).all();
-  if(out.success!==true||!Array.isArray(out.results)||out.results.length>15)return fail(503,"MEDIA_READ_UNCONFIRMED");
+  if(out.success!==true||!Array.isArray(out.results)||out.results.length>JOB_PHOTO_READ_LIMIT)return fail(503,"MEDIA_READ_UNCONFIRMED");
   const w=mediaCaptureQuery(scope,CURRENT_ACCESS_SQL),target=await media.db.prepare(w.sql).bind(...w.args).first();
   let capture=null;
   if(target){
@@ -96,12 +97,12 @@ export async function listMedia(ctx:any){
    capture={address:{id:target.address_id,status:target.address_status,updatedAt:target.address_revision,gpsProtectionEnabled:address.gpsProtectionEnabled===true,
     ...(address.gpsProtectionEnabled===true?{street:address.street,city:address.city,latitude:address.latitude,longitude:address.longitude,gpsLocationConfirmed:address.gpsLocationConfirmed===true,gpsReference:address.gpsReference}: {})},
     job:{id:target.job_id,addressId:target.address_id,status:target.job_status,updatedAt:target.job_revision,...(JSON.parse(target.job_json).type==="abu"?{type:"abu"}:{})},
-    remaining:Math.max(0,15-target.usedSlots)};
+    remaining:Math.max(0,JOB_PHOTO_WRITE_LIMIT-target.usedSlots)};
   }
   const combined=JSON.parse(readTarget.job_json).type==="abu";
   const photos=combined?await Promise.all(out.results.map(async row=>{if(row.purgePending)return row;const keys=mediaObjectKeys(media.mode,scope.org,row.id);const [full,thumb]=await Promise.all([media.bucket.head(keys.full),media.bucket.head(keys.thumb)]);const area=full?.customMetadata?.saWorkArea;return validPhotoArea(area)&&thumb?.customMetadata?.saWorkArea===area?{...row,area}:row;})):out.results;
   if(combined&&!await media.db.prepare(t.sql).bind(...t.args).first())return fail(404,"NOT_FOUND");
-  return json(200,{ok:true,jobId:scope.jobId,addressId:scope.addressId,photos,capture,canManage:scope.role==="admin",canPurge:scope.role==="admin"&&await irreversiblePurgeEnabled(media.db,ctx.env,media.bucket),maxPhotos:15});
+  return json(200,{ok:true,jobId:scope.jobId,addressId:scope.addressId,photos,capture,canManage:scope.role==="admin",canPurge:scope.role==="admin"&&await irreversiblePurgeEnabled(media.db,ctx.env,media.bucket),maxPhotos:JOB_PHOTO_WRITE_LIMIT});
  }catch{return fail(503,"MEDIA_READ_UNCONFIRMED");}
 }
 

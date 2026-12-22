@@ -27,3 +27,10 @@ test("completion SQL writes only an assigned worker's job and atomically denies 
  assert.equal(JSON.parse(db.prepare("SELECT data_json FROM sa_jobs").get().data_json).completedAt,now);
  }finally{db.close()}
 });
+
+ test("rollback can complete a job with 50 owned committed images and still rejects 51 or foreign-only evidence",()=>{
+ const photos=Array.from({length:50},(_,i)=>({...photo,id:id(100+i)}));
+ assert.equal(completionPlan(s,c,t,photos,now).proof.mode,"none");
+ assert.throws(()=>completionPlan(s,c,t,[...photos,photo],now),/COMPLETE_CONFLICT/);
+ assert.throws(()=>completionPlan(s,c,t,photos.map(p=>({...p,uploadedBy:id(99)})),now),/JOB_OWN_PHOTO_REQUIRED/);
+ });

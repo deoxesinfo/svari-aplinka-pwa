@@ -10,7 +10,7 @@ const list={ok:true,jobId:job,addressId:address,maxPhotos:15,canManage:true,phot
 test("list binds exact job/address, roles and returns only approved fields",()=>{
  const value=parsePhotoList({...list,photos:[{...photo,object_key:"secret"}],capture:{...capture,address:{...capture.address,accessCode:"secret",latitude:54}}},job,address,"admin");
  assert.equal(value.photos[0].id,id);assert.ok(!JSON.stringify(value).includes("secret"));assert.ok(!Object.hasOwn(value.capture.address,"latitude"));
- for(const bad of [{...list,jobId:uid(8)},{...list,photos:[photo,photo]},{...list,photos:[{...photo,jobId:uid(9)}]},{...list,capture:{...capture,remaining:16}},{...list,capture:{...capture,address:{...capture.address,id:uid(9)}}},{...list,photos:Array.from({length:16},(_,i)=>({...photo,id:uid(i+10)}))}])assert.throws(()=>parsePhotoList(bad,job,address,"admin"));
+ for(const bad of [{...list,jobId:uid(8)},{...list,photos:[photo,photo]},{...list,photos:[{...photo,jobId:uid(9)}]},{...list,capture:{...capture,remaining:16}},{...list,capture:{...capture,address:{...capture.address,id:uid(9)}}},{...list,photos:Array.from({length:51},(_,i)=>({...photo,id:uid(i+10)}))}])assert.throws(()=>parsePhotoList(bad,job,address,"admin"));
 });
 test("staff read-only list has no manage or trashed rows",()=>{
  assert.equal(parsePhotoList({...list,canManage:false,capture:null},job,address,"worker").capture,null);
@@ -48,3 +48,13 @@ test("trash image URL explicit and only known parameters",()=>{
  assert.equal(photoReadPath(job,address,id,"full",true),"/api/workspace/photos/read?jobId="+job+"&addressId="+address+"&id="+id+"&kind=full&trash=1");
  assert.throws(()=>photoReadPath(job,address,id,"thumb","true"));
 });
+
+ test("rollback accepts 50 retained photos, and both prior/future write quotas, without disabling job or tenant validation",()=>{
+ const photos=Array.from({length:50},(_,i)=>({...photo,id:uid(i+100)}));
+ const prior=parsePhotoList({...list,photos,capture:{...capture,remaining:0}},job,address,"admin");
+ assert.equal(prior.photos.length,50);assert.equal(prior.maxPhotos,15);assert.deepEqual(prior.photos.map(p=>p.id),photos.map(p=>p.id));
+ const future=parsePhotoList({...list,maxPhotos:50,photos,capture:{...capture,remaining:0}},job,address,"admin");
+ assert.equal(future.maxPhotos,50);assert.throws(()=>parsePhotoList({...list,maxPhotos:51,photos},job,address,"admin"));
+ assert.throws(()=>parsePhotoList({...list,photos:[...photos,{...photo,id:uid(200)}]},job,address,"admin"));
+ assert.throws(()=>parsePhotoList({...list,photos:photos.map((p,i)=>i===49?{...p,addressId:uid(99)}:p)},job,address,"admin"));
+ });

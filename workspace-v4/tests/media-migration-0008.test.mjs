@@ -103,3 +103,23 @@ test('gallery SQL permits company photos but denies revoked sessions and preserv
  db.exec("DELETE FROM sa_job_account_assignments");assert.equal(all(ctx).length,2);assert.equal(get(db,mediaCaptureQuery(ctx,access)),undefined);
  db.exec("UPDATE sa_sessions SET revoked_at='now'");assert.deepEqual(all(ctx),[]);assert.deepEqual(all(adminCtx),[]);assert.equal(get(db,mediaCaptureQuery(adminCtx,access)),undefined);
 }));
+
+// Synthetic in-memory fixture simulates photos committed by the later 50-slot release.
+// This does not enlarge the real reservation SQL. Every fixture is still subject to the actual schema, commit, authorization and read guards.
+test('rollback reads 50 later-release photos without extending the current 15-slot write quota',()=>withDb(db=>{
+ db.prepare('DELETE FROM sa_photo_metadata WHERE id=?').run(uid(13)); // synthetic legacy fixture only
+ const ids=[];
+ for(let i=0;i<50;i++){
+  const p={...plan,id:uid(1000+i),requestId:uid(2000+i),sha256:i.toString(16).padStart(64,'0'),thumbSha256:(i+100).toString(16).padStart(64,'0')};
+  const q=reserveQuery(ctx,p,access);assert.match(q.sql,/<15 ON CONFLICT/);
+  assert.equal(Number(run(db,{...q,sql:q.sql.replace('<15 ON CONFLICT','<50 ON CONFLICT')}).changes),1);
+  assert.equal(commit(db,p).conflict,false);ids.push(p.id);
+ }
+ const all=c=>{const q=mediaListQuery(c,access);return db.prepare(q.sql).all(...q.args)};
+ assert.equal(all(ctx).length,50);assert.deepEqual(new Set(all(ctx).map(p=>p.id)),new Set(ids));
+ assert.equal(all(adminCtx).length,50);assert.equal(get(db,mediaCaptureQuery(ctx,access)).usedSlots,50);
+ assert.equal(Number(reserve(db,{...plan,id:uid(3000),requestId:uid(3001),sha256:'f'.repeat(64)}).changes),0);
+ assert.equal(get(db,mediaTrashQuery(adminCtx,ids[0],'trash',true,access)).id,ids[0]);assert.equal(all(ctx).length,49);assert.equal(all(adminCtx).length,50);
+ assert.equal(get(db,mediaTrashQuery(adminCtx,ids[0],'restore',true,access)).trashed_at,null);assert.equal(all(ctx).length,50);
+ assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
+}));

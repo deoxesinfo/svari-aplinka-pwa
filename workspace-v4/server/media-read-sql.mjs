@@ -1,3 +1,4 @@
+import {JOB_PHOTO_OVERFLOW_LIMIT} from "../src/lib/photo-limits.mjs";
 // Fixed, tenant/session-bound media reads and trash/restore. Pending purge stays in trash, never readable.
 import {mediaId,mediaObjectKeys,mediaPrefix} from "./media-environment.mjs";
 import {PURGE_PENDING} from "./media-purge.mjs";
@@ -35,7 +36,7 @@ export function mediaTrashQuery(ctx,id,action,confirmed,accessSQL){
 // No storage keys, uploader identifiers, raw GPS or pending uploads leave the query.
 export function mediaListQuery(ctx,accessSQL){
  const t=targetQuery(ctx,accessSQL,"read"),p=mediaPrefix(ctx.mediaMode);
- return {sql:"SELECT m.id,m.address_id AS addressId,m.job_id AS jobId,i.tag,i.mime_type AS mimeType,i.thumb_mime_type AS thumbMimeType,i.byte_size AS byteSize,i.thumb_byte_size AS thumbByteSize,i.width,i.height,m.created_at AS createdAt,m.trashed_at AS trashedAt,CASE WHEN m.purged_at='"+PURGE_PENDING+"' THEN 1 ELSE 0 END AS purgePending FROM ("+t.sql+") t JOIN sa_photo_metadata m ON m.organization_id=? AND m.job_id=t.job_id AND m.address_id=t.address_id"+join+" WHERE (m.purged_at IS NULL"+(ctx.role==="admin"?" OR m.purged_at='"+PURGE_PENDING+"'":"")+") AND m.object_key=?||m.organization_id||'/'||m.id||'/full' AND m.thumbnail_key=?||m.organization_id||'/'||m.id||'/thumb'"+(ctx.role==="admin"?"":" AND m.trashed_at IS NULL")+" ORDER BY m.created_at DESC,m.id DESC LIMIT 16",args:[...t.args,ctx.org,p,p]};
+ return {sql:"SELECT m.id,m.address_id AS addressId,m.job_id AS jobId,i.tag,i.mime_type AS mimeType,i.thumb_mime_type AS thumbMimeType,i.byte_size AS byteSize,i.thumb_byte_size AS thumbByteSize,i.width,i.height,m.created_at AS createdAt,m.trashed_at AS trashedAt,CASE WHEN m.purged_at='"+PURGE_PENDING+"' THEN 1 ELSE 0 END AS purgePending FROM ("+t.sql+") t JOIN sa_photo_metadata m ON m.organization_id=? AND m.job_id=t.job_id AND m.address_id=t.address_id"+join+" WHERE (m.purged_at IS NULL"+(ctx.role==="admin"?" OR m.purged_at='"+PURGE_PENDING+"'":"")+") AND m.object_key=?||m.organization_id||'/'||m.id||'/full' AND m.thumbnail_key=?||m.organization_id||'/'||m.id||'/thumb'"+(ctx.role==="admin"?"":" AND m.trashed_at IS NULL")+" ORDER BY m.created_at DESC,m.id DESC LIMIT "+JOB_PHOTO_OVERFLOW_LIMIT,args:[...t.args,ctx.org,p,p]};
 }
 // Reuse the exact reservation quota (including trashed, legacy and pending rows).
 // A write-authorized scoped target is required before exposing the minimal capture policy.

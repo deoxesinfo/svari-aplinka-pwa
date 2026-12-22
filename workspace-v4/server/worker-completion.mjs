@@ -1,3 +1,4 @@
+import {JOB_PHOTO_READ_LIMIT,JOB_PHOTO_OVERFLOW_LIMIT} from "../src/lib/photo-limits.mjs";
 import {workDay} from "../src/lib/job-day-outcomes.mjs";
 import {captureCompletion,currentStairPlan} from "../src/lib/tabelis-snapshot.mjs";
 import {targetQuery} from "./media-write-sql.mjs";
@@ -9,9 +10,9 @@ export function completionCommand(c){
  if(!c||typeof c!=="object"||Array.isArray(c)||!["addressId,expectedUpdatedAt,jobId,position","addressId,completedEntranceNumbers,expectedUpdatedAt,jobId,position","addressId,completedEntranceNumbers,expectedUpdatedAt,jobId,position,territoryCompleted"].includes(Object.keys(c).sort().join(","))||!mediaId(c.jobId)||!mediaId(c.addressId)||typeof c.expectedUpdatedAt!=="string"||!Number.isFinite(Date.parse(c.expectedUpdatedAt)))throw Error("COMPLETE_INVALID");
  const p=c.position;if(p!==null&&(!p||typeof p!=="object"||Object.keys(p).sort().join(",")!=="accuracy,latitude,longitude"||![p.accuracy,p.latitude,p.longitude].every(Number.isFinite)||p.accuracy<=0||Math.abs(p.latitude)>90||Math.abs(p.longitude)>180))throw Error("COMPLETE_INVALID");return c;
 }
-export function completionPhotos(s){return {sql:"SELECT m.id,m.job_id AS jobId,m.address_id AS addressId,m.uploaded_by AS uploadedBy,m.trashed_at AS trashedAt,m.purged_at AS purgedAt,i.state,i.address_revision AS addressRevision,i.job_revision AS jobRevision,json_extract(i.proof_json,'$.mode') AS proofMode"+photoJoin+" ORDER BY m.id LIMIT 16",args:photoArgs(s)}}
+export function completionPhotos(s){return {sql:"SELECT m.id,m.job_id AS jobId,m.address_id AS addressId,m.uploaded_by AS uploadedBy,m.trashed_at AS trashedAt,m.purged_at AS purgedAt,i.state,i.address_revision AS addressRevision,i.job_revision AS jobRevision,json_extract(i.proof_json,'$.mode') AS proofMode"+photoJoin+" ORDER BY m.id LIMIT "+JOB_PHOTO_OVERFLOW_LIMIT,args:photoArgs(s)}}
 export function completionPlan(s,c,t,photos,now){
- completionCommand(c);if(s.role!=="worker"||!t||t.job_id!==s.jobId||t.address_id!==s.addressId||t.job_revision!==c.expectedUpdatedAt||!Array.isArray(photos)||photos.length>15)throw Error("COMPLETE_CONFLICT");
+ completionCommand(c);if(s.role!=="worker"||!t||t.job_id!==s.jobId||t.address_id!==s.addressId||t.job_revision!==c.expectedUpdatedAt||!Array.isArray(photos)||photos.length>JOB_PHOTO_READ_LIMIT)throw Error("COMPLETE_CONFLICT");
  const address={...JSON.parse(t.address_json),id:t.address_id,status:t.address_status,updatedAt:t.address_revision};
  const job={...JSON.parse(t.job_json),id:t.job_id,addressId:t.address_id,status:t.job_status,updatedAt:t.job_revision,date:t.job_date};
  if(!Array.isArray(job.history)||job.history.length>=2000)throw Error("COMPLETE_HISTORY_LIMIT");

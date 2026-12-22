@@ -1,3 +1,4 @@
+import {JOB_PHOTO_READ_LIMIT,isSupportedPhotoWriteLimit} from "./photo-limits.mjs";
 // Browser-side response validation. Never trust a returned storage key or external URL.
 const id=v=>typeof v==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(v);
 const object=v=>!!v&&typeof v==="object"&&!Array.isArray(v);
@@ -11,7 +12,7 @@ function photo(v,jobId,addressId){
  return {id:v.id,jobId,addressId,tag:v.tag,...(v.area===undefined?{}:{area:v.area}),mimeType:v.mimeType,thumbMimeType:v.thumbMimeType,byteSize:v.byteSize,thumbByteSize:v.thumbByteSize,width:v.width,height:v.height,createdAt:v.createdAt};
 }
 export function parsePhotoList(v,jobId,addressId,role){
- if(!id(jobId)||!id(addressId)||!["admin","manager","worker"].includes(role)||!object(v)||v.ok!==true||v.jobId!==jobId||v.addressId!==addressId||v.maxPhotos!==15||v.canManage!==(role==="admin")||!Array.isArray(v.photos)||v.photos.length>15)throw Error("MEDIA_RESPONSE_INVALID");
+ if(!id(jobId)||!id(addressId)||!["admin","manager","worker"].includes(role)||!object(v)||v.ok!==true||v.jobId!==jobId||v.addressId!==addressId||!isSupportedPhotoWriteLimit(v.maxPhotos)||v.canManage!==(role==="admin")||!Array.isArray(v.photos)||v.photos.length>JOB_PHOTO_READ_LIMIT)throw Error("MEDIA_RESPONSE_INVALID");
  const seen=new Set(),photos=v.photos.map(row=>{
   const p=photo(row,jobId,addressId);
   if(seen.has(p.id)||row.trashedAt!==null&&(!date(row.trashedAt)||role!=="admin"))throw Error("MEDIA_RESPONSE_INVALID");
@@ -21,11 +22,11 @@ export function parsePhotoList(v,jobId,addressId,role){
  let capture=null;
  if(v.capture!==null){
   const c=v.capture,a=c?.address,j=c?.job;
-  if(!object(c)||!object(a)||!object(j)||a.id!==addressId||j.id!==jobId||j.addressId!==addressId||typeof a.updatedAt!=="string"||typeof j.updatedAt!=="string"||typeof a.gpsProtectionEnabled!=="boolean"||!integer(c.remaining,0,15)||!["laukia","atlikta"].includes(j.status)||["sustabdytas","nebeaptarnaujamas"].includes(a.status))throw Error("MEDIA_RESPONSE_INVALID");
+  if(!object(c)||!object(a)||!object(j)||a.id!==addressId||j.id!==jobId||j.addressId!==addressId||typeof a.updatedAt!=="string"||typeof j.updatedAt!=="string"||typeof a.gpsProtectionEnabled!=="boolean"||!integer(c.remaining,0,v.maxPhotos)||!["laukia","atlikta"].includes(j.status)||["sustabdytas","nebeaptarnaujamas"].includes(a.status))throw Error("MEDIA_RESPONSE_INVALID");
   capture={remaining:c.remaining,address:{id:addressId,status:a.status,updatedAt:a.updatedAt,gpsProtectionEnabled:a.gpsProtectionEnabled,...(a.gpsProtectionEnabled?{street:a.street,city:a.city,latitude:a.latitude,longitude:a.longitude,gpsLocationConfirmed:a.gpsLocationConfirmed,gpsReference:a.gpsReference}:{})},job:{id:jobId,addressId,status:j.status,updatedAt:j.updatedAt,...(j.type==="abu"?{type:"abu"}:{})}};
  }
  if(v.canPurge!==undefined&&(typeof v.canPurge!=="boolean"||v.canPurge&&role!=="admin"))throw Error("MEDIA_RESPONSE_INVALID");
- return {photos,capture,canManage:v.canManage,canPurge:v.canPurge===true,maxPhotos:15};
+ return {photos,capture,canManage:v.canManage,canPurge:v.canPurge===true,maxPhotos:v.maxPhotos};
 }
 export function photoListPath(jobId,addressId){
  if(!id(jobId)||!id(addressId))throw Error("MEDIA_ID_INVALID");
