@@ -36,7 +36,7 @@ export function finishedInRange(completedAt: string | undefined, range: DateRang
 }
 function Jobs() {
  const toast=useRouteToast();
-  const {data:{jobs,addresses},busy,mutate,ready}=useCoreShell();
+  const {data:{jobs,addresses,people},busy,mutate,ready}=useCoreShell();
   const {session}=useWorkspace();const employee=!applicationJobAction(session,"create"),canRestoreDeleted=applicationJobAction(session,"restoreDeleted");
   const calendarPlanningHome=applicationView(session,"calendar");
   const [q, setQ] = useState("");

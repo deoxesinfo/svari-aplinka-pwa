@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {captureZones,validCaptureLocation,photoSelection,locationMetadata,verifiedLocationMetadata} from "../src/lib/photo-location-tags.mjs";
 import {JOB_PHOTO_READ_LIMIT,JOB_PHOTO_WRITE_LIMIT,JOB_PHOTO_SESSION_LIMIT} from "../src/lib/photo-limits.mjs";
 import {taskInstructions,isAdminTask} from "../src/lib/task-instructions.mjs";
@@ -14,3 +15,5 @@ test("immutable photo tags are displayed only when both objects agree",()=>{
 test("task instructions reuse text without adding a field or altering old jobs",()=>{
  const instructions=taskInstructions({admin:true,checks:["Laiptinės","Inventorius"],instructions:"Patikrinti po valymo",addressInstructions:"Adreso instrukcija"});assert.match(instructions,/Atsakingas: Administratorius/);assert.ok(instructions.includes("Laiptinės, Inventorius"));assert.equal(isAdminTask({type:"patikrinimas",instructions}),true);assert.equal(isAdminTask({type:"laiptine",instructions}),false);assert.equal(isAdminTask({type:"patikrinimas",managerId:"manager",instructions}),false);
 });
+
+test("jobs person filter reads the same core snapshot and does not reference an unbound people variable",()=>{const src=readFileSync(new URL("../src/routes/jobs-candidate.tsx",import.meta.url),"utf8");assert.match(src,/const \{data:\{jobs,addresses,people\},busy,mutate,ready\}=useCoreShell\(\)/);assert.ok(src.includes("people.filter("));assert.ok(src.includes("people.find("));});
