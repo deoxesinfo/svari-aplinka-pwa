@@ -16,16 +16,17 @@ type CaptureAddress=Pick<CoreAddress,"id"|"updatedAt"|"gpsProtectionEnabled">&Pa
 type CaptureJob=Pick<CoreJob,"id"|"updatedAt"|"addressId"|"status">&Partial<CoreJob>&{zones?:{areas:("laiptine"|"teritorija")[];entrances:number[]}};
 export type UploadInput={image:Awaited<ReturnType<typeof processImage>>;position:LocationFix|null;requestId:string;tag:"pries"|"po"|"problema";area?:"laiptine"|"teritorija";entranceNumber?:number};
 export type LocalPhotoDraft={id:string;url:string;tag:UploadInput["tag"];area?:UploadInput["area"];entranceNumber?:number;phase:"queued"|"processing"|"uploading"|"failed";error?:string;retry?:()=>void;dismiss?:()=>void};
+type Selection=Pick<UploadInput,"tag"|"area"|"entranceNumber">;
+const captureSelections=new Map<string,Selection>();
 type Pending={requestId:string;url:string;tag:UploadInput["tag"];area?:UploadInput["area"];entranceNumber?:number;file:File|null;image?:UploadInput["image"];release:()=>void;phase:LocalPhotoDraft["phase"];error?:string};
 export function JobPhotoCaptureCandidate({address,job,role,enabled,remaining,maxPhotos=JOB_PHOTO_WRITE_LIMIT,disabled=false,onUpload,onDraft,onDrained,selectionKey}:{address:CaptureAddress;job:CaptureJob;role:"admin"|"worker"|"manager";enabled:boolean;remaining:number;maxPhotos?:number;disabled?:boolean;onUpload:(data:UploadInput)=>Promise<void>;onDraft?:(drafts:LocalPhotoDraft[])=>void;onDrained?:()=>void;selectionKey?:string}){
  const [ready,setReady]=useState(false),[preparing,setPreparing]=useState(false),[help,setHelp]=useState<string|null>(null),[message,setMessage]=useState(""),[draftCount,setDraftCount]=useState(0),[sessionCount,setSessionCount]=useState(0);
- type Selection=Pick<UploadInput,"tag"|"area"|"entranceNumber">;
  const zones=job.zones??{areas:job.type==="abu"?["laiptine","teritorija"]:[],entrances:[]};
  const storedKey=selectionKey?"sa.photo.selection:"+selectionKey:"";
- const [choice,setChoice]=useState<Selection>(()=>{try{return photoSelection(zones,storedKey?JSON.parse(sessionStorage.getItem(storedKey)||"null"):null) as Selection;}catch{return photoSelection(zones,null) as Selection;}});
+ const [choice,setChoice]=useState<Selection>(()=>photoSelection(zones,storedKey?captureSelections.get(storedKey):null) as Selection);
  const selection=photoSelection(zones,choice) as Selection;
  const pickerSelection=useRef<Selection|null>(null),sessionAccepted=useRef(0);
- function choose(next:Selection){const normalized=photoSelection(zones,next) as Selection;setChoice(normalized);try{if(storedKey)sessionStorage.setItem(storedKey,JSON.stringify(normalized));}catch{/* storage can be disabled */}}
+ function choose(next:Selection){const normalized=photoSelection(zones,next) as Selection;setChoice(normalized);if(storedKey){captureSelections.delete(storedKey);captureSelections.set(storedKey,normalized);if(captureSelections.size>32){const first=captureSelections.keys().next().value;if(first!==undefined)captureSelections.delete(first);}}}
  const file=useRef<HTMLInputElement>(null),preparingRef=useRef(false),epoch=useRef(0),preparedAt=useRef(0),pending=useRef<Pending[]>([]),running=useRef(false),pickerHold=useRef<null|(()=>void)>(null);
  const uncertainSlots=useRef(0);
  const availableSlots=()=>Math.min(JOB_PHOTO_SESSION_LIMIT-sessionAccepted.current,photoSlots(latest.current.remaining-uncertainSlots.current,pending.current));

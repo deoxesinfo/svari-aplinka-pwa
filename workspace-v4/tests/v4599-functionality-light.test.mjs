@@ -40,7 +40,7 @@ test("calendar completion is direct while missed and GPS gates remain independen
  assert.ok(row.includes("missedDisabled={!actionable}"));
  assert.ok(row.includes("completedEntranceNumbers:numbers"));
  assert.ok(row.includes("territoryCompleted:true"));
- assert.ok(row.includes('if(!missed&&ownProof){setDetailsOpen(true);return;}'));
+ assert.ok(row.includes('if(!missed&&(ownProof||inspectionProof)){setDetailsOpen(true);return;}'));
  assert.ok(row.includes("job.gpsRequired===true"));
  assert.ok(detail.includes("mutateJobOutcome(job,"));
  assert.ok(detail.includes("},onClose);"));

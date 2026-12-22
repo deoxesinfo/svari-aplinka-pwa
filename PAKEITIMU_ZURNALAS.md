@@ -1,3 +1,7 @@
+### 2026-12-22 — V4.5.104 TEST build regresijos pataisa
+- Penkios ankstesnės statinės regresijos patikros sulygintos su naujomis vietos žymomis, patikrinimo užbaigimu ir planavimo lango režimu; apsaugos nuo duomenų praradimo, naršyklėje persistuojančių nuotraukų ir priskyrimų kontrolė išlaikytos.
+- Fotografavimo pasirinkimai laikomi ribotoje atminties Map (tik vietos/tipo žymos), o ne sessionStorage. Nuotraukų failai nepersistuojami naršyklėje. TEST build dar nepatvirtintas.
+
 ### 2026-12-22 — V4.5.104 SMART SIMPLIFICATION (TEST kandidatas)
 - DATA PROTECTION FIRST / STANDARD su CRITICAL GPS užbaigimo patikra: faktinė LIVE V4.5.103, b890af46a2b3e07c643c214f831f3c88d0a07d29, d115701c-4983-4696-bd14-d849a995de8a. TEST ir LIVE atskiri D1/R2, TEST PUSH/Scheduler išjungti, automatiniai Git build išjungti. Kodo rollback V4.5.103 gali skaityti 50 nuotraukų. Jokios DDL ar duomenų mutacijos.
 - Vienas Kalendoriaus planavimo langas; Darbas ir patikrinimo užduotis; esamos priskyrimų bei istorijos taisyklės; vienkartinis grafikas su laiku išsaugotas.
