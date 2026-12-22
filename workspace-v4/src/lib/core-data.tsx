@@ -137,6 +137,7 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
  const cancelRead=()=>{++readSequence.current;reader.current?.abort();reader.current=null;readerMode.current=null;};
  const waitForBackgroundFill=async()=>{if(backgroundFill.current){lastInteraction.current=Date.now();await backgroundFill.current;}};
  const [queuedCount,setQueuedCount]=useState(0),[operationNotice,setOperationNotice]=useState(""),[inventoryRevision,setInventoryRevision]=useState(0);
+ useEffect(()=>{if(queuedCount>0||!["Veiksmas patvirtintas.","Inventoriaus veiksmas patvirtintas."].includes(operationNotice))return;const timer=setTimeout(()=>setOperationNotice(old=>old===operationNotice?"":old),5000);return()=>clearTimeout(timer)},[queuedCount,operationNotice]);
  const queueRef=useRef<ReturnType<typeof createBackgroundQueue>|null>(null);
  if(!queueRef.current)queueRef.current=createBackgroundQueue({onChange:setQueuedCount});
  const queue=queueRef.current;

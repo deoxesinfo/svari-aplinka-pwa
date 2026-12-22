@@ -24,3 +24,14 @@
 }
 .universal-tabelis .universal-tabelis-cell:focus-visible, .universal-tabelis .universal-tabelis-day[data-range-selected="true"] { outline: 2px solid #36805a; outline-offset: -2px; }
 .universal-tabelis .universal-tabelis-day[data-range-selected="true"] { background-image: linear-gradient(rgba(22,101,52,.20),rgba(22,101,52,.20)); }
+
+/* Mobile: both tables scroll their identity column horizontally with the days.
+   Desktop frozen columns and current-day/row/range indicators stay unchanged. */
+@media (max-width: 640px) {
+ .universal-tabelis.sa-tabelis-grid thead tr:first-child th:first-child { left: auto; }
+ .universal-tabelis.sa-tabelis-grid tbody td:first-child,
+ .universal-tabelis.sa-tabelis-grid tbody th[scope="row"],
+ .universal-tabelis.sa-tabelis-grid tfoot td:first-child,
+ .universal-tabelis.employee-attendance-table thead th.sticky,
+ .universal-tabelis.employee-attendance-table tbody th.sticky { position: static; left: auto; z-index: auto; }
+}

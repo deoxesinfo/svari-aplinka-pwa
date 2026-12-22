@@ -1,4 +1,4 @@
-import {ADMIN_TASK_ID,isAdminTask} from "@/lib/task-instructions.mjs";
+import {ADMIN_TASK_ID} from "@/lib/task-instructions.mjs";
 import {RemovedJobs} from "@/components/app/RecordTrash";
 import {useCoreShell,CoreShellStatus} from "@/lib/core-data";
 import {useWorkspace} from "@/lib/workspace";
@@ -13,6 +13,7 @@ import {useRouteToast} from "@/lib/route-toast";
 import { sortJobs } from "@/lib/scheduling";
 import { addDays, startOfWeek, todayISO } from "@/lib/dates";
 import { workDay,dayOutcome } from "@/lib/job-day-outcomes.mjs";
+import { jobListBuckets,matchesJobPerson,completedWorkDay } from "@/lib/job-list-filter.mjs";
 import {linkedWorkDay} from "@/lib/calendar-presentation.mjs";
 import { JOB_TYPE_LABEL } from "@/lib/types";
 import { JobRow } from "@/components/app/JobRow";
@@ -24,10 +25,8 @@ export function JobsCandidate(){return <Jobs/>;}
 type View = "today" | "done" | "missed" | "all" | "archive" | "removed";
 type DateRange = "today" | "yesterday" | "week" | "custom" | "all";
 export function finishedInRange(completedAt: string | undefined, range: DateRange, today: string, from: string, to: string): boolean {
-  if (!completedAt) return range === "all";
-  const iso = new Date(completedAt);
-  if (Number.isNaN(iso.getTime())) return range === "all";
-  const day = [iso.getFullYear(),String(iso.getMonth()+1).padStart(2,"0"),String(iso.getDate()).padStart(2,"0")].join("-");
+  const day = completedWorkDay(completedAt);
+  if (!day) return range === "all";
   if (range === "today") return day === today;
   if (range === "yesterday") return day === addDays(today,-1);
   if (range === "week") return day >= startOfWeek(today) && day <= today;
@@ -54,27 +53,22 @@ function Jobs() {
   const linkedDay=linkedWorkDay(search.day);
   const [outcomeDate,setOutcomeDate]=useState(today);
   const [outcomeKind,setOutcomeKind]=useState<"missed"|"cancelled">("missed");
-  const active = jobs.filter(j => !j.archivedAt && !j.deletedAt);
-  const pending = active.filter(j => ["pending","overdue"].includes(dayOutcome(j,today,today)));
-  const done = active.filter(j => j.status === "atlikta");
-  const tabs: {id:View; title:string; count:number}[] = [
-    {id:"today",title:"Šiandien",count:pending.length},
-    {id:"done",title:"Atlikti",count:done.length},
-    {id:"missed",title:"Neatlikti",count:jobs.filter(j=>dayOutcome(j,outcomeDate,today)===outcomeKind).length},
-    {id:"all",title:"Visi darbai",count:active.length},
-  ];
-  const filtered = jobs.filter(j => {
-    if (view === "removed"){if(!j.deletedAt)return false;}
-    else if(j.deletedAt)return false;
-    if (view === "archive") { if(!j.archivedAt) return false; }
-    else if (view!=="removed"&&view!=="missed"&&j.archivedAt) return false;
-    if (view === "today" && !["pending","overdue"].includes(dayOutcome(j,today,today))) return false;
-    if(view==="missed"&&dayOutcome(j,outcomeDate,today)!==outcomeKind)return false;
-    if (view === "done" && !(j.status === "atlikta" && finishedInRange(j.completedAt,doneRange,today,from,to))) return false;
+  // One filtered snapshot supplies both the badges and the visible lists.
+  const selectedPersonName=people.find(p=>p.id===personFilter)?.name;
+  const matching = jobs.filter(j => {
     const a = addresses.find(x => x.id === j.addressId);
     const hay = [a?.street,a?.city,j.worker].join(" ").toLocaleLowerCase("lt");
-    return hay.includes(q.toLocaleLowerCase("lt")) && (!type || j.type === type) && (!personFilter||(personFilter===ADMIN_TASK_ID?isAdminTask(j):j.assignedPersonId===personFilter||j.managerId===personFilter||!j.assignedPersonId&&j.worker&&people.find(p=>p.id===personFilter)?.name===j.worker));
+    return hay.includes(q.toLocaleLowerCase("lt")) && (!type || j.type === type) && matchesJobPerson(j,personFilter,selectedPersonName);
   });
+  const buckets = jobListBuckets(matching,today,outcomeDate,outcomeKind,j=>finishedInRange(j.completedAt,doneRange,today,from,to));
+  const pending=buckets.today,done=buckets.done;
+  const tabs: {id:View; title:string; count:number}[] = [
+    {id:"today",title:"Šiandien",count:buckets.today.length},
+    {id:"done",title:"Atlikti",count:buckets.done.length},
+    {id:"missed",title:"Neatlikti",count:buckets.missed.length},
+    {id:"all",title:"Visi darbai",count:buckets.all.length},
+  ];
+  const filtered = buckets[view];
   const list = linkedJob?jobs.filter(j=>j.id===linkedJob&&!j.deletedAt):view === "archive"
     ? filtered.sort((a,b)=>(b.archivedAt||"").localeCompare(a.archivedAt||""))
     : view==="removed"?filtered.sort((a,b)=>(b.deletedAt||"").localeCompare(a.deletedAt||""))
@@ -97,7 +91,7 @@ function Jobs() {
     </div>
     {!linkedJob&&<div className="mt-5 flex flex-wrap gap-4 text-sm">
       <button type="button" className="text-muted-foreground underline" onClick={()=>setView(view==="archive"?"all":"archive")}>
-        {view==="archive"?"Grįžti į visus darbus":`Archyvas (${jobs.filter(j=>j.archivedAt&&!j.deletedAt).length})`}
+        {view==="archive"?"Grįžti į visus darbus":`Archyvas (${buckets.archive.length})`}
       </button>
 
     </div>}

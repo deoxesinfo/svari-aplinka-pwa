@@ -47,18 +47,29 @@ function usePlanPicture(addressId:string,photo:PlanPhoto|undefined,revision:numb
  },[addressId,photo?.id,revision,trash]);
  return state;
 }
-export function TerritoryPlanLink({addressId,thumbnail=false}:{addressId:string;thumbnail?:boolean}){
- const {session}=useWorkspace(),[open,setOpen]=useState(false),trigger=useRef<HTMLButtonElement>(null);
- const close=()=>{setOpen(false);requestAnimationFrame(()=>trigger.current?.focus());};
- if(!applicationView(session,"addresses"))return null;
- return <div className="ml-1 min-w-0">{thumbnail&&<TerritoryPlanThumbnail key={session.organization.id+":"+session.user.id+":"+addressId} org={session.organization.id} addressId={addressId} onOpen={()=>setOpen(true)}/>}<button type="button" className="inline-flex min-h-8 items-center gap-1.5 rounded text-xs font-medium text-primary hover:underline focus-visible:outline focus-visible:outline-2" ref={trigger} aria-haspopup="dialog" aria-expanded={open} onClick={()=>setOpen(true)}><Eye className="size-4"/>Peržiūrėti planą</button>{open&&<DirectTerritoryViewer key={session.organization.id+":"+session.user.id+":"+addressId} org={session.organization.id} addressId={addressId} onClose={close}/> }</div>;
-}
-function TerritoryPlanThumbnail({org,addressId,onOpen}:{org:string;addressId:string;onOpen:()=>void}){
+// Read active plan metadata only when the existing card approaches the viewport.
+function useVisiblePlan(org:string,addressId:string){
  const anchor=useRef<HTMLDivElement>(null),[visible,setVisible]=useState(false),[revision,setRevision]=useState(0),[photo,setPhoto]=useState<PlanPhoto>(),[failed,setFailed]=useState(false);
+ const retry=()=>setRevision(v=>v+1);
  useEffect(()=>{const node=anchor.current;if(!node)return;if(typeof IntersectionObserver==="undefined"){setVisible(true);return;}const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){setVisible(true);observer.disconnect();}},{rootMargin:"150px"});observer.observe(node);return()=>observer.disconnect();},[]);
  useEffect(()=>{if(!visible)return;const changed=()=>setRevision(v=>v+1);window.addEventListener("sa-plans-changed",changed);return()=>window.removeEventListener("sa-plans-changed",changed);},[visible]);
- useEffect(()=>{if(!visible)return;const c=new AbortController();setPhoto(undefined);setFailed(false);void request(org,url(addressId),undefined,c.signal).then(v=>{if(!Array.isArray(v.items))throw Error("PLAN_LIST_UNCONFIRMED");if(!c.signal.aborted)setPhoto(v.items.find((p:PlanPhoto)=>p.state==="active"));}).catch(()=>{if(!c.signal.aborted)setFailed(true)});return()=>c.abort();},[org,addressId,visible,revision]);
- return <div ref={anchor} className="min-w-0">{photo&&!failed&&<button type="button" className="block h-20 w-32 max-w-full overflow-hidden rounded-md border bg-muted/40" aria-label="Peržiūrėti teritorijos plano nuotrauką" onClick={onOpen}><img src={url(addressId,photo.id,"thumb")} alt="Teritorijos planas" className="h-full w-full object-contain" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={()=>setFailed(true)}/></button>}</div>;
+ useEffect(()=>{if(!visible)return;const c=new AbortController();setFailed(false);const timer=setTimeout(()=>{if(!c.signal.aborted)setFailed(true);c.abort();},20000);void request(org,url(addressId),undefined,c.signal).then(v=>{if(!Array.isArray(v.items))throw Error("PLAN_LIST_UNCONFIRMED");if(!c.signal.aborted)setPhoto(v.items.find((p:PlanPhoto)=>p.state==="active"));}).catch(()=>{if(!c.signal.aborted)setFailed(true)}).finally(()=>clearTimeout(timer));return()=>{clearTimeout(timer);c.abort()};},[org,addressId,visible,revision]);
+ return {anchor,photo,failed,retry};
+}
+function PlanReadRetry({retry}:{retry:()=>void}){return <button type="button" className="text-xs text-muted-foreground underline" onClick={retry}>Plano nepavyko patikrinti. Bandyti dar kartą</button>;}
+export function TerritoryPlanLink({addressId,thumbnail=false}:{addressId:string;thumbnail?:boolean}){
+ const {session}=useWorkspace();
+ if(!applicationView(session,"addresses"))return null;
+ return <VisibleTerritoryPlanLink key={session.organization.id+":"+session.user.id+":"+addressId} org={session.organization.id} addressId={addressId} thumbnail={thumbnail}/>;
+}
+function VisibleTerritoryPlanLink({org,addressId,thumbnail}:{org:string;addressId:string;thumbnail:boolean}){
+ const [open,setOpen]=useState(false),trigger=useRef<HTMLButtonElement>(null),{anchor,photo,failed,retry}=useVisiblePlan(org,addressId);
+ const close=()=>{setOpen(false);requestAnimationFrame(()=>trigger.current?.focus());};
+ return <div ref={anchor} className={photo?"ml-1 min-w-0":"min-h-px min-w-0"}>{failed?<PlanReadRetry retry={retry}/>:photo&&<>{thumbnail&&<TerritoryPlanThumbnail key={photo.id} addressId={addressId} photo={photo} onOpen={()=>setOpen(true)}/>}<button type="button" className="inline-flex min-h-8 items-center gap-1.5 rounded text-xs font-medium text-primary hover:underline focus-visible:outline focus-visible:outline-2" ref={trigger} aria-haspopup="dialog" aria-expanded={open} onClick={()=>setOpen(true)}><Eye className="size-4"/>Peržiūrėti planą</button></>}{open&&<DirectTerritoryViewer org={org} addressId={addressId} onClose={close}/>}</div>;
+}
+function TerritoryPlanThumbnail({addressId,photo,onOpen}:{addressId:string;photo:PlanPhoto;onOpen:()=>void}){
+ const [failed,setFailed]=useState(false);
+ return failed?null:<button type="button" className="block h-20 w-32 max-w-full overflow-hidden rounded-md border bg-muted/40" aria-label="Peržiūrėti teritorijos plano nuotrauką" onClick={onOpen}><img src={url(addressId,photo.id,"thumb")} alt="Teritorijos planas" className="h-full w-full object-contain" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={()=>setFailed(true)}/></button>;
 }
 function DirectTerritoryViewer({org,addressId,onClose}:{org:string;addressId:string;onClose:()=>void}){
  const [rows,setRows]=useState<PlanPhoto[]>([]),[selected,setSelected]=useState<string>(),[loading,setLoading]=useState(true),[error,setError]=useState(""),[revision,setRevision]=useState(0),[pictureRev,setPictureRev]=useState(0);
@@ -68,9 +79,13 @@ function DirectTerritoryViewer({org,addressId,onClose}:{org:string;addressId:str
  return <PhotoViewer photos={rows.map(p=>viewer(addressId,p))} selected={viewer(addressId,photo)} onSelect={p=>setSelected(p.id)} onClose={onClose} fullUrl={picture.url} failed={picture.failed} onRetry={()=>setPictureRev(n=>n+1)}/>;
 }
 export function TerritoryPlanToggle({addressId,archived=false,readOnly=false}:{addressId:string;archived?:boolean;readOnly?:boolean}){
- const {session}=useWorkspace(),[open,setOpen]=useState(false);
+ const {session}=useWorkspace();
  if(!applicationView(session,"addresses"))return null;
- return <div className="space-y-2"><Button type="button" variant="outline" className="w-full text-primary" aria-expanded={open} onClick={()=>setOpen(v=>!v)}><Eye className="size-4"/>{open?"Uždaryti teritorijos planus":"Peržiūrėti plotą"}</Button>{open&&<ObjectPlanGallery addressId={addressId} archived={archived} readOnly={readOnly} autoOpen/>}</div>;
+ return <VisibleTerritoryPlanToggle key={session.organization.id+":"+session.user.id+":"+addressId} org={session.organization.id} addressId={addressId} archived={archived} readOnly={readOnly}/>;
+}
+function VisibleTerritoryPlanToggle({org,addressId,archived,readOnly}:{org:string;addressId:string;archived:boolean;readOnly:boolean}){
+ const [open,setOpen]=useState(false),{anchor,photo,failed,retry}=useVisiblePlan(org,addressId);
+ return <div ref={anchor} className={photo||open?"space-y-2":"min-h-px"}>{failed&&!open?<PlanReadRetry retry={retry}/>: (photo||open)&&<Button type="button" variant="outline" className="w-full text-primary" aria-expanded={open} onClick={()=>setOpen(v=>!v)}><Eye className="size-4"/>{open?"Uždaryti teritorijos planus":"Peržiūrėti plotą"}</Button>}{open&&<ObjectPlanGallery addressId={addressId} archived={archived} readOnly={readOnly} autoOpen/>}</div>;
 }
 export function ObjectPlanGallery({addressId,archived=false,readOnly=false,autoOpen=false,lazy=false,embedded=false,disabled=false,onBusyChange}:{addressId:string;archived?:boolean;readOnly?:boolean;autoOpen?:boolean;lazy?:boolean;embedded?:boolean;disabled?:boolean;onBusyChange?:(busy:boolean)=>void}){
  const {session}=useWorkspace();
