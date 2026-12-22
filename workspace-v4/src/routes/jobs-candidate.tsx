@@ -60,7 +60,7 @@ function Jobs() {
     const hay = [a?.street,a?.city,j.worker].join(" ").toLocaleLowerCase("lt");
     return hay.includes(q.toLocaleLowerCase("lt")) && (!type || j.type === type) && matchesJobPerson(j,personFilter,selectedPersonName);
   });
-  const buckets = jobListBuckets(matching,today,outcomeDate,outcomeKind,j=>finishedInRange(j.completedAt,doneRange,today,from,to));
+  const buckets = jobListBuckets(matching,today,j=>dayOutcome(j,outcomeDate,today)===outcomeKind,j=>finishedInRange(j.completedAt,doneRange,today,from,to));
   const pending=buckets.today,done=buckets.done;
   const tabs: {id:View; title:string; count:number}[] = [
     {id:"today",title:"Šiandien",count:buckets.today.length},

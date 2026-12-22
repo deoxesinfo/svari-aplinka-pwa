@@ -9,16 +9,15 @@ export function matchesJobPerson(job,personId,personName){
 /** @template { {archivedAt?:string|null,deletedAt?:string|null,status:string} } T
  * @param {T[]} matching
  * @param {string} today
- * @param {string} outcomeDate
- * @param {string} outcomeKind
+ * @param {(job:T)=>boolean} missedMatches
  * @param {(job:T)=>boolean} finishedInRange
  */
-export function jobListBuckets(matching,today,outcomeDate,outcomeKind,finishedInRange){
+export function jobListBuckets(matching,today,missedMatches,finishedInRange){
  const all=matching.filter(j=>!j.archivedAt&&!j.deletedAt);
  return {
   today:all.filter(j=>["pending","overdue"].includes(dayOutcome(j,today,today))),
   done:all.filter(j=>j.status==="atlikta"&&finishedInRange(j)),
-  missed:matching.filter(j=>!j.deletedAt&&dayOutcome(j,outcomeDate,today)===outcomeKind),
+  missed:matching.filter(j=>!j.deletedAt&&missedMatches(j)),
   all,
   archive:matching.filter(j=>j.archivedAt&&!j.deletedAt),
   removed:matching.filter(j=>Boolean(j.deletedAt))

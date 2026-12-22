@@ -27,11 +27,11 @@
 
 /* Mobile: both tables scroll their identity column horizontally with the days.
    Desktop frozen columns and current-day/row/range indicators stay unchanged. */
-@media (max-width: 640px) {
+@media (width <= 640px) {
  .universal-tabelis.sa-tabelis-grid thead tr:first-child th:first-child { left: auto; }
  .universal-tabelis.sa-tabelis-grid tbody td:first-child,
  .universal-tabelis.sa-tabelis-grid tbody th[scope="row"],
  .universal-tabelis.sa-tabelis-grid tfoot td:first-child,
  .universal-tabelis.employee-attendance-table thead th.sticky,
- .universal-tabelis.employee-attendance-table tbody th.sticky { position: static; left: auto; z-index: auto; }
+ .universal-tabelis.employee-attendance-table tbody th.sticky { left: auto; z-index: auto; }
 }

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {jobListBuckets,matchesJobPerson,completedWorkDay} from "../src/lib/job-list-filter.mjs";
+import {dayOutcome} from "../src/lib/job-day-outcomes.mjs";
 import {ADMIN_TASK_ID,taskInstructions} from "../src/lib/task-instructions.mjs";
 const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 const today="2026-12-22",prior="2026-12-21",doneAt="2026-12-21T22:15:00Z";
@@ -18,7 +19,7 @@ const jobs=[
  {id:"legacy",type:"laiptine",worker:"Darbuotojas",date:today,status:"laukia"}
 ];
 const ids=rows=>rows.map(j=>j.id);
-const buckets=(person,name,day=today,kind="missed",range="today")=>jobListBuckets(jobs.filter(j=>matchesJobPerson(j,person,name)),today,day,kind,j=>range==="all"||completedWorkDay(j.completedAt)===today);
+const buckets=(person,name,day=today,kind="missed",range="today")=>jobListBuckets(jobs.filter(j=>matchesJobPerson(j,person,name)),today,j=>dayOutcome(j,day,today)===kind,j=>range==="all"||completedWorkDay(j.completedAt)===today);
 test("selected administrator has only assigned tasks; each badge uses the exact list, including completion and cancelled history",()=>{
  const b=buckets(ADMIN_TASK_ID);
  assert.deepEqual(ids(b.today),["admin-pending","admin-missed"]);
@@ -40,7 +41,7 @@ test("selected administrator has only assigned tasks; each badge uses the exact 
 });
 test("jobs route uses one filtered snapshot for rows, tabs and archive; direct links still work",()=>{
  const src=read("src/routes/jobs-candidate.tsx");
- assert.match(src,/jobListBuckets\(matching,today,outcomeDate,outcomeKind/);
+ assert.match(src,/jobListBuckets\(matching,today,j=>dayOutcome\(j,outcomeDate,today\)===outcomeKind/);
  assert.match(src,/const filtered = buckets\[view\]/);
  for(const key of ["today","done","missed","all","archive"])assert.ok(src.includes("buckets."+key+".length")||key==="today"||key==="done");
  assert.match(src,/const pending=buckets.today,done=buckets.done/);
@@ -62,9 +63,9 @@ test("completion button, mobile table scroll and transient success notice retain
  const w=read("src/components/app/WorkerCompletion.tsx"),d=read("src/components/app/JobDetailDialog.tsx"),css=read("src/routes/employee-tabelis-highlight.css"),core=read("src/lib/core-data.tsx");
  assert.match(w,/<Button className="min-h-11 w-full" disabled=\{busy\|\|pending>0\|\|uncertain\|\|noWork\}/);
  assert.match(d,/variant="secondary" className="min-h-11 w-full"/);
- assert.match(css,/@media \(max-width: 640px\)/);
+ assert.match(css,/@media \(width <= 640px\)/);
  assert.match(css,/\.universal-tabelis.sa-tabelis-grid thead tr:first-child th:first-child \{ left: auto; \}/);
- assert.match(css,/\.universal-tabelis.employee-attendance-table tbody th.sticky \{ position: static; left: auto; z-index: auto; \}/);
+ assert.match(css,/\.universal-tabelis.employee-attendance-table tbody th.sticky \{ left: auto; z-index: auto; \}/);
  assert.match(core,/if\(queuedCount>0\|\|!\["Veiksmas patvirtintas.","Inventoriaus veiksmas patvirtintas."\].includes\(operationNotice\)\)return/);
  assert.match(core,/setTimeout\(\(\)=>setOperationNotice\(old=>old===operationNotice\?"":old\),5000\)/);
  assert.match(core,/return\(\)=>clearTimeout\(timer\)\},\[queuedCount,operationNotice\]/);
