@@ -63,6 +63,10 @@ Tikslas: vienam įprastam ŠA atnaujinimų paketui NE DAUGIAU KAIP DU savininko 
 - Rizikingi pakeitimai (D1 schema, duomenų trynimas, autorizacija, slapti raktai, mokėjimai, išoriniai siuntimai) nėra FAST RELEASE. Išlaikyti visų klientų izoliaciją. Jei klaida, sustoti ir nenaudoti aklo retry.
 - Ši naujausia taisyklė pakeičia senesnį 7 punktą dėl GitHub Actions naudojimo. Esami Cloudflare build automatiniai testai privalomi; LIVE statusas tik po faktinio provider readback.
 
+## ONE RELEASE VERSION SOURCE — mandatory (2026-12-22)
+- Add each new user-visible release exactly once to `workspace-v4/src/lib/release-notice.mjs` (ascending immutable history). Sidebar, settings, server notice, build version.json and changelog projections use that source. Never add a standalone new version number to either changelog.ts; retain historic entries and use PAKEITIMU_ZURNALAS.md for technical checkpoints, not the current runtime version.
+- Keep the actual compiled version label (not a remote label for code that has not loaded), commit-derived build ID, no-store version checks and safe reload guards. The existing regression must reject duplicate hard-coded new versions in the app changelog. Verify mobile/desktop installed version and provider deployment identity after release.
+
 ## PRIVALOMA: Pakeitimų žurnalas po KIEKVIENO patvirtinto pakeitimo
 
 1. Prieš pradedant patikrinti naujausią GitHub \`main\`, esamą \`src/lib/changelog.ts\` ir \`PAKEITIMU_ZURNALAS.md\`.
