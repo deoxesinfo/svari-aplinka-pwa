@@ -40,7 +40,7 @@ export function JobDetailDialog({ jobId, open, onOpenChange,surface="legacy" }: 
 
 function JobDialogContent({ jobId, onClose,surface }: { jobId: string; onClose: () => void; surface:"legacy"|"execution" }) {
  const toast=useRouteToast(),navigate=useNavigate();
-  const {data:{jobs,addresses,people},busy:coreBusy,foregroundBusy,fastBusy,mutate,mutateJobOutcome,jobPending,refresh}=useCoreData();const pending=usePendingPhotos();const busy=coreBusy||pending>0||jobPending(jobId);
+  const {data:{jobs,addresses,people},busy:coreBusy,foregroundBusy,fastBusy,mutate,mutateJobOutcome,jobPending,refreshWorkerCompletion}=useCoreData();const pending=usePendingPhotos();const busy=coreBusy||pending>0||jobPending(jobId);
   const job = jobs.find(j => j.id === jobId);
   const address = addresses.find(a => a.id === job?.addressId);
   const [draft, setDraft] = useState("");
@@ -177,7 +177,7 @@ function JobDialogContent({ jobId, onClose,surface }: { jobId: string; onClose: 
       </div>
 
       {!canOutcome&&job.canCompleteOwn===true&&applicationEdit(session,"jobs")&&!applicationEdit(session,"photos")&&<p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Darbo užbaigimui reikalinga nuotraukų įkėlimo teisė. Kreipkitės į vadybininką arba administratorių.</p>}
-      {ownProof&&<section className="card-surface space-y-3 p-4 sm:p-5"><h3 className="text-base font-bold">Darbo valdymas</h3><WorkerCompletion key={job.id+":"+job.updatedAt} item={job} refresh={refresh} gpsRequired={address?address.gpsProtectionEnabled===true:job.gpsRequired===true}/></section>}
+      {ownProof&&<section className="card-surface space-y-3 p-4 sm:p-5"><h3 className="text-base font-bold">Darbo valdymas</h3><WorkerCompletion key={job.id+":"+job.updatedAt} item={job} refresh={refreshWorkerCompletion} gpsRequired={address?address.gpsProtectionEnabled===true:job.gpsRequired===true}/></section>}
       {!employee&&<section className="card-surface space-y-3 border border-input p-4 sm:p-5" aria-label="Darbo valdymas">
         <h3 className="text-base font-bold">Darbo valdymas</h3>
         <p className="text-sm text-muted-foreground">Šie veiksmai skirti tik šiam darbui: {JOB_TYPE_LABEL[job.type]} · {address?.street || "Nežinomas adresas"}, {address?.city || ""}. Adresas ir kiti jo darbai nebus pašalinti.</p>

@@ -25,6 +25,8 @@ export function WorkerCompletion({item,refresh,gpsRequired=false}:{item:any;refr
    if(r.status===401){location.replace("/");return;}
    const v=await r.json();if(r.status===409&&v?.ok===false){if(v.code==="GPS_POSITION_INVALID"){setGps(true);setError("Šiam objektui būtina GPS patikra.");}else if(v.code==="JOB_OWN_PHOTO_REQUIRED"){setError("Prieš užbaigdami įkelkite bent vieną savo nuotrauką.");}else if(v.code==="GPS_OUTSIDE_RADIUS"||v.code==="GPS_ACCURACY_LOW"||v.code==="GPS_OBJECT_PIN_REQUIRED"){setGps(true);setError(GPS_HELP[gpsHelpCode(v.code)]);}else{setError("Darbo užbaigimas atmestas. Atnaujinkite duomenis.");setUncertain(true);}return;}
    if(!r.ok||v?.ok!==true||v.item?.id!==item.id||v.item.status!=="atlikta"||typeof v.item.updatedAt!=="string"||v.item.updatedAt===item.updatedAt||v.item.completedAt!==v.item.updatedAt)throw Error("UNCONFIRMED");
+   // The server already confirmed the write; never submit it again while waiting for readback.
+   setUncertain(true);setError("Darbas užbaigtas. Atnaujinama būsena; jei ji nepasikeis, atnaujinkite darbą.");
    toast.success("Darbas užbaigtas");refresh();
   }catch(e){if(!c.signal.aborted||attempted){setUncertain(attempted);setError(attempted?"Rezultatas nepatvirtintas. Prieš kartodami atnaujinkite darbą.":e instanceof Error?e.message:"GPS patikra nepavyko.");}}
   finally{clearTimeout(timer);release();lock.current=false;if(!c.signal.aborted)setBusy(false);else if(attempted)setBusy(false);}
