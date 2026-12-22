@@ -1,4 +1,5 @@
-import {JOB_PHOTO_WRITE_LIMIT} from "@/lib/photo-limits.mjs";
+import {JOB_PHOTO_WRITE_LIMIT,JOB_PHOTO_SESSION_LIMIT} from "@/lib/photo-limits.mjs";
+import {photoSelection} from "@/lib/photo-location-tags.mjs";
 import {useEffect,useRef,useState} from "react";
 import {Button} from "@/components/ui/button";
 import {Camera} from "lucide-react";
@@ -12,20 +13,28 @@ import {processImage} from "@/lib/process-image";
 import {photoPreparationMessage} from "@/lib/photo-browser-codec.mjs";
 import type {CoreAddress,CoreJob} from "@/lib/core-data";
 type CaptureAddress=Pick<CoreAddress,"id"|"updatedAt"|"gpsProtectionEnabled">&Partial<CoreAddress>;
-type CaptureJob=Pick<CoreJob,"id"|"updatedAt"|"addressId"|"status">&Partial<CoreJob>;
-export type UploadInput={image:Awaited<ReturnType<typeof processImage>>;position:LocationFix|null;requestId:string;tag:"pries"|"po"|"problema";area?:"laiptine"|"teritorija"};
-export type LocalPhotoDraft={id:string;url:string;tag:UploadInput["tag"];area?:UploadInput["area"];phase:"queued"|"processing"|"uploading"|"failed";error?:string;retry?:()=>void;dismiss?:()=>void};
-type Pending={requestId:string;url:string;tag:UploadInput["tag"];area?:UploadInput["area"];file:File|null;image?:UploadInput["image"];release:()=>void;phase:LocalPhotoDraft["phase"];error?:string};
-export function JobPhotoCaptureCandidate({address,job,role,enabled,remaining,maxPhotos=JOB_PHOTO_WRITE_LIMIT,disabled=false,onUpload,onDraft,onDrained}:{address:CaptureAddress;job:CaptureJob;role:"admin"|"worker"|"manager";enabled:boolean;remaining:number;maxPhotos?:number;disabled?:boolean;onUpload:(data:UploadInput)=>Promise<void>;onDraft?:(drafts:LocalPhotoDraft[])=>void;onDrained?:()=>void}){
- const [ready,setReady]=useState(false),[preparing,setPreparing]=useState(false),[help,setHelp]=useState<string|null>(null),[message,setMessage]=useState(""),[tag,setTag]=useState<UploadInput["tag"]>("po"),[draftCount,setDraftCount]=useState(0),[area,setArea]=useState<"laiptine"|"teritorija">("laiptine");
+type CaptureJob=Pick<CoreJob,"id"|"updatedAt"|"addressId"|"status">&Partial<CoreJob>&{zones?:{areas:("laiptine"|"teritorija")[];entrances:number[]}};
+export type UploadInput={image:Awaited<ReturnType<typeof processImage>>;position:LocationFix|null;requestId:string;tag:"pries"|"po"|"problema";area?:"laiptine"|"teritorija";entranceNumber?:number};
+export type LocalPhotoDraft={id:string;url:string;tag:UploadInput["tag"];area?:UploadInput["area"];entranceNumber?:number;phase:"queued"|"processing"|"uploading"|"failed";error?:string;retry?:()=>void;dismiss?:()=>void};
+type Pending={requestId:string;url:string;tag:UploadInput["tag"];area?:UploadInput["area"];entranceNumber?:number;file:File|null;image?:UploadInput["image"];release:()=>void;phase:LocalPhotoDraft["phase"];error?:string};
+export function JobPhotoCaptureCandidate({address,job,role,enabled,remaining,maxPhotos=JOB_PHOTO_WRITE_LIMIT,disabled=false,onUpload,onDraft,onDrained,selectionKey}:{address:CaptureAddress;job:CaptureJob;role:"admin"|"worker"|"manager";enabled:boolean;remaining:number;maxPhotos?:number;disabled?:boolean;onUpload:(data:UploadInput)=>Promise<void>;onDraft?:(drafts:LocalPhotoDraft[])=>void;onDrained?:()=>void;selectionKey?:string}){
+ const [ready,setReady]=useState(false),[preparing,setPreparing]=useState(false),[help,setHelp]=useState<string|null>(null),[message,setMessage]=useState(""),[draftCount,setDraftCount]=useState(0),[sessionCount,setSessionCount]=useState(0);
+ type Selection=Pick<UploadInput,"tag"|"area"|"entranceNumber">;
+ const zones=job.zones??{areas:job.type==="abu"?["laiptine","teritorija"]:[],entrances:[]};
+ const storedKey=selectionKey?"sa.photo.selection:"+selectionKey:"";
+ const [choice,setChoice]=useState<Selection>(()=>{try{return photoSelection(zones,storedKey?JSON.parse(sessionStorage.getItem(storedKey)||"null"):null) as Selection;}catch{return photoSelection(zones,null) as Selection;}});
+ const selection=photoSelection(zones,choice) as Selection;
+ const pickerSelection=useRef<Selection|null>(null),sessionAccepted=useRef(0);
+ function choose(next:Selection){const normalized=photoSelection(zones,next) as Selection;setChoice(normalized);try{if(storedKey)sessionStorage.setItem(storedKey,JSON.stringify(normalized));}catch{/* storage can be disabled */}}
  const file=useRef<HTMLInputElement>(null),preparingRef=useRef(false),epoch=useRef(0),preparedAt=useRef(0),pending=useRef<Pending[]>([]),running=useRef(false),pickerHold=useRef<null|(()=>void)>(null);
  const uncertainSlots=useRef(0);
+ const availableSlots=()=>Math.min(JOB_PHOTO_SESSION_LIMIT-sessionAccepted.current,photoSlots(latest.current.remaining-uncertainSlots.current,pending.current));
  const latest=useRef({onUpload,onDraft,onDrained,remaining,disabled});latest.current={onUpload,onDraft,onDrained,remaining,disabled};
  function releasePicker(){pickerHold.current?.();pickerHold.current=null;}
  function dispose(p:Pending){URL.revokeObjectURL(p.url);p.release();}
  function publish(){
   setDraftCount(pending.current.length);
-  latest.current.onDraft?.([...pending.current].reverse().map(p=>({id:p.requestId,url:p.url,tag:p.tag,area:p.area,phase:p.phase,error:p.error,...(p.phase==="failed"?{retry:()=>retry(p),dismiss:()=>dismiss(p)}:{})})));
+  latest.current.onDraft?.([...pending.current].reverse().map(p=>({id:p.requestId,url:p.url,tag:p.tag,area:p.area,entranceNumber:p.entranceNumber,phase:p.phase,error:p.error,...(p.phase==="failed"?{retry:()=>retry(p),dismiss:()=>dismiss(p)}:{})})));
  }
  function dismiss(p:Pending){if(p.phase!=="failed")return;pending.current=pending.current.filter(x=>x!==p);if(p.image)uncertainSlots.current++;dispose(p);publish();if(!pending.current.length&&!running.current)latest.current.onDrained?.();}
  function retry(p:Pending){if(p.phase!=="failed"||!pending.current.includes(p))return;p.phase="queued";p.error=undefined;publish();void drain();}
@@ -35,15 +44,15 @@ export function JobPhotoCaptureCandidate({address,job,role,enabled,remaining,max
  useEffect(()=>{if(message!=="Nuotrauka išsaugota.")return;const timer=setTimeout(()=>setMessage(""),3000);return()=>clearTimeout(timer)},[message]);
  const locate=()=>locationForObject(address,currentLocation,p=>checkPosition(address,job,role,p,undefined,new Date().toISOString(),"verify"));
  async function prepare(){
-  if(!enabled||latest.current.disabled||preparingRef.current||photoSlots(latest.current.remaining-uncertainSlots.current,pending.current)===0)return;const e=epoch.current,release=holdUpdate();preparingRef.current=true;setPreparing(true);setHelp(null);setMessage("");
+  if(!enabled||latest.current.disabled||preparingRef.current||availableSlots()<=0)return;const e=epoch.current,release=holdUpdate();preparingRef.current=true;setPreparing(true);setHelp(null);setMessage("");
   try{await locate();if(e===epoch.current){preparedAt.current=Date.now();setReady(true)}}
   catch(err){if(e===epoch.current){setReady(false);setHelp(gpsHelpCode(err))}}
   finally{release();if(e===epoch.current){preparingRef.current=false;setPreparing(false)}}
  }
  function camera(){
-  if(!enabled||latest.current.disabled||preparingRef.current||photoSlots(latest.current.remaining-uncertainSlots.current,pending.current)===0)return;
+  if(!enabled||latest.current.disabled||preparingRef.current||availableSlots()<=0)return;
   if(address.gpsProtectionEnabled===true&&(!ready||Date.now()-preparedAt.current>60000)){void prepare();return;}
-  if(file.current){releasePicker();pickerHold.current=holdUpdate();try{file.current.click();}catch{releasePicker();}}
+  if(file.current){pickerSelection.current={...selection};releasePicker();pickerHold.current=holdUpdate();try{file.current.click();}catch{releasePicker();}}
  }
  async function drain(){
   if(running.current)return;const e=epoch.current;running.current=true;
@@ -52,22 +61,23 @@ export function JobPhotoCaptureCandidate({address,job,role,enabled,remaining,max
    try{
     if(!p.image){p.phase="processing";publish();await new Promise<void>(resolve=>{if(document.visibilityState==="visible")requestAnimationFrame(()=>setTimeout(resolve,0));else setTimeout(resolve,0)});if(e!==epoch.current)return;if(!p.file)throw Error("PHOTO_DECODE_FAILED");const image=await processImage(p.file);if(e!==epoch.current)return;p.image=image;p.file=null;const old=p.url;p.url=URL.createObjectURL(image.thumb);URL.revokeObjectURL(old);}
     p.phase="uploading";publish();const position=await locate();if(e!==epoch.current)return;
-    await latest.current.onUpload({image:p.image,position,requestId:p.requestId,tag:p.tag,...(p.area?{area:p.area}:{})});
+    await latest.current.onUpload({image:p.image,position,requestId:p.requestId,tag:p.tag,...(p.area?{area:p.area}:{}),...(p.entranceNumber!==undefined?{entranceNumber:p.entranceNumber}:{})});
     if(e!==epoch.current)return;pending.current=pending.current.filter(x=>x!==p);dispose(p);publish();setMessage("Nuotrauka išsaugota.");
    }catch(err){if(e!==epoch.current)return;const code=err instanceof Error?err.message:"";p.phase="failed";p.error=p.image?"Įkėlimas nepatvirtintas.":photoPreparationMessage(code);publish();if(code.startsWith("GPS_"))setHelp(gpsHelpCode(err));}
   }}finally{if(e===epoch.current){running.current=false;if(!pending.current.length)latest.current.onDrained?.();}}
  }
  function selected(f:File){
-  if(!enabled||latest.current.disabled||photoSlots(latest.current.remaining-uncertainSlots.current,pending.current)===0)return;
-  try{const requestId=crypto.randomUUID(),url=URL.createObjectURL(f);pending.current.push({requestId,url,tag,...(job.type==="abu"?{area}:{}),file:f,release:holdPhoto(),phase:"queued"});publish();setMessage("");void drain();}
+  if(!enabled||latest.current.disabled||availableSlots()<=0)return;
+  try{const requestId=crypto.randomUUID(),url=URL.createObjectURL(f),labels=pickerSelection.current??selection;pickerSelection.current=null;pending.current.push({requestId,url,...labels,file:f,release:holdPhoto(),phase:"queued"});sessionAccepted.current++;setSessionCount(sessionAccepted.current);publish();setMessage("");void drain();}
   catch{setMessage("Nuotraukos paruošti nepavyko.");}
  }
  if(!enabled)return null;
- const slots=photoSlots(remaining-uncertainSlots.current,pending.current);
- return <div className="space-y-2">{job.type==="abu"&&<label className="block text-xs font-medium">Fotografuojama zona<select className="mt-1 block min-h-11 w-full rounded-md border bg-background px-2 text-sm" value={area} disabled={disabled||preparing} onChange={e=>setArea(e.target.value as "laiptine"|"teritorija")}><option value="laiptine">Laiptinė</option><option value="teritorija">Teritorija</option></select></label>}<div className="grid grid-cols-2 items-end gap-2"><label className="min-w-0 text-xs font-medium">Nuotraukos tipas<select className="mt-1 block min-h-11 w-full rounded-md border bg-background px-2 text-sm" value={tag} disabled={disabled||preparing} onChange={e=>setTag(e.target.value as UploadInput["tag"])}><option value="pries">Prieš</option><option value="po">Po</option><option value="problema">Problema</option></select></label>
+ const totalSlots=photoSlots(remaining-uncertainSlots.current,pending.current),slots=Math.max(0,Math.min(totalSlots,JOB_PHOTO_SESSION_LIMIT-sessionCount));
+ return <div className="space-y-2">{zones.areas.length>0&&<div className="space-y-1"><p className="text-xs font-medium">Fotografuojama vieta</p><div className="flex flex-wrap gap-1">{zones.areas.includes("laiptine")&&zones.entrances.map(n=><Button key={n} type="button" size="sm" variant={selection.area==="laiptine"&&selection.entranceNumber===n?"default":"outline"} aria-pressed={selection.area==="laiptine"&&selection.entranceNumber===n} disabled={disabled||preparing} onClick={()=>choose({...selection,area:"laiptine",entranceNumber:n})}>{n} laiptinė</Button>)}{zones.areas.includes("laiptine")&&!zones.entrances.length&&<Button type="button" size="sm" variant={selection.area==="laiptine"?"default":"outline"} disabled={disabled||preparing} onClick={()=>choose({...selection,area:"laiptine",entranceNumber:undefined})}>Laiptinė</Button>}{zones.areas.includes("teritorija")&&<Button type="button" size="sm" variant={selection.area==="teritorija"?"default":"outline"} aria-pressed={selection.area==="teritorija"} disabled={disabled||preparing} onClick={()=>choose({...selection,area:"teritorija",entranceNumber:undefined})}>Teritorija</Button>}</div></div>}<div className="grid grid-cols-2 items-end gap-2"><label className="min-w-0 text-xs font-medium">Nuotraukos tipas<select className="mt-1 block min-h-11 w-full rounded-md border bg-background px-2 text-sm" value={selection.tag} disabled={disabled||preparing} onChange={e=>choose({...selection,tag:e.target.value as UploadInput["tag"]})}><option value="pries">Prieš</option><option value="po">Po</option><option value="problema">Problema</option></select></label>
  <Button type="button" className="min-h-11 min-w-0 px-2 text-xs sm:text-sm" disabled={disabled||preparing||slots===0} onClick={camera}><Camera className="size-4 shrink-0"/>{preparing?"Tikrinama GPS…":address.gpsProtectionEnabled===true&&!ready?"Patikrinti GPS":"Fotografuoti"}</Button></div>
  <input ref={file} type="file" accept="image/*" capture="environment" className="hidden" onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(f)selected(f);releasePicker();}}/>
- <p className="text-xs text-muted-foreground" title="Į limitą įskaičiuojamos rezervuotos ir šiukšliadėžėje esančios nuotraukos.">Liko vietų: {slots} iš {maxPhotos}</p>
+ <p className="text-xs text-muted-foreground" title="Į limitą įskaičiuojamos rezervuotos ir šiukšliadėžėje esančios nuotraukos.">Liko vietų: {totalSlots} iš {maxPhotos} · Sesija: {sessionCount}/{JOB_PHOTO_SESSION_LIMIT}</p>
+ {sessionCount>=JOB_PHOTO_SESSION_LIMIT&&totalSlots>0&&<Button type="button" variant="outline" disabled={draftCount>0||disabled} onClick={()=>{sessionAccepted.current=0;setSessionCount(0)}}>Pradėti kitą fotografavimo sesiją</Button>}
  {ready&&address.gpsProtectionEnabled===true&&<p className="text-xs text-primary">GPS patikrintas. Fotografuokite.</p>}
  {draftCount>0&&<p className="text-xs text-muted-foreground">Neuždarykite darbo, kol eilė nebaigta.</p>}
  {draftCount===0&&message&&<p role="status" className="text-sm">{message}</p>}

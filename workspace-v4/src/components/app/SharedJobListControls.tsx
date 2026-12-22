@@ -2,7 +2,7 @@ import {JOB_TYPE_LABEL} from "@/lib/types";
 import {inputCls} from "./ui-bits";
 export type JobListView="today"|"done"|"missed"|"all"|"archive"|"removed";
 export type JobDateRange="today"|"yesterday"|"week"|"custom"|"all";
-export function JobListControls({dataPending=false,tabs,view,setView,doneRange,setDoneRange,from,setFrom,to,setTo,q,setQ,type,setType}:{dataPending?:boolean;tabs:{id:JobListView;title:string;count:number}[];view:JobListView;setView:(v:JobListView)=>void;doneRange:JobDateRange;setDoneRange:(v:JobDateRange)=>void;from:string;setFrom:(v:string)=>void;to:string;setTo:(v:string)=>void;q:string;setQ:(v:string)=>void;type:string;setType:(v:string)=>void}){return <>
+export function JobListControls({dataPending=false,tabs,view,setView,doneRange,setDoneRange,from,setFrom,to,setTo,q,setQ,type,setType,personFilter="",setPersonFilter,personOptions=[]}:{dataPending?:boolean;tabs:{id:JobListView;title:string;count:number}[];view:JobListView;setView:(v:JobListView)=>void;doneRange:JobDateRange;setDoneRange:(v:JobDateRange)=>void;from:string;setFrom:(v:string)=>void;to:string;setTo:(v:string)=>void;q:string;setQ:(v:string)=>void;type:string;setType:(v:string)=>void;personFilter?:string;setPersonFilter?:(v:string)=>void;personOptions?:{id:string;name:string}[]}){return <>
     <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4" role="tablist" aria-label="Darbų sąrašai">
       {tabs.map(t=><button key={t.id} type="button" role="tab" aria-selected={view===t.id}
         onClick={()=>setView(t.id)}
@@ -23,7 +23,8 @@ export function JobListControls({dataPending=false,tabs,view,setView,doneRange,s
       </div>}
     </div>}
     <div className="mb-4 grid gap-2 sm:grid-cols-[2fr_1fr]">
-      <input className={inputCls} placeholder="Ieškoti pagal adresą ar darbuotoją…" value={q} onChange={e=>setQ(e.target.value)} aria-label="Paieška" />
+      <input className={inputCls} placeholder="Ieškoti pagal adresą…" value={q} onChange={e=>setQ(e.target.value)} aria-label="Paieška" />
+      {setPersonFilter&&<select className={inputCls} aria-label="Darbuotojas arba atsakingas asmuo" value={personFilter} onChange={e=>setPersonFilter(e.target.value)}><option value="">Visi darbuotojai</option>{personOptions.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>}
       <select className={inputCls} value={type} onChange={e=>setType(e.target.value)} aria-label="Tipas">
         <option value="">Visi tipai</option>
         {Object.entries(JOB_TYPE_LABEL).map(([k,label]) => <option key={k} value={k}>{label}</option>)}

@@ -98,7 +98,7 @@ export function CalendarOutcomeList({mode,day,today,selected,selectedStats,categ
 
 export function CalendarEmployeeFilter({workers,personId,setPersonId,scheduledCount,onPrint,printing=false,preparing=false,printIncludesCodes=false}:{workers:{id:string;name:string;status?:string}[];personId:string;setPersonId:(id:string)=>void;scheduledCount:number;onPrint?:()=>void;printing?:boolean;preparing?:boolean;printIncludesCodes?:boolean}){const chosen=workers.find(p=>p.id===personId);return (
 <CompactSettingsCard className="mb-4" title="Darbuotojo grafikas" subtitle={(chosen?.name??"Visų darbuotojų darbai")+" · "+scheduledCount+" darb."} icon={Users}>
-     <label className="sr-only" htmlFor="schedule-worker">Pasirinkite darbuotoją</label>
+     <label className="sr-only" htmlFor="schedule-worker">Pasirinkite darbuotoją arba atsakingą asmenį</label>
      <select id="schedule-worker" className="w-full rounded-lg border bg-background p-3 text-sm" value={personId}
        onChange={e=>setPersonId(e.target.value)}>
        <option value="">Visų darbuotojų darbai</option>

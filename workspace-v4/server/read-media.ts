@@ -9,7 +9,7 @@ import {targetQuery} from "./media-write-sql.mjs";
 import {irreversiblePurgeEnabled} from "./media-write-lease.mjs";
 import {purgeLockQuery,purgeFinalizeQueries,purgeVerifiedPair} from "./media-purge.mjs";
 import {readVerifiedMedia} from "./media-read-r2.mjs";
-import {validPhotoArea} from "./media-r2.mjs";
+import {captureZones,verifiedLocationMetadata} from "../src/lib/photo-location-tags.mjs";
 import {databaseSize,scopedR2Usage} from "./storage-usage.mjs";
 const fail=(status:number,code:string)=>json(status,{ok:false,code});
 const hashBytes=async(b:Uint8Array)=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",b))).map(n=>n.toString(16).padStart(2,"0")).join("");
@@ -96,12 +96,14 @@ export async function listMedia(ctx:any){
    // Only the assigned object's capture policy, never access codes, notes or device coordinates.
    capture={address:{id:target.address_id,status:target.address_status,updatedAt:target.address_revision,gpsProtectionEnabled:address.gpsProtectionEnabled===true,
     ...(address.gpsProtectionEnabled===true?{street:address.street,city:address.city,latitude:address.latitude,longitude:address.longitude,gpsLocationConfirmed:address.gpsLocationConfirmed===true,gpsReference:address.gpsReference}: {})},
-    job:{id:target.job_id,addressId:target.address_id,status:target.job_status,updatedAt:target.job_revision,...(JSON.parse(target.job_json).type==="abu"?{type:"abu"}:{})},
+    job:{id:target.job_id,addressId:target.address_id,status:target.job_status,updatedAt:target.job_revision,type:JSON.parse(target.job_json).type,zones:captureZones(address,JSON.parse(target.job_json))},
     remaining:Math.max(0,JOB_PHOTO_WRITE_LIMIT-target.usedSlots)};
   }
-  const combined=JSON.parse(readTarget.job_json).type==="abu";
-  const photos=combined?await Promise.all(out.results.map(async row=>{if(row.purgePending)return row;const keys=mediaObjectKeys(media.mode,scope.org,row.id);const [full,thumb]=await Promise.all([media.bucket.head(keys.full),media.bucket.head(keys.thumb)]);const area=full?.customMetadata?.saWorkArea;return validPhotoArea(area)&&thumb?.customMetadata?.saWorkArea===area?{...row,area}:row;})):out.results;
-  if(combined&&!await media.db.prepare(t.sql).bind(...t.args).first())return fail(404,"NOT_FOUND");
+
+  // Bound simultaneous R2 operations. Historical files and labels are never rewritten.
+  const photos=[];
+  for(let i=0;i<out.results.length;i+=3){photos.push(...await Promise.all(out.results.slice(i,i+3).map(async row=>{if(row.purgePending)return row;const keys=mediaObjectKeys(media.mode,scope.org,row.id);const [full,thumb]=await Promise.all([media.bucket.head(keys.full),media.bucket.head(keys.thumb)]);return {...row,...verifiedLocationMetadata(full,thumb)};})));}
+  if(photos.length&&!await media.db.prepare(t.sql).bind(...t.args).first())return fail(404,"NOT_FOUND");
   return json(200,{ok:true,jobId:scope.jobId,addressId:scope.addressId,photos,capture,canManage:scope.role==="admin",canPurge:scope.role==="admin"&&await irreversiblePurgeEnabled(media.db,ctx.env,media.bucket),maxPhotos:JOB_PHOTO_WRITE_LIMIT});
  }catch{return fail(503,"MEDIA_READ_UNCONFIRMED");}
 }

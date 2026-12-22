@@ -25,7 +25,7 @@ export function completionEvidence({actor,job,address,position,photos,now}){
  if(!actor||!["worker","admin","manager"].includes(actor.role)||!actor.userId||!Array.isArray(photos))throw Error("COMPLETE_DENIED");
  if(job?.status!=="laukia")throw Error("JOB_STATE_INVALID");
  const proof=checkPosition(address,job,actor.role,position,undefined,now,"complete");
- if(actor.role==="worker"){
+ if(actor.role==="worker"||job.type==="patikrinimas"){
   if(!photos.some(p=>p.jobId===job.id&&p.addressId===address.id&&p.uploadedBy===actor.userId&&!p.trashedAt&&!p.purgedAt&&p.state==="committed"&&(proof.mode==="none"?["none","gps_live"].includes(p.proofMode):p.proofMode==="gps_live"&&p.addressRevision===address.updatedAt&&p.jobRevision===job.updatedAt)))throw Error("JOB_OWN_PHOTO_REQUIRED");
  }
  return proof;

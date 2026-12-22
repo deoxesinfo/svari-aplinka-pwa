@@ -9,7 +9,7 @@ test("worker scope current person and account ID",()=>expect(targetQuery(ctx,aut
 test("manager scope canonical manager ID",()=>expect(targetQuery({...ctx,role:"manager"},auth).sql.includes("$.managerId")));
 test("both photo and jobs edit permission required",()=>expect(targetQuery(ctx,auth).sql.includes("'$.photos')='edit'")&&targetQuery(ctx,auth).sql.includes("'$.jobs')='edit'")));
 test("read permission does not require edit",()=>expect(targetQuery(ctx,auth,"read").sql.includes("'$.photos') IN('view','edit')")));
-test("reservation bounds quota and legacy pending slots in same statement",()=>{const r=reserveQuery(ctx,p,auth);expect(r.sql.includes("purged_at IS NULL")&&r.sql.includes("sa_photo_upload_intents")&&r.sql.includes("state='pending')<15")&&r.sql.includes("ON CONFLICT DO NOTHING")&&r.args.length===(r.sql.match(/\?/g)||[]).length)});
+test("reservation bounds quota and legacy pending slots in same statement",()=>{const r=reserveQuery(ctx,p,auth);expect(r.sql.includes("purged_at IS NULL")&&r.sql.includes("sa_photo_upload_intents")&&r.sql.includes("state='pending')<50")&&r.sql.includes("ON CONFLICT DO NOTHING")&&r.args.length===(r.sql.match(/\?/g)||[]).length)});
 test("reservation checks current revisions",()=>expect(reserveQuery(ctx,p,auth).sql.includes("target.address_revision=? AND target.job_revision=?")));
 test("invalid content hash denied",()=>fails(()=>reserveQuery(ctx,{...p,sha256:"invalid"},auth),"MEDIA_PLAN_INVALID"));
 test("retry receipt reauthorizes and excludes trash",()=>{const r=receiptQuery(ctx,p.requestId,auth);expect(r.sql.includes("t.job_revision=i.job_revision")&&r.sql.includes("m.trashed_at IS NULL")&&r.args.includes(ctx.sessionHash));});

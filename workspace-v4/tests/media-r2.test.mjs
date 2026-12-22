@@ -8,7 +8,7 @@ const keysFor=(o,i,mode)=>({full:(mode==="production"?"sa-v3-prod/":"sa-v3-test/
 const keys=keysFor(org,id,"test"),full=new Uint8Array([1,2,3]),thumb=new Uint8Array([4,5]),mime="image/webp";
 function fixture(){
  const objects=new Map(),calls={put:0,commit:0};
- const bucket={get:async k=>objects.get(k)??null,put:async(k,b,o)=>{calls.put++;assert.equal(o.onlyIf.get("if-none-match"),"*");if(objects.has(k))return null;const copy=b.slice();const row={size:copy.length,httpMetadata:o.httpMetadata,arrayBuffer:async()=>copy.buffer};objects.set(k,row);return row;}};
+ const bucket={get:async k=>objects.get(k)??null,put:async(k,b,o)=>{calls.put++;assert.equal(o.onlyIf.get("if-none-match"),"*");if(objects.has(k))return null;const copy=b.slice();const row={size:copy.length,httpMetadata:o.httpMetadata,customMetadata:o.customMetadata,arrayBuffer:async()=>copy.buffer};objects.set(k,row);return row;}};
  return {bucket,objects,calls};
 }
 async function pair(f){
@@ -30,3 +30,5 @@ test("committed missing object does not get recreated",async()=>{const f=fixture
 test("mismatched retry payload fails before write",async()=>{const f=fixture(),p=await pair(f);p.plan.tag="pries";await assert.rejects(()=>storeReservedPair(p));assert.equal(f.calls.put,0);});
 test("Production pair writes exclusively to Production keys",async()=>{const f=fixture(),p=await pair(f);p.ctx.mediaMode="production";await storeReservedPair(p);assert.deepEqual([...f.objects.keys()].sort(),Object.values(keysFor(org,id,"production")).sort());assert.equal(f.calls.commit,1);});
 test("wrong environment keys are denied before any R2 access",async()=>{const f=fixture(),p=await pair(f);p.ctx.mediaMode="production";p.keysFor=()=>keys;let reads=0;f.bucket.get=async()=>{reads++;return null;};await assert.rejects(()=>storeReservedPair(p),/MEDIA_OBJECT_INVALID/);assert.equal(reads,0);assert.equal(f.calls.put,0);assert.equal(f.calls.commit,0);});
+
+test("location labels survive immutable retry and changing labels never overwrites an existing object",async()=>{const f=fixture(),p=await pair(f);p.plan.area="laiptine";p.plan.entranceNumber=3;await storeReservedPair(p);assert.deepEqual(f.objects.get(keys.full).customMetadata,{saWorkArea:"laiptine",saEntranceNumber:"3"});assert.deepEqual(f.objects.get(keys.thumb).customMetadata,f.objects.get(keys.full).customMetadata);await storeReservedPair(p);p.plan.entranceNumber=2;await assert.rejects(()=>storeReservedPair(p),/MEDIA_R2_UNCONFIRMED/);assert.equal(f.calls.put,2);assert.equal(f.calls.commit,1);});

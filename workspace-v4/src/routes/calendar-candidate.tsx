@@ -13,6 +13,7 @@ import { JobFormDialog } from "@/components/app/forms";
 import { EmployeeAssignments } from "@/components/app/EmployeeAssignments";
 import { AssignedSchedules } from "@/components/app/AssignedSchedules";
 import { WorkAssignmentDialog } from "@/components/app/WorkAssignmentDialog";
+import {ADMIN_TASK_ID,isAdminTask} from "@/lib/task-instructions.mjs";
 import { Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription,DialogFooter } from "@/components/ui/dialog";
 import { Field,inputCls } from "@/components/app/ui-bits";
 import { JobRow } from "@/components/app/JobRow";
@@ -45,7 +46,7 @@ function CalendarView(){
  const [day,setDay]=useState(linkedDay||today);
  useEffect(()=>{if(linkedDay)setDay(linkedDay);},[linkedDay]);
  const [mode,setMode]=useState<CalendarMode>("savaite");
- const [create,setCreate]=useState(false),[createChoice,setCreateChoice]=useState(false),[scheduleAddress,setScheduleAddress]=useState(""),[scheduleOpen,setScheduleOpen]=useState(false),[manageAddress,setManageAddress]=useState(linkedAddress),[addressPanelOpen,setAddressPanelOpen]=useState(Boolean(linkedAddress));
+ const [create,setCreate]=useState(false),[planMode,setPlanMode]=useState<"work"|"task">("work"),[cadence,setCadence]=useState<"once"|"onceSchedule"|"weekly"|"biweekly"|"monthly">("once"),[scheduleAddress,setScheduleAddress]=useState(""),[manageAddress,setManageAddress]=useState(linkedAddress),[addressPanelOpen,setAddressPanelOpen]=useState(Boolean(linkedAddress));
  const canSchedule=applicationScheduleEdit(session), canReadSchedules=applicationView(session,"people")&&applicationView(session,"addresses")&&applicationView(session,"calendar");
  const schedules=core?.data?.schedules??[],availableAddresses=addresses.filter(a=>!a.archivedAt&&!a.deletedAt&&!["sustabdytas","nebeaptarnaujamas"].includes(a.status)).sort((a,b)=>a.street.localeCompare(b.street,"lt"));
  const [outcome,setOutcome]=useState<"pending"|"done"|"missed"|"overdue"|"cancelled">("pending");
@@ -56,9 +57,12 @@ function CalendarView(){
 
  const workers=useMemo(()=>people.filter(p=>p.role==="darbuotojas").sort((a,b)=>a.name.localeCompare(b.name,"lt")),[people]);
  const chosen=workers.find(p=>p.id===personId);
+ const managers=people.filter(p=>p.role==="vadybininkas").sort((a,b)=>a.name.localeCompare(b.name,"lt"));
+ const personOptions=[...workers,...managers,...(session?.role==="admin"||session?.role==="manager"?[{id:ADMIN_TASK_ID,name:"Administratorius"}]:[])];
  const filteredJobs=useMemo(()=>{
    if(!personId)return jobs;
-   if(!chosen)return [];
+   if(personId===ADMIN_TASK_ID)return jobs.filter(isAdminTask);
+   if(!chosen)return jobs.filter(j=>j.managerId===personId);
    return employeeJobs(jobs,chosen,people,true) as CoreJob[];
  },[jobs,chosen,personId,people]);
  const range=calendarRange(day,mode);
@@ -89,18 +93,16 @@ function CalendarView(){
    finally{clearTimeout(timer);setPreparing(false)}
  };
  return <div>
-   <PageHeader title="Kalendorius" subtitle="Dienos, savaitės ir mėnesio valymo grafikas" actions={canCreate?<Button disabled={!ready} onClick={()=>canSchedule?(setScheduleAddress(manageAddress),setCreateChoice(true)):setCreate(true)}><Plus/> Pridėti darbą</Button>:undefined}/>
+   <PageHeader title="Kalendorius" subtitle="Dienos, savaitės ir mėnesio valymo grafikas" actions={canCreate?<Button disabled={!ready} onClick={()=>{setScheduleAddress(manageAddress);setPlanMode("work");setCadence("once");setCreate(true)}}><Plus/> Pridėti darbą</Button>:undefined}/>
 
    {ready&&core?.scheduleNotice&&<p role="alert" className="mb-2 rounded-lg border bg-card p-3 text-sm text-muted-foreground">{core.scheduleNotice}</p>}
-   {jobsReady&&peopleReady?<CalendarEmployeeFilter {...{workers,personId,setPersonId,printing,preparing}} scheduledCount={scheduled.length} onPrint={ready&&canPrint?()=>void print():undefined} printIncludesCodes={fullAddressEdit(session)}/>:core?.error?<p role="alert" className="mb-2 text-sm text-muted-foreground">{core.error}<Button variant="ghost" size="sm" onClick={core.retry}>Atnaujinti</Button></p>:<LoadingIndicator compact/>}
+   {jobsReady&&peopleReady?<CalendarEmployeeFilter workers={personOptions} {...{personId,setPersonId,printing,preparing}} scheduledCount={scheduled.length} onPrint={ready&&canPrint&&chosen?()=>void print():undefined} printIncludesCodes={fullAddressEdit(session)}/>:core?.error?<p role="alert" className="mb-2 text-sm text-muted-foreground">{core.error}<Button variant="ghost" size="sm" onClick={core.retry}>Atnaujinti</Button></p>:<LoadingIndicator compact/>}
    <CalendarPanel dataPending={!jobsReady||!!personId&&!peopleReady} {...{mode,setMode,day,today,setDay,shift,periodTitle,cells,cellStats,selectedStats,periodStats,categories,filteredJobs}}/>
    {jobsReady&&(!personId||peopleReady)&&<CalendarOutcomeList {...{mode,day,today,selected,selectedStats,categories,outcome,setOutcome}} renderJob={j=>ready?<JobRow job={j} showDate surface="planning" inspectionDate={day} calendarOutcome={outcome} calendarToday={today}/>:<div className="card-surface space-y-1 p-3"><strong>{addresses.find(a=>a.id===j.addressId)?.street||j.street||JOB_TYPE_LABEL[j.type as JobType]}</strong><p className="text-sm text-muted-foreground">{j.worker||" " } · {j.date}</p></div>}/>}
    {ready&&canReadSchedules&&chosen&&<EmployeeAssignments key={chosen.id} person={chosen} rules={schedules} addresses={addresses} jobs={jobs} canEdit={canSchedule&&chosen.status==="aktyvus"} selectedDate={day}/>}
    {ready&&canReadSchedules&&<details className="card-surface mt-3 space-y-3 p-3" open={addressPanelOpen} onToggle={e=>setAddressPanelOpen(e.currentTarget.open)}><summary className="cursor-pointer text-sm font-semibold">Grafikų valdymas pagal adresą</summary><Field label="Objektas"><select className={inputCls} value={manageAddress} onChange={e=>setManageAddress(e.target.value)}><option value="">Pasirinkite adresą</option>{availableAddresses.map(a=><option key={a.id} value={a.id}>{a.street}, {a.city}</option>)}</select></Field>{manageAddress&&addresses.some(a=>a.id===manageAddress)&&<AssignedSchedules key={manageAddress} addressId={manageAddress} initialPersonId={chosen?.id} initialDate={day}/>}</details>}
    {editTarget&&<JobFormDialog planningOnly={applicationView(session,"jobs")} key={editTarget.id} job={editTarget} open onOpenChange={v=>{if(!v)void navigate({to:"/kalendorius",search:{day}});}}/>}
-   {ready&&canCreate&&<JobFormDialog planningOnly={applicationView(session,"jobs")} open={create} onOpenChange={setCreate} defaultDate={day} manualSelection defaultAddressId={manageAddress||undefined} defaultPersonId={chosen?.id}/>}
-   {ready&&canSchedule&&<Dialog open={createChoice} onOpenChange={setCreateChoice}><DialogContent className="max-w-md"><DialogHeader><DialogTitle>Pridėti darbą</DialogTitle><DialogDescription>Vienkartinis darbas arba grafikas nuo pasirinktos dienos.</DialogDescription></DialogHeader><Button variant="outline" type="button" onClick={()=>{setCreateChoice(false);setCreate(true)}}>Vienkartinis darbas / patikrinimas</Button><Field label="Adresas grafikui"><select className={inputCls} value={scheduleAddress} onChange={e=>setScheduleAddress(e.target.value)}><option value="">Pasirinkite adresą</option>{availableAddresses.map(a=><option key={a.id} value={a.id}>{a.street}, {a.city}</option>)}</select></Field><DialogFooter><Button variant="outline" onClick={()=>setCreateChoice(false)}>Atšaukti</Button><Button disabled={!availableAddresses.some(a=>a.id===scheduleAddress)} onClick={()=>{setCreateChoice(false);setScheduleOpen(true)}}>Priskirti grafiką</Button></DialogFooter></DialogContent></Dialog>}
-   {ready&&canSchedule&&scheduleOpen&&<WorkAssignmentDialog initialDate={day} address={availableAddresses.find(a=>a.id===scheduleAddress)??null} open initialPersonId={chosen?.id} initialDay={(new Date(day+"T00:00:00Z").getUTCDay()+6)%7+1} onOpenChange={setScheduleOpen}/> }
+   {ready&&canCreate&&<Dialog open={create} onOpenChange={v=>{if(!core?.busy)setCreate(v)}}><DialogContent className="sa-job-dialog max-h-[90dvh] min-w-0 overflow-x-hidden overflow-y-auto overscroll-x-none px-4 py-6 sm:px-6"><DialogHeader><DialogTitle>Pridėti darbą / užduotį</DialogTitle><DialogDescription>Planuokite darbus arba patikrinimus.</DialogDescription></DialogHeader><div className="grid gap-3"><Field label="Ką planuojame?"><select className={inputCls} disabled={core?.busy} value={planMode} onChange={x=>setPlanMode(x.target.value as "work"|"task")}><option value="work">Darbas</option><option value="task">Užduotis (patikrinimas)</option></select></Field>{planMode==="work"&&<Field label="Periodiškumas"><select className={inputCls} disabled={core?.busy} value={cadence} onChange={x=>setCadence(x.target.value as typeof cadence)}><option value="once">Vienkartinis darbas</option>{canSchedule&&<><option value="onceSchedule">Vienkartinis grafikas (su laiku)</option><option value="weekly">Savaitinis darbas</option><option value="biweekly">Kas dvi savaites</option><option value="monthly">Mėnesinis darbas</option></>}</select></Field>}<Field label="Adresas"><select className={inputCls} value={scheduleAddress} disabled={core?.busy} onChange={x=>setScheduleAddress(x.target.value)}><option value="">Pasirinkite adresą</option>{availableAddresses.map(a=><option key={a.id} value={a.id}>{a.street}, {a.city}</option>)}</select></Field></div>{create&&availableAddresses.some(a=>a.id===scheduleAddress)?planMode==="task"||cadence==="once"?<JobFormDialog key={planMode+":"+scheduleAddress} embedded taskMode={planMode==="task"} allowAdminTask={session?.role==="admin"||session?.role==="manager"} planningOnly={applicationView(session,"jobs")} open={create} onOpenChange={setCreate} defaultDate={day} manualSelection defaultAddressId={scheduleAddress} defaultPersonId={chosen?.id}/>:canSchedule&&<WorkAssignmentDialog key={cadence+":"+scheduleAddress} embedded initialRecurrence={cadence==="onceSchedule"?"once":cadence} initialDate={day} address={availableAddresses.find(a=>a.id===scheduleAddress)??null} open initialPersonId={chosen?.id} initialDay={(new Date(day+"T00:00:00Z").getUTCDay()+6)%7+1} onOpenChange={setCreate}/>:<DialogFooter><Button variant="outline" type="button" onClick={()=>setCreate(false)}>Atšaukti</Button></DialogFooter>}</DialogContent></Dialog>}
    {printing&&chosen&&<EmployeeSchedulePrint person={chosen} jobs={filteredJobs} addresses={addresses} day={day} initialMode={mode} onClose={()=>setPrinting(false)}/>}
  </div>;
 }

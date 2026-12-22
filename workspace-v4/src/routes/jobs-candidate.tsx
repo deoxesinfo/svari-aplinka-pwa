@@ -1,3 +1,4 @@
+import {ADMIN_TASK_ID,isAdminTask} from "@/lib/task-instructions.mjs";
 import {RemovedJobs} from "@/components/app/RecordTrash";
 import {useCoreShell,CoreShellStatus} from "@/lib/core-data";
 import {useWorkspace} from "@/lib/workspace";
@@ -40,6 +41,8 @@ function Jobs() {
   const calendarPlanningHome=applicationView(session,"calendar");
   const [q, setQ] = useState("");
   const [type, setType] = useState("");
+  const [personFilter,setPersonFilter]=useState("");
+  const personOptions=[...people.filter(p=>["darbuotojas","vadybininkas"].includes(p.role)&&p.status!=="nebedirba").map(p=>({id:p.id,name:p.name})),...(session?.role==="admin"||session?.role==="manager"?[{id:ADMIN_TASK_ID,name:"Administratorius"}]:[])].sort((a,b)=>a.name.localeCompare(b.name,"lt"));
   const [view, setView] = useState<View>("today");
   const [doneRange, setDoneRange] = useState<DateRange>("today");
   const [from,setFrom] = useState("");
@@ -70,7 +73,7 @@ function Jobs() {
     if (view === "done" && !(j.status === "atlikta" && finishedInRange(j.completedAt,doneRange,today,from,to))) return false;
     const a = addresses.find(x => x.id === j.addressId);
     const hay = [a?.street,a?.city,j.worker].join(" ").toLocaleLowerCase("lt");
-    return hay.includes(q.toLocaleLowerCase("lt")) && (!type || j.type === type);
+    return hay.includes(q.toLocaleLowerCase("lt")) && (!type || j.type === type) && (!personFilter||(personFilter===ADMIN_TASK_ID?isAdminTask(j):j.assignedPersonId===personFilter||j.managerId===personFilter||!j.assignedPersonId&&j.worker&&people.find(p=>p.id===personFilter)?.name===j.worker));
   });
   const list = linkedJob?jobs.filter(j=>j.id===linkedJob&&!j.deletedAt):view === "archive"
     ? filtered.sort((a,b)=>(b.archivedAt||"").localeCompare(a.archivedAt||""))
@@ -79,7 +82,7 @@ function Jobs() {
   return <div>
     <PageHeader title="Darbai" subtitle={ready?`Šiandien liko: ${pending.length} · Atlikta: ${done.length}`:"Darbų sąrašas"}
       actions={!employee?(calendarPlanningHome?<Button asChild variant="outline"><Link to="/kalendorius">Planuoti kalendoriuje</Link></Button>:<Button disabled={!ready} onClick={() => setOpen(true)}><Plus /> Naujas darbas</Button>):undefined}/>
-    {linkedJob?<div className="mb-3 flex items-center justify-between gap-2 text-sm"><span>Pasirinktas darbas{linkedDay?" · "+linkedDay:""}</span><Link to="/darbai" search={{}} className="font-semibold text-primary underline">Visi darbai</Link></div>:<JobListControls dataPending={!ready} {...{tabs,view,setView,doneRange,setDoneRange,from,setFrom,to,setTo,q,setQ,type,setType}}/>}
+    {linkedJob?<div className="mb-3 flex items-center justify-between gap-2 text-sm"><span>Pasirinktas darbas{linkedDay?" · "+linkedDay:""}</span><Link to="/darbai" search={{}} className="font-semibold text-primary underline">Visi darbai</Link></div>:<JobListControls dataPending={!ready} {...{tabs,view,setView,doneRange,setDoneRange,from,setFrom,to,setTo,q,setQ,type,setType,personFilter,setPersonFilter,personOptions}}/>}
     {!linkedJob&&view==="missed"&&<div className="mb-3 grid gap-2 sm:grid-cols-2"><label className="text-sm">Diena<input aria-label="Neatlikto darbo data" type="date" className={inputCls} value={outcomeDate} max={today} onChange={e=>{if(e.target.value)setOutcomeDate(e.target.value)}}/></label><label className="text-sm">Būsena<select className={inputCls} value={outcomeKind} onChange={e=>setOutcomeKind(e.target.value as "missed"|"cancelled")}><option value="missed">Neatlikti</option><option value="cancelled">Atšaukti</option></select></label></div>}
     <CoreShellStatus/>
     {ready&&<><div className="space-y-2">

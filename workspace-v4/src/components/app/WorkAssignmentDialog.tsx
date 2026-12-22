@@ -15,8 +15,8 @@ type CleaningService="laiptine"|"teritorija";type TransportMode="self"|"public"|
 import { todayISO } from "@/lib/dates";
 import type { Address } from "@/lib/types";
 
-export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialPersonId,initialDay,initialDate,editRule,service,repairDraft,groupRules}:{
- address:Address|null;open:boolean;onOpenChange:(open:boolean)=>void;onSaved?:()=>void;initialPersonId?:string;initialDay?:number;initialDate?:string;editRule?:CoreSchedule|null;service?:CleaningService;repairDraft?:AssignmentDraft|null;groupRules?:CoreSchedule[]|null
+export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialPersonId,initialDay,initialDate,editRule,service,repairDraft,groupRules,embedded=false,initialRecurrence="weekly"}:{
+ address:Address|null;open:boolean;onOpenChange:(open:boolean)=>void;onSaved?:()=>void;initialPersonId?:string;initialDay?:number;initialDate?:string;editRule?:CoreSchedule|null;service?:CleaningService;repairDraft?:AssignmentDraft|null;groupRules?:CoreSchedule[]|null;embedded?:boolean;initialRecurrence?:CoreSchedule["recurrence"]
 }){
  const toast=useRouteToast();
  const {data:{people,schedules},busy,mutate}=useCoreData();
@@ -42,12 +42,12 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
    const types=service&&available.includes(service)?[service]:defaultCleaningServices(available,people.find(p=>p.id===initialPersonId)?.position) as CleaningService[];
    setDraft({
     address_id:address.id,person_id:initialPersonId||"",
-    service_types:types,recurrence:"weekly",
-    stair_days:initialDay&&types.includes("laiptine")?[initialDay]:[],yard_days:initialDay&&types.includes("teritorija")?[initialDay]:[],single_date:null,
+    service_types:types,recurrence:initialRecurrence,
+    stair_days:initialDay&&types.includes("laiptine")?[initialDay]:[],yard_days:initialDay&&types.includes("teritorija")?[initialDay]:[],single_date:initialRecurrence==="once"?(initialDate&&initialDate>=todayISO()?initialDate:todayISO()):null,
     start_date:initialDate&&initialDate>=todayISO()?initialDate:todayISO(),start_time:null,
     travel_mode:"self",company_pass:false,pass_valid_until:null,notes:""
    });
- },[open,address?.id,initialPersonId,initialDay,initialDate,editRule?.id,service,repairDraft,groupRules]);
+ },[open,address?.id,initialPersonId,initialDay,initialDate,editRule?.id,service,repairDraft,groupRules,initialRecurrence]);
  const update=(patch:Partial<AssignmentDraft>)=>{setApprovedMerge("");setDraft(d=>d?{...d,...patch}:d);};
  const setRecurrence=(recurrence:AssignmentDraft["recurrence"])=>{
   if(!draft)return;
@@ -84,13 +84,7 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
    }catch(error){toast.error(group?assignmentError(error):error instanceof Error&&["SCHEDULE_MERGE_CHANGED","SCHEDULE_MERGE_CONFIRM_REQUIRED"].includes(error.message)?"Grafikų sąrašas pasikeitė arba nepatvirtintas. Atšaukite langą, atnaujinkite duomenis ir peržiūrėkite sujungimą iš naujo.":error instanceof Error&&error.message==="SCHEDULE_OVERLAP_INCOMPATIBLE"?"Kitas grafikas nesuderinamas: kitas darbuotojas, pasikartojantis grafikas arba skirtingi nustatymai. Nieko nepakeista.":error instanceof Error&&error.message==="SCHEDULE_WORKER_SERVICE_CONFLICT"?"Darbuotojo pareigos neatitinka pasirinkto valymo tipo.":error instanceof Error&&error.message==="SCHEDULE_DUPLICATE_VISIT"?"Šiam darbuotojui jau priskirtas sutampantis vizitas. Redaguokite arba sujunkite esamą grafiką.":error.message==="SCHEDULE_OVERLAP"?"Pasirinktas objektas jau turi persidengiantį tos rūšies grafiką.":error instanceof Error&&error.message==="SCHEDULE_HISTORY_PROTECTED"?"Būsimi darbai turi istoriją, nuotraukų arba pavadavimų. Grafikas nepakeistas.":error instanceof Error&&error.message==="SCHEDULE_MONTHLY_ANCHOR_REVIEW"?"Pasirinkite naują mėnesinio grafiko pradžios datą.":error instanceof Error&&error.message==="SCHEDULE_ENTRANCES_SCHEMA_REQUIRED"?"Individualios grafiko laiptinės dar neaktyvuotos duomenų bazėje.":error instanceof Error&&error.message==="SCHEDULE_CADENCE_SCHEMA_REQUIRED"?"Nauji periodai dar neaktyvuoti duomenų bazėje.":error instanceof Error?error.message:"Nepavyko išsaugoti priskyrimo");}finally{savingLock.current=false;setSaving(false);}
 
  };
- return <Dialog open={open} onOpenChange={o=>{if(!savingLock.current)onOpenChange(o)}}>
-   <DialogContent className="max-h-[90dvh] w-[calc(100vw-1rem)] max-w-xl overflow-y-auto px-4 pb-6 pt-6 sm:p-6">
-     <DialogHeader>
-       <DialogTitle>{repairDraft?"Sujungti suderinamus grafikus":editRule?"Redaguoti grafiką":"Priskirti darbą"}</DialogTitle>
-       <DialogDescription>{address?.street}, {address?.city} · darbuotojas pasirenkamas iš Personalo sąrašo</DialogDescription>
-     </DialogHeader>
-     {draft&&<form onSubmit={e=>void save(e)} className="space-y-4">
+ const formContent=<>      {draft&&<form onSubmit={e=>void save(e)} className="space-y-4">
        <div className="space-y-2">
          <p className="text-sm font-semibold">Valymo tipai</p>
          {(["laiptine","teritorija"] as const).filter(type=>(!service||type===service)&&(address?.type==="abu"||address?.type===type))
@@ -107,7 +101,7 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
          </select>
          {!workers.length&&<p className="mt-1 text-xs text-amber-700">Pirma sukurkite aktyvų darbuotoją skiltyje „Darbuotojai“.</p>}
        </Field>
-       <div className="space-y-2">
+       {!embedded&&<div className="space-y-2">
          <p className="text-sm font-semibold">Darbo periodiškumas</p>
          <label className="flex items-center gap-2 text-sm">
            <input type="radio" checked={draft.recurrence==="once"} onChange={()=>setRecurrence("once")}/>
@@ -119,7 +113,7 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
          </label>
          <label className="flex items-center gap-2 text-sm"><input type="radio" checked={draft.recurrence==="biweekly"} onChange={()=>setRecurrence("biweekly")}/>Kas dvi savaites</label>
          <label className="flex items-center gap-2 text-sm"><input type="radio" checked={draft.recurrence==="monthly"} onChange={()=>setRecurrence("monthly")}/>Kartą per mėnesį</label>
-       </div>
+       </div>}
        {draft.recurrence==="once"?
          <Field label="Darbo data">
            <input type="date" className={inputCls} min={editRule?cutoff:todayISO()} value={draft.single_date||todayISO()}
@@ -203,7 +197,15 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
            {saving?"Saugoma…":busy?"Baigiamas duomenų atnaujinimas…":editRule?"Išsaugoti grafiką":"Išsaugoti priskyrimą"}
          </Button>
        </DialogFooter>
-     </form>}
+     </form>} </>;
+ if(embedded)return formContent;
+ return <Dialog open={open} onOpenChange={o=>{if(!savingLock.current)onOpenChange(o)}}>
+   <DialogContent className="max-h-[90dvh] w-[calc(100vw-1rem)] max-w-xl overflow-y-auto px-4 pb-6 pt-6 sm:p-6">
+     <DialogHeader>
+       <DialogTitle>{repairDraft?"Sujungti suderinamus grafikus":editRule?"Redaguoti grafiką":"Priskirti darbą"}</DialogTitle>
+       <DialogDescription>{address?.street}, {address?.city} · darbuotojas pasirenkamas iš Personalo sąrašo</DialogDescription>
+     </DialogHeader>
+     {formContent}
    </DialogContent>
  </Dialog>;
 }

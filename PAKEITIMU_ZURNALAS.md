@@ -1,3 +1,11 @@
+### 2026-12-22 — V4.5.104 SMART SIMPLIFICATION (TEST kandidatas)
+- DATA PROTECTION FIRST / STANDARD su CRITICAL GPS užbaigimo patikra: faktinė LIVE V4.5.103, b890af46a2b3e07c643c214f831f3c88d0a07d29, d115701c-4983-4696-bd14-d849a995de8a. TEST ir LIVE atskiri D1/R2, TEST PUSH/Scheduler išjungti, automatiniai Git build išjungti. Kodo rollback V4.5.103 gali skaityti 50 nuotraukų. Jokios DDL ar duomenų mutacijos.
+- Vienas Kalendoriaus planavimo langas; Darbas ir patikrinimo užduotis; esamos priskyrimų bei istorijos taisyklės; vienkartinis grafikas su laiku išsaugotas.
+- Darbų ir Kalendoriaus asmens filtras; administratorius kaip atsakomybės rolė, ne vardinis paskyros priskyrimas. Patikrinimo užbaigimas naudoja esamą revizijų, savos nuotraukos ir GPS apsaugą.
+- 50 nuotraukų vienam darbui, 30 per sesiją, R2 nekintantys vietos metaduomenys. Ankstesnės nuotraukos neperrašomos; virš 15 nuotraukų masinis galutinis darbo pašalinimas išsaugo esamą saugų ribojimą, nuotraukos valdomos atskirai.
+- Nėra D1 migracijų. Automatinė grafiko pabaiga ir vardinis administratoriaus priskyrimas nepalaikomi pagal esamą schemą.
+- Build ir runtime dar nepatikrinti; reikalingas MASTER TEST; fizinis telefonas, kamera, GPS ir rolės turi būti praktiškai patikrinti prieš LIVE.
+
 ### 2026-12-22 — V4.5.103 TEST build pataisa
 - Cloudflare TEST fdde8416-b920-43e9-b8c4-ffdbd53baa48 / dab749ebee07b24f398d2159e7bab7b5748d8c92: build FAILED, `ux-contract.test.mjs` tikėjosi seno fiksuoto UI teksto „iš 15“. Pataisyta tik regresija: tikrina 15 aktyvią rašymo ribą, 50 skaitymo ribą, kanoninį limitų modulį ir serverio kvotos rodymą, nepašalinant kitų saugos patikrų. Reikalingas naujas MASTER TEST; LIVE ir duomenys nekeičiami.
 

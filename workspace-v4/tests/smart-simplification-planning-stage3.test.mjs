@@ -16,7 +16,7 @@ test("calendar hosts the existing assignment planners without a second week sele
 test("new planning entry keeps server schedule permission checks and date selection",()=>{
  const c=read("routes/calendar-candidate.tsx"),d=read("components/app/WorkAssignmentDialog.tsx");
  assert.match(c,/canSchedule=applicationScheduleEdit\(session\)/);
- assert.match(c,/ready&&canSchedule&&scheduleOpen/);
+ assert.match(c,/canSchedule&&<WorkAssignmentDialog/);assert.match(c,/Pridėti darbą \/ užduotį/);assert.match(c,/initialRecurrence=\{cadence===/);
  assert.match(c,/defaultPersonId=\{chosen\?\.id\}/);
  assert.match(d,/initialDate&&initialDate>=todayISO\(\)\?initialDate:todayISO\(\)/);
  const s={role:"manager",permissions:{calendar:"edit",addresses:"edit",people:"view",jobs:"none"}};

@@ -20,6 +20,7 @@ export function applicationProjection(kind,item,principal,module,row={}){
   if(applicationView(principal,"addresses")&&typeof row.visible_street==="string"){out.street=row.visible_street;out.city=row.visible_city;}
   if(row.completion_gps_required===1)out.gpsRequired=true;
   if(Object.hasOwn(row,"own_completion_scope"))out.canCompleteOwn=principal.role==="worker"&&row.own_completion_scope===1&&row.available_address===1;
+  if(principal.role==="manager"&&row.inspection_completion_scope===1&&row.available_address===1&&principal.permissions?.jobs==="edit"&&principal.permissions?.photos==="edit")out.canCompleteInspection=true;
   if(out.canCompleteOwn&&module==="jobs"&&typeof row.assigned_address_json==="string"){
    const a=JSON.parse(row.assigned_address_json);if(isStairJob(item.type)&&Array.isArray(item.entranceNumbers))out.assignedEntrances=selectedEntranceInfo(a,item.entranceNumbers);const territory=territoryAccessInfo(a,item.type,item.entranceNumbers);if(territory)out.assignedTerritoryAccess=territory;
    if(typeof a.waterLocation==="string")out.assignedWaterLocation=a.waterLocation;if(typeof a.toolLocation==="string")out.assignedToolLocation=a.toolLocation;

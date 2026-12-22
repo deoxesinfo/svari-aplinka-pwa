@@ -1,4 +1,5 @@
 import {JOB_PHOTO_READ_LIMIT,isSupportedPhotoWriteLimit} from "./photo-limits.mjs";
+import {validPhotoEntrance,validPhotoArea} from "./photo-location-tags.mjs";
 // Browser-side response validation. Never trust a returned storage key or external URL.
 const id=v=>typeof v==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(v);
 const object=v=>!!v&&typeof v==="object"&&!Array.isArray(v);
@@ -8,8 +9,8 @@ const mime=v=>["image/webp","image/jpeg"].includes(v);
 const tag=v=>["pries","po","problema"].includes(v);
 const area=v=>["laiptine","teritorija"].includes(v);
 function photo(v,jobId,addressId){
- if(!object(v)||!id(v.id)||v.jobId!==jobId||v.addressId!==addressId||!tag(v.tag)||v.area!==undefined&&!area(v.area)||!mime(v.mimeType)||!mime(v.thumbMimeType)||!integer(v.width,1,2000)||!integer(v.height,1,2000)||!integer(v.byteSize,1,3145728)||!integer(v.thumbByteSize,1,524288)||!date(v.createdAt))throw Error("MEDIA_RESPONSE_INVALID");
- return {id:v.id,jobId,addressId,tag:v.tag,...(v.area===undefined?{}:{area:v.area}),mimeType:v.mimeType,thumbMimeType:v.thumbMimeType,byteSize:v.byteSize,thumbByteSize:v.thumbByteSize,width:v.width,height:v.height,createdAt:v.createdAt};
+ if(!object(v)||!id(v.id)||v.jobId!==jobId||v.addressId!==addressId||!tag(v.tag)||v.area!==undefined&&!area(v.area)||v.entranceNumber!==undefined&&(v.area!=="laiptine"||!validPhotoEntrance(v.entranceNumber))||!mime(v.mimeType)||!mime(v.thumbMimeType)||!integer(v.width,1,2000)||!integer(v.height,1,2000)||!integer(v.byteSize,1,3145728)||!integer(v.thumbByteSize,1,524288)||!date(v.createdAt))throw Error("MEDIA_RESPONSE_INVALID");
+ return {id:v.id,jobId,addressId,tag:v.tag,...(v.area===undefined?{}:{area:v.area}),...(v.entranceNumber===undefined?{}:{entranceNumber:v.entranceNumber}),mimeType:v.mimeType,thumbMimeType:v.thumbMimeType,byteSize:v.byteSize,thumbByteSize:v.thumbByteSize,width:v.width,height:v.height,createdAt:v.createdAt};
 }
 export function parsePhotoList(v,jobId,addressId,role){
  if(!id(jobId)||!id(addressId)||!["admin","manager","worker"].includes(role)||!object(v)||v.ok!==true||v.jobId!==jobId||v.addressId!==addressId||!isSupportedPhotoWriteLimit(v.maxPhotos)||v.canManage!==(role==="admin")||!Array.isArray(v.photos)||v.photos.length>JOB_PHOTO_READ_LIMIT)throw Error("MEDIA_RESPONSE_INVALID");
@@ -23,7 +24,9 @@ export function parsePhotoList(v,jobId,addressId,role){
  if(v.capture!==null){
   const c=v.capture,a=c?.address,j=c?.job;
   if(!object(c)||!object(a)||!object(j)||a.id!==addressId||j.id!==jobId||j.addressId!==addressId||typeof a.updatedAt!=="string"||typeof j.updatedAt!=="string"||typeof a.gpsProtectionEnabled!=="boolean"||!integer(c.remaining,0,v.maxPhotos)||!["laukia","atlikta"].includes(j.status)||["sustabdytas","nebeaptarnaujamas"].includes(a.status))throw Error("MEDIA_RESPONSE_INVALID");
-  capture={remaining:c.remaining,address:{id:addressId,status:a.status,updatedAt:a.updatedAt,gpsProtectionEnabled:a.gpsProtectionEnabled,...(a.gpsProtectionEnabled?{street:a.street,city:a.city,latitude:a.latitude,longitude:a.longitude,gpsLocationConfirmed:a.gpsLocationConfirmed,gpsReference:a.gpsReference}:{})},job:{id:jobId,addressId,status:j.status,updatedAt:j.updatedAt,...(j.type==="abu"?{type:"abu"}:{})}};
+  const zones=j.zones;
+  if(zones!==undefined&&(!object(zones)||!Array.isArray(zones.areas)||zones.areas.length>2||!zones.areas.every(validPhotoArea)||new Set(zones.areas).size!==zones.areas.length||!Array.isArray(zones.entrances)||zones.entrances.length>10000||!zones.entrances.every(validPhotoEntrance)||new Set(zones.entrances).size!==zones.entrances.length))throw Error("MEDIA_RESPONSE_INVALID");
+  capture={remaining:c.remaining,address:{id:addressId,status:a.status,updatedAt:a.updatedAt,gpsProtectionEnabled:a.gpsProtectionEnabled,...(a.gpsProtectionEnabled?{street:a.street,city:a.city,latitude:a.latitude,longitude:a.longitude,gpsLocationConfirmed:a.gpsLocationConfirmed,gpsReference:a.gpsReference}:{})},job:{id:jobId,addressId,status:j.status,updatedAt:j.updatedAt,...(["laiptine","teritorija","abu","patikrinimas"].includes(j.type)?{type:j.type}:{}),...(zones?{zones}:{})}};
  }
  if(v.canPurge!==undefined&&(typeof v.canPurge!=="boolean"||v.canPurge&&role!=="admin"))throw Error("MEDIA_RESPONSE_INVALID");
  return {photos,capture,canManage:v.canManage,canPurge:v.canPurge===true,maxPhotos:v.maxPhotos};
@@ -38,9 +41,9 @@ export function photoReadPath(jobId,addressId,photoId,kind,trashView=false){
 }
 export function uploadForm(input,jobId,addressId){
  const {image,requestId,tag:kind,position}=input;
- if(!id(jobId)||!id(addressId)||!id(requestId)||!tag(kind)||input.area!==undefined&&!area(input.area)||!(image?.full instanceof Blob)||!(image?.thumb instanceof Blob)||!mime(image.full.type)||!mime(image.thumb.type)||!integer(image.full.size,1,3145728)||!integer(image.thumb.size,1,524288)||!integer(image.width,1,2000)||!integer(image.height,1,2000))throw Error("MEDIA_COMMAND_INVALID");
+ if(!id(jobId)||!id(addressId)||!id(requestId)||!tag(kind)||input.area!==undefined&&!area(input.area)||input.entranceNumber!==undefined&&(input.area!=="laiptine"||!validPhotoEntrance(input.entranceNumber))||!(image?.full instanceof Blob)||!(image?.thumb instanceof Blob)||!mime(image.full.type)||!mime(image.thumb.type)||!integer(image.full.size,1,3145728)||!integer(image.thumb.size,1,524288)||!integer(image.width,1,2000)||!integer(image.height,1,2000))throw Error("MEDIA_COMMAND_INVALID");
  const data=new FormData();
- data.set("meta",JSON.stringify({jobId,addressId,requestId,tag:kind,...(input.area===undefined?{}:{area:input.area}),width:image.width,height:image.height,position:position===null?null:{latitude:position?.latitude,longitude:position?.longitude,accuracy:position?.accuracy}}));
+ data.set("meta",JSON.stringify({jobId,addressId,requestId,tag:kind,...(input.area===undefined?{}:{area:input.area}),...(input.entranceNumber===undefined?{}:{entranceNumber:input.entranceNumber}),width:image.width,height:image.height,position:position===null?null:{latitude:position?.latitude,longitude:position?.longitude,accuracy:position?.accuracy}}));
  data.set("full",image.full,"photo."+(image.full.type==="image/webp"?"webp":"jpg"));
  data.set("thumb",image.thumb,"thumb."+(image.thumb.type==="image/webp"?"webp":"jpg"));
  return data;
@@ -48,7 +51,7 @@ export function uploadForm(input,jobId,addressId){
 export function confirmUpload(v,input,jobId,addressId){
  if(v?.ok!==true||v.photo?.state!=="committed")throw Error("MEDIA_WRITE_UNCONFIRMED");
  const p=photo(v.photo,jobId,addressId),i=input.image;
- if(p.tag!==input.tag||p.area!==input.area||p.mimeType!==i.full.type||p.thumbMimeType!==i.thumb.type||p.width!==i.width||p.height!==i.height||p.byteSize!==i.full.size||p.thumbByteSize!==i.thumb.size)throw Error("MEDIA_WRITE_UNCONFIRMED");
+ if(p.tag!==input.tag||p.area!==input.area||p.entranceNumber!==input.entranceNumber||p.mimeType!==i.full.type||p.thumbMimeType!==i.thumb.type||p.width!==i.width||p.height!==i.height||p.byteSize!==i.full.size||p.thumbByteSize!==i.thumb.size)throw Error("MEDIA_WRITE_UNCONFIRMED");
  return p;
 }
 export function confirmTrash(v,photoId,action){

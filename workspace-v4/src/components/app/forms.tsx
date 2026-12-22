@@ -12,6 +12,7 @@ import { todayISO } from "@/lib/dates";
 import { ADDRESS_TYPE_LABEL, JOB_TYPE_LABEL, PRIORITY_LABEL, STATUS_LABEL, OBJECT_STATUS_LABEL, type Address, type Job } from "@/lib/types";
 import { Field, inputCls, textareaCls, AccessCode } from "./ui-bits";
 import {isStairJob,entranceNumbersFor,selectedEntranceInfo,territoryAccessInfo} from "@/lib/job-entrances.mjs";
+import {ADMIN_TASK_ID,TASK_CHECKLIST,taskInstructions} from "@/lib/task-instructions.mjs";
 import {hasWorkEvidence} from "@/lib/tabelis-snapshot.mjs";
 import { AddressLocationPicker } from "./AddressLocationPicker";
 import {ObjectPlanGallery,PendingObjectPlanPicker,uploadObjectPlanFile} from "./ObjectPlanGallery";
@@ -188,9 +189,9 @@ export function AddressFormDialog({
 }
 
 export function JobFormDialog({
-  open, onOpenChange, job, defaultAddressId, defaultDate, defaultType, defaultPersonId, onSaved, inspectionSource, manualSelection=false,planningOnly=false,
+  open, onOpenChange, job, defaultAddressId, defaultDate, defaultType, defaultPersonId, onSaved, inspectionSource, manualSelection=false,planningOnly=false,embedded=false,taskMode=false,allowAdminTask=false,
 }: {
-  open: boolean; onOpenChange: (o: boolean) => void; job?: CoreJob; defaultAddressId?: string; defaultDate?: string; defaultType?: JobInput["type"]; defaultPersonId?:string; onSaved?: (j: CoreJob) => void; inspectionSource?: CoreJob; manualSelection?:boolean; planningOnly?:boolean;
+  open: boolean; onOpenChange: (o: boolean) => void; job?: CoreJob; defaultAddressId?: string; defaultDate?: string; defaultType?: JobInput["type"]; defaultPersonId?:string; onSaved?: (j: CoreJob) => void; inspectionSource?: CoreJob; manualSelection?:boolean; planningOnly?:boolean; embedded?:boolean; taskMode?:boolean; allowAdminTask?:boolean;
 }) {
  const toast=useRouteToast(),ask=useAppConfirm();
   const {data:{addresses,people},busy,mutate}=useCoreData();
@@ -200,9 +201,9 @@ export function JobFormDialog({
   const defaultWorker=workerChoices.find(p=>p.id===defaultPersonId);
   const blank = (): JobInput => ({
     addressId: manualSelection?(availableAddresses.some(a=>a.id===defaultAddressId)?defaultAddressId!:""):selectDefaultJobAddressId(addresses, defaultAddressId),
-    type: defaultType ?? "laiptine",
-    worker: defaultWorker?.name??(inspectionSource||manualSelection?"":workerChoices[0]?.name ?? ""),
-    assignedPersonId:defaultWorker?.id??(inspectionSource||manualSelection?undefined:workerChoices[0]?.id),
+    type: taskMode?"patikrinimas":defaultType ?? "laiptine",
+    worker: taskMode?"":defaultWorker?.name??(inspectionSource||manualSelection?"":workerChoices[0]?.name ?? ""),
+    assignedPersonId:taskMode?undefined:defaultWorker?.id??(inspectionSource||manualSelection?undefined:workerChoices[0]?.id),
     managerId: "",
     date: defaultDate ?? todayISO(),
     priority: "vidutine",
@@ -211,13 +212,14 @@ export function JobFormDialog({
     notes: ""
   });
   const [v,setV]=useState<JobInput>(blank);
-  const [typeChosen,setTypeChosen]=useState(!manualSelection);
+  const [typeChosen,setTypeChosen]=useState(taskMode||!manualSelection);
+  const [responsible,setResponsible]=useState(""),[checks,setChecks]=useState<string[]>([]);
   const selectedAddress=addresses.find(a=>a.id===v.addressId),entranceOptions=entranceNumbersFor(selectedAddress) as number[],selectedEntrances=v.entranceNumbers??[],stairSelectionLocked=!!job&&(hasWorkEvidence(job)||job.date<todayISO());
   const [saveState,setSaveState]=useState<"saved"|"dirty"|"saving"|"error">("saved");
   const baseline=useRef(""),revision=useRef(""),initialStatus=useRef<JobInput["status"]>("laukia"),lock=useRef(false);
   const fingerprint=(x:JobInput)=>JSON.stringify(jobPayload(x));
   useEffect(()=>{
-    if(open){const next=job?{...job}:blank();setTypeChosen(!!job||!manualSelection);setV(next);baseline.current=fingerprint(next);revision.current=job?.updatedAt??"";initialStatus.current=next.status;setSaveState("saved");}
+    if(open){const next=job?{...job}:blank();setTypeChosen(taskMode||!!job||!manualSelection);setResponsible("");setChecks([]);setV(next);baseline.current=fingerprint(next);revision.current=job?.updatedAt??"";initialStatus.current=next.status;setSaveState("saved");}
     // Reset only when opening a different card, not on server refresh during autosave.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[open,job?.id]);
@@ -232,11 +234,12 @@ export function JobFormDialog({
     const options=entranceNumbersFor(location);
     const needsSelection=isStairJob(v.type)&&options.length>0&&(!job||job.addressId!==v.addressId||job.type!==v.type||v.entranceNumbers!==undefined);
     if(needsSelection&&!selectedEntrances.length){if(manual)toast.error("Pasirinkite bent vieną laiptinę.");return;}
-    const savedJob={...v,entranceNumbers:isStairJob(v.type)&&selectedEntrances.length?selectedEntrances:undefined,instructions:v.instructions.trim()||location?.instructions||""};
+    if(taskMode&&(!responsible||responsible===ADMIN_TASK_ID&&!allowAdminTask||responsible!==ADMIN_TASK_ID&&!managers.some(p=>p.id===responsible)||!checks.length)){if(manual)toast.error("Pasirinkite atsakingą asmenį ir bent vieną patikrinimo punktą.");return;}
+    const savedJob={...v,...(taskMode?{worker:"",assignedPersonId:undefined,managerId:responsible===ADMIN_TASK_ID?"":responsible}:{}),entranceNumbers:isStairJob(v.type)&&selectedEntrances.length?selectedEntrances:undefined,instructions:taskMode?taskInstructions({admin:responsible===ADMIN_TASK_ID,checks,instructions:v.instructions,addressInstructions:location?.instructions}):v.instructions.trim()||location?.instructions||""};
     lock.current=true;setSaveState("saving");
     try{const data=jobPayload(savedJob),result=await mutate("jobs",job?{action:"update",id:job.id,expectedUpdatedAt:revision.current,data}:{action:"create",data},job?undefined:()=>onOpenChange(false));
       if(job){if(typeof result.item?.updatedAt!=="string"||!result.item.updatedAt)throw Error("JOB_REVISION_UNCONFIRMED");revision.current=result.item.updatedAt;baseline.current=fingerprint(v);initialStatus.current=v.status;setSaveState("saved");}
-      else{setSaveState("saved");toast.success("Darbas sukurtas");onSaved?.(result.item);}
+      else{setSaveState("saved");toast.success(taskMode?"Užduotis sukurta":"Darbas sukurtas");onSaved?.(result.item);}
     }catch{setSaveState("error");toast.error("Darbo išsaugojimas nepatvirtintas. Patikrinkite duomenis prieš kartodami.");}
     finally{lock.current=false;}
   };
@@ -244,39 +247,33 @@ export function JobFormDialog({
   const submit=(e:FormEvent)=>{e.preventDefault();void save(true);};
   const close=async()=>{if(lock.current)return;if(job&&dirty&&!(await ask({title:"Uždaryti neišsaugojus?",text:"Yra nepatvirtintų pakeitimų.",confirmLabel:"Uždaryti",confirmVariant:"destructive"})))return;if(!lock.current)onOpenChange(false);};
 
-  return (
-    <Dialog open={open} onOpenChange={o=>{if(o)onOpenChange(true);else void close();}}>
-      <DialogContent className="sa-job-dialog max-h-[90dvh] min-w-0 overflow-x-hidden overflow-y-auto overscroll-x-none px-4 py-6 sm:px-6">
-        <DialogHeader className="min-w-0">
-          <DialogTitle>{inspectionSource?"Planuoti patikrą":job ? "Redaguoti darbą" : manualSelection?"Planuoti darbą":"Naujas darbas"}</DialogTitle>
-          <DialogDescription>{inspectionSource?"Pasirinkite kitą darbuotoją ir patikros datą. Pirminis darbas nekeičiamas.":"Neužbaigti darbai automatiškai perkeliami į šiandieną."}</DialogDescription>
-        </DialogHeader>
+  const formContent=(
         <form onSubmit={submit} onBlur={e=>{if(job&&e.target instanceof HTMLElement&&e.target.matches("input,textarea,select")&&e.relatedTarget instanceof HTMLElement&&!e.relatedTarget.matches("button,[role=button]")&&!lock.current)void save(false);}} className="grid min-w-0 w-full max-w-full grid-cols-1 gap-4"><fieldset disabled={!job&&saveState==="saving"} className="contents">
-          <Field label="Adresas">
+          <div className={embedded?"hidden":"contents"}><Field label="Adresas">
             <select className={inputCls} value={v.addressId} required disabled={Boolean(inspectionSource)} onChange={(e) => up("addressId", e.target.value)}>
               {availableAddresses.length === 0 ? <option value="">Nėra aktyvių adresų</option>:manualSelection&&<option value="">Pasirinkite adresą</option>}
               {job && v.addressId && !isAvailableJobAddress(addresses.find(a=>a.id===v.addressId)) &&
                 <option value={v.addressId} disabled>Šio darbo adresas archyvuotas arba pašalintas</option>}
               {availableAddresses.map((a) => <option key={a.id} value={a.id}>{a.street}, {a.city}</option>)}
             </select>
-          </Field>
+          </Field></div>
           {availableAddresses.length===0 && <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
             <p>Nėra aktyvių adresų. Darbą galėsite sukurti tik pridėję aktyvų adresą. Pašalinti adresai ir jų darbų istorija lieka išsaugoti.</p>
             <Link className="mt-2 inline-block font-semibold underline" to="/adresai" onClick={()=>onOpenChange(false)}>Eiti į adresus ir pridėti naują</Link>
           </div>}
           <div className="grid min-w-0 w-full grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label="Tipas">
+            {!taskMode&&<Field label="Tipas">
               <select className={inputCls} value={typeChosen?v.type:""} required disabled={Boolean(inspectionSource)} onChange={(e) => {if(e.target.value){setTypeChosen(true);up("type",e.target.value as JobInput["type"]);}else setTypeChosen(false);}}>
                 {manualSelection&&<option value="">Pasirinkite darbo tipą</option>}
                 {Object.entries(JOB_TYPE_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
               </select>
-            </Field>
-            <Field label={inspectionSource||typeChosen&&v.type==="patikrinimas"?"Patikrą atliks":manualSelection?"Darbuotojas":"Valymo darbuotojas"}>
+            </Field>}
+            {!taskMode&&<Field label={inspectionSource||typeChosen&&v.type==="patikrinimas"?"Patikrą atliks":manualSelection?"Darbuotojas":"Valymo darbuotojas"}>
               <select className={inputCls} value={v.assignedPersonId??""} required={Boolean(inspectionSource)} onChange={e=>{const p=workerChoices.find(x=>x.id===e.target.value);setV(prev=>({...prev,assignedPersonId:p?.id,worker:p?.name??""}));setSaveState(prev=>prev==="saving"||prev==="error"?prev:"dirty");}}>
                 <option value="">Nepriskirtas</option>
                 {workerChoices.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
               </select>
-            </Field>
+            </Field>}
             {typeChosen&&isStairJob(v.type)&&v.addressId&&<section className="min-w-0 space-y-2 rounded-lg border p-3 sm:col-span-2">
               <div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-sm">Kurias laiptines valyti?</strong><span className="text-sm text-muted-foreground">{selectedEntrances.length} iš {entranceOptions.length}</span></div>
               {entranceOptions.length===0?<p className="text-xs text-muted-foreground">Adrese laiptinių skaičius neįvestas. Kiekis negali būti nustatytas automatiškai.</p>:<><div className="grid max-h-60 grid-cols-5 gap-2 overflow-y-auto sm:grid-cols-8">{entranceOptions.map(n=><button type="button" key={n} disabled={stairSelectionLocked} aria-pressed={selectedEntrances.includes(n)} aria-label={n+" laiptinė"} onClick={()=>up("entranceNumbers",selectedEntrances.includes(n)?selectedEntrances.filter(x=>x!==n):[...selectedEntrances,n].sort((a,b)=>a-b))} className={"min-h-11 rounded-lg border text-sm font-semibold "+(selectedEntrances.includes(n)?"border-green-700 bg-green-700 text-white":"bg-card")}>{n}</button>)}</div><div className="flex flex-wrap gap-2"><Button type="button" size="sm" variant="outline" disabled={stairSelectionLocked} onClick={()=>up("entranceNumbers",entranceOptions)}>Pasirinkti visas</Button><Button type="button" size="sm" variant="ghost" disabled={stairSelectionLocked} onClick={()=>up("entranceNumbers",[])}>Atžymėti visas</Button></div></>}
@@ -285,12 +282,12 @@ export function JobFormDialog({
               {selectedEntrances.length>0&&<details className="rounded border p-2 text-sm"><summary className="cursor-pointer font-medium">Durų kodai · automatiškai iš adreso</summary>{selectedEntranceInfo(selectedAddress,selectedEntrances).map((r:any)=><div key={r.number} className="mt-2 border-t pt-2"><strong>{r.number} laiptinė</strong>{r.available?<>{r.code?<AccessCode code={r.code}/>:<p className="text-xs text-muted-foreground">Kodas neįvestas</p>}{r.floorCount&&<p className="text-xs">Aukštai: {r.floorCount}</p>}{r.waterLocation&&<p className="whitespace-pre-wrap break-words">Vanduo: {r.waterLocation}</p>}{r.toolLocation&&<p className="whitespace-pre-wrap break-words">Įrankiai: {r.toolLocation}</p>}{r.instructions&&<p className="whitespace-pre-wrap break-words text-xs"><strong>Instrukcijos: </strong>{r.instructions}</p>}{r.notes&&<p className="whitespace-pre-wrap text-xs">{r.notes}</p>}</>:<p className="text-xs text-muted-foreground">Anksčiau priskirta laiptinė; dabartinė adreso kortelė jos nebeturi.</p>}</div>)}</details>}
             </section>}
             {typeChosen&&["teritorija","abu"].includes(v.type)&&v.addressId&&(()=>{const access=territoryAccessInfo(selectedAddress,v.type,selectedEntrances);return access?<section className="rounded-lg border p-3 text-sm sm:col-span-2"><strong>Teritorijos prieiga</strong><p className="text-xs text-muted-foreground">{access.entranceNumber?access.entranceNumber+" laiptinė":access.source==="firstEntrance"?"1 laiptinė · automatiškai iš adreso":"Teritorijos kodas"}</p><AccessCode code={access.code}/></section>:null})()}
-            <Field label="Atsakingas vadybininkas">
+            {taskMode?<><Field label="Atsakingas asmuo"><select className={inputCls} required value={responsible} onChange={x=>setResponsible(x.target.value)}><option value="">Pasirinkite atsakingą asmenį</option>{managers.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}{allowAdminTask&&<option value={ADMIN_TASK_ID}>Administratorius (rolė)</option>}</select></Field><section className="space-y-2 rounded-lg border p-3 sm:col-span-2"><strong className="text-sm">Ką patikrinti?</strong>{TASK_CHECKLIST.map((item:string)=><label key={item} className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-primary" checked={checks.includes(item)} onChange={()=>setChecks(prev=>prev.includes(item)?prev.filter(x=>x!==item):[...prev,item])}/>{item}</label>)}</section></>:<Field label="Atsakingas vadybininkas">
               <select className={inputCls} value={v.managerId ?? ""} onChange={e=>up("managerId",e.target.value || undefined)}>
                 <option value="">Nepriskirta</option>
                 {managers.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
-            </Field>
+            </Field>}
             <Field label="Suplanuota data"><input type="date" className={inputCls} value={v.date} onChange={(e) => up("date", e.target.value)} /></Field>
             <Field label="Prioritetas">
               <select className={inputCls} value={v.priority} onChange={(e) => up("priority", e.target.value as JobInput["priority"])}>
@@ -310,9 +307,20 @@ export function JobFormDialog({
           <Field label="Pastabos"><textarea className={textareaCls} value={v.notes} onChange={(e) => up("notes", e.target.value)} /></Field>
           </fieldset><DialogFooter className="mt-3 border-t pt-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:gap-3">
             <Button type="button" variant="outline" disabled={saveState==="saving"} onClick={close}>{job?"Uždaryti":"Atšaukti"}</Button>
-            <Button type="submit" aria-live="polite" variant={saveState==="error"?"destructive":"default"} className={job&&!dirty&&saveState==="saved"?"bg-primary/10 text-primary hover:bg-primary/10":undefined} disabled={busy||saveState==="saving"||availableAddresses.length===0||!typeChosen||!v.addressId||!!job&&!dirty}>{saveState==="saving"?<><LoaderCircle className="animate-spin"/> Išsaugoma…</>:saveState==="error"?<><AlertCircle/> Nepatvirtinta – patikrinti prieš kartojant</>:job&&!dirty?<><CheckCircle2/> Visi pakeitimai išsaugoti</>:job?<>{v.status!==initialStatus.current?"Išsaugoti būseną":"Neišsaugoti pakeitimai"}</>:"Išsaugoti"}</Button>
+            <Button type="submit" aria-live="polite" variant={saveState==="error"?"destructive":"default"} className={job&&!dirty&&saveState==="saved"?"bg-primary/10 text-primary hover:bg-primary/10":undefined} disabled={busy||saveState==="saving"||availableAddresses.length===0||!typeChosen||!v.addressId||taskMode&&(!responsible||!checks.length)||!!job&&!dirty}>{saveState==="saving"?<><LoaderCircle className="animate-spin"/> Išsaugoma…</>:saveState==="error"?<><AlertCircle/> Nepatvirtinta – patikrinti prieš kartojant</>:job&&!dirty?<><CheckCircle2/> Visi pakeitimai išsaugoti</>:job?<>{v.status!==initialStatus.current?"Išsaugoti būseną":"Neišsaugoti pakeitimai"}</>:"Išsaugoti"}</Button>
           </DialogFooter>
         </form>
+  );
+  if(embedded)return formContent;
+  return (
+    <Dialog open={open} onOpenChange={o=>{if(o)onOpenChange(true);else void close();}}>
+      <DialogContent className="sa-job-dialog max-h-[90dvh] min-w-0 overflow-x-hidden overflow-y-auto overscroll-x-none px-4 py-6 sm:px-6">
+        <DialogHeader className="min-w-0">
+          <DialogTitle>{inspectionSource?"Planuoti patikrą":job ? "Redaguoti darbą" : manualSelection?"Planuoti darbą":"Naujas darbas"}</DialogTitle>
+          <DialogDescription>{inspectionSource?"Pasirinkite kitą darbuotoją ir patikros datą. Pirminis darbas nekeičiamas.":"Neužbaigti darbai automatiškai perkeliami į šiandieną."}</DialogDescription>
+        </DialogHeader>
+        {formContent}
+
       </DialogContent>
     </Dialog>
   );
