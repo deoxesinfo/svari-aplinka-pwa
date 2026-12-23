@@ -40,10 +40,12 @@ test("calendar completion is direct while missed and GPS gates remain independen
  assert.ok(row.includes("missedDisabled={!actionable}"));
  assert.ok(row.includes("completedEntranceNumbers:numbers"));
  assert.ok(row.includes("territoryCompleted:true"));
- assert.ok(row.includes('if(!missed&&(ownProof||inspectionProof)){setDetailsOpen(true);return;}'));
+ assert.ok(row.includes('if(!missed&&(ownProof||inspectionProof))return;'));
+ assert.match(row,/renderAction=\{\(\{complete,disabled,busy,needsGps\}\)=>[\s\S]*?complete=\{complete\}/);
+ assert.match(row,/if\(!await ask\(\{title:"Atšaukti darbą\?"/);
  assert.ok(row.includes("job.gpsRequired===true"));
  assert.ok(detail.includes("mutateJobOutcome(job,"));
- assert.ok(detail.includes("},onClose);"));
+ assert.match(detail,/if\(status==="atlikta"\)await mutateJobOutcome\(job,[\s\S]*?if\(status==="atlikta"\)onClose\(\)/);
  assert.ok(!detail.includes("finishOpen"));
  assert.ok(detail.includes("Nepasirinktos laiptinės arba teritorija bus apskaitytos kaip neatliktos."));
 });
