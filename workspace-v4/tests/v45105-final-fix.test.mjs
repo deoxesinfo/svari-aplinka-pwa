@@ -43,6 +43,7 @@ test("jobs route uses one filtered snapshot for rows, tabs and archive; direct l
  const src=read("src/routes/jobs-candidate.tsx");
  assert.match(src,/jobListBuckets\(matching,today,j=>dayOutcome\(j,outcomeDate,today\)===outcomeKind/);
  assert.match(src,/const filtered = buckets\[view\]/);
+ assert.match(src,/view==="missed"\?\[\.\.\.sortJobs\(filtered,today\),\.\.\.filtered\.filter\(j=>j\.archivedAt&&!j\.deletedAt\)/);
  for(const key of ["today","done","missed","all","archive"])assert.ok(src.includes("buckets."+key+".length")||key==="today"||key==="done");
  assert.match(src,/const pending=buckets.today,done=buckets.done/);
  assert.match(src,/matchesJobPerson\(j,personFilter,selectedPersonName\)/);

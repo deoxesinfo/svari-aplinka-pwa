@@ -72,6 +72,7 @@ function Jobs() {
   const list = linkedJob?jobs.filter(j=>j.id===linkedJob&&!j.deletedAt):view === "archive"
     ? filtered.sort((a,b)=>(b.archivedAt||"").localeCompare(a.archivedAt||""))
     : view==="removed"?filtered.sort((a,b)=>(b.deletedAt||"").localeCompare(a.deletedAt||""))
+    : view==="missed"?[...sortJobs(filtered,today),...filtered.filter(j=>j.archivedAt&&!j.deletedAt).sort((a,b)=>(b.archivedAt||"").localeCompare(a.archivedAt||""))]
     : sortJobs(filtered,today);
   return <div>
     <PageHeader title="Darbai" subtitle={ready?`Šiandien liko: ${pending.length} · Atlikta: ${done.length}`:"Darbų sąrašas"}
