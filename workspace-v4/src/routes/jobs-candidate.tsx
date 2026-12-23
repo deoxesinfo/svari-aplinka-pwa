@@ -76,7 +76,7 @@ function Jobs() {
     : sortJobs(filtered,today);
   return <div>
     <PageHeader title="Darbai" subtitle={ready?`Šiandien liko: ${pending.length} · Atlikta: ${done.length}`:"Darbų sąrašas"}
-      actions={!employee?(calendarPlanningHome?<Button asChild variant="outline"><Link to="/kalendorius">Planuoti kalendoriuje</Link></Button>:<Button disabled={!ready} onClick={() => setOpen(true)}><Plus /> Naujas darbas</Button>):undefined}/>
+      actions={!employee?(calendarPlanningHome?<Button asChild variant="outline"><Link to="/kalendorius">Planuoti darbus</Link></Button>:<Button disabled={!ready} onClick={() => setOpen(true)}><Plus /> Naujas darbas</Button>):undefined}/>
     {linkedJob?<div className="mb-3 flex items-center justify-between gap-2 text-sm"><span>Pasirinktas darbas{linkedDay?" · "+linkedDay:""}</span><Link to="/darbai" search={{}} className="font-semibold text-primary underline">Visi darbai</Link></div>:<JobListControls dataPending={!ready} {...{tabs,view,setView,doneRange,setDoneRange,from,setFrom,to,setTo,q,setQ,type,setType,personFilter,setPersonFilter,personOptions}}/>}
     {!linkedJob&&view==="missed"&&<div className="mb-3 grid gap-2 sm:grid-cols-2"><label className="text-sm">Diena<input aria-label="Neatlikto darbo data" type="date" className={inputCls} value={outcomeDate} max={today} onChange={e=>{if(e.target.value)setOutcomeDate(e.target.value)}}/></label><label className="text-sm">Būsena<select className={inputCls} value={outcomeKind} onChange={e=>setOutcomeKind(e.target.value as "missed"|"cancelled")}><option value="missed">Neatlikti</option><option value="cancelled">Atšaukti</option></select></label></div>}
     <CoreShellStatus/>

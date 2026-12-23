@@ -102,8 +102,8 @@ export function JobRow({ job, showDate, inspectionDate,calendarOutcome,calendarT
           {job.archivedAt?"Atkurti":"Archyvas"}
         </button>}
         {canEditJob&&<button type="button" className="flex w-[61px] flex-col items-center justify-center gap-1 rounded-lg bg-card px-1 text-[11px] font-semibold text-primary"
-          disabled={jobPending(job.id)} tabIndex={actionsOpen?0:-1} onClick={openEdit} aria-label={editInCalendar?"Redaguoti darbą kalendoriuje":"Redaguoti darbą"}>
-          <Pencil className="size-5"/>{editInCalendar?"Kalendorius":"Redaguoti"}
+          disabled={jobPending(job.id)} tabIndex={actionsOpen?0:-1} onClick={openEdit} aria-label={editInCalendar?"Redaguoti darbą planavimo skiltyje":"Redaguoti darbą"}>
+          <Pencil className="size-5"/>{editInCalendar?"Planavimas":"Redaguoti"}
         </button>}
         {removeAllowed&&<button type="button" className="flex w-[61px] flex-col items-center justify-center gap-1 rounded-lg bg-destructive/10 px-1 text-[11px] font-semibold text-destructive"
           disabled={jobPending(job.id)} tabIndex={actionsOpen?0:-1} onClick={()=>{setDeleteOpen(true);setActionsOpen(false)}} aria-label={job.archivedAt?"Ištrinti darbą":"Perkelti darbą į archyvą"}>

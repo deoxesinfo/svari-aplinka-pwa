@@ -1,3 +1,9 @@
+### 2026-12-23 — V4.5.108 PLANAVIMAS (TEST kandidatas)
+- DATA PROTECTION FIRST / FAST: LIVE V4.5.107, SHA 92fbfe18827daa67cce54627110ca801a82f3787, Pages 7c611d77-0d94-4160-a559-e368b31d736c; tas pats suderinamas kodo rollback. TEST atskiri D1 ir R2, PUSH/Scheduler/purge išjungti, bendrų duomenų ryšių nenustatyta. D1 paskyros naudojimas patikros metu 735515 skaitytų ir 1357 rašytų eilučių (Free orientyras: 14,71 % / 1,36 %).
+- Viena bendra laikotarpio statistikos struktūra virš dienos, savaitės ir mėnesio; tipų suvestinė visur, be perteklinio savaitės bloko. Pirminių datų statistika atskirta nuo pasirinktos dienos faktinių būsenų ir perkeltų darbų. Esami filtrai, teisės, maršrutai, spausdinimas ir darbų veiksmai nekeisti.
+- Naudotojo sąsajoje Kalendorius pervadintas į Planavimas; techninis /kalendorius maršrutas ir calendar teisės išsaugoti. Vienas release-notice šaltinis.
+- Kodo parengimas be D1/R2 operacijų, migracijų, naujų paslaugų ar build. TEST build ir faktinės naršyklės patikros laukia MASTER TEST APPROVE; LIVE tik po atskiro MASTER LIVE APPROVE.
+
 ### 2026-12-23 — V4.5.107 SMART COMPLETION (TEST kandidatas)
 - DATA PROTECTION FIRST / STANDARD: LIVE V4.5.103 b890af46a2b3e07c643c214f831f3c88d0a07d29, d115701c-4983-4696-bd14-d849a995de8a; bazinis TEST V4.5.106 c88934e68f9a63b9c6e8a5a9912eaa75c9636052, 39e554aa-cd34-474f-bc56-cf34e5be072d. Atskiri R2 ir D1, TEST PUSH/Scheduler/purge false, automatiniai build išjungti. Kodo rollback suderinamas su 50 nuotraukų, D1/R2 duomenys negrąžinami į seną kopiją.
 - Žalias atlikimo mygtukas ir detalus langas naudoja tą patį WorkerCompletion įrašymo mechanizmą. Pašalintas perteklinis atlikimo patvirtinimas; serverio GPS, nuotraukos, teisių ir revizijų patikros paliktos. Kiti atšaukimo saugos dialogai lieka. Darbo detalės uždarymas aiškiai įvardytas.

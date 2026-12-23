@@ -8,7 +8,7 @@ import {Pill,ServiceTypePill} from "./ui-bits";
 import {ADDRESS_TYPE_LABEL,PERSON_ROLE_LABEL,PERSON_POSITION_LABEL,type AddressType,type PersonRole,type PersonPosition} from "@/lib/types";
 export type CalendarDisplayMode="diena"|"savaite"|"menuo";
 export function CalendarModeSwitch({mode,onChange}:{mode:CalendarDisplayMode;onChange:(mode:CalendarDisplayMode)=>void}){
- return <div className="grid grid-cols-3 gap-1 rounded-xl bg-muted p-1" role="group" aria-label="Kalendoriaus rodinys">{(["diena","savaite","menuo"] as const).map(m=><button key={m} type="button" onClick={()=>onChange(m)} aria-pressed={mode===m} className={"min-h-10 rounded-lg px-1 text-sm font-semibold transition-colors "+(mode===m?"bg-primary text-primary-foreground shadow-sm":"text-muted-foreground hover:bg-card")}>{m==="diena"?"Diena":m==="savaite"?"Savaitė":"Mėnuo"}</button>)}</div>;
+ return <div className="grid grid-cols-3 gap-1 rounded-xl bg-muted p-1" role="group" aria-label="Planavimo rodinys">{(["diena","savaite","menuo"] as const).map(m=><button key={m} type="button" onClick={()=>onChange(m)} aria-pressed={mode===m} className={"min-h-10 rounded-lg px-1 text-sm font-semibold transition-colors "+(mode===m?"bg-primary text-primary-foreground shadow-sm":"text-muted-foreground hover:bg-card")}>{m==="diena"?"Diena":m==="savaite"?"Savaitė":"Mėnuo"}</button>)}</div>;
 }
 type PersonnelIdentity={name:string;employeeCode?:string;role?:PersonRole;position?:PersonPosition;positionTitle?:string;showPersonnelGroup?:boolean;status?:string};
 export function PersonnelIdentity({person:p,avatar,children,driverLicense=false}:{person:PersonnelIdentity;avatar?:ReactNode;children?:ReactNode;driverLicense?:boolean}){

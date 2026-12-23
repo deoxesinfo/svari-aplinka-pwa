@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 
 export const SA_MODULES = [
   { key:"overview",name:"Apžvalga",path:"/" },
-  { key:"calendar",name:"Kalendorius",path:"/kalendorius" },
+  { key:"calendar",name:"Planavimas",path:"/kalendorius" },
   { key:"jobs",name:"Darbai",path:"/darbai" },
   { key:"addresses",name:"Adresai",path:"/adresai" },
   { key:"people",name:"Darbuotojai",path:"/darbuotojai" },

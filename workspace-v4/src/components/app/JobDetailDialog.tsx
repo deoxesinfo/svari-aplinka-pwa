@@ -189,7 +189,7 @@ function JobDialogContent({ jobId, onClose,surface }: { jobId: string; onClose: 
         <p role="status" className="text-xs text-muted-foreground">{pending>0?"Nuotraukos saugomos…":noteState==="error"?"Pastabos išsaugojimas nepatvirtintas. Patikrinkite istoriją.":draft.trim()?"Yra neišsaugota pastaba.":"Nėra neišsaugotų pastabų."}</p>
         <div className="grid grid-cols-2 gap-2">
           {canEditJob&&<Button type="button" variant="outline" className="min-h-11 w-full whitespace-normal border-primary text-primary" disabled={busy||editInCalendar&&!!draft.trim()} onClick={() => {if(editInCalendar){void navigate({to:"/kalendorius",search:{editJobId:job.id,day:job.date}});}else setEditOpen(true);}}>
-            <Pencil className="size-4"/> {editInCalendar?"Redaguoti kalendoriuje":"Redaguoti"}
+            <Pencil className="size-4"/> {editInCalendar?"Redaguoti planavimo skiltyje":"Redaguoti"}
           </Button>}
           {canRemove&&<Button type="button" variant="outline" className="min-h-11 w-full whitespace-normal border-destructive text-destructive hover:bg-destructive/10 hover:text-destructive" disabled={busy} onClick={() => setDeleteOpen(true)}>
             <Trash2 className="size-4"/> Pašalinti

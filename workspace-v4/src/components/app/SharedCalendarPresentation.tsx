@@ -18,7 +18,7 @@ export function TypeStrip({counts,overdue=0}:{counts:Counts["counts"];overdue?:n
  return <span aria-hidden="true" className="flex h-1.5 w-full gap-0.5 overflow-hidden rounded-full">{TYPES.filter(t=>counts[t]>0).map(t=><span key={t} className="min-w-[3px] rounded-full" style={{backgroundColor:typeColor(t),flex:counts[t]}}/>)}{overdue>0&&<span className="min-w-[4px] rounded-full bg-[#e68b30]" style={{flex:overdue}}/>}</span>;
 }
 export function TypeTotals({counts}:{counts:Counts["counts"]}){
- return <div className="flex flex-wrap gap-1.5">{TYPES.filter(t=>t!=="patikrinimas"||counts[t]>0).map(t=><ServiceTypePill key={t} type={t} label={SHORT[t]+": "+counts[t]}/>)}</div>;
+ return <div className="flex flex-wrap gap-1.5">{TYPES.map(t=><ServiceTypePill key={t} type={t} label={SHORT[t]+": "+counts[t]}/>)}</div>;
 }
 export function SummaryStat({label,value,kind}:{label:string;value:number;kind:"all"|"done"|"overdue"|"days"}){
  const Icon=kind==="all"?ClipboardList:kind==="done"?CheckCircle2:kind==="overdue"?AlertCircle:CalendarDays;
@@ -45,8 +45,11 @@ export function CalendarDateGrid({cells,cellStats,day,today,mode,setDay}:{cells:
 // One presentation for every account. Data and available actions come from its authorized adapter.
 export type CalendarOutcome="pending"|"done"|"missed"|"overdue"|"cancelled";
 type CalendarPanelProps={dataPending?:boolean;mode:"diena"|"savaite"|"menuo";setMode:(m:"diena"|"savaite"|"menuo")=>void;day:string;today:string;setDay:(d:string)=>void;shift:(n:number)=>void;periodTitle:string;cells:string[];cellStats:Map<string,Counts>;selectedStats:Counts;periodStats:Counts;categories:Record<CalendarOutcome,number>;filteredJobs:any[]};
-export function CalendarPanel({dataPending=false,mode,setMode,day,today,setDay,shift,periodTitle,cells,cellStats,selectedStats,periodStats,categories,filteredJobs}:CalendarPanelProps){return (
-<section className="card-surface min-w-0 space-y-3 p-3 sm:p-4" aria-label="Kalendoriaus valdymas">
+export function CalendarPanel({dataPending=false,mode,setMode,day,today,setDay,shift,periodTitle,cells,cellStats,selectedStats,periodStats,categories,filteredJobs}:CalendarPanelProps){
+ const containsToday=cells.includes(today)&&(mode!=="menuo"||today.slice(0,7)===day.slice(0,7));
+ const todayOverdue=containsToday?outcomeCounts(filteredJobs,today,today).overdue:0;
+ return (
+<section className="card-surface min-w-0 space-y-3 p-3 sm:p-4" aria-label="Planavimo valdymas">
      <CalendarModeSwitch mode={mode} onChange={setMode}/>
      <div className="flex min-w-0 items-center gap-2">
        <Button variant="outline" size="icon" className="shrink-0" aria-label="Ankstesnis laikotarpis" onClick={()=>shift(-1)}><ChevronLeft/></Button>
@@ -54,26 +57,18 @@ export function CalendarPanel({dataPending=false,mode,setMode,day,today,setDay,s
        <Button variant="outline" size="icon" className="shrink-0" aria-label="Kitas laikotarpis" onClick={()=>shift(1)}><ChevronRight/></Button>
      </div>
      <div className="flex justify-end"><Button type="button" variant="outline" size="sm" onClick={()=>setDay(today)}>Šiandien</Button></div>
-     {dataPending?<div className="grid grid-cols-7 gap-1" aria-label="Datos; darbų duomenys dar nepatvirtinti">{cells.map(d=><button key={d} type="button" aria-pressed={day===d} onClick={()=>setDay(d)} className={"min-h-12 rounded-lg border p-2 text-xs font-semibold "+(day===d?"bg-primary text-primary-foreground":"bg-card")}>{parseISO(d).getDate()}</button>)}</div>:mode==="diena"?<div className="grid grid-cols-3 gap-2" data-testid="calendar-day-summary">
-       <SummaryStat kind="all" label="Darbai" value={selectedStats.total}/>
-       <SummaryStat kind="done" label="Atlikta" value={categories.done}/>
-       <SummaryStat kind="overdue" label="Vėluoja" value={selectedStats.overdue}/>
-     </div>:<>
-       {mode==="menuo"&&<div className="grid grid-cols-3 gap-2" data-testid="calendar-month-summary">
-         <SummaryStat kind="all" label="Suplanuota" value={periodStats.total}/>
-         <SummaryStat kind="days" label="Dienos su darbais" value={periodStats.days}/>
-         <SummaryStat kind="overdue" label="Vėluoja" value={periodStats.overdue}/>
-       </div>}
-       <CalendarDateGrid cells={cells} cellStats={cellStats} day={day} today={today} mode={mode} setDay={setDay}/>
-       {mode==="savaite"&&<div className="space-y-2" data-testid="calendar-week-summary">
-         <div className="rounded-xl bg-muted/50 p-3">
-           <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="text-sm font-bold">Savaitės suvestinė</h2><Pill tone="primary">Suplanuota: {periodStats.total}</Pill></div>
-           <TypeTotals counts={periodStats.counts}/>{cells.includes(today)&&outcomeCounts(filteredJobs,today,today).overdue>0&&<span className="mt-2 inline-block rounded-full bg-[#ffead4] px-2 py-1 text-xs font-semibold text-[#9a4108]">Vėluojantys: {outcomeCounts(filteredJobs,today,today).overdue}</span>}
+     {dataPending?<div className="grid grid-cols-7 gap-1" aria-label="Datos; darbų duomenys dar nepatvirtinti">{cells.map(d=><button key={d} type="button" aria-pressed={day===d} onClick={()=>setDay(d)} className={"min-h-12 rounded-lg border p-2 text-xs font-semibold "+(day===d?"bg-primary text-primary-foreground":"bg-card")}>{parseISO(d).getDate()}</button>)}</div>:<>
+       <div className="space-y-2" data-testid={{diena:"calendar-day-summary",savaite:"calendar-week-summary",menuo:"calendar-month-summary"}[mode]}>
+         <div className="grid grid-cols-3 gap-2">
+           <SummaryStat kind="all" label="Suplanuota" value={periodStats.total}/>
+           <SummaryStat kind="days" label="Dienos su darbais" value={periodStats.days}/>
+           <SummaryStat kind="overdue" label="Vėluoja" value={periodStats.overdue}/>
          </div>
-
-       </div>}
-       <div className="flex flex-wrap gap-1.5" aria-label="Valymo tipų spalvos">{TYPES.map(t=><ServiceTypePill key={t} type={t} label={SHORT[t]}/>)}<span className="rounded-full bg-[#ffead4] px-2 py-1 text-xs font-semibold text-[#9a4108]">Vėluojantys</span></div>
-       <p className="text-[11px] text-muted-foreground">Laikotarpio suvestinė pagal pirmines datas. Šiandienos langelyje matomi ir ankstesni neatlikti darbai.</p>
+         <TypeTotals counts={periodStats.counts}/>
+         {containsToday&&todayOverdue!==periodStats.overdue&&<p className="text-xs text-muted-foreground">Šiandienos vėluojantys darbai: {todayOverdue}</p>}
+       </div>
+       {mode!=="diena"&&<CalendarDateGrid cells={cells} cellStats={cellStats} day={day} today={today} mode={mode} setDay={setDay}/>}
+       <p className="text-[11px] text-muted-foreground">Laikotarpio suvestinė pagal pirmines datas. Šiandienos darbų sąraše matomi ir ankstesni neatlikti darbai.</p>
      </>}
    </section>
 );}

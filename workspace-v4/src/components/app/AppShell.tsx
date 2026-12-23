@@ -22,7 +22,7 @@ import {routeAudience} from "@/lib/staff-release-contract.mjs";
 
 export const NAV = [
   { to: "/", label: "Apžvalga", icon: LayoutDashboard },
-  { to: "/kalendorius", label: "Kalendorius", icon: CalendarDays },
+  { to: "/kalendorius", label: "Planavimas", icon: CalendarDays },
   { to: "/darbai", label: "Darbai", icon: ClipboardList },
   { to: "/adresai", label: "Adresai", icon: Building2 },
   { to: "/darbuotojai", label: "Darbuotojai", icon: Users },

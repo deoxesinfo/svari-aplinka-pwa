@@ -93,7 +93,7 @@ function CalendarView(){
    finally{clearTimeout(timer);setPreparing(false)}
  };
  return <div>
-   <PageHeader title="Kalendorius" subtitle="Dienos, savaitės ir mėnesio valymo grafikas" actions={canCreate?<Button disabled={!ready} onClick={()=>{setScheduleAddress(manageAddress);setPlanMode("work");setCadence("once");setCreate(true)}}><Plus/> Pridėti darbą</Button>:undefined}/>
+   <PageHeader title="Planavimas" subtitle="Dienos, savaitės ir mėnesio valymo grafikas" actions={canCreate?<Button disabled={!ready} onClick={()=>{setScheduleAddress(manageAddress);setPlanMode("work");setCadence("once");setCreate(true)}}><Plus/> Pridėti darbą</Button>:undefined}/>
 
    {ready&&core?.scheduleNotice&&<p role="alert" className="mb-2 rounded-lg border bg-card p-3 text-sm text-muted-foreground">{core.scheduleNotice}</p>}
    {jobsReady&&peopleReady?<CalendarEmployeeFilter workers={personOptions} {...{personId,setPersonId,printing,preparing}} scheduledCount={scheduled.length} onPrint={ready&&canPrint&&chosen?()=>void print():undefined} printIncludesCodes={fullAddressEdit(session)}/>:core?.error?<p role="alert" className="mb-2 text-sm text-muted-foreground">{core.error}<Button variant="ghost" size="sm" onClick={core.retry}>Atnaujinti</Button></p>:<LoadingIndicator compact/>}

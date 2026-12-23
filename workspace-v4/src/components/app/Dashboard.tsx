@@ -23,6 +23,6 @@ export function Dashboard(){
  <DashboardStats summary={overview?.summary}/>
  {!overview&&(error?<div className="card-surface mt-3 p-4" role="alert">{error} <button type="button" className="underline" onClick={retry}>Bandyti dar kartą</button></div>:<LoadingIndicator compact/>)}
  {overview&&error&&<p role="status" className="mt-2 text-xs text-muted-foreground">{error} <button type="button" className="underline" onClick={retry}>Bandyti dar kartą</button></p>}
- {overview&&<><DashboardProgress summary={overview.summary}/>{overviewJobListView(session)&&Array.isArray(overview.jobs)?<DashboardJobList jobs={overview.jobs} date={overview.date}/>:<p className="mt-4 text-sm text-muted-foreground">Darbų sąrašui reikia darbų peržiūros teisės arba vadybininko kalendoriaus peržiūros teisės.</p>}</>}
+ {overview&&<><DashboardProgress summary={overview.summary}/>{overviewJobListView(session)&&Array.isArray(overview.jobs)?<DashboardJobList jobs={overview.jobs} date={overview.date}/>:<p className="mt-4 text-sm text-muted-foreground">Darbų sąrašui reikia darbų peržiūros teisės arba vadybininko planavimo peržiūros teisės.</p>}</>}
  </div>;
 }
