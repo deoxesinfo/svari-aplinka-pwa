@@ -63,3 +63,18 @@ export function predictJobOutcome(job,command,now){
  }
  throw Error("JOB_OUTCOME_INVALID");
 }
+
+// Confirm the exact outcome returned by the existing audited server mutation before publishing it.
+export function confirmJobOutcome(before,command,item){
+ if(!before||!item||item.id!==before.id||item.addressId!==before.addressId||item.date!==before.date||before.updatedAt!==command.expectedUpdatedAt||!Number.isFinite(Date.parse(item.updatedAt))||Date.parse(item.updatedAt)<=Date.parse(before.updatedAt))return false;
+ const h=item.history?.at(-1);
+ if(command.action==="archive")return item.archivedAt===item.updatedAt&&item.status===before.status;
+ if(!h||h.at!==item.updatedAt)return false;
+ switch(command.action){
+  case "status":return command.status==="atlikta"&&item.status==="atlikta"&&!item.archivedAt&&!item.deletedAt&&h.workAction==="completed"&&Number.isFinite(Date.parse(item.completedAt))&&workDay(item.completedAt)===(command.completionDay??workDay(item.updatedAt));
+  case "missed":return item.status==="laukia"&&!item.archivedAt&&!item.deletedAt&&h.workAction==="missed"&&h.workDay===command.day;
+  case "cancelOverdue":return item.status==="laukia"&&item.archivedAt===item.updatedAt&&!item.deletedAt&&h.workAction==="cancelled"&&cancellationEvent(item)===h;
+  case "undoOutcome":{const target=undoTarget(before,command.day,workDay(item.updatedAt));return item.status==="laukia"&&!item.archivedAt&&!item.deletedAt&&(target?.kind==="done"?h.workAction==="reopened"&&!item.completedAt:target?.kind==="missed"&&h.workAction==="undoMissed"&&h.undoOf===target.at);}
+  default:return false;
+ }
+}

@@ -1,7 +1,7 @@
 import {createContext,useContext,useEffect,useRef,useState,type ReactNode} from "react";
 import {holdUpdate,updateHeld,pendingPhotos} from "@/lib/pwa-update-contract.mjs";
 import {todayISO} from "./dates";
-import {predictJobOutcome} from "./job-day-outcomes.mjs";
+import {predictJobOutcome,confirmJobOutcome} from "./job-day-outcomes.mjs";
 import {scheduleFillKey,runAllFill,missingAutomaticFills,fillDependencyKey,partitionAutomaticServiceConflicts} from "./schedule-auto-contract.mjs";
 import {Button} from "@/components/ui/button";
 import {useRouterState} from "@tanstack/react-router";
@@ -45,7 +45,7 @@ async function api(path:string,signal:AbortSignal,command?:Command,session?:Retu
  if(signal.aborted)controller.abort();else signal.addEventListener("abort",abort,{once:true});
  const timer=setTimeout(abort,command?.action==="purge"?90000:20000);
  try{
- const r=await fetch(path,{method:command?"POST":"GET",headers:{...(command?{"content-type":"application/json"}:{}),...(session?{"x-sa-core-session":coreSessionHeader(session)}:{})},...(command?{body:JSON.stringify(command)}:{}),signal:controller.signal,credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer"});
+ const r=await fetch(path,{method:command?"POST":"GET",headers:{...(command?{"content-type":"application/json"}:{}),...(session?{"x-sa-core-session":coreSessionHeader(session)}:{})},...(command?{body:JSON.stringify(command)}:{}),signal:controller.signal,credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:command&&path==="/api/workspace/jobs"?"strict-origin":"no-referrer"});
  if(r.status===401){location.replace(loginRedirectForNotification(location.hash));throw new ApiError(401,"LOGIN_REQUIRED");}
  let value;try{value=await r.json();}catch{throw new ApiError(r.status,"CORE_RESPONSE_INVALID");}
  if(!r.ok||value?.ok!==true)throw new ApiError(r.status,typeof value?.code==="string"?value.code:"CORE_REQUEST_FAILED");
@@ -138,6 +138,7 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
  const waitForBackgroundFill=async()=>{if(backgroundFill.current){lastInteraction.current=Date.now();await backgroundFill.current;}};
  const [queuedCount,setQueuedCount]=useState(0),[operationNotice,setOperationNotice]=useState(""),[inventoryRevision,setInventoryRevision]=useState(0);
  useEffect(()=>{if(queuedCount>0||!["Veiksmas patvirtintas.","Inventoriaus veiksmas patvirtintas."].includes(operationNotice))return;const timer=setTimeout(()=>setOperationNotice(old=>old===operationNotice?"":old),5000);return()=>clearTimeout(timer)},[queuedCount,operationNotice]);
+ useEffect(()=>{if(queuedCount>0||operationNotice!=="Darbas atliktas.")return;const timer=setTimeout(()=>setOperationNotice(old=>old==="Darbas atliktas."?"":old),1000);return()=>clearTimeout(timer)},[queuedCount,operationNotice]);
  const queueRef=useRef<ReturnType<typeof createBackgroundQueue>|null>(null);
  if(!queueRef.current)queueRef.current=createBackgroundQueue({onChange:setQueuedCount});
  const queue=queueRef.current;
@@ -195,8 +196,10 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
     routeMemory.clear();
     if(preview){
      const item=result.item;
-     if(typeof item.updatedAt!=="string"||item.updatedAt===command.expectedUpdatedAt){acknowledged=false;throw Error("CORE_RESPONSE_INVALID");}
-     setData(d=>d?{...d,jobs:d.jobs.map(old=>old.id===command.id?{...old,...item,...(item.status!=="laukia"?{canCompleteOwn:false,canCompleteInspection:false,assignedEntrances:undefined,assignedTerritoryAccess:undefined,assignedWaterLocation:undefined,assignedToolLocation:undefined}:{}),scheduleId:old.scheduleId,scheduleService:old.scheduleService,occurrenceDate:old.occurrenceDate}:old)}:d);
+     const before=dataRef.current?.jobs.find(j=>j.id===command.id);
+     if(!before||!confirmJobOutcome(before,command,item)){acknowledged=false;throw Error("CORE_RESPONSE_INVALID");}
+     overviewAt.current=0;
+     setData(d=>d?{...d,overview:undefined,jobs:d.jobs.map(old=>old.id===command.id?{...old,...item,completedAt:item.completedAt,...(item.status!=="laukia"?{canCompleteOwn:false,canCompleteInspection:false,assignedEntrances:undefined,assignedTerritoryAccess:undefined,assignedWaterLocation:undefined,assignedToolLocation:undefined}:{}),scheduleId:old.scheduleId,scheduleService:old.scheduleService,occurrenceDate:old.occurrenceDate}:old)}:d);
     }
     if(onConfirmed){try{onConfirmed(result);}catch{/* A UI callback cannot invalidate a verified server write. */}}
     // Fast job outcomes use existing exact verified server readback. Other operations
@@ -206,7 +209,7 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
      if(current!==epoch.current||c.signal.aborted)throw Error("CORE_SESSION_CHANGED");
      if(!scope)loadedAt.current=Date.now();if(!scope||scope.includes("overview"))overviewAt.current=Date.now();setData(updated);
     }
-    setOperationNotice(old=>old.includes("nepatvirtint")||old.includes("neatliktas")?old:"Veiksmas patvirtintas.");
+    setOperationNotice(old=>old.includes("nepatvirtint")||old.includes("neatliktas")?old:kind==="jobs"&&command.action==="status"&&command.status==="atlikta"?"Darbas atliktas.":"Veiksmas patvirtintas.");
     return result;
    }catch(e){
     if(current===epoch.current&&!c?.signal.aborted){
@@ -310,6 +313,7 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
  const refreshIfStale=()=>{const mode=coreReadMode(session,routeRef.current);const at=mode==="overview"?Math.max(overviewAt.current,loadedAt.current):loadedAt.current;if(mode!=="none"&&!updateHeld()&&shouldRefreshCore(at,Date.now(),lock.current,mode==="overview"?!!(data?.overview??readParts.overview):!!data))retryLoad();};
  // An independent write must not leave the core shell waiting for the next polling tick.
  useEffect(()=>{if(!queuedCount&&!lock.current&&!dataRef.current&&!error&&coreReadMode(session,routeRef.current)!=="none")readSnapshot();},[queuedCount,path]);
- const presented=data&&optimistic.size?{...data,jobs:data.jobs.map(j=>optimistic.get(j.id)??j)}:data;
- return <Ctx.Provider value={{routeMemory,runInventoryAction,inventoryRevision,data:presented,readParts,busy,fastBusy:fastBusy||optimistic.size>0,recordPending:(kind,id)=>queue.has(kind+":"+id),jobPending:id=>queue.has("jobs:"+id)||optimistic.has(id),mutateJobOutcome,foregroundBusy,refresh:retryLoad,refreshWorkerCompletion,mutate,fillSchedules,scheduleNotice,error:error||(scheduleFailure&&!scheduleFailure.recovered?scheduleWarning:""),retry:retryLoad,refreshIfStale}}>{children}{(queuedCount>0||operationNotice)&&<div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-3 z-40 flex max-w-[calc(100vw-1.5rem)] items-center gap-2 rounded-xl border bg-card px-3 py-2 text-xs shadow-sm" role="status" aria-live="polite">{queuedCount>0?<><span className="size-4 shrink-0 animate-spin rounded-full border-2 border-primary/25 border-t-primary"/><span>Vykdomi veiksmai: {queuedCount}</span></>:<><span>{operationNotice}</span><button type="button" className="rounded px-2 py-1" aria-label="Uždaryti pranešimą" onClick={()=>setOperationNotice("")}>×</button></>}</div>}</Ctx.Provider>;
+ // Pending actions retain their busy marker; only confirmed records feed status counters.
+ const presented=data;
+ return <Ctx.Provider value={{routeMemory,runInventoryAction,inventoryRevision,data:presented,readParts,busy,fastBusy:fastBusy||optimistic.size>0,recordPending:(kind,id)=>queue.has(kind+":"+id),jobPending:id=>queue.has("jobs:"+id)||optimistic.has(id),mutateJobOutcome,foregroundBusy,refresh:retryLoad,refreshWorkerCompletion,mutate,fillSchedules,scheduleNotice,error:error||(scheduleFailure&&!scheduleFailure.recovered?scheduleWarning:""),retry:retryLoad,refreshIfStale}}>{children}{(queuedCount>0||operationNotice)&&<div className={"fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-3 z-40 flex max-w-[calc(100vw-1.5rem)] items-center gap-2 rounded-xl border px-3 py-2 text-xs shadow-sm "+(operationNotice==="Darbas atliktas."&&queuedCount===0?"bg-primary text-primary-foreground":"bg-card")} role="status" aria-live="polite">{queuedCount>0?<><span className="size-4 shrink-0 animate-spin rounded-full border-2 border-primary/25 border-t-primary"/><span>Vykdomi veiksmai: {queuedCount}</span></>:<><span>{operationNotice}</span><button type="button" className="rounded px-2 py-1" aria-label="Uždaryti pranešimą" onClick={()=>setOperationNotice("")}>×</button></>}</div>}</Ctx.Provider>;
 }

@@ -163,3 +163,18 @@ test("person name sync changes only open assigned jobs, not completion history o
 });
 
 test("manual historical completion reconciles only the known missed plan, preserving source jobs",()=>{const j={...base,tabelisPlan:fact};const e={id:"m",personId:"p",addressId:"a",day:j.date,service:"laiptine",quantity:3,reason:"Popierinis tabelis",createdAt:now};const s={...source([j]),manualWork:[e]},r=makeTabelis(s,"2026-12",today,"laiptine");assert.equal(r.stats.done,3);assert.equal(r.stats.planned,4);assert.equal(r.stats.fulfilled,3);assert.equal(r.stats.missed,1);assert.equal(j.status,"laukia");assert.equal(j.tabelisPlan.stairs,4);});
+
+import {employeeReport} from "../src/lib/employee-tabelis.mjs";
+import {dayOutcome,confirmJobOutcome} from "../src/lib/job-day-outcomes.mjs";
+import {jobListBuckets} from "../src/lib/job-list-filter.mjs";
+test("same confirmed cleaning occurrence feeds jobs, calendar and both timesheets without duplicate credit",()=>{
+ const assigned={...base,date:today,updatedAt:"2026-12-09T08:00:00Z",tabelisPlan:fact},actor={id:"admin",role:"admin",displayName:"Admin"},state={...source([assigned])},command=(action,extra)=>({action,id:assigned.id,expectedUpdatedAt:assigned.updatedAt,...extra});
+ const outcomes=[["status",{status:"atlikta"},"done",4],["missed",{day:today},"missed",0],["cancelOverdue",{day:today},"cancelled",0]];
+ for(const [action,extra,kind,qty] of outcomes){
+  const cmd=command(action,extra),saved=prepareJob(cmd,state,"event",now,actor).record;
+  assert.equal(confirmJobOutcome(assigned,cmd,saved),true);assert.equal(dayOutcome(saved,today,today),kind);
+  const b=jobListBuckets([saved],today,j=>dayOutcome(j,today,today)===kind,j=>true);assert.equal(b.today.length,0);assert.equal(b.done.length,kind==="done"?1:0);if(kind!=="done")assert.equal(b.missed.length,1);
+  const address=report([saved]);assert.equal(address.stats.planned,4);assert.equal(address.stats.done,qty);assert.equal(address.stats.cancelled,kind==="cancelled"?4:0);assert.equal(address.stats.missed,kind==="missed"?4:0);
+  const emp=employeeReport([p1],[saved],[],"2026-12",today).rows[0];assert.equal(emp.cells[today].code,kind==="done"?"D":"");assert.equal(emp.cells[today].done,kind==="done"?1:0);assert.equal(emp.cells[today].outstanding,kind==="missed"?1:0);
+ }
+});

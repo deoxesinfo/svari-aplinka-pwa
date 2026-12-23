@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {dayOutcome,outcomeCounts,workDay,nextWorkDay,canCompleteOnDay,canActOnDay} from "../src/lib/job-day-outcomes.mjs";
+import {dayOutcome,outcomeCounts,workDay,nextWorkDay,canCompleteOnDay,canActOnDay,confirmJobOutcome} from "../src/lib/job-day-outcomes.mjs";
 import {prepareJob} from "../server/address-job-contract.mjs";
 import {buildWriteBatch} from "../server/core-write-sql.mjs";
 const now="2026-12-09T10:00:00.000Z",today="2026-12-09",tomorrow="2026-12-10";
@@ -41,3 +41,20 @@ test("management can complete earlier, today and future pending work with actual
   if(date!==today)assert.throws(()=>prepareJob(cmd("missed",{day:date}),st,"x",now,manager));
  }
 });
+
+ test("only the exact committed outcome may update the list and accounting",()=>{
+ const clean={...job,type:"laiptine",entranceNumbers:[1,2]},st={...state,jobs:[clean]};
+ for(const c of [cmd("status",{status:"atlikta",completedEntranceNumbers:[1,2]}),cmd("missed",{day:today}),cmd("cancelOverdue",{day:today})]){
+  const saved=prepareJob(c,st,"x",now,actor).record;
+  assert.equal(confirmJobOutcome(clean,c,saved),true);
+  assert.equal(confirmJobOutcome(clean,c,{...saved,updatedAt:clean.updatedAt}),false);
+  assert.equal(confirmJobOutcome(clean,c,{...saved,addressId:"different"}),false);
+  assert.equal(confirmJobOutcome(clean,c,{...saved,history:[]}),false);
+  assert.equal(confirmJobOutcome(clean,c,{...saved,status:c.action==="status"?"laukia":"atlikta"}),false);
+ }
+ const done=prepareJob(cmd("status",{status:"atlikta",completedEntranceNumbers:[1,2]}),st,"x",now,actor).record;
+ const undo={action:"undoOutcome",id:done.id,expectedUpdatedAt:done.updatedAt,day:today};
+ const reopened=prepareJob(undo,{...st,jobs:[done]},"x","2026-12-09T11:00:00Z",actor).record;
+ assert.equal(confirmJobOutcome(done,undo,reopened),true);
+ assert.equal(dayOutcome(reopened,today,today),"pending");
+ });

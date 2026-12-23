@@ -61,7 +61,8 @@ test("plan visibility checks only confirmed active photos and leaves the address
 });
 test("completion button, mobile table scroll and transient success notice retain existing actions and safety",()=>{
  const w=read("src/components/app/WorkerCompletion.tsx"),d=read("src/components/app/JobDetailDialog.tsx"),css=read("src/routes/employee-tabelis-highlight.css"),core=read("src/lib/core-data.tsx");
- assert.match(w,/<Button className="min-h-11 w-full" disabled=\{busy\|\|pending>0\|\|uncertain\|\|noWork\}/);
+ assert.match(w,/<Button type="button" className="min-h-11 w-full" disabled=\{disabled\}/);
+ assert.match(w,/const disabled=busy\|\|pending>0\|\|uncertain\|\|noWork\|\|blocked/);
  assert.match(d,/variant="secondary" className="min-h-11 w-full"/);
  assert.match(css,/@media \(width <= 640px\)/);
  assert.match(css,/\.universal-tabelis.sa-tabelis-grid thead tr:first-child th:first-child \{ left: auto; \}/);

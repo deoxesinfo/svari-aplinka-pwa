@@ -14,7 +14,9 @@ test("worker completion uses explicit server readback without weakening ordinary
  assert.match(dialog,/item=\{job\} refresh=\{refreshWorkerCompletion\} onCompleted=\{onClose\}/);
  assert.match(completion,/v\.item\.completedAt!==v\.item\.updatedAt\)throw Error\("UNCONFIRMED"\)/);
  assert.match(completion,/setUncertain\(true\);setError\("Darbas užbaigtas\./);
- assert.match(completion,/toast\.success\("Darbas užbaigtas"\);if\(refresh\(v.item,item.updatedAt\)\)onCompleted\?\.\(\)/);
+ assert.match(completion,/toast\.completion\("Darbas atliktas\."\);if\(refresh\(v.item,item.updatedAt\)\)onCompleted\?\.\(\)/);
+ assert.doesNotMatch(completion,/useAppConfirm|await ask\(/);
+ assert.match(read("components/app/JobRow.tsx"),/renderAction=\{\(\{complete,disabled,busy,needsGps\}\)=>[\s\S]*?complete=\{complete\}/);
  assert.match(completion,/referrerPolicy:"strict-origin"/);
  assert.match(completion,/ORIGIN_DENIED/);
  assert.match(completion,/lock\.current\|\|pendingPhotos\(\)\|\|uncertain/);
