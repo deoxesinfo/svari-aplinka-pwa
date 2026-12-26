@@ -577,8 +577,9 @@ check('company module reads enforce current session, permission, tenant and fiel
  assert.equal((await staffRequest(w.cookie,undefined)).status,403);
  assert.equal((await staffRequest(w.cookie,'false')).status,403);
  assert.equal((await staffRequest(w.cookie,'true','https://foreign.invalid')).status,403);
- const eligibility=await staffRequest(w.cookie,'true');assert.equal(eligibility.status,200);assert.deepEqual(await eligibility.json(),{ok:true,readOnly:true,role:'worker'});
- assert.equal((await staffRequest(manager.cookie,'true')).status,200);
+ const eligibility=await staffRequest(w.cookie,'true');assert.equal(eligibility.status,200);assert.deepEqual(await eligibility.json(),{ok:true,readOnly:true,role:'worker',personId:people[0].id});
+ const otherEligibility=await staffRequest(other.cookie,'true');assert.equal(otherEligibility.status,200);assert.deepEqual(await otherEligibility.json(),{ok:true,readOnly:true,role:'worker',personId:people[1].id});
+ const managerEligibility=await staffRequest(manager.cookie,'true');assert.equal(managerEligibility.status,200);assert.deepEqual(await managerEligibility.json(),{ok:true,readOnly:true,role:'manager',personId:people[2].id});
  assert.equal((await staffRequest('','true')).status,401);
  // Exercise the real optimized HTTP handler and exact current-access SQL on
  // the same synthetic D1 binding. No extra production or preview SQL.
