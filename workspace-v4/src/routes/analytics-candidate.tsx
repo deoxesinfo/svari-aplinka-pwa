@@ -1,4 +1,4 @@
-import {useSessionViewState} from "@/lib/session-navigation";
+import {useSessionViewState} from "@/lib/session-navigation.tsx";
 import { useMemo, useState } from "react";
 import {useSessionRead} from "@/lib/session-read";
 import {useWorkspace} from "@/lib/workspace";

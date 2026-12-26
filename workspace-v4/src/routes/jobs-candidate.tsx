@@ -5,7 +5,7 @@ import {useWorkspace} from "@/lib/workspace";
 import {applicationJobAction,applicationView} from "@/lib/application-access.mjs";
 import {Link,useRouterState} from "@tanstack/react-router";
 import { useState } from "react";
-import {useSessionViewState} from "@/lib/session-navigation";
+import {useSessionViewState} from "@/lib/session-navigation.tsx";
 import { Plus, ClipboardList, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 

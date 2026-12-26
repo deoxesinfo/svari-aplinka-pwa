@@ -1,6 +1,6 @@
 import {LoadingIndicator} from "@/components/app/LoadingIndicator";
 import {useCallback,useEffect,useMemo,useRef,useState,type FormEvent} from "react";
-import {useSessionViewState} from "@/lib/session-navigation";
+import {useSessionViewState} from "@/lib/session-navigation.tsx";
 import {Send,Clock,MessageSquare,Trash2,Undo2,ArrowLeft} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {holdUpdate} from "@/lib/pwa-update-contract.mjs";

@@ -1,5 +1,5 @@
 import {useMemo,useState} from "react";
-import {useSessionViewState} from "@/lib/session-navigation";
+import {useSessionViewState} from "@/lib/session-navigation.tsx";
 import {usePendingPhotos} from "@/lib/photo-pending";
 import {EmptyState} from "./ui-bits";
 import {JobPhotoGallery} from "./JobPhotoGallery";

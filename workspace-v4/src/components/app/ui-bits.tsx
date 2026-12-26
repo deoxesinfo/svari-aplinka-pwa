@@ -1,5 +1,5 @@
 import {useState} from "react";
-import {SessionHistoryButtons} from "@/lib/session-navigation";
+import {SessionHistoryButtons} from "@/lib/session-navigation.tsx";
 import {Eye,EyeOff,Trash2,CheckCircle2} from "lucide-react";
 import {AlertDialog,AlertDialogAction,AlertDialogCancel,AlertDialogContent,AlertDialogDescription,AlertDialogFooter,AlertDialogHeader,AlertDialogTitle} from "@/components/ui/alert-dialog";
 import {buttonVariants} from "@/components/ui/button";

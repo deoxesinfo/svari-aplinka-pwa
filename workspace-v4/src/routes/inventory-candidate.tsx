@@ -1,4 +1,4 @@
-import {useSessionViewState,SessionHistoryButtons} from "@/lib/session-navigation";
+import {useSessionViewState,SessionHistoryButtons} from "@/lib/session-navigation.tsx";
 import {useOptionalCoreData,useSessionRouteMemory} from "@/lib/core-data";
 import {useSessionRead} from "@/lib/session-read";
 import {coreSessionHeader} from "@/lib/core-session-fence.mjs";

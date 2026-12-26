@@ -1,4 +1,4 @@
-import {useSessionViewState} from "@/lib/session-navigation";
+import {useSessionViewState} from "@/lib/session-navigation.tsx";
 import {useWorkspace} from "@/lib/workspace";
 import {applicationPersonnelAction,applicationScheduleEdit,applicationView} from "@/lib/application-access.mjs";
 import {Link} from "@tanstack/react-router";

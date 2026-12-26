@@ -54,3 +54,9 @@ test("navigation uses shared controls, memory only and protects unfinished media
  assert.ok(!s.includes("localStorage"));assert.ok(!s.includes("sessionStorage"));assert.ok(!s.includes("fetch("));
  assert.ok(head.includes('<SessionHistoryButtons/>'));assert.ok(shell.includes('<SessionNavigationProvider key={session.organization.id+":"+session.user.id}'));
 });
+
+test("navigation consumers explicitly import the React module, not the same-basename pure JS module",()=>{
+ for(const path of ["components/app/AppShell.tsx","components/app/ui-bits.tsx","routes/jobs-candidate.tsx","routes/calendar-candidate.tsx","routes/addresses-candidate.tsx","routes/people-candidate.tsx","routes/tabelis-candidate.tsx","routes/employee-tabelis-candidate.tsx","routes/inventory-candidate.tsx","routes/analytics-candidate.tsx","routes/history-candidate.tsx","components/app/PhotoJobSelection.tsx","components/app/PagedPhotoGallery.tsx","routes/messages-candidate.tsx"]){
+  const source=read(path);assert.ok(source.includes('"@/lib/session-navigation.tsx"'),path);assert.ok(!source.includes('"@/lib/session-navigation"'),path);
+ }
+});

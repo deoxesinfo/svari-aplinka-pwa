@@ -1,4 +1,4 @@
-import {useSessionViewState} from "@/lib/session-navigation";
+import {useSessionViewState} from "@/lib/session-navigation.tsx";
 import {LoadingIndicator} from "@/components/app/LoadingIndicator";
 import { useEffect, useState } from "react";
 import { BookOpen, Download, ChevronLeft, ChevronRight } from "lucide-react";

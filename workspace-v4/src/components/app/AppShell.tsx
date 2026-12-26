@@ -1,5 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import {SessionNavigationProvider,SessionHistoryButtons} from "@/lib/session-navigation";
+import {SessionNavigationProvider,SessionHistoryButtons} from "@/lib/session-navigation.tsx";
 import { SA_LAST_ROUTE_KEY } from "@/lib/navigation-persistence";
 import { useEffect, useState, type ReactNode } from "react";
 import {

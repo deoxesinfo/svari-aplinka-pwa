@@ -1,4 +1,4 @@
-import {useSessionViewState} from "@/lib/session-navigation";
+import {useSessionViewState} from "@/lib/session-navigation.tsx";
 // Address import UI intentionally hidden; existing import implementations and API remain intact.
 import {useNavigate} from "@tanstack/react-router";
 import {useAppConfirm} from "@/components/app/AppConfirmProvider";

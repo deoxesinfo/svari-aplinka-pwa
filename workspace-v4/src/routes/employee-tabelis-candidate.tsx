@@ -1,4 +1,4 @@
-import {useSessionViewState,SessionHistoryButtons} from "@/lib/session-navigation";
+import {useSessionViewState,SessionHistoryButtons} from "@/lib/session-navigation.tsx";
 import {useEffect,useMemo,useRef,useState} from "react";
 import "./employee-tabelis-highlight.css";
 import {CalendarDays,ChevronLeft,ChevronRight,Download,ChevronDown,RefreshCw,CheckCircle2,AlertCircle,ArrowLeftRight,FileSpreadsheet,FileText,Printer} from "lucide-react";

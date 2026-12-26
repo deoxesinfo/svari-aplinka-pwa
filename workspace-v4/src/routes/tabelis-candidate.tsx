@@ -1,4 +1,4 @@
-import {useSessionViewState,SessionHistoryButtons} from "@/lib/session-navigation";
+import {useSessionViewState,SessionHistoryButtons} from "@/lib/session-navigation.tsx";
 import "./employee-tabelis-highlight.css";
 import {applicationJobAction} from "@/lib/application-access.mjs";
 import {visibleWorkHistory,weekColumnTint} from "@/lib/tabelis-presentation.mjs";
