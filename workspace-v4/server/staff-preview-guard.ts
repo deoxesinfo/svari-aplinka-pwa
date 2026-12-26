@@ -25,7 +25,7 @@ export async function staffEligibilityFromAccess(ctx,p,includeSession=false){
  if(p.ok!==true||!["worker","manager"].includes(p.role)||!token||typeof p.user?.id!=="string"||typeof p.organization?.id!=="string")return json(403,{ok:false,code:"STAFF_ACCESS_DENIED"});
  try{
   const result=await ctx.env.SA_DB.prepare(STAFF_ELIGIBILITY_SQL).bind(await sha256(token),p.user.id,p.organization.id,p.role).first();
-  return result?.person_id?json(200,{ok:true,readOnly:true,role:p.role,...(includeSession?{session:p}:{}),...(p.role==="manager"&&typeof result.position_title==="string"&&["direktorė","direktorius"].includes(result.position_title.trim().toLocaleLowerCase("lt"))?{director:true}:{})}):json(403,{ok:false,code:"STAFF_ACCESS_DENIED"});
+  return result?.person_id?json(200,{ok:true,readOnly:true,role:p.role,personId:result.person_id,...(includeSession?{session:p}:{}),...(p.role==="manager"&&typeof result.position_title==="string"&&["direktorė","direktorius"].includes(result.position_title.trim().toLocaleLowerCase("lt"))?{director:true}:{})}):json(403,{ok:false,code:"STAFF_ACCESS_DENIED"});
  }catch{return json(503,{ok:false,code:"STAFF_ACCESS_UNCONFIRMED"});}
 }
 export function staffPreviewOnly(handler){

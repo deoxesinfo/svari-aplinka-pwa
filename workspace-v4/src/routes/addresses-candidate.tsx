@@ -1,3 +1,4 @@
+import {useSessionViewState} from "@/lib/session-navigation";
 // Address import UI intentionally hidden; existing import implementations and API remain intact.
 import {useNavigate} from "@tanstack/react-router";
 import {useAppConfirm} from "@/components/app/AppConfirmProvider";
@@ -32,25 +33,23 @@ type ListFilters={city:string;type:string;person:string;code:string;assigned:str
 function CountedAddressCard({fullReady,...props}:Omit<ComponentProps<typeof AddressCard>,"photoCount"|"onPreview">&{fullReady:boolean}){const photoCount=usePhotoCount("addresses",props.address.id);const [preview,setPreview]=useState(false);const trigger=useRef<HTMLButtonElement|null>(null);const {session}=useWorkspace();const allowed=applicationView(session,"addresses");return <><AddressCard {...props} photoCount={photoCount} inlineAccess={allowed} showAccessCodes={applicationAddressAction(session,"update")} onPreview={fullReady&&allowed&&!props.selection?button=>{trigger.current=button;setPreview(true)}:undefined}/>{fullReady&&allowed&&preview&&<AddressQuickView addressId={props.address.id} photoCount={photoCount} open={preview} onOpenChange={v=>{setPreview(v);if(!v)requestAnimationFrame(()=>trigger.current?.focus())}}/>}</>;}
 export function AddressesCandidate(){return <Addresses/>;}
 export function AddressArchiveCandidate(){return <Addresses archiveMode/>;}
-let remembered:{scope:string;term:string;priority:boolean;archived:boolean;sort:SortKey;filters:ListFilters;page:number;scroll:number}|null=null;
 function Addresses({archiveMode=false}:{archiveMode?:boolean}){
- const {session}=useWorkspace(),scope=session.organization.id+":"+session.user.id+":"+(archiveMode?"archive":"active");
+ const {session}=useWorkspace();
  const canEdit=applicationAddressAction(session,"update"),canCreate=applicationAddressAction(session,"create"),canArchive=applicationAddressAction(session,"archive"),canPurge=applicationAddressAction(session,"purge"),canAssign=applicationScheduleEdit(session);
  const calendarPlanningHome=applicationView(session,"calendar")&&applicationView(session,"people")&&applicationView(session,"addresses");
  const useCalendarFor=(a:CoreAddress)=>calendarPlanningHome&&!a.archivedAt&&!a.deletedAt&&!["sustabdytas","nebeaptarnaujamas"].includes(a.status);
- const restore=remembered?.scope===scope?remembered:null;
  const toast=useRouteToast(),navigate=useNavigate(),ask=useAppConfirm(),pilotLock=useRef(false);
  const {data:{addresses,jobs,people,schedules},busy,foregroundBusy,mutate,ready,readParts,recordPending}=useCoreShell(true);
  const addressReady=ready||Array.isArray(readParts.addresses);
- const [term,setTerm]=useState(restore?.term??"");
- const [priorityOnly,setPriorityOnly]=useState(restore?.priority??false);
+ const [term,setTerm]=useSessionViewState("address.term","");
+ const [priorityOnly,setPriorityOnly]=useSessionViewState("address.priority",false);
  const archived=archiveMode;
- const [sort,setSort]=useState<SortKey>(restore?.sort??"az"),[filters,setFilters]=useState<ListFilters>(restore?.filters??{...DEFAULT_ADDRESS_FILTERS});
+ const [sort,setSort]=useSessionViewState<SortKey>("address.sort","az"),[filters,setFilters]=useSessionViewState<ListFilters>("address.filters",{...DEFAULT_ADDRESS_FILTERS});
  const [panel,setPanel]=useState<"sort"|"filter"|null>(null);
  const updateFilter=(key:keyof ListFilters,value:string)=>{setFilters(f=>({...f,[key]:value}));setPage(1);};
  const filterCount=Object.values(filters).filter(Boolean).length+Number(priorityOnly);
  const [shareIds,setShareIds]=useState<string[]>([]),[selectMode,setSelectMode]=useState(false),[shareOpen,setShareOpen]=useState(false);const clearSelection=()=>{setShareIds([]);setSelectMode(false);setShareOpen(false)};useEffect(()=>{setShareIds([]);setSelectMode(false);setShareOpen(false)},[term,priorityOnly,archived,sort,filters]);
- const [page,setPage]=useState(restore?.page??1),size=usePageSize();
+ const [page,setPage]=useSessionViewState("address.page",1),size=usePageSize();
  const [open,setOpen]=useState(false);
  const [edit,setEdit]=useState<CoreAddress|undefined>();
  const [remove,setRemove]=useState<CoreAddress|null>(null),[batchRemove,setBatchRemove]=useState<CoreAddress[]>([]),[batchBusy,setBatchBusy]=useState(false);const batchLock=useRef(false);
@@ -81,8 +80,6 @@ function Addresses({archiveMode=false}:{archiveMode?:boolean}){
  const listReady=addressReady&&(ready||!filters.person&&!filters.assigned&&sort!=="jobs");
  const w=pageWindow(filtered.length,page,size);
  useEffect(()=>{if(listReady&&page!==w.page)setPage(w.page);},[listReady,w.page,page]);
- useEffect(()=>{if(restore?.scroll)requestAnimationFrame(()=>window.scrollTo(0,restore.scroll));},[]);
- useEffect(()=>{const save=()=>{remembered={scope,term,priority:priorityOnly,archived,sort,filters,page:w.page,scroll:window.scrollY}};save();window.addEventListener("scroll",save,{passive:true});return()=>window.removeEventListener("scroll",save)},[scope,term,priorityOnly,archived,sort,filters,w.page]);
  const undoArchive=(a:CoreAddress,result:any)=>result.item?.id===a.id&&result.item?.updatedAt?async()=>{try{await mutate("addresses",{action:"restore",id:a.id,expectedUpdatedAt:result.item.updatedAt});toast.success("Adresas atkurtas");}catch{toast.error("Atkurti nepavyko. Patikrinkite adresų archyvą.");}}:undefined;
  const submitArchive=async()=>{
    const a=archiveConfirm;if(!a||busy)return;

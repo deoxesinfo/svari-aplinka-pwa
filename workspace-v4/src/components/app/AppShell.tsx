@@ -1,4 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
+import {SessionNavigationProvider,SessionHistoryButtons} from "@/lib/session-navigation";
 import { SA_LAST_ROUTE_KEY } from "@/lib/navigation-persistence";
 import { useEffect, useState, type ReactNode } from "react";
 import {
@@ -215,15 +216,15 @@ function AccountShell({ children }: { children: ReactNode }) {
           <span className="text-sm font-bold">Švari Aplinka</span>
           <span className="hidden text-sm text-muted-foreground sm:inline">· Darbų valdymas</span>{previewIndicator(location.hostname)&&<span className="text-xs font-bold text-primary">TEST</span>}<div className="ml-auto"><ReleaseBell state={releaseNotice} unreadMessages={unread} unreadCounts={unreadCounts}/></div>
         </header>
-        <main className={cn("relative mx-auto w-full min-w-0 flex-1 px-4 pb-28 pt-5 sm:px-6 lg:pb-10 lg:pt-8",["/tabelis","/darbuotoju-tabelis"].includes(path)?"max-w-none lg:px-4 lg:pt-4":"max-w-6xl")}>
+        <SessionNavigationProvider key={session.organization.id+":"+session.user.id}><main className={cn("relative mx-auto w-full min-w-0 flex-1 px-4 pb-28 pt-5 sm:px-6 lg:pb-10 lg:pt-8",["/tabelis","/darbuotoju-tabelis"].includes(path)?"max-w-none lg:px-4 lg:pt-4":"max-w-6xl")}>
           {blocked ? <section className="card-surface mx-auto max-w-xl space-y-3 p-6" role="alert">
-            <h1 className="text-xl font-semibold">Šiai funkcijai prieiga nesuteikta</h1>
+            <div className="flex items-start justify-between gap-2"><h1 className="text-xl font-semibold">Šiai funkcijai prieiga nesuteikta</h1><SessionHistoryButtons/></div>
             <p className="text-sm text-muted-foreground">Administratorius gali pakeisti tavo paskyros leidimus. Šis puslapis ir jo duomenys nepasiekiami.</p>
             {firstAllowed&&<Link className="text-primary underline" to={firstAllowed.path}>Atidaryti leidžiamą skiltį</Link>}
           </section> : (
             children
           )}
-        </main>
+        </main></SessionNavigationProvider>
         {/* Mobile bottom nav */}
         <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t bg-card/95 backdrop-blur lg:hidden" aria-label="Apatinė navigacija">
           <div className="grid" style={{gridTemplateColumns:`repeat(${mobileItems.length}, minmax(0, 1fr))`}}>

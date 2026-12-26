@@ -1,3 +1,4 @@
+import {useSessionViewState} from "@/lib/session-navigation";
 import { useMemo, useState } from "react";
 import {useSessionRead} from "@/lib/session-read";
 import {useWorkspace} from "@/lib/workspace";
@@ -33,9 +34,9 @@ function Dates({span,onChange,label}:{span:Period,onChange:(p:Period)=>void,labe
 const title:Record<Metric,string>={work:"Suplanuoti ir užbaigti darbai",cleaning:"Laiptinių ir teritorijų valymai",buildings:"Nauji ir nebeaptarnaujami namai",personnel:"Darbuotojų atėjimai ir išėjimai"};
 type ChartData={addresses:Address[],jobs:Job[],people:Person[]};
 function PeriodChart({mode,source,today}:{mode:Metric,source:ChartData,today:string}){
- const [span,setSpan]=useState<Period>({start:todayMinusDays(today,29),end:today});
- const [comp,setComp]=useState(false);
- const [other,setOther]=useState<Period>({start:todayMinusDays(today,59),end:todayMinusDays(today,30)});
+ const [span,setSpan]=useSessionViewState<Period>("analytics.span",{start:todayMinusDays(today,29),end:today});
+ const [comp,setComp]=useSessionViewState("analytics.compare",false);
+ const [other,setOther]=useSessionViewState<Period>("analytics.other",{start:todayMinusDays(today,59),end:todayMinusDays(today,30)});
  const good=validPeriod(span),validOther=validPeriod(other);
  const main=useMemo(()=>good?periodBuckets(source.addresses,source.jobs,source.people,span):[],[good,source.addresses,source.jobs,source.people,span]);
  const alt=useMemo(()=>comp&&validOther?periodBuckets(source.addresses,source.jobs,source.people,other):[],[comp,validOther,source.addresses,source.jobs,source.people,other]);
@@ -90,8 +91,8 @@ function ScopedAnalyticsData(){
 }
 function AnalyticsPage({source:{addresses,jobs,people}}:{source:ChartData}){
  const today=todayISO();
- const [period,setPeriod]=useState<Period>({start:todayMinusDays(today,29),end:today});
- const [kind,setKind]=useState<"visos"|"laiptine"|"teritorija"|"patikrinimas">("visos");
+ const [period,setPeriod]=useSessionViewState<Period>("analytics.period",{start:todayMinusDays(today,29),end:today});
+ const [kind,setKind]=useSessionViewState<"visos"|"laiptine"|"teritorija"|"patikrinimas">("analytics.kind","visos");
  const filtered=useMemo(()=>jobs.filter(j=>!j.deletedAt&&(kind==="visos"||j.type===kind)),[jobs,kind]);
  const valid=validPeriod(period);
  const stats=useMemo(()=>valid?periodSummary(addresses,filtered,people,period):undefined,[valid,addresses,filtered,people,period]);

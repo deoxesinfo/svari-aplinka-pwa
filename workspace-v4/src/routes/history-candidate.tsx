@@ -1,3 +1,4 @@
+import {useSessionViewState} from "@/lib/session-navigation";
 import {LoadingIndicator} from "@/components/app/LoadingIndicator";
 import { useEffect, useState } from "react";
 import { BookOpen, Download, ChevronLeft, ChevronRight } from "lucide-react";
@@ -25,7 +26,7 @@ const localDate=(d:Date)=>[d.getFullYear(),pad(d.getMonth()+1),pad(d.getDate())]
 export function HistoryCandidate(){return <CoreReadGate required={["jobs","addresses"]}>{({jobs,addresses})=><HistoryPage jobs={jobs} addresses={addresses}/>}</CoreReadGate>;}
 function HistoryPage({jobs,addresses}:{jobs:Job[];addresses:Address[]}){
  const today=localDate(new Date());
- const [from,setFrom]=useState(""),[to,setTo]=useState(today);
+ const [from,setFrom]=useSessionViewState("history.from",""),[to,setTo]=useSessionViewState("history.to",today);
  const [page,setPage]=useState(0),[events,setEvents]=useState<Event[]>([]);
  const [loading,setLoading]=useState(true),[error,setError]=useState(""),[hasMore,setHasMore]=useState(false);
  useEffect(()=>{

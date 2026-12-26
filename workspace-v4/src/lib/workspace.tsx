@@ -9,7 +9,7 @@ import {Button} from "@/components/ui/button";
 import {ShieldAlert,LogOut} from "lucide-react";
 import {confirmedLogout} from "./logout-recovery.mjs";
 import {loginRedirectForNotification} from "./notification-navigation.mjs";
-type Session=NonNullable<ReturnType<typeof parseSession>>&{director?:boolean};
+type Session=NonNullable<ReturnType<typeof parseSession>>&{director?:boolean;personId?:string};
 const Ctx=createContext<{session:Session;logout:()=>Promise<void>}|null>(null);
 export function useWorkspace(){const value=useContext(Ctx);if(!value)throw Error("WORKSPACE_SESSION_REQUIRED");return value;}
 async function request(path:string,method="GET"){
@@ -41,6 +41,7 @@ export function WorkspaceGate({children}:{children:ReactNode}){
     if(!alive||current!==epoch.current)return;
     if(eligibility?.ok!==true||eligibility.readOnly!==true||eligibility.role!==value.role)throw Error("STAFF_ACCESS_INVALID");
     value.director=value.role==="manager"&&eligibility.director===true;
+     if(typeof eligibility.personId==="string"&&/^[A-Za-z0-9_-]{1,128}$/.test(eligibility.personId))value.personId=eligibility.personId;
    }
    setSAAccess(value.role,value.permissions as SAPermissionMap);setSession(value);
    void rebindExistingPush(value.role==="admin"||value.privateVehicles===true||companyInventoryCanNotify(value)||["view","edit"].includes(value.permissions.messages));
@@ -66,7 +67,8 @@ export function WorkspaceGate({children}:{children:ReactNode}){
     if(!value||value.user.id!==session.user.id||value.organization.id!==session.organization.id||value.role!==session.role)throw Error("ACCESS_CHANGED");
     if(eligible?.ok!==true||eligible.role!==value.role||eligible.readOnly!==true)throw Error("STAFF_ACCESS_DENIED");
     value.director=value.role==="manager"&&eligible.director===true;
-    if(JSON.stringify(value.permissions)!==JSON.stringify(session.permissions)||JSON.stringify(value.routePermissions)!==JSON.stringify(session.routePermissions)||Boolean(value.privateVehicles)!==Boolean(session.privateVehicles)||Boolean(value.director)!==Boolean(session.director)){setSAAccess(value.role,value.permissions as SAPermissionMap);setSession(value);}
+    if(typeof eligible.personId==="string"&&/^[A-Za-z0-9_-]{1,128}$/.test(eligible.personId))value.personId=eligible.personId;
+    if(JSON.stringify(value.permissions)!==JSON.stringify(session.permissions)||JSON.stringify(value.routePermissions)!==JSON.stringify(session.routePermissions)||Boolean(value.privateVehicles)!==Boolean(session.privateVehicles)||Boolean(value.director)!==Boolean(session.director)||value.personId!==session.personId){setSAAccess(value.role,value.permissions as SAPermissionMap);setSession(value);}
    }catch{if(alive&&current===epoch.current){clearSAAccess();setSession(null);setStatus("Sesijos arba teisių patikra nepatvirtinta. Patikrinkite ryšį ir sesiją.");}}
    finally{busy=false;}
   };
@@ -86,5 +88,5 @@ export function WorkspaceGate({children}:{children:ReactNode}){
  if(!session&&status==="loading")return <main className="grid min-h-dvh place-items-center"><LoadingIndicator compact/></main>;
  if(!session&&status==="logout-unconfirmed")return <main className="grid min-h-dvh place-items-center bg-background p-5"><section className="card-surface w-full max-w-sm space-y-4 p-6 text-center"><div className="mx-auto grid size-14 place-items-center rounded-2xl bg-amber-100 text-amber-800"><ShieldAlert className="size-7"/></div><h1 className="text-xl font-semibold">Patikrinkite atsijungimą</h1><p role="status" className="text-sm text-muted-foreground">Serveris nepatvirtino sesijos užbaigimo. Programėlės duomenys paslėpti. Atsijungimas automatiškai nekartojamas.</p>{logoutDiagnostic&&<p className="text-xs text-muted-foreground break-words" role="status">{logoutDiagnostic}</p>}<Button className="w-full" onClick={()=>setRetry(n=>n+1)}>Patikrinti sesiją</Button><a className="inline-flex items-center gap-2 text-sm text-primary underline" href="/"><LogOut className="size-4"/>Grįžti į prisijungimą</a></section></main>;
  if(!session)return <main className="mx-auto max-w-xl p-6"><section className="card-surface space-y-4 p-6"><h1 className="text-xl font-semibold">Švari Aplinka</h1><p role="status">{status}</p><button className="text-primary underline" onClick={()=>setRetry(n=>n+1)}>Patikrinti sesiją</button><a className="ml-4 text-primary underline" href="/">Grįžti į prisijungimą</a></section></main>;
- return <Ctx.Provider key={session.user.id+":"+JSON.stringify(session.permissions)+":"+JSON.stringify(session.routePermissions??{})+":"+Boolean(session.privateVehicles)} value={{session,logout}}>{children}</Ctx.Provider>;
+ return <Ctx.Provider key={session.user.id+":"+(session.personId??"")+":"+JSON.stringify(session.permissions)+":"+JSON.stringify(session.routePermissions??{})+":"+Boolean(session.privateVehicles)} value={{session,logout}}>{children}</Ctx.Provider>;
 }

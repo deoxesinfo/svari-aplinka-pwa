@@ -15,7 +15,7 @@ test("canonical planning links preserve independent module permissions and exist
  assert.ok(people.includes('search={{personId:p.id}}'));assert.ok(people.includes(':<EmployeeAssignments'));
  assert.ok(addresses.includes('!useCalendarFor(a)?'));assert.ok(addresses.includes('search:{addressId:a.id}'));
  assert.ok(detail.includes('search={{addressId:a.id}}'));assert.ok(detail.includes(':<AssignedSchedules'));
- assert.ok(calendar.includes('setPersonId(linkedPerson)'));assert.ok(calendar.includes('setManageAddress(linkedAddress)'));
+ assert.ok(calendar.includes('useSessionViewState("calendar.person",linkedPerson)'));assert.ok(calendar.includes('useSessionViewState("calendar.address",linkedAddress)'));
  assert.ok(jobs.includes('Planuoti darbus'));assert.ok(jobs.includes('!employee&&!calendarPlanningHome'));
 });
 
@@ -32,7 +32,7 @@ test("planning and execution separation retains legacy rights and exact selected
  assert.ok(row.includes('if(planningOnly)openExecution();else setDetailsOpen(true)'));
  assert.ok(row.includes('canOutcome=!planningOnly&&applicationJobAction'));
  assert.ok(row.includes('search:{jobId:job.id,day:inspectionDate??job.date}'));
- assert.ok(details.includes('Redaguoti planavimo skiltyje'));
+ assert.ok(details.includes('size-4 shrink-0"/> Redaguoti'));assert.ok(details.includes('search:{editJobId:job.id,day:job.date}'));
  assert.ok(calendar.includes('surface="planning"'));assert.ok(read('components/app/forms.tsx').includes('planningOnly?<Field label="Būsena"'));assert.ok(calendar.includes('j.id===linkedEdit&&!j.deletedAt'));
  assert.ok(jobs.includes('j.id===linkedJob&&!j.deletedAt'));assert.ok(jobs.includes('linkedJob?(linkedDay||j.date)'));
 });

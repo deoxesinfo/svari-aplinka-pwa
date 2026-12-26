@@ -1,3 +1,4 @@
+import {useSessionViewState} from "@/lib/session-navigation";
 import {useWorkspace} from "@/lib/workspace";
 import {applicationPersonnelAction,applicationScheduleEdit,applicationView} from "@/lib/application-access.mjs";
 import {Link} from "@tanstack/react-router";
@@ -51,12 +52,12 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
   const registeredEmail=(p:CorePerson)=>accountEmails?.[p.id]??(emailError?"El. pašto patikra nepasiekiama":accountEmails===null?"Tikrinama…":"Paskyra nesukurta");
   const [tab,setTab]=useState<Tab>(()=>fixedTab??(privateAdmin&&location.hash.includes("skelbimai=1")?"skelbimai":"personalas"));
   useEffect(()=>{if(fixedTab)return;const wake=()=>{const legacyAds=privateAdmin&&location.hash.includes("skelbimai=1");setTab(previous=>legacyAds?"skelbimai":previous==="skelbimai"?"personalas":previous)};window.addEventListener("hashchange",wake);window.addEventListener("sa-notification-open",wake);return()=>{window.removeEventListener("hashchange",wake);window.removeEventListener("sa-notification-open",wake)}},[fixedTab]);
-  const [search,setSearch]=useState("");
+  const [search,setSearch]=useSessionViewState("people.search","");
   const [importOpen,setImportOpen]=useState(false),[importText,setImportText]=useState(""),[importError,setImportError]=useState(""),[importing,setImporting]=useState(false);
   const importPreview=useMemo(()=>{try{return {rows:parsePeopleImport(importText),error:""}}catch(e){return {rows:[],error:importText.trim()?(e instanceof Error?e.message:"Netinkamas sąrašas"):""}}},[importText]);
   const importDuplicates=importPreview.rows.filter(row=>people.some(p=>p.name.trim().normalize("NFC").toLocaleLowerCase("lt")===row.name.toLocaleLowerCase("lt")));
   async function importPeople(){if(busy||submitLock.current||!importPreview.rows.length||importPreview.error||importDuplicates.length)return;submitLock.current=true;setImporting(true);setImportError("");const release=holdUpdate();try{const saved=await mutate("people",{action:"createBatch",rows:importPreview.rows});toast.success("Įtraukta darbuotojų: "+saved.people.length);setImportText("");setImportOpen(false);}catch(e){setImportError(relationMessage(e,"Importas nepatvirtintas. Patikrinkite darbuotojų sąrašą prieš kartodami."));}finally{release();submitLock.current=false;setImporting(false);}}
-  const [filter,setFilter]=useState("visi");
+  const [filter,setFilter]=useSessionViewState("people.filter","visi");
   const [shareIds,setShareIds]=useState<string[]>([]);
   const [viewPersonId,setViewPersonId]=useState<string|null>(null);
   const viewedPerson=people.find(p=>p.id===viewPersonId);
@@ -79,7 +80,7 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
   const [purging,setPurging]=useState<CorePerson|null>(null);
   const [archiveDate,setArchiveDate]=useState(todayISO());
   const [draft,setDraft]=useState<PersonInput>(newPerson);
-  const [adFilter,setAdFilter]=useState<"all"|"active"|"inactive">("all");
+  const [adFilter,setAdFilter]=useSessionViewState<"all"|"active"|"inactive">("people.adFilter","all");
   const adCounts=recruitmentCounts(recruitmentLinks);
   const [adTitle,setAdTitle]=useState("");
   const [adUrl,setAdUrl]=useState("");

@@ -13,6 +13,7 @@ import { AccessCode, Confirm, Pill, ServiceTypePill, textareaCls } from "@/compo
 
 import { MapsLink } from "./MapsLink";
 import {JobPhotoGallery} from "./JobPhotoGallery";
+import {useJobNotes,JobNotesPanel} from "./JobNotes";
 import {usePendingPhotos} from "@/lib/photo-pending";
 import {pendingPhotos} from "@/lib/pwa-update-contract.mjs";
 import {useCoreData} from "@/lib/core-data";
@@ -44,8 +45,7 @@ function JobDialogContent({ jobId, onClose,surface }: { jobId: string; onClose: 
   const {data:{jobs,addresses,people},busy:coreBusy,foregroundBusy,fastBusy,mutate,mutateJobOutcome,jobPending,refreshWorkerCompletion}=useCoreData();const pending=usePendingPhotos();const busy=coreBusy||pending>0||jobPending(jobId);
   const job = jobs.find(j => j.id === jobId);
   const address = addresses.find(a => a.id === job?.addressId);
-  const [draft, setDraft] = useState("");
-  const [noteState,setNoteState]=useState<"saved"|"dirty"|"saving"|"error">("saved"),noteLock=useRef(false);
+  const notes=useJobNotes(job,busy),{draft,noteState,save}=notes;
   const [editOpen, setEditOpen] = useState(false);
   const completionBusy=applicationActionBusy({foregroundBusy,fastBusy,rowPending:jobPending(jobId)})||pending>0||noteState==="saving";
   const [completionSelection,setCompletionSelection]=useState<number[]|null>(null),[territoryDone,setTerritoryDone]=useState(true);
@@ -69,10 +69,6 @@ function JobDialogContent({ jobId, onClose,surface }: { jobId: string; onClose: 
   const done = job.status === "atlikta";
   const completionNumbers=["laiptine","abu"].includes(job.type)?(job.entranceNumbers??[]):[],selectedCompletion=completionSelection??completionNumbers,combined=job.type==="abu"&&completionNumbers.length>0,partial=completionNumbers.length>0&&(selectedCompletion.length<completionNumbers.length||combined&&!territoryDone),noWork=completionNumbers.length>0&&!selectedCompletion.length&&(!combined||!territoryDone);
 
-  const save=async()=>{
-    if(!canComment||busy||noteLock.current||!draft.trim())return;noteLock.current=true;setNoteState("saving");
-    try{await mutate("jobs",{action:"comment",id:job.id,expectedUpdatedAt:job.updatedAt,text:draft.trim()});setDraft("");setNoteState("saved");toast.success("Pastaba išsaugota");}catch{setNoteState("error");toast.error("Pastabos išsaugojimas nepatvirtintas. Prieš kartodami patikrinkite istoriją.");}finally{noteLock.current=false;}
-  };
   const inspect=async(inspection:"patikrinta"|"taisyti")=>{if(!canInspect||busy||!done||job.inspection===inspection)return;try{await mutate("jobs",{action:"inspection",id:job.id,expectedUpdatedAt:job.updatedAt,inspection});toast.success(inspection==="patikrinta"?"Darbas patikrintas":"Pažymėta: reikia taisyti");}catch{toast.error("Patikrinimo rezultatas nepatvirtintas.");}};
   const changeStatus=async(status:"laukia"|"atlikta")=>{
     if(!canOutcome||(status==="atlikta"?completionBusy||noWork:busy))return;
@@ -146,17 +142,7 @@ function JobDialogContent({ jobId, onClose,surface }: { jobId: string; onClose: 
 
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="card-surface space-y-3 p-4 sm:p-5">
-          <h3 className="flex items-center gap-2 text-base font-bold"><MessageSquare className="size-5 text-primary" /> Pastabos apie darbą</h3>
-          {canComment&&<><label className="text-sm font-medium" htmlFor={"note-" + job.id}>Darbo komentaras</label>
-          <textarea id={"note-" + job.id} className={textareaCls} rows={4} value={draft}
-            disabled={noteState==="saving"} onChange={e => {setDraft(e.target.value);setNoteState("dirty");}} placeholder="Įrašykite, ką reikia atlikti ar patikrinti…" />
-          <Button variant="outline" disabled={busy||!draft.trim()||noteState==="saving"} onClick={save}>{noteState==="saving"?<><LoaderCircle className="animate-spin"/> Išsaugoma…</>:noteState==="error"?<><AlertCircle/> Nepatvirtinta</>:<><Save/> Išsaugoti pastabą</>}</Button></>}
-          <div className="space-y-2">{[...job.comments].reverse().map(c =>
-            <div className="rounded-lg bg-muted p-3 text-sm" key={c.id}>
-              <div className="mb-2 flex flex-wrap items-baseline justify-between gap-1"><div><p className="font-semibold">{c.authorName||"Autorius nenurodytas"}</p>{c.authorRole&&<p className="text-xs text-muted-foreground">{{admin:"Administratorius",manager:"Vadybininkas",worker:"Darbuotojas"}[c.authorRole]}</p>}</div><p className="text-xs text-muted-foreground">{fmtDateTime(c.at)}</p></div>
-              <p className="whitespace-pre-wrap">{c.text}</p>
-            </div>
-          )}</div>
+          <JobNotesPanel job={job} busy={busy} notes={notes}/>
         </section>
 
         <section className="card-surface space-y-3 p-4 sm:p-5">
@@ -189,7 +175,7 @@ function JobDialogContent({ jobId, onClose,surface }: { jobId: string; onClose: 
         <p role="status" className="text-xs text-muted-foreground">{pending>0?"Nuotraukos saugomos…":noteState==="error"?"Pastabos išsaugojimas nepatvirtintas. Patikrinkite istoriją.":draft.trim()?"Yra neišsaugota pastaba.":"Nėra neišsaugotų pastabų."}</p>
         <div className="grid grid-cols-2 gap-2">
           {canEditJob&&<Button type="button" variant="outline" className="min-h-11 w-full whitespace-normal border-primary text-primary" disabled={busy||editInCalendar&&!!draft.trim()} onClick={() => {if(editInCalendar){void navigate({to:"/kalendorius",search:{editJobId:job.id,day:job.date}});}else setEditOpen(true);}}>
-            <Pencil className="size-4"/> {editInCalendar?"Redaguoti planavimo skiltyje":"Redaguoti"}
+            <Pencil className="size-4 shrink-0"/> Redaguoti
           </Button>}
           {canRemove&&<Button type="button" variant="outline" className="min-h-11 w-full whitespace-normal border-destructive text-destructive hover:bg-destructive/10 hover:text-destructive" disabled={busy} onClick={() => setDeleteOpen(true)}>
             <Trash2 className="size-4"/> Pašalinti

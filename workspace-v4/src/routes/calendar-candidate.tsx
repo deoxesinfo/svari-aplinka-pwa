@@ -3,6 +3,7 @@ import {useWorkspace} from "@/lib/workspace";
 import {applicationJobAction,applicationCanPrint,fullAddressEdit,applicationScheduleEdit,applicationView} from "@/lib/application-access.mjs";
 import {parseSession,workspaceAllowed} from "@/lib/session-contract.mjs";
 import { useEffect, useMemo, useState } from "react";
+import {useSessionViewState} from "@/lib/session-navigation";
 import {useRouterState,useNavigate} from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, Plus, Printer, Users, ChevronDown, CalendarDays, Clock3, ClipboardList, CheckCircle2, AlertCircle } from "lucide-react";
 import {useRouteToast} from "@/lib/route-toast";
@@ -43,16 +44,15 @@ function CalendarView(){
  const linkedDay=linkedWorkDay(search.day);
  const linkedEdit=typeof search.editJobId==="string"?search.editJobId:"";
  const editTarget=ready&&applicationJobAction(session,"update")?jobs.find(j=>j.id===linkedEdit&&!j.deletedAt):undefined;
- const [day,setDay]=useState(linkedDay||today);
- useEffect(()=>{if(linkedDay)setDay(linkedDay);},[linkedDay]);
- const [mode,setMode]=useState<CalendarMode>("savaite");
- const [create,setCreate]=useState(false),[planMode,setPlanMode]=useState<"work"|"task">("work"),[cadence,setCadence]=useState<"once"|"onceSchedule"|"weekly"|"biweekly"|"monthly">("once"),[scheduleAddress,setScheduleAddress]=useState(""),[manageAddress,setManageAddress]=useState(linkedAddress),[addressPanelOpen,setAddressPanelOpen]=useState(Boolean(linkedAddress));
+ const [day,setDay]=useSessionViewState("calendar.day",linkedDay||today);
+ const [mode,setMode]=useSessionViewState<CalendarMode>("calendar.mode","savaite");
+ const [create,setCreate]=useState(false),[planMode,setPlanMode]=useState<"work"|"task">("work"),[cadence,setCadence]=useState<"once"|"onceSchedule"|"weekly"|"biweekly"|"monthly">("once"),[scheduleAddress,setScheduleAddress]=useState(""),[manageAddress,setManageAddress]=useSessionViewState("calendar.address",linkedAddress),[addressPanelOpen,setAddressPanelOpen]=useSessionViewState("calendar.addressPanel",Boolean(linkedAddress));
  const canSchedule=applicationScheduleEdit(session), canReadSchedules=applicationView(session,"people")&&applicationView(session,"addresses")&&applicationView(session,"calendar");
  const schedules=core?.data?.schedules??[],availableAddresses=addresses.filter(a=>!a.archivedAt&&!a.deletedAt&&!["sustabdytas","nebeaptarnaujamas"].includes(a.status)).sort((a,b)=>a.street.localeCompare(b.street,"lt"));
- const [outcome,setOutcome]=useState<"pending"|"done"|"missed"|"overdue"|"cancelled">("pending");
- const [personId,setPersonId]=useState(linkedPerson);
+ const [outcome,setOutcome]=useSessionViewState<"pending"|"done"|"missed"|"overdue"|"cancelled">("calendar.outcome","pending");
+ const [personId,setPersonId]=useSessionViewState("calendar.person",linkedPerson);
  // Navigation from a personnel or address card selects the same existing Calendar controls.
- useEffect(()=>{setPersonId(linkedPerson);setManageAddress(linkedAddress);setAddressPanelOpen(Boolean(linkedAddress));},[linkedPerson,linkedAddress]);
+ // Linked controls initialize the corresponding history entry; returning restores user choices.
  const [printing,setPrinting]=useState(false),[preparing,setPreparing]=useState(false);
 
  const workers=useMemo(()=>people.filter(p=>p.role==="darbuotojas").sort((a,b)=>a.name.localeCompare(b.name,"lt")),[people]);

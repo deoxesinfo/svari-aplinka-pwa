@@ -1,5 +1,6 @@
 import {LoadingIndicator} from "@/components/app/LoadingIndicator";
 import {useCallback,useEffect,useMemo,useRef,useState,type FormEvent} from "react";
+import {useSessionViewState} from "@/lib/session-navigation";
 import {Send,Clock,MessageSquare,Trash2,Undo2,ArrowLeft} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {holdUpdate} from "@/lib/pwa-update-contract.mjs";
@@ -52,8 +53,8 @@ export function MessagesCandidate({trashOnly=false}:{trashOnly?:boolean}={}){
  const hideLock=useRef(false);
  const removable=messages.filter(m=>m.sender_id===session.user.id&&Date.parse(m.scheduled_for)<=Date.now()).map(m=>m.id);
  const marked=markedSent.filter(id=>removable.includes(id));
- const [tab,setTab]=useState<"gauti"|"kurti"|"issiusti"|"trash">(trashOnly?"trash":search.tab||"gauti");
- const [trashSide,setTrashSide]=useState<"gauti"|"issiusti">("gauti");
+ const [tab,setTab]=useSessionViewState<"gauti"|"kurti"|"issiusti"|"trash">("messages.tab",trashOnly?"trash":search.tab||"gauti");
+ const [trashSide,setTrashSide]=useSessionViewState<"gauti"|"issiusti">("messages.trashSide","gauti");
  const [inboxBusy,setInboxBusy]=useState(false);
  const previousTab=useRef<"gauti"|"kurti"|"issiusti">("gauti");
  const pendingSend=useRef<{key:string;id:string}|null>(null);

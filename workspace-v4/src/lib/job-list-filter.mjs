@@ -1,7 +1,10 @@
 import {dayOutcome,workDay} from "./job-day-outcomes.mjs";
 import {ADMIN_TASK_ID,isAdminTask} from "./task-instructions.mjs";
+export const OWN_PERSON_UNAVAILABLE="__own_person_unavailable__";
+export const defaultJobPerson=session=>session?.role==="admin"?ADMIN_TASK_ID:session?.personId||OWN_PERSON_UNAVAILABLE;
 // Use explicit IDs and the existing role marker; a legacy name is only a fallback.
 export function matchesJobPerson(job,personId,personName){
+ if(personId===OWN_PERSON_UNAVAILABLE)return false;
  return !personId|| (personId===ADMIN_TASK_ID?isAdminTask(job):job.assignedPersonId===personId||job.managerId===personId||(!job.assignedPersonId&&!job.managerId&&Boolean(job.worker&&personName===job.worker)));
 }
 // The caller's search, person and type scope applies to every status bucket.

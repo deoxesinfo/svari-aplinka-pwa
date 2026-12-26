@@ -1,4 +1,5 @@
 import {useState} from "react";
+import {SessionHistoryButtons} from "@/lib/session-navigation";
 import {Eye,EyeOff,Trash2,CheckCircle2} from "lucide-react";
 import {AlertDialog,AlertDialogAction,AlertDialogCancel,AlertDialogContent,AlertDialogDescription,AlertDialogFooter,AlertDialogHeader,AlertDialogTitle} from "@/components/ui/alert-dialog";
 import {buttonVariants} from "@/components/ui/button";
@@ -12,7 +13,7 @@ export function PageHeader({ title, subtitle, actions }: { title: ReactNode; sub
         <div className="min-w-0">
           <h1 className="break-words text-2xl font-bold sm:text-3xl">{title}</h1>
           {subtitle && <p className="mt-1 text-sm text-muted-foreground first-letter:uppercase">{subtitle}</p>}
-        </div>
+        </div><SessionHistoryButtons/>
       </div>
       {actions && <div className="mt-3 flex flex-wrap gap-2">{actions}</div>}
     </header>
