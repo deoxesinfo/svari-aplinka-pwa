@@ -15,7 +15,7 @@ export function JobQuickActions({job,renderCompletion}:{job:CoreJob;renderComple
  const allowCapture=applicationEdit(session,"photos")&&applicationEdit(session,"jobs")&&!job.archivedAt&&!job.deletedAt;
  const count=jobNoteCount(job);
  return <>
-  {applicationView(session,"photos")&&allowCapture&&<Button type="button" className="min-h-10 shrink-0 gap-1.5 px-2.5 text-xs sm:text-sm" onClick={()=>setOpen("photos")}><Camera className="size-4 shrink-0"/> Fotografuoti</Button>}
+  {applicationView(session,"photos")&&allowCapture&&<Button type="button" className="sa-job-quick-camera min-h-10 shrink-0 gap-1.5 px-2.5 text-xs sm:text-sm" onClick={()=>setOpen("photos")}><Camera className="size-4 shrink-0"/> Fotografuoti</Button>}
   {applicationView(session,"jobs")&&<Button type="button" variant={count?"default":"outline"} className="min-h-10 min-w-10 shrink-0 gap-1 px-2.5" title={count?"Pastabos ("+count+")":"Pastabos"} aria-label={count?"Pastabos ("+count+")":"Pridėti pastabą"} onClick={()=>setOpen("notes")}><MessageSquare className="size-4 shrink-0"/>{count>0&&<span className="tabular-nums text-xs">{count}</span>}</Button>}
   {open==="photos"&&<QuickPhotoDialog job={job} close={()=>setOpen(null)} allowCapture={allowCapture} renderCompletion={renderCompletion}/>}
   {open==="notes"&&<QuickNotesDialog job={job} close={()=>setOpen(null)}/>}

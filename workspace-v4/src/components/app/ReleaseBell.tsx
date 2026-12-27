@@ -4,6 +4,8 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import {holdUpdate} from "@/lib/pwa-update-contract.mjs";
 import {Dialog} from "@/components/ui/dialog";
 import {Button} from "@/components/ui/button";
+import {useOptionalCoreData} from "@/lib/core-data";
+import {ScheduleWarnings,WarningOpenIcon} from "./ScheduleWarnings";
 import {Link} from "@tanstack/react-router";
 type Notice={version:string;date:string;title:string;details:string[]};
 function parseNotices(value:any):Notice[]{
@@ -48,7 +50,8 @@ export function useReleaseNotice(){
 export function ReleaseBell({state,unreadMessages=null,unreadCounts=null}:{state:ReturnType<typeof useReleaseNotice>;unreadMessages?:number|null;unreadCounts?:{total:number;incoming:number;sent:number}|null}){
  const [open,setOpen]=useState(false);const trigger=useRef<HTMLButtonElement>(null);
  const {notices,ready,error,busy,refresh,acknowledge,acknowledgeAll}=state;
- const total=notices.length+(unreadMessages??0);
+ const warnings=useOptionalCoreData()?.scheduleWarnings??[];
+ const total=notices.length+(unreadMessages??0)+warnings.length;
  return <><button ref={trigger} type="button" aria-expanded={open} aria-haspopup="dialog" className="relative grid size-10 shrink-0 place-items-center rounded-lg hover:bg-muted" aria-label={total?"Pranešimai ("+total+" nauji)":"Pranešimai"} onClick={()=>{setOpen(true);refresh();}}><Bell className="size-5"/>{total>0&&<span className="absolute right-0 top-0 rounded-full bg-primary px-1.5 text-[10px] font-bold text-primary-foreground">{total>99?"99+":total}</span>}</button>
  <Dialog open={open} onOpenChange={v=>{if(!busy)setOpen(v);}}>
   <DialogPrimitive.Portal>
@@ -63,6 +66,7 @@ export function ReleaseBell({state,unreadMessages=null,unreadCounts=null}:{state
     {notices.length>1&&<div className="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-2"><span className="text-xs text-muted-foreground">Neperskaityta: {notices.length}</span><Button type="button" size="sm" className="min-h-9 shrink-0 gap-1.5 px-3" disabled={busy} onClick={acknowledgeAll}><Check className="size-4"/>{busy?"Išsaugoma…":"Perskaičiau viską"}</Button></div>}
     <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
      {([{tab:"gauti",label:"Gauti pranešimai",count:unreadCounts?.incoming??0},{tab:"issiusti",label:"Atsakymai į išsiųstus",count:unreadCounts?.sent??0}] as const).filter(n=>n.count>0).map(n=><Link key={n.tab} to="/pranesimai" search={{tab:n.tab}} onClick={()=>{setOpen(false);window.dispatchEvent(new CustomEvent("sa-message-open-tab",{detail:n.tab}));}} className="flex items-center justify-between gap-2 rounded-xl border bg-background p-3 text-sm font-semibold text-primary"><span>{n.label}</span><span>{n.count} neperskaityta</span></Link>)}
+     <ScheduleWarnings warnings={warnings} renderAction={w=><Link className="grid size-9 shrink-0 place-items-center rounded-lg border border-amber-300" to="/kalendorius" search={{addressId:w.addressId,warning:"1"}} aria-label="Peržiūrėti grafiką" onClick={()=>setOpen(false)}><WarningOpenIcon/></Link>}/>
      {error&&<p role="status" className="rounded-lg border p-3 text-sm text-muted-foreground">Pranešimų būsenos patvirtinti nepavyko. Bandykite dar kartą.<span className="mt-1 block text-xs">{error}</span></p>}
      {notices.length?<><p className="text-xs text-muted-foreground">Nepatvirtinti atnaujinimai ({notices.length}). Patvirtinkite nuo seniausio.</p>{notices.map((notice,index)=><section key={notice.version} className="space-y-3 rounded-xl border bg-background p-4 shadow-sm">
       <div className="flex items-start justify-between gap-2"><div><span className="inline-block rounded-full bg-primary/10 px-2 py-1 text-xs font-medium text-primary">{index===0?"Nepatvirtinta":"Laukia patvirtinimo"}</span><h3 className="mt-2 text-base font-bold">{notice.version} atnaujinimas</h3></div><Package className="size-8 shrink-0 rounded-lg bg-primary/10 p-1.5 text-primary" aria-hidden="true"/></div>

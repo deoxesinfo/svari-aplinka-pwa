@@ -374,13 +374,17 @@ input[type=checkbox]:disabled{opacity:.55;cursor:not-allowed;}
 .sa-address-entrance-row.sa-compact-entrance-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 2rem 2rem;gap:.25rem;}
 .sa-address-entrance-row.sa-compact-entrance-row input,.sa-address-entrance-row.sa-compact-entrance-row select{height:40px;min-height:40px;padding-inline:.35rem;}
 
-/* Shared mobile-safe dropdown: bounded, in-flow, no native iOS overlay. */
-.sa-smart-select{position:relative;display:inline-flex;flex-direction:column;min-width:0;max-width:100%;box-sizing:border-box;vertical-align:middle;}
-.sa-smart-select[data-open=true]{height:auto!important;min-height:44px;z-index:2;}
+/* Shared responsive top-layer dropdown: no layout shift or nested field border. */
+.sa-smart-select{position:relative;display:inline-flex;align-items:center;min-width:0;max-width:100%;box-sizing:border-box;vertical-align:middle;}
+
 .sa-smart-select[data-disabled=true]{opacity:.6;cursor:not-allowed;}
-.sa-smart-select-trigger{display:flex;align-items:center;justify-content:space-between;gap:.5rem;min-height:1.75rem;width:100%;min-width:0;text-align:left;background:transparent;color:inherit;cursor:pointer;}
+.sa-smart-select-trigger{display:flex;align-items:center;justify-content:space-between;gap:.5rem;min-height:1.75rem;height:100%;width:100%;min-width:0;text-align:left;background:transparent;color:inherit;cursor:pointer;}
 .sa-smart-select-trigger:focus-visible{outline:2px solid var(--primary);outline-offset:3px;border-radius:4px;}
 .sa-smart-select-native{position:absolute!important;width:1px!important;height:1px!important;min-height:0!important;min-width:0!important;padding:0!important;margin:0!important;opacity:0!important;pointer-events:none!important;overflow:hidden!important;}
-.sa-smart-select-list{display:flex;flex-direction:column;gap:2px;max-height:min(260px,35dvh);overflow-y:auto;overscroll-behavior:contain;margin-top:.5rem;padding:.25rem;border:1px solid var(--border);border-radius:.5rem;background:var(--card);color:var(--foreground);text-align:left;}
+.sa-smart-select-list{position:fixed;inset:auto;margin:0;box-sizing:border-box;flex-direction:column;gap:2px;max-height:min(260px,35dvh);overflow-y:auto;overscroll-behavior:contain;padding:.25rem;border:1px solid var(--border);border-radius:.5rem;background:var(--card);color:var(--foreground);text-align:left;box-shadow:0 6px 20px rgb(0 0 0 / 15%);pointer-events:auto;}
+.sa-smart-select-list:popover-open{display:flex;}
 .sa-smart-select-list>button{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex:none;min-height:44px;padding:.5rem;border-radius:.375rem;text-align:left;white-space:normal;overflow-wrap:anywhere;}
 .sa-smart-select-list>button[aria-selected=true]{background:var(--muted);color:var(--primary);font-weight:600;}.sa-smart-select-list>button:focus-visible{outline:2px solid var(--primary);outline-offset:-2px;}.sa-smart-select-list>button:disabled{opacity:.5;}
+
+/* Quick camera is a phone action; desktop retains the job detail and gallery. */
+@media (min-width:768px) and (hover:hover) and (pointer:fine){.sa-job-quick-camera{display:none!important;}}
