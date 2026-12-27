@@ -21,7 +21,7 @@ test("photo count subscribers share one read demand, with idempotent unmount",()
 test("lightweight overview is not promoted into editable core data",()=>{
  const s=read("src/lib/core-data.tsx");
  assert.match(s,/mode==="none"\|\|lock.current\|\|reader.current/);
- assert.match(s,/mode==="overview"\?\["overview"\]:undefined/);
+ assert.match(s,/mode==="overview"\?\["overview",\.\.\.\(applicationView\(session,"people"\)\?\["people"\]:\[\]\)\]:undefined/);
  assert.match(s,/if\(mode==="full"\)\{loadedAt.current=Date.now\(\);setData\(d\)/);
  assert.match(s,/if\(cancelled\)\{cancelRead\(\);setReadParts\(\{\}\);\}/);assert.match(s,/if\(mode==="full"&&!data\)readSnapshot\(\)/);
  assert.match(s,/if\(!ctx\?\.data\)throw Error\("CORE_DATA_REQUIRED"\)/);

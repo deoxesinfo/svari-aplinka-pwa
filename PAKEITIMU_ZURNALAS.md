@@ -10,6 +10,8 @@
 - Fono eilė lieka sesijos atmintyje: visiškai uždarius programėlę nepažadamas nebaigtų komandų užbaigimas; neaiškaus rezultato automatiškai nekartoti. Nuotraukų įkėlimo ir šalinimo saugos ribos lieka.
 - TEST build, realios iOS/desktop, rolės ir regresijos dar nepatvirtintos. STOP BEFORE BUILD, MASTER TEST ir atskiras MASTER LIVE; neprivalomų migracijų nėra.
 
+- Pirmas TEST build 1a7b820b-c95d-4282-af70-49dec2a3b30d sustojo dėl dviejų identifikuotų ankstesnių statinių regresijos testų: darbų sąrašo konteksto papildymo ir apžvalgos leidimais riboto personalo skaitymo. Testai tikslinami pagal naują sutartą elgseną, nekeičiant vykdomojo kodo ar prieigos apsaugų. Pakartotinis TEST dar nepatvirtintas, LIVE nepakeista.
+
 ### 2026-12-27 — V4.5.110 SMART PLANNING, ARCHIVE & COMPLETION PUSH (TEST kandidatas)
 - Darbo atsakomybės pasirinkime administratorius; vienas planavimo langas iš adresų ir Planavimo.
 - Planavime darbuotojų ir adresų rodiniai, nepriskirtų aktyvių adresų sąrašas ir greitas planavimas.
