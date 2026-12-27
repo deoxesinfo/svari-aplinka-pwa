@@ -12,7 +12,7 @@ import { todayISO } from "@/lib/dates";
 import { ADDRESS_TYPE_LABEL, JOB_TYPE_LABEL, PRIORITY_LABEL, STATUS_LABEL, OBJECT_STATUS_LABEL, type Address, type Job } from "@/lib/types";
 import { Field, inputCls, textareaCls, AccessCode } from "./ui-bits";
 import {isStairJob,entranceNumbersFor,selectedEntranceInfo,territoryAccessInfo} from "@/lib/job-entrances.mjs";
-import {ADMIN_TASK_ID,TASK_CHECKLIST,taskInstructions} from "@/lib/task-instructions.mjs";
+import {ADMIN_TASK_ID,TASK_CHECKLIST,taskInstructions,isAdminResponsible,withAdminResponsibility} from "@/lib/task-instructions.mjs";
 import {hasWorkEvidence} from "@/lib/tabelis-snapshot.mjs";
 import { AddressLocationPicker } from "./AddressLocationPicker";
 import {ObjectPlanGallery,PendingObjectPlanPicker,uploadObjectPlanFile} from "./ObjectPlanGallery";
@@ -219,7 +219,7 @@ export function JobFormDialog({
   const baseline=useRef(""),revision=useRef(""),initialStatus=useRef<JobInput["status"]>("laukia"),lock=useRef(false);
   const fingerprint=(x:JobInput)=>JSON.stringify(jobPayload(x));
   useEffect(()=>{
-    if(open){const next=job?{...job}:blank();setTypeChosen(taskMode||!!job||!manualSelection);setResponsible("");setChecks([]);setV(next);baseline.current=fingerprint(next);revision.current=job?.updatedAt??"";initialStatus.current=next.status;setSaveState("saved");}
+    if(open){const next=job?{...job}:blank();setTypeChosen(taskMode||!!job||!manualSelection);setResponsible(taskMode&&(defaultPersonId===ADMIN_TASK_ID&&allowAdminTask||managers.some(p=>p.id===defaultPersonId))?defaultPersonId||"":"");setChecks([]);setV(next);baseline.current=fingerprint(next);revision.current=job?.updatedAt??"";initialStatus.current=next.status;setSaveState("saved");}
     // Reset only when opening a different card, not on server refresh during autosave.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[open,job?.id]);
@@ -283,9 +283,10 @@ export function JobFormDialog({
             </section>}
             {typeChosen&&["teritorija","abu"].includes(v.type)&&v.addressId&&(()=>{const access=territoryAccessInfo(selectedAddress,v.type,selectedEntrances);return access?<section className="rounded-lg border p-3 text-sm sm:col-span-2"><strong>Teritorijos prieiga</strong><p className="text-xs text-muted-foreground">{access.entranceNumber?access.entranceNumber+" laiptinė":access.source==="firstEntrance"?"1 laiptinė · automatiškai iš adreso":"Teritorijos kodas"}</p><AccessCode code={access.code}/></section>:null})()}
             {taskMode?<><Field label="Atsakingas asmuo"><select className={inputCls} required value={responsible} onChange={x=>setResponsible(x.target.value)}><option value="">Pasirinkite atsakingą asmenį</option>{managers.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}{allowAdminTask&&<option value={ADMIN_TASK_ID}>Administratorius (rolė)</option>}</select></Field><section className="space-y-2 rounded-lg border p-3 sm:col-span-2"><strong className="text-sm">Ką patikrinti?</strong>{TASK_CHECKLIST.map((item:string)=><label key={item} className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-primary" checked={checks.includes(item)} onChange={()=>setChecks(prev=>prev.includes(item)?prev.filter(x=>x!==item):[...prev,item])}/>{item}</label>)}</section></>:<Field label="Atsakingas vadybininkas">
-              <select className={inputCls} value={v.managerId ?? ""} onChange={e=>up("managerId",e.target.value || undefined)}>
+              <select className={inputCls} value={isAdminResponsible(v)?ADMIN_TASK_ID:v.managerId ?? ""} onChange={e=>{const admin=e.target.value===ADMIN_TASK_ID;setV(prev=>({...prev,managerId:admin?undefined:e.target.value||undefined,instructions:withAdminResponsibility(prev.instructions,admin)}));setSaveState(prev=>prev==="saving"||prev==="error"?prev:"dirty");}}>
                 <option value="">Nepriskirta</option>
                 {managers.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+                {allowAdminTask&&<option value={ADMIN_TASK_ID}>Administratorius</option>}
               </select>
             </Field>}
             <Field label="Suplanuota data"><input type="date" className={inputCls} value={v.date} onChange={(e) => up("date", e.target.value)} /></Field>

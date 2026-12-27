@@ -45,11 +45,16 @@ async function api(path:string,signal:AbortSignal,command?:Command,session?:Retu
  if(signal.aborted)controller.abort();else signal.addEventListener("abort",abort,{once:true});
  const timer=setTimeout(abort,command?.action==="purge"?90000:20000);
  try{
+ let previousRemaining=51;
+ for(let pass=0;pass<11;pass++){
  const r=await fetch(path,{method:command?"POST":"GET",headers:{...(command?{"content-type":"application/json"}:{}),...(session?{"x-sa-core-session":coreSessionHeader(session)}:{})},...(command?{body:JSON.stringify(command)}:{}),signal:controller.signal,credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:command&&path==="/api/workspace/jobs"?"strict-origin":"no-referrer"});
  if(r.status===401){location.replace(loginRedirectForNotification(location.hash));throw new ApiError(401,"LOGIN_REQUIRED");}
  let value;try{value=await r.json();}catch{throw new ApiError(r.status,"CORE_RESPONSE_INVALID");}
  if(!r.ok||value?.ok!==true)throw new ApiError(r.status,typeof value?.code==="string"?value.code:"CORE_REQUEST_FAILED");
+ if(path==="/api/workspace/jobs"&&command?.action==="purge"&&Object.hasOwn(value,"purgeRemaining")){const n=value.purgeRemaining;if(value.id!==command.id||!Number.isInteger(n)||n<1||n>=previousRemaining||n>45)throw new ApiError(409,"CORE_PURGE_UNCONFIRMED");previousRemaining=n;continue;}
  return value;
+ }
+ throw new ApiError(409,"CORE_PURGE_UNCONFIRMED");
  }finally{clearTimeout(timer);signal.removeEventListener("abort",abort);}
 }
 type ReadOptions={path:()=>string;onPart:(kind:keyof Data,value:Data[keyof Data])=>void};

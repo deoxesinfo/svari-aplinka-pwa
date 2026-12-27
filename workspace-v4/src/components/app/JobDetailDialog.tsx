@@ -1,4 +1,4 @@
-import {isAdminTask} from "@/lib/task-instructions.mjs";
+import {isAdminTask,isAdminResponsible} from "@/lib/task-instructions.mjs";
 import { useRef, useState } from "react";
 import { Link,useNavigate } from "@tanstack/react-router";
 import {
@@ -102,7 +102,7 @@ function JobDialogContent({ jobId, onClose,surface }: { jobId: string; onClose: 
         <Pill tone={done ? "success" : "warning"}>{done ? job.tabelisCompletion?.partialEntrances||job.tabelisCompletion?.partialTerritory?"Dalinai atlikta":"Atlikta" : "Laukia atlikimo"}</Pill>
         {!done && job.date < todayISO() && <Pill tone="danger">{overdueLabel(job.date, todayISO())}</Pill>}
         <Pill>{job.worker || "Nepriskirta"}</Pill>
-        {isAdminTask(job)&&<Pill>Atsakingas: Administratorius</Pill>}{job.managerId && <Pill>Vadybininkas: {people.find(p=>p.id===job.managerId)?.name || "Nežinomas"}</Pill>}
+        {isAdminResponsible(job)&&<Pill>Atsakingas: Administratorius</Pill>}{job.managerId && <Pill>Vadybininkas: {people.find(p=>p.id===job.managerId)?.name || "Nežinomas"}</Pill>}
         {job.priority === "auksta" && !done && <Pill tone="danger">Skubu</Pill>}
         {job.inspection === "patikrinta" && <Pill tone="success">Patikrinta</Pill>}
         {job.inspection === "taisyti" && <Pill tone="danger">Reikia taisyti</Pill>}
@@ -125,7 +125,7 @@ function JobDialogContent({ jobId, onClose,surface }: { jobId: string; onClose: 
           <div><p className="text-xs text-muted-foreground">Valymo instrukcijos</p>
             <p className="whitespace-pre-wrap text-sm">{job.instructions || address?.instructions || "Instrukcijų nėra"}</p></div>
           <div><p className="text-xs text-muted-foreground">Atsakingas</p>
-            <p className="font-medium">{job.worker || "Nepriskirta"}</p></div>
+            <p className="font-medium">{isAdminResponsible(job)?"Administratorius":job.managerId?people.find(p=>p.id===job.managerId)?.name||"Nežinomas":job.worker || "Nepriskirta"}</p></div>
           {job.notes && <div><p className="text-xs text-muted-foreground">Papildoma informacija</p>
             <p className="whitespace-pre-wrap text-sm">{job.notes}</p></div>}
           <div className="inline-flex items-center gap-2 border-t pt-3 text-xs text-muted-foreground">
@@ -190,9 +190,9 @@ function JobDialogContent({ jobId, onClose,surface }: { jobId: string; onClose: 
       </section>}
     </div>
 
-    {canEditJob&&!editInCalendar&&<JobFormDialog open={editOpen} onOpenChange={setEditOpen} job={job} />}
+    {canEditJob&&!editInCalendar&&<JobFormDialog open={editOpen} onOpenChange={setEditOpen} job={job} allowAdminTask={session?.role==="admin"||session?.role==="manager"} />}
     {canRemove&&<Confirm open={deleteOpen} onOpenChange={setDeleteOpen} title={job.archivedAt?"Ištrinti šį darbą visam laikui?":"Archyvuoti šį darbą?"}
-      text={job.archivedAt?"Galutinis ištrynimas galimas tik kai nėra saugomų priklausomybių.":"Darbas ir jo istorija bus archyvuoti. Adresas ir kiti darbai išliks."}
+      text={job.archivedAt?"Galutinis ištrynimas pašalina tik šį darbą ir jo nuotraukas bei miniatiūras, jei nėra saugomų priklausomybių.":"Darbas ir jo istorija bus archyvuoti. Adresas ir kiti darbai išliks."}
       confirmLabel="Taip, pašalinti šį darbą"
       busy={busy} closeBusy={foregroundBusy||pending>0} onConfirm={async()=>{if(busy||jobPending(job.id))return;setDeleteOpen(false);toast.info("Trinama…");try{if(job.archivedAt)await mutate("jobs",{action:"purge",id:job.id,expectedUpdatedAt:job.updatedAt,confirmed:true},undefined,onClose);else{const task=mutateJobOutcome(job,{action:"archive",id:job.id,expectedUpdatedAt:job.updatedAt});onClose();await task;}toast.success(job.archivedAt?"Darbas ištrintas":"Darbas perkeltas į archyvą");}catch{toast.error("Darbo pašalinimas nepatvirtintas. Patikrinkite sąrašą.");}}} />}
   </>;

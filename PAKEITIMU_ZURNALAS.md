@@ -1,3 +1,12 @@
+### 2026-12-27 — V4.5.110 SMART PLANNING, ARCHIVE & COMPLETION PUSH (TEST kandidatas)
+- Darbo atsakomybės pasirinkime administratorius; vienas planavimo langas iš adresų ir Planavimo.
+- Planavime darbuotojų ir adresų rodiniai, nepriskirtų aktyvių adresų sąrašas ir greitas planavimas.
+- Atskiras atšauktų darbų filtras, esamas archyvas ir atkūrimas; leidžiamų galutinių šalinimų nuotraukų riba suvienodinta iki 50, apskaitos ir susijusių duomenų apsaugos išsaugotos.
+- Po patvirtinto atlikimo PUSH darbo priskyrėjui pagal veiklos žurnalą, be pranešimo sau; tik esamos aktyvios PUSH paskyros. Vėluojančių darbų pranešimai nekeičiami.
+- Apžvalgos būsenų kortelės filtruoja tą patį darbų sąrašą. Be migracijų; TEST patikros dar būtinos.
+- LIVE bazė 13a1fa9a570a417b6a848c55659f394c2ada0c09, Pages bccf2cc9-d868-4ab3-9b68-6d954b4dbd7f; grąžinamas tik kodas, ne D1/R2 duomenys. Ankstesnė versija 5f9936f4184743225a1965d2d5731e7153b269e0. Jokio build iki MASTER TEST patvirtinimo.
+- PUSH nežinomam istoriniam priskyrėjui nesiunčiamas. Apsaugotas apskaitos darbas ar nuotrauka negali būti negrįžtamai pašalinti. TEST build ir realios patikros dar neatliktos.
+
 ### 2026-12-23 — V4.5.108 PLANAVIMAS (TEST kandidatas)
 - DATA PROTECTION FIRST / FAST: LIVE V4.5.107, SHA 92fbfe18827daa67cce54627110ca801a82f3787, Pages 7c611d77-0d94-4160-a559-e368b31d736c; tas pats suderinamas kodo rollback. TEST atskiri D1 ir R2, PUSH/Scheduler/purge išjungti, bendrų duomenų ryšių nenustatyta. D1 paskyros naudojimas patikros metu 735515 skaitytų ir 1357 rašytų eilučių (Free orientyras: 14,71 % / 1,36 %).
 - Viena bendra laikotarpio statistikos struktūra virš dienos, savaitės ir mėnesio; tipų suvestinė visur, be perteklinio savaitės bloko. Pirminių datų statistika atskirta nuo pasirinktos dienos faktinių būsenų ir perkeltų darbų. Esami filtrai, teisės, maršrutai, spausdinimas ir darbų veiksmai nekeisti.

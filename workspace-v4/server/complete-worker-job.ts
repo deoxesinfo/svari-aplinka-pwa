@@ -4,6 +4,7 @@ import {CURRENT_ACCESS_SQL} from "../../server/sa-v3-current-access.ts";
 import {sameOriginPost} from "../../server/security/request-origin.ts";
 import {targetQuery} from "./media-write-sql.mjs";
 import {completionCommand,completionPhotos,completionPlan,completionBatch,confirmCompletion} from "./worker-completion.mjs";
+import {queueJobCompletion} from "./job-completion-push.mjs";
 const fail=(s,c)=>json(s,{ok:false,code:c});
 export async function completeWorkerJob(ctx){
  const r=ctx.request;if(r.method!=="POST"||new URL(r.url).search)return fail(405,"METHOD_NOT_ALLOWED");if(!sameOriginPost(r))return fail(403,"ORIGIN_DENIED");
@@ -20,8 +21,9 @@ export async function completeWorkerJob(ctx){
   const tq=targetQuery(s,CURRENT_ACCESS_SQL),t=await db.prepare(tq.sql).bind(...tq.args).first();if(!t)return fail(404,"NOT_FOUND");
   const pq=completionPhotos(s),photos=await db.prepare(pq.sql).bind(...pq.args).all();if(photos.success!==true||!Array.isArray(photos.results))return fail(503,"COMPLETE_UNCONFIRMED");
   let p;try{p=completionPlan(s,c,t,photos.results,new Date().toISOString());}catch(e){const code=e instanceof Error?e.message:"COMPLETE_INVALID";return fail(409,/^(GPS_|JOB_|PHOTO_|COMPLETE_)[A-Z_]+$/.test(code)?code:"COMPLETE_INVALID");}
-  const b=completionBatch(s,p,crypto.randomUUID(),CURRENT_ACCESS_SQL);
+  const event=crypto.randomUUID();const b=completionBatch(s,p,event,CURRENT_ACCESS_SQL);
   const item=confirmCompletion(await db.batch(b.map(q=>db.prepare(q.sql).bind(...q.args))),p,s);
+  if(item)queueJobCompletion(ctx,s.org,s.jobId,s.userId,event);
   return item?json(200,{ok:true,item}):fail(409,"COMPLETE_CONFLICT");
  }catch{return fail(503,"COMPLETE_UNCONFIRMED");}
 }

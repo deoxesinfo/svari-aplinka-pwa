@@ -57,7 +57,7 @@ export function AddressCard({address:a,jobCount,photoCount,onAssign,onOpenCalend
     </div>
     <div className="mt-4 flex min-w-0 flex-nowrap items-center gap-1 border-t pt-3 sm:gap-2">
      {!inlineAccess&&!a.archivedAt&&onAssign&&<Button type="button" size="sm" className="min-h-10 min-w-0 shrink gap-1 rounded-lg px-1.5 text-[11px] sm:gap-2 sm:px-3 sm:text-xs" onClick={onAssign} aria-label="Sukurti darbą"><Plus className="size-4"/><span className="truncate">Sukurti darbą</span></Button>}
-     {onOpenCalendar&&!selection&&<Button type="button" size="sm" variant="outline" className="min-h-10 shrink-0 text-xs" onClick={onOpenCalendar}>Grafikas</Button>}
+     {onOpenCalendar&&!selection&&<Button type="button" size="sm" variant="outline" className="min-h-10 shrink-0 text-xs" onClick={onOpenCalendar}>Planuoti</Button>}
      {onPreview&&<Button type="button" size="icon" variant="outline" className="size-10 shrink-0 rounded-lg text-primary" title="Peržiūrėti adresą" aria-label={"Peržiūrėti "+a.street} aria-haspopup="dialog" onClick={e=>onPreview(e.currentTarget)}><Eye className="size-4"/></Button>}
      <div className="ml-auto"/>
      <MapPinLink street={a.street} city={a.city} latitude={a.latitude} longitude={a.longitude} confirmed={Boolean(a.gpsLocationConfirmed)}/>

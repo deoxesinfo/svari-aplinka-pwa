@@ -1,3 +1,4 @@
+import {JOB_PHOTO_OVERFLOW_LIMIT,JOB_PHOTO_READ_LIMIT} from "../src/lib/photo-limits.mjs";
 import {corePurgeGuard} from "./core-record-purge.mjs";
 import {mediaId,mediaObjectKeys} from "./media-environment.mjs";
 import {irreversiblePurgeEnabled} from "./media-write-lease.mjs";
@@ -14,8 +15,8 @@ export async function purgeOwnedJobMedia({db,command,org,actor,sessionHash,acces
  " AND NOT EXISTS(SELECT 1 FROM sa_photo_metadata m WHERE m.organization_id=p.organization_id AND m.job_id=p.id AND (m.address_id<>p.address_id OR (m.purged_at IS NOT NULL AND m.purged_at<>'"+PURGE_PENDING+"') OR NOT EXISTS(SELECT 1 FROM sa_v4_media_uploads i WHERE i.organization_id=m.organization_id AND i.id=m.id AND i.job_id=p.id AND i.address_id=m.address_id AND i.user_id=m.uploaded_by AND i.state='committed') OR EXISTS(SELECT 1 FROM sa_v4_media_write_leases l WHERE l.organization_id=m.organization_id AND l.photo_id=m.id) OR EXISTS(SELECT 1 FROM sa_photo_gps_proofs g WHERE g.organization_id=m.organization_id AND g.photo_id=m.id) OR EXISTS(SELECT 1 FROM sa_addresses d JOIN json_each(d.data_json,'$.planPhotoIds') j WHERE d.organization_id=m.organization_id AND j.value=m.id)))";
  const exists="EXISTS(SELECT 1 FROM sa_jobs p WHERE "+safe+")";
  const row=await db.prepare("SELECT p.id FROM sa_jobs p WHERE "+safe).bind(...args).first();if(row?.id!==id)return fail("CORE_PURGE_LINKED");
- const list=()=>db.prepare("SELECT m.id,m.object_key,m.thumbnail_key FROM sa_photo_metadata m WHERE m.organization_id=? AND m.job_id=? AND "+auth+" LIMIT 16").bind(org,id,...authArgs).all();
- const before=await list();if(before.success!==true||!Array.isArray(before.results)||before.results.length>15)return fail("CORE_PURGE_MEDIA_UNCONFIRMED");
+ const list=()=>db.prepare("SELECT m.id,m.object_key,m.thumbnail_key FROM sa_photo_metadata m WHERE m.organization_id=? AND m.job_id=? AND "+auth+" LIMIT "+JOB_PHOTO_OVERFLOW_LIMIT).bind(org,id,...authArgs).all();
+ const before=await list();if(before.success!==true||!Array.isArray(before.results)||before.results.length>JOB_PHOTO_READ_LIMIT)return fail("CORE_PURGE_MEDIA_UNCONFIRMED");
  if(!before.results.length)return {ok:true};
  if(!media||!await irreversiblePurgeEnabled(db,env,media.bucket))return fail("MEDIA_PURGE_DISABLED");
  for(const m of before.results){if(!mediaId(m.id))return fail("CORE_PURGE_MEDIA_UNCONFIRMED");const k=mediaObjectKeys(media.mode,org,m.id);if(m.object_key!==k.full||m.thumbnail_key!==k.thumb)return fail("CORE_PURGE_MEDIA_UNCONFIRMED");}
@@ -25,10 +26,11 @@ export async function purgeOwnedJobMedia({db,command,org,actor,sessionHash,acces
  ]);
  if(claim.length!==2||claim.some(x=>x.success!==true)||claim[0].results?.[0]?.id!==id||claim[1].meta?.changes!==before.results.length)return fail("CORE_PURGE_MEDIA_UNCONFIRMED");
  const scope={org,userId:actor,sessionHash,role:"admin",mediaMode:media.mode};
- for(const m of before.results){
+ const chunk=before.results.slice(0,5);
+ for(const m of chunk){
   const q=purgeLockQuery(scope,m.id,accessSQL,true);
   // Recheck the still-archived exact job and all surviving dependencies before each pair.
   await purgeVerifiedPair({bucket:media.bucket,keys:q.keys,requireAudit:true,lock:()=>db.prepare(q.sql.replace(" RETURNING id,"," AND "+exists+" RETURNING id,")).bind(...q.args,...args).first(),finalize:r=>db.batch(purgeFinalizeQueries(scope,m.id,accessSQL,r).map(x=>db.prepare(x.sql).bind(...x.args)))});
  }
- return {ok:true};
+ return {ok:true,remaining:before.results.length-chunk.length};
 }

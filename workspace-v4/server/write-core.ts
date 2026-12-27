@@ -18,6 +18,7 @@ import {buildWriteBatch,validateWriteResults} from "./core-write-sql.mjs";
 import {purgeCoreRecord} from "./core-record-purge.mjs";
 import {removeAddressRetainingPhotos} from "./address-retained-removal.mjs";
 import {purgeOwnedJobMedia} from "./job-owned-media-purge.mjs";
+import {queueJobCompletion} from "./job-completion-push.mjs";
 import {resolveMediaContext} from "./media-environment.mjs";
 async function readCommand(request){
  if(request.headers.get("content-type")?.split(";")[0].trim().toLowerCase()!=="application/json"||!request.body)throw Error("CORE_COMMAND_INVALID");
@@ -51,7 +52,7 @@ export async function writeCore(ctx,entity){
  try{
   const sessionHash=await sha256(token);
   if(entity==="addresses"&&["reviewAccessImport","applyAccessImport"].includes(command?.action)){if(!admin)return json(403,{ok:false,code:"CORE_ACCESS_DENIED"});return runAccessImport(db,command,{org,actor,sessionHash,accessSQL:CURRENT_ACCESS_SQL});}
-  if(command?.action==="purge"){if(!admin)return json(403,{ok:false,code:"CORE_ACCESS_DENIED"});const media=resolveMediaContext(request,env),today=overviewDate(new Date());if(entity==="jobs"){const owned=await purgeOwnedJobMedia({db,command,org,actor,sessionHash,accessSQL:CURRENT_ACCESS_SQL,media,env,today});if(!owned.ok)return json(409,{ok:false,code:owned.code});}const result=await purgeCoreRecord({db,entity,command,org,actor,sessionHash,accessSQL:CURRENT_ACCESS_SQL,media,auditId:crypto.randomUUID(),today,allowArchive:true});if(entity==="addresses"&&result.status===409&&["CORE_PURGE_LINKED","CORE_PURGE_PLAN_LINKED"].includes(result.body.code)){const retained=await removeAddressRetainingPhotos({db,command,org,actor,sessionHash,accessSQL:CURRENT_ACCESS_SQL,media,auditId:crypto.randomUUID()});return json(retained.status,retained.body);}return json(result.status,result.body);}
+  if(command?.action==="purge"){if(!admin)return json(403,{ok:false,code:"CORE_ACCESS_DENIED"});const media=resolveMediaContext(request,env),today=overviewDate(new Date());if(entity==="jobs"){const owned=await purgeOwnedJobMedia({db,command,org,actor,sessionHash,accessSQL:CURRENT_ACCESS_SQL,media,env,today});if(!owned.ok)return json(409,{ok:false,code:owned.code});if(owned.remaining>0)return json(200,{ok:true,id:command.id,purgeRemaining:owned.remaining});}const result=await purgeCoreRecord({db,entity,command,org,actor,sessionHash,accessSQL:CURRENT_ACCESS_SQL,media,auditId:crypto.randomUUID(),today,allowArchive:true});if(entity==="addresses"&&result.status===409&&["CORE_PURGE_LINKED","CORE_PURGE_PLAN_LINKED"].includes(result.body.code)){const retained=await removeAddressRetainingPhotos({db,command,org,actor,sessionHash,accessSQL:CURRENT_ACCESS_SQL,media,auditId:crypto.randomUUID()});return json(retained.status,retained.body);}return json(result.status,result.body);}
   if(scoped){const q=applicationWriteGuard(principal,entity,capability,command.id,sessionHash,CURRENT_ACCESS_SQL);if(!await db.prepare(q.sql).bind(...q.args).first())return json(404,{ok:false,code:"NOT_FOUND"});}
   const now=new Date().toISOString();let newPerson=null;
   if(entity==="jobs"&&command?.action==="transfer"&&Object.hasOwn(command,"temporary")){
@@ -73,11 +74,13 @@ export async function writeCore(ctx,entity){
     if(result.success!==true||result.results.length!==added.length)return json(400,{ok:false,code:"ADDRESS_PLAN_PHOTOS_INVALID"});
    }
   }
-  const batch=buildWriteBatch(plan,{org,actor,sessionHash,auditId:crypto.randomUUID(),state,principal,newPerson},CURRENT_ACCESS_SQL);
+  const auditId=crypto.randomUUID();
+  const batch=buildWriteBatch(plan,{org,actor,sessionHash,auditId,state,principal,newPerson},CURRENT_ACCESS_SQL);
   const results=await db.batch(batch.map(s=>db.prepare(s.sql).bind(...s.args)));
   const confirmed=validateWriteResults(batch,results);
   if(confirmed.conflict)return json(409,{ok:false,code:"CORE_CONFLICT"});
   const saved=rowOf(entity,confirmed.row);
+  if(entity==="jobs"&&saved.status==="atlikta"&&state.jobs.some(j=>j.id===saved.id&&j.status==="laukia"))queueJobCompletion(ctx,org,saved.id,actor,auditId);
   return json(command.action==="create"?201:200,{ok:true,item:scoped?applicationProjection(entity,saved,principal,entity):saved,affectedJobs:confirmed.affectedJobs});
  }catch{return json(503,{ok:false,code:"CORE_WRITE_UNCONFIRMED"});}
 }

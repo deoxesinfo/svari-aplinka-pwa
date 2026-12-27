@@ -26,6 +26,7 @@ test("selected administrator has only assigned tasks; each badge uses the exact 
  assert.deepEqual(ids(b.done),["admin-done"]);
  assert.deepEqual(ids(b.all),["admin-pending","admin-done","admin-old","admin-missed"]);
  assert.deepEqual(ids(b.archive),["admin-cancelled"]);
+ assert.deepEqual(ids(b.cancelled),["admin-cancelled"]);
  assert.deepEqual(ids(b.removed),["admin-deleted"]);
  assert.deepEqual(ids(buckets(ADMIN_TASK_ID,undefined,prior).missed),["admin-missed"]);
  assert.deepEqual(ids(buckets(ADMIN_TASK_ID,undefined,today,"cancelled").missed),["admin-cancelled"]);
@@ -41,9 +42,9 @@ test("selected administrator has only assigned tasks; each badge uses the exact 
 });
 test("jobs route uses one filtered snapshot for rows, tabs and archive; direct links still work",()=>{
  const src=read("src/routes/jobs-candidate.tsx");
- assert.match(src,/jobListBuckets\(matching,today,j=>dayOutcome\(j,outcomeDate,today\)===outcomeKind/);
+ assert.match(src,/jobListBuckets\(matching,today,j=>dayOutcome\(j,outcomeDate,today\)==="missed"/);
  assert.match(src,/const filtered = buckets\[view\]/);
- assert.match(src,/view==="missed"\?\[\.\.\.sortJobs\(filtered,today\),\.\.\.filtered\.filter\(j=>j\.archivedAt&&!j\.deletedAt\)/);
+ assert.match(src,/\(view==="missed"\|\|view==="cancelled"\)\?\[\.\.\.sortJobs\(filtered,today\),\.\.\.filtered\.filter\(j=>j\.archivedAt&&!j\.deletedAt\)/);
  for(const key of ["today","done","missed","all","archive"])assert.ok(src.includes("buckets."+key+".length")||key==="today"||key==="done");
  assert.match(src,/const pending=buckets.today,done=buckets.done/);
  assert.match(src,/matchesJobPerson\(j,personFilter,selectedPersonName\)/);
