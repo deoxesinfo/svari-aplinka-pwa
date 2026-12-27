@@ -189,9 +189,9 @@ export function AddressFormDialog({
 }
 
 export function JobFormDialog({
-  open, onOpenChange, job, defaultAddressId, defaultDate, defaultType, defaultPersonId, onSaved, inspectionSource, manualSelection=false,planningOnly=false,embedded=false,taskMode=false,allowAdminTask=false,
+  open, onOpenChange, job, defaultAddressId, defaultDate, defaultType, defaultPersonId, defaultResponsibleId=defaultPersonId, onSaved, inspectionSource, manualSelection=false,planningOnly=false,embedded=false,taskMode=false,allowAdminTask=false,
 }: {
-  open: boolean; onOpenChange: (o: boolean) => void; job?: CoreJob; defaultAddressId?: string; defaultDate?: string; defaultType?: JobInput["type"]; defaultPersonId?:string; onSaved?: (j: CoreJob) => void; inspectionSource?: CoreJob; manualSelection?:boolean; planningOnly?:boolean; embedded?:boolean; taskMode?:boolean; allowAdminTask?:boolean;
+  open: boolean; onOpenChange: (o: boolean) => void; job?: CoreJob; defaultAddressId?: string; defaultDate?: string; defaultType?: JobInput["type"]; defaultPersonId?:string; defaultResponsibleId?:string; onSaved?: (j: CoreJob) => void; inspectionSource?: CoreJob; manualSelection?:boolean; planningOnly?:boolean; embedded?:boolean; taskMode?:boolean; allowAdminTask?:boolean;
 }) {
  const toast=useRouteToast(),ask=useAppConfirm();
   const {data:{addresses,people},busy,mutate}=useCoreData();
@@ -219,7 +219,7 @@ export function JobFormDialog({
   const baseline=useRef(""),revision=useRef(""),initialStatus=useRef<JobInput["status"]>("laukia"),lock=useRef(false);
   const fingerprint=(x:JobInput)=>JSON.stringify(jobPayload(x));
   useEffect(()=>{
-    if(open){const next=job?{...job}:blank();setTypeChosen(taskMode||!!job||!manualSelection);setResponsible(taskMode&&(defaultPersonId===ADMIN_TASK_ID&&allowAdminTask||managers.some(p=>p.id===defaultPersonId))?defaultPersonId||"":"");setChecks([]);setV(next);baseline.current=fingerprint(next);revision.current=job?.updatedAt??"";initialStatus.current=next.status;setSaveState("saved");}
+    if(open){const next=job?{...job}:blank();setTypeChosen(taskMode||!!job||!manualSelection);setResponsible(taskMode&&(defaultResponsibleId===ADMIN_TASK_ID&&allowAdminTask||managers.some(p=>p.id===defaultResponsibleId))?defaultResponsibleId||"":"");setChecks([]);setV(next);baseline.current=fingerprint(next);revision.current=job?.updatedAt??"";initialStatus.current=next.status;setSaveState("saved");}
     // Reset only when opening a different card, not on server refresh during autosave.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[open,job?.id]);
