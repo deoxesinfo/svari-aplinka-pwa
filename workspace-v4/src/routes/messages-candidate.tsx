@@ -1,3 +1,4 @@
+import {SmartSelect} from "@/components/ui/smart-select";
 import {LoadingIndicator} from "@/components/app/LoadingIndicator";
 import {useCallback,useEffect,useMemo,useRef,useState,type FormEvent} from "react";
 import {useSessionViewState} from "@/lib/session-navigation.tsx";
@@ -171,9 +172,9 @@ export function MessagesCandidate({trashOnly=false}:{trashOnly?:boolean}={}){
        value={body} onChange={e=>setBody(e.target.value)}/>
      </label>
      <label className="block text-sm font-medium">Pranešimo tipas
-      <select className={inputCls+" mt-1"} value={kind} onChange={e=>setKind(e.target.value as MessageKind)}>
+      <SmartSelect className={inputCls+" mt-1"} value={kind} onChange={e=>setKind(e.target.value as MessageKind)}>
        {Object.entries(KINDS).filter(([value])=>quickAvailable||!isQuickKind(value)).map(([value,label])=><option key={value} value={value}>{label}</option>)}
-      </select>
+      </SmartSelect>
       {answerLabels(kind)&&<span className="mt-2 flex flex-wrap gap-2 text-xs"><span className="rounded-full bg-primary/10 px-2 py-1 text-primary">{answerLabels(kind)?.[0]}</span><span className="rounded-full bg-destructive/10 px-2 py-1 text-destructive">{answerLabels(kind)?.[1]}</span></span>}
      </label>
      <label className="flex items-center gap-2 text-sm">

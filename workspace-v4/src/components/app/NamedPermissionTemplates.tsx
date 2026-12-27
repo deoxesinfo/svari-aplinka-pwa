@@ -1,3 +1,4 @@
+import {SmartSelect} from "@/components/ui/smart-select";
 import {inventoryRights} from "@/lib/inventory-permissions.mjs";
 import {useEffect,useState} from "react";
 import {Button} from "@/components/ui/button";
@@ -26,7 +27,7 @@ export function NamedPermissionTemplates({role,rights,routeRights,templates,read
  async function remove(){if(!selected||disabled||!ready||!await ask({title:"Pašalinti šabloną?",text:"Paskyrų teisės ir duomenys nebus pakeisti.",confirmLabel:"Pašalinti",confirmVariant:"destructive"}))return;if(await onDelete({action:"delete_named_template",id:selected.id,revision:selected.revision})){setId("");setName("");}}
  return <details className="space-y-2 rounded-lg border p-3"><summary className="cursor-pointer font-semibold text-sm">Išsaugoti vardiniai šablonai ({eligible.length})</summary>
  {!ready?<p className="text-xs text-muted-foreground">Vardinių šablonų saugykla dar neaktyvi.</p>:<div className="space-y-2">
- <select aria-label="Vardinis prieigos šablonas" className="w-full min-w-0 rounded-lg border bg-background p-2 text-sm" disabled={disabled} value={id} onChange={e=>choose(e.target.value)}><option value="">Naujas šablonas</option>{eligible.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select>
+ <SmartSelect aria-label="Vardinis prieigos šablonas" className="w-full min-w-0 rounded-lg border bg-background p-2 text-sm" disabled={disabled} value={id} onChange={e=>choose(e.target.value)}><option value="">Naujas šablonas</option>{eligible.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</SmartSelect>
  {selected&&<Button type="button" variant="outline" size="sm" disabled={disabled} onClick={()=>onApply({...selected.permissions},{...selected.routePermissions})}>Pritaikyti juodraščiui</Button>}
  <label className="block text-sm">Šablono pavadinimas<input className="mt-1 w-full min-w-0 rounded-lg border bg-background p-2" maxLength={80} value={name} onChange={e=>setName(e.target.value)} disabled={disabled} placeholder="Pvz., Direktorė arba Vadybininkas"/></label>
  <p className="text-xs text-muted-foreground">Išsaugomos dabar nustatytos modulių ir submeniu teisės. Šablono pakeitimas neturi įtakos jau sukurtoms paskyroms. Atskiros privačių automobilių, bendrinimo ir jautraus darbuotojų tabelio teisės nekopijuojamos.</p>

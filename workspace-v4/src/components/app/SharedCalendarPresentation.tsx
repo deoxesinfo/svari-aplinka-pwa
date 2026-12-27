@@ -1,3 +1,4 @@
+import {SmartSelect} from "@/components/ui/smart-select";
 import {CalendarDays,ClipboardList,CheckCircle2,AlertCircle,ChevronLeft,ChevronRight,ChevronDown,Clock3,Users,Printer} from "lucide-react";
 import type {ReactNode} from "react";
 import {Button} from "@/components/ui/button";
@@ -94,11 +95,11 @@ export function CalendarOutcomeList({mode,day,today,selected,selectedStats,categ
 export function CalendarEmployeeFilter({workers,personId,setPersonId,scheduledCount,onPrint,printing=false,preparing=false,printIncludesCodes=false}:{workers:{id:string;name:string;status?:string}[];personId:string;setPersonId:(id:string)=>void;scheduledCount:number;onPrint?:()=>void;printing?:boolean;preparing?:boolean;printIncludesCodes?:boolean}){const chosen=workers.find(p=>p.id===personId);return (
 <CompactSettingsCard className="mb-4" title="Darbuotojo grafikas" subtitle={(chosen?.name??"Visų darbuotojų darbai")+" · "+scheduledCount+" darb."} icon={Users}>
      <label className="sr-only" htmlFor="schedule-worker">Pasirinkite darbuotoją arba atsakingą asmenį</label>
-     <select id="schedule-worker" className="w-full rounded-lg border bg-background p-3 text-sm" value={personId}
+     <SmartSelect id="schedule-worker" className="w-full rounded-lg border bg-background p-3 text-sm" value={personId}
        onChange={e=>setPersonId(e.target.value)}>
        <option value="">Visų darbuotojų darbai</option>
        {workers.map(p=><option value={p.id} key={p.id}>{p.name}{p.status==="nebedirba"?" (archyvas)":""}</option>)}
-     </select>
+     </SmartSelect>
      {!workers.length&&<p className="text-xs text-muted-foreground">Darbuotojus pridėkite skiltyje „Darbuotojai“.</p>}
      {chosen&&<div className="space-y-2 rounded-lg border bg-muted/30 p-3">
        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">

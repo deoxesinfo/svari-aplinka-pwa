@@ -1,3 +1,4 @@
+import {SmartSelect} from "@/components/ui/smart-select";
 import {JOB_TYPE_LABEL} from "@/lib/types";
 import {inputCls} from "./ui-bits";
 export type JobListView="today"|"done"|"missed"|"cancelled"|"all"|"archive"|"removed";
@@ -12,11 +13,11 @@ export function JobListControls({dataPending=false,tabs,view,setView,doneRange,s
     </div>
     {view==="done"&&<div className="mb-3 space-y-2">
       <label htmlFor="sa-completed-range" className="block text-sm font-medium">Užbaigimo data</label>
-      <select id="sa-completed-range" className={inputCls} value={doneRange} onChange={e=>setDoneRange(e.target.value as JobDateRange)}>
+      <SmartSelect id="sa-completed-range" className={inputCls} value={doneRange} onChange={e=>setDoneRange(e.target.value as JobDateRange)}>
         <option value="today">Šiandien</option><option value="yesterday">Vakar</option>
         <option value="week">Ši savaitė</option><option value="custom">Pasirinktos datos</option>
         <option value="all">Visi atlikti</option>
-      </select>
+      </SmartSelect>
       {doneRange==="custom"&&<div className="grid grid-cols-2 gap-2">
         <label className="text-xs">Nuo<input className={inputCls} type="date" value={from} max={to||undefined} onChange={e=>setFrom(e.target.value)}/></label>
         <label className="text-xs">Iki<input className={inputCls} type="date" value={to} min={from||undefined} onChange={e=>setTo(e.target.value)}/></label>
@@ -24,10 +25,10 @@ export function JobListControls({dataPending=false,tabs,view,setView,doneRange,s
     </div>}
     <div className="mb-4 grid gap-2 sm:grid-cols-[2fr_1fr]">
       <input className={inputCls} placeholder="Ieškoti pagal adresą…" value={q} onChange={e=>setQ(e.target.value)} aria-label="Paieška" />
-      {setPersonFilter&&<select className={inputCls} aria-label="Darbuotojas arba atsakingas asmuo" value={personFilter} onChange={e=>setPersonFilter(e.target.value)}><option value="">Visi darbuotojai</option>{personOptions.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>}
-      <select className={inputCls} value={type} onChange={e=>setType(e.target.value)} aria-label="Tipas">
+      {setPersonFilter&&<SmartSelect className={inputCls} aria-label="Darbuotojas arba atsakingas asmuo" value={personFilter} onChange={e=>setPersonFilter(e.target.value)}><option value="">Visi darbuotojai</option>{personOptions.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</SmartSelect>}
+      <SmartSelect className={inputCls} value={type} onChange={e=>setType(e.target.value)} aria-label="Tipas">
         <option value="">Visi tipai</option>
         {Object.entries(JOB_TYPE_LABEL).map(([k,label]) => <option key={k} value={k}>{label}</option>)}
-      </select>
+      </SmartSelect>
     </div>
 </>;}

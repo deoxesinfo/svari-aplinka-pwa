@@ -21,16 +21,16 @@ import {recoverScheduleFill,scheduleFailureMessage,mayAutoFill,scheduleFailureCo
 import {createSessionRouteMemory} from "./session-route-memory.mjs";
 import {coreSessionHeader} from "./core-session-fence.mjs";
 import {assignmentError} from "./service-assignment.mjs";
-import {createBackgroundQueue,coreActionKey,isDefiniteCoreRejection} from "./background-action-queue.mjs";
+import {createBackgroundQueue,coreActionKey,isDefiniteCoreRejection,hideWhilePending} from "./background-action-queue.mjs";
 export type Revisioned<T>=T&{updatedAt:string};
 export type CorePerson=Revisioned<Person>;
 export type CoreAddress=Revisioned<Address>&{assignedPersonIds?:string[]};
 export type CoreJob=Revisioned<Job>&{assignedPersonId?:string;startTime?:string;scheduleId?:string;scheduleService?:"laiptine"|"teritorija";occurrenceDate?:string;canCompleteOwn?:boolean;canCompleteInspection?:boolean;availableAddress?:boolean;street?:string;city?:string;assignedEntrances?:ReturnType<typeof import("./job-entrances.mjs").selectedEntranceInfo>;assignedTerritoryAccess?:ReturnType<typeof import("./job-entrances.mjs").territoryAccessInfo>;assignedWaterLocation?:string;assignedToolLocation?:string};
 export type CoreSchedule={id:string;address_id:string;person_id:string;recurrence:"once"|"weekly"|"biweekly"|"monthly";service_types:("laiptine"|"teritorija")[];stair_days:number[];yard_days:number[];stair_entrance_numbers?:number[];single_date:string|null;start_date:string;start_time:string|null;travel_mode:"self"|"public"|"company";company_pass:boolean;pass_valid_until:string|null;notes:string;active:boolean;updated_at:string;created_at:string};
-export type CoreOverview={ok:true;date:string;jobs?:{id:string;date:string;type:string;status:"laukia"|"atlikta";priority?:string;street?:string;city?:string;worker?:string}[];summary:{all:number;done:number;pending:number;overdue:number}};
+export type CoreOverview={ok:true;date:string;jobs?:{id:string;date:string;type:string;status:"laukia"|"atlikta";priority?:string;street?:string;city?:string;worker?:string;assignedPersonId?:string;managerId?:string;adminResponsible?:boolean}[];summary:{all:number;done:number;pending:number;overdue:number}};
 type Data={people:CorePerson[];addresses:CoreAddress[];jobs:CoreJob[];recruitmentLinks:RecruitmentLink[];schedules:CoreSchedule[];overview?:CoreOverview;analytics?:{addresses:CoreAddress[];jobs:CoreJob[];people:CorePerson[]};analyticsError?:boolean};
 type Command={action:string;id?:string;expectedUpdatedAt?:string;data?:unknown;[key:string]:unknown};
-type State={data:Data;fastBusy:boolean;recordPending:(kind:string,id:string)=>boolean;jobPending:(id:string)=>boolean;mutateJobOutcome:(job:CoreJob,command:Command,onQueued?:()=>void)=>Promise<any>;busy:boolean;foregroundBusy:boolean;refresh:()=>void;refreshWorkerCompletion:(confirmed?:{id:string;status:"atlikta";updatedAt:string;completedAt:string},expectedUpdatedAt?:string)=>boolean;mutate:(kind:string,command:Command,onConfirmed?:(result:any)=>void,onQueued?:()=>void)=>Promise<any>;fillSchedules:(today:string,offset?:number)=>Promise<{processed:number;generated:number;remaining:number;nextOffset:number|null}>};
+type State={data:Data;fastBusy:boolean;recordPending:(kind:string,id:string)=>boolean;recordHidden:(kind:string,id:string)=>boolean;jobPending:(id:string)=>boolean;mutateJobOutcome:(job:CoreJob,command:Command,onQueued?:()=>void)=>Promise<any>;busy:boolean;foregroundBusy:boolean;refresh:()=>void;refreshWorkerCompletion:(confirmed?:{id:string;status:"atlikta";updatedAt:string;completedAt:string},expectedUpdatedAt?:string)=>boolean;mutate:(kind:string,command:Command,onConfirmed?:(result:any)=>void,onQueued?:()=>void)=>Promise<any>;fillSchedules:(today:string,offset?:number)=>Promise<{processed:number;generated:number;remaining:number;nextOffset:number|null}>};
 type ProviderState=Omit<State,"data">&{runInventoryAction:(run:(signal:AbortSignal)=>Promise<void>,onQueued?:()=>void)=>Promise<void>;inventoryRevision:number;routeMemory:ReturnType<typeof createSessionRouteMemory>;data:Data|null;readParts:Partial<Data>;scheduleNotice:string;error:string;retry:()=>void;refreshIfStale:()=>void};
 const Ctx=createContext<ProviderState|null>(null);
 export function useOptionalCoreData(){return useContext(Ctx);}
@@ -105,7 +105,7 @@ function CorePending({error,retry,embedded=false}:{error?:string;retry?:()=>void
 export function useCoreOverview(){
  const ctx=useContext(Ctx);
  useEffect(()=>{ctx?.refreshIfStale();},[]);
- return {overview:ctx?.data?.overview??ctx?.readParts.overview,error:ctx?.error??"Programėlės duomenys neprieinami.",retry:ctx?.retry};
+ return {overview:ctx?.data?.overview??ctx?.readParts.overview,people:ctx?.data?.people??ctx?.readParts.people??[],error:ctx?.error??"Programėlės duomenys neprieinami.",retry:ctx?.retry};
 }
 // Read-only views get exactly the completed collections they declared, never empty substitutes.
 export function CoreReadGate<K extends keyof Data>({required,children,embedded=false}:{required:readonly K[];children:(data:Pick<Data,K>)=>ReactNode;embedded?:boolean}){
@@ -147,6 +147,7 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
  const queueRef=useRef<ReturnType<typeof createBackgroundQueue>|null>(null);
  if(!queueRef.current)queueRef.current=createBackgroundQueue({onChange:setQueuedCount});
  const queue=queueRef.current;
+ const [hiddenPending,setHiddenPending]=useState<Set<string>>(new Set());
  const [optimistic,setOptimistic]=useState<Map<string,CoreJob>>(new Map());
  const [fastBusy,setFastBusy]=useState(false);
  const autoKey=useRef(""),autoFailureKey=useRef(""),autoRunning=useRef(false),lastWake=useRef(0),[tick,setTick]=useState(0),[scheduleFailure,setScheduleFailure]=useState<{code:string;recovered:boolean}|null>(null);
@@ -164,11 +165,11 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
   if(mode==="none"||lock.current||reader.current)return;
   const current=epoch.current,seq=++readSequence.current,c=new AbortController(),started=performance.now();reader.current=c;readerMode.current=mode;setError("");
   const valid=()=>current===epoch.current&&seq===readSequence.current&&!c.signal.aborted;
-  void readAll(c.signal,session,undefined,mode==="overview"?["overview"]:undefined,{path:()=>routeRef.current,onPart:(kind,value)=>{if(!data&&valid())setReadParts(old=>({...old,[kind]:value}));}}).then(d=>{if(valid()){
+  void readAll(c.signal,session,undefined,mode==="overview"?["overview",...(applicationView(session,"people")?["people"]:[])]:undefined,{path:()=>routeRef.current,onPart:(kind,value)=>{if(!data&&valid())setReadParts(old=>({...old,[kind]:value}));}}).then(d=>{if(valid()){
    routeMemory.recordTiming("core:"+routeRef.current,"core-read",performance.now()-started);
    if(d.overview)overviewAt.current=Date.now();
    if(mode==="full"){loadedAt.current=Date.now();setData(d);setReadParts({});setScheduleFailure(old=>old&&!old.recovered?{...old,recovered:true}:old); }
-   else{setData(old=>old?{...old,overview:d.overview}:old);setReadParts(d.overview?{overview:d.overview}:{});}
+   else{setData(old=>old?{...old,overview:d.overview,...(applicationView(session,"people")?{people:d.people}:{})}:old);setReadParts(d.overview?{overview:d.overview,...(applicationView(session,"people")?{people:d.people}:{})}:{});}
   }}).catch(e=>{if(valid()){if(e instanceof ApiError&&[401,403].includes(e.status)){setReadParts({});setData(null);}setError(loadedAt.current?"Naujausių duomenų patvirtinti nepavyko. Rodomi paskutiniai patvirtinti duomenys.":"Nepavyko įkelti duomenų. Atnaujinkite.");}}).finally(()=>{if(reader.current===c){reader.current=null;readerMode.current=null;}});
  };
  useEffect(()=>{++epoch.current;readSnapshot();return()=>{++epoch.current;routeMemory.clear();cancelRead();controller.current?.abort();queue.close();lock.current=false;};},[]);
@@ -189,7 +190,7 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
   command=JSON.parse(JSON.stringify(command));
   const current=epoch.current,key=coreActionKey(kind,command),release=holdUpdate();
   lastInteraction.current=Date.now();
-  let accepted=false;
+  let accepted=false;const hide=hideWhilePending(kind,command);
   const task=queue.enqueue(key,async()=>{
    let c:AbortController|null=null,acknowledged=false,result:any;
    try{
@@ -230,8 +231,8 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
     if(acknowledged&&current===epoch.current&&!c?.signal.aborted)return result;
     throw e;
    }finally{if(current===epoch.current&&c&&controller.current===c){controller.current=null;lock.current=false;}}
-  },()=>{accepted=true;setOperationNotice(old=>queue.size===1?"":old);if(preview){setOptimistic(old=>new Map(old).set(preview.id,preview));setFastBusy(true);}onQueued?.();});
-  return task.finally(()=>{release();if(accepted&&current===epoch.current&&preview){setOptimistic(old=>{const next=new Map(old);next.delete(preview.id);return next;});setFastBusy(false);}});
+  },()=>{accepted=true;if(hide)setHiddenPending(old=>new Set(old).add(key));setOperationNotice(old=>queue.size===1?"":old);if(preview){setOptimistic(old=>new Map(old).set(preview.id,preview));setFastBusy(true);}onQueued?.();});
+  return task.finally(()=>{release();if(accepted&&current===epoch.current&&hide)setHiddenPending(old=>{const next=new Set(old);next.delete(key);return next;});if(accepted&&current===epoch.current&&preview){setOptimistic(old=>{const next=new Map(old);next.delete(preview.id);return next;});setFastBusy(false);}});
  }
  async function mutateJobOutcome(job:CoreJob,command:Command,onQueued?:()=>void){
   if(!dataRef.current||command.id!==job.id||command.expectedUpdatedAt!==job.updatedAt||queue.has("jobs:"+job.id))throw Error("CORE_BUSY");
@@ -320,5 +321,5 @@ function ApplicationCoreDataProvider({children}:{children:ReactNode}){
  useEffect(()=>{if(!queuedCount&&!lock.current&&!dataRef.current&&!error&&coreReadMode(session,routeRef.current)!=="none")readSnapshot();},[queuedCount,path]);
  // Pending actions retain their busy marker; only confirmed records feed status counters.
  const presented=data;
- return <Ctx.Provider value={{routeMemory,runInventoryAction,inventoryRevision,data:presented,readParts,busy,fastBusy:fastBusy||optimistic.size>0,recordPending:(kind,id)=>queue.has(kind+":"+id),jobPending:id=>queue.has("jobs:"+id)||optimistic.has(id),mutateJobOutcome,foregroundBusy,refresh:retryLoad,refreshWorkerCompletion,mutate,fillSchedules,scheduleNotice,error:error||(scheduleFailure&&!scheduleFailure.recovered?scheduleWarning:""),retry:retryLoad,refreshIfStale}}>{children}{(queuedCount>0||operationNotice)&&<div className={"fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-3 z-40 flex max-w-[calc(100vw-1.5rem)] items-center gap-2 rounded-xl border px-3 py-2 text-xs shadow-sm "+(operationNotice==="Darbas atliktas."&&queuedCount===0?"bg-primary text-primary-foreground":"bg-card")} role="status" aria-live="polite">{queuedCount>0?<><span className="size-4 shrink-0 animate-spin rounded-full border-2 border-primary/25 border-t-primary"/><span>Vykdomi veiksmai: {queuedCount}</span></>:<><span>{operationNotice}</span><button type="button" className="rounded px-2 py-1" aria-label="Uždaryti pranešimą" onClick={()=>setOperationNotice("")}>×</button></>}</div>}</Ctx.Provider>;
+ return <Ctx.Provider value={{routeMemory,runInventoryAction,inventoryRevision,data:presented,readParts,busy,fastBusy:fastBusy||optimistic.size>0,recordPending:(kind,id)=>queue.has(kind+":"+id),recordHidden:(kind,id)=>hiddenPending.has(kind+":"+id),jobPending:id=>queue.has("jobs:"+id)||optimistic.has(id),mutateJobOutcome,foregroundBusy,refresh:retryLoad,refreshWorkerCompletion,mutate,fillSchedules,scheduleNotice,error:error||(scheduleFailure&&!scheduleFailure.recovered?scheduleWarning:""),retry:retryLoad,refreshIfStale}}>{children}{(queuedCount>0||operationNotice)&&<div className={"fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-3 z-40 flex max-w-[calc(100vw-1.5rem)] items-center gap-2 rounded-xl border px-3 py-2 text-xs shadow-sm "+(operationNotice==="Darbas atliktas."&&queuedCount===0?"bg-primary text-primary-foreground":"bg-card")} role="status" aria-live="polite">{queuedCount>0?<><span className="size-4 shrink-0 animate-spin rounded-full border-2 border-primary/25 border-t-primary"/><span>Vykdomi veiksmai: {queuedCount}</span></>:<><span>{operationNotice}</span><button type="button" className="rounded px-2 py-1" aria-label="Uždaryti pranešimą" onClick={()=>setOperationNotice("")}>×</button></>}</div>}</Ctx.Provider>;
 }

@@ -1,3 +1,4 @@
+import {SmartSelect} from "@/components/ui/smart-select";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {useRouteToast} from "@/lib/route-toast";
 import { BusFront, Save, X } from "lucide-react";
@@ -95,10 +96,10 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
        </div>
        {draft.service_types.includes("laiptine")&&availableNumbers.length>0&&<section className="space-y-2 rounded-lg border p-3 text-sm"><div className="flex items-center justify-between"><strong>Kurias laiptines valyti?</strong><span>{scheduleNumbers.length} iš {availableNumbers.length}</span></div><div className="grid max-h-60 grid-cols-5 gap-2 overflow-auto sm:grid-cols-8">{availableNumbers.map(n=><button type="button" key={n} aria-pressed={scheduleNumbers.includes(n)} aria-label={n+" laiptinė"} onClick={()=>update({stair_entrance_numbers:scheduleNumbers.includes(n)?scheduleNumbers.filter(x=>x!==n):[...scheduleNumbers,n].sort((a,b)=>a-b)})} className={"min-h-11 rounded-lg border font-semibold "+(scheduleNumbers.includes(n)?"bg-green-700 border-green-700 text-white":"bg-card")}>{n}</button>)}</div><div className="flex flex-wrap gap-2"><Button type="button" variant="outline" size="sm" onClick={()=>update({stair_entrance_numbers:undefined})}>Visos pagal adresą</Button><Button type="button" variant="ghost" size="sm" onClick={()=>update({stair_entrance_numbers:[]})}>Atžymėti visas</Button></div><p className="text-xs text-muted-foreground">{draft.stair_entrance_numbers===undefined?"Visos laiptinės pagal aktualų adresą.":"Pasirinkti konkretūs numeriai bus naudojami kiekvienam naujam grafiko darbui."}</p></section>}
        <Field label="Darbuotojas">
-         <select className={inputCls} required disabled={Boolean(initialPersonId||editRule)} value={draft.person_id} onChange={e=>update({person_id:e.target.value})}>
+         <SmartSelect className={inputCls} required disabled={Boolean(initialPersonId||editRule)} value={draft.person_id} onChange={e=>update({person_id:e.target.value})}>
            <option value="">Pasirinkti darbuotoją</option>
            {workers.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
-         </select>
+         </SmartSelect>
          {!workers.length&&<p className="mt-1 text-xs text-amber-700">Pirma sukurkite aktyvų darbuotoją skiltyje „Darbuotojai“.</p>}
        </Field>
        {!embedded&&<div className="space-y-2">
@@ -153,12 +154,12 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
        </Field>
        <div className="space-y-2 rounded-xl border p-3">
          <p className="flex items-center gap-2 text-sm font-semibold"><BusFront className="size-4"/> Darbuotojo transportas</p>
-         <select className={inputCls} value={draft.travel_mode}
+         <SmartSelect className={inputCls} value={draft.travel_mode}
            onChange={e=>update({travel_mode:e.target.value as TransportMode,company_pass:false,pass_valid_until:null})}>
            <option value="self">Vyksta savarankiškai (savo transportu)</option>
            <option value="public">Viešasis transportas</option>
            <option value="company">Įmonės automobilis</option>
-         </select>
+         </SmartSelect>
          {draft.travel_mode==="public"&&<>
            <label className="flex items-center gap-2 text-sm">
              <input type="checkbox" checked={draft.company_pass}

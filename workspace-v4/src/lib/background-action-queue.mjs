@@ -36,3 +36,11 @@ export function isDefiniteCoreRejection(status,code){
 export function canShowCalendarJobs(snapshot,parts){
  return Array.isArray(snapshot?.jobs)||Array.isArray(parts?.jobs);
 }
+
+// UI-only disappearance of a card whose explicitly confirmed move/delete is queued.
+// Never alter the canonical data snapshot, status counters or accounting until verified.
+export function hideWhilePending(kind,command){
+ if(typeof command?.id!=="string"||!command.id)return false;
+ const actions={jobs:["archive","restore","restoreDeleted","purge","cancelOverdue"],addresses:["archive","restore","restoreDeleted","purge"],people:["archive","rehire","trash","restoreTrash","purge"],recruitmentLinks:["delete","restore","purge","deletePermanent"]};
+ return Object.hasOwn(actions,kind)&&actions[kind].includes(command.action);
+}

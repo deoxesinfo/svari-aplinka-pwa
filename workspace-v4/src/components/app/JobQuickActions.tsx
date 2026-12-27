@@ -25,7 +25,7 @@ function QuickPhotoDialog({job,close,allowCapture,renderCompletion}:{job:CoreJob
  const {data:{addresses}}=useCoreData(),address=addresses.find(a=>a.id===job.addressId),pending=usePendingPhotos();
  const requestClose=()=>{if(!pendingPhotos()&&!updateHeld())close();};
  return <Dialog open onOpenChange={v=>{if(!v)requestClose();}}><DialogContent className="max-w-lg overflow-x-hidden" onTouchStart={e=>e.stopPropagation()} onTouchEnd={e=>e.stopPropagation()}>
-  <DialogHeader><DialogTitle>Fotografuoti</DialogTitle><DialogDescription>{address?.street??job.street??"Darbas"}</DialogDescription></DialogHeader>
+  <DialogHeader><DialogTitle>Fotografuoti</DialogTitle><DialogDescription>{[address?.street??job.street??"Darbas",address?.city??job.city].filter(Boolean).join(", ")}</DialogDescription></DialogHeader>
   <JobPhotoGallery jobId={job.id} addressId={job.addressId} allowCapture={allowCapture} quickCapture/>
   {renderCompletion&&<fieldset className="min-w-0 border-t pt-3" disabled={pending>0}>{renderCompletion(close)}</fieldset>}
   <Button type="button" variant="outline" className="min-h-11 w-full" disabled={pending>0} onClick={requestClose}>Uždaryti</Button>

@@ -1,3 +1,15 @@
+### 2026-12-27 — V4.5.111 SMART DROPDOWN, BACKGROUND & DASHBOARD (TEST kandidatas)
+- DATA PROTECTION FIRST: faktinė LIVE V4.5.110 SHA 6203ff1bdbad27390812dee736598ee94803a6cc, Pages fadcaa1f-7473-4064-84ef-7e1657afdf9e. Ankstesnė patvirtinta V4.5.109 SHA 13a1fa9a570a417b6a848c55659f394c2ada0c09, Pages bccf2cc9-d868-4ab3-9b68-6d954b4dbd7f. Rollback tik kodas, ne D1/R2.
+- PRE-FLIGHT: main ir feat/sa-v4-photo-ui sutampa, automatiniai build išjungti; atskiros TEST/LIVE D1 ir R2, bendrų bindingų nenustatyta, TEST PUSH/Scheduler/purge išjungti. Tik suderinamo kodo paketas: be DDL, R2 perrišimo, pakartotinių komandų, realių verslo duomenų rašymo ar papildomos infrastruktūros.
+- Vienodas išskleidžiamas pasirinkimas po paspaustu lauku, su vidiniu sąrašo slinkimu; datos valdikliai ir formų reikšmės išsaugotos.
+- Archyvuojamos, atkuriamos ir galutinai šalinamos kortelės paslepiamos priėmus komandą, rodoma fono būsena; tik serveriui patvirtinus keičiasi duomenys ir apskaita. Sesijos uždarymas nėra garantuotas komandų užbaigimas.
+- Adresai pasirenkami iš esamų leidžiamų objektų pagal ID, be rankinio adreso rašymo.
+- Instrukcija: žyma darbo kortelėse, atskirai nuo atsakomybės ir patikros punktų; istoriniai įrašai neperrašomi.
+- Didesnis viso pločio fotografavimo mygtukas su pasirinkta zona ir tipu; foto limitai, GPS, žymos ir fono įkėlimo apsaugos išsaugotos.
+- Apžvalgos darbuotojo filtras, suvestinė, progresas ir darbų sąrašas pagal tą pačią matomų darbų imtį. Esamos teisės nekeičiamos.
+- Fono eilė lieka sesijos atmintyje: visiškai uždarius programėlę nepažadamas nebaigtų komandų užbaigimas; neaiškaus rezultato automatiškai nekartoti. Nuotraukų įkėlimo ir šalinimo saugos ribos lieka.
+- TEST build, realios iOS/desktop, rolės ir regresijos dar nepatvirtintos. STOP BEFORE BUILD, MASTER TEST ir atskiras MASTER LIVE; neprivalomų migracijų nėra.
+
 ### 2026-12-27 — V4.5.110 SMART PLANNING, ARCHIVE & COMPLETION PUSH (TEST kandidatas)
 - Darbo atsakomybės pasirinkime administratorius; vienas planavimo langas iš adresų ir Planavimo.
 - Planavime darbuotojų ir adresų rodiniai, nepriskirtų aktyvių adresų sąrašas ir greitas planavimas.

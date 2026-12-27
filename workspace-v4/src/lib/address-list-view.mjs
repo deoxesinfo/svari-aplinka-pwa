@@ -12,10 +12,10 @@ export function addressListContext(addresses,jobs,schedules,today){
  for(const j of jobs){if(!j.deletedAt){counts.set(j.addressId,(counts.get(j.addressId)||0)+1);if(!j.archivedAt&&j.date>=today)assign(j.addressId,j.assignedPersonId);}}
  return {counts,assignments};
 }
-export function addressListView(addresses,{term="",priorityOnly=false,archived=false,sort="az",filters=DEFAULT_ADDRESS_FILTERS,counts=new Map(),assignments=new Map()}={}){
+export function addressListView(addresses,{term="",addressId="",priorityOnly=false,archived=false,sort="az",filters=DEFAULT_ADDRESS_FILTERS,counts=new Map(),assignments=new Map()}={}){
  const q=term.trim().toLocaleLowerCase("lt");
  const rows=addresses.filter(a=>{
-  if(a.deletedAt||Boolean(a.archivedAt)!==archived||!(a.street+" "+a.city).toLocaleLowerCase("lt").includes(q)||priorityOnly&&!a.isPriority)return false;
+  if(addressId&&a.id!==addressId||a.deletedAt||Boolean(a.archivedAt)!==archived||!(a.street+" "+a.city).toLocaleLowerCase("lt").includes(q)||priorityOnly&&!a.isPriority)return false;
   const people=assignments.get(a.id),hasAssigned=Boolean(people?.size);
   if(filters.city&&a.city!==filters.city||filters.type&&a.type!==filters.type||filters.status&&(a.status||"aktyvus")!==filters.status||filters.person&&!people?.has(filters.person))return false;
   if(filters.assigned==="yes"&&!hasAssigned||filters.assigned==="no"&&hasAssigned)return false;

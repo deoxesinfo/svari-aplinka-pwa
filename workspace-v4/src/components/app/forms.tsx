@@ -1,3 +1,4 @@
+import {SmartSelect} from "@/components/ui/smart-select";
 import {useAppConfirm} from "./AppConfirmProvider";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
@@ -34,7 +35,7 @@ function AddressManualInput({value,onChange,label,name,placeholder,maxLength,mas
 }
 function StairCountControls({floors,override,onFloors,onOverride}:{floors?:number|null;override?:1|2|3|null;onFloors:(n:number|null)=>void;onOverride:(n:1|2|3|null)=>void}){
  const factor=stairMultiplierFor({buildingFloorCount:floors,stairMultiplier:override});
- return <div className="grid min-w-0 items-start gap-2 sm:grid-cols-2"><Field label="Aukštų skaičius (bendras namo)"><select className={inputCls} value={floors??""} onChange={e=>{onFloors(e.target.value?Number(e.target.value):null);onOverride(null);}}><option value="">Nenurodyta</option>{floorOptions(floors).map(n=><option key={n} value={n}>{n}</option>)}</select></Field><div className="space-y-1 text-sm"><p className="font-medium">Laiptinių apskaita</p>{([2,3] as const).map(n=><label key={n} className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={factor===n} onChange={e=>onOverride(e.target.checked?n:1)}/>Skaičiuoti kaip {n} laiptines</label>)}<button type="button" className="text-xs text-primary underline" onClick={()=>onOverride(null)}>{override==null?"Automatinis":"Grąžinti automatinį"}</button></div></div>;
+ return <div className="grid min-w-0 items-start gap-2 sm:grid-cols-2"><Field label="Aukštų skaičius (bendras namo)"><SmartSelect className={inputCls} value={floors??""} onChange={e=>{onFloors(e.target.value?Number(e.target.value):null);onOverride(null);}}><option value="">Nenurodyta</option>{floorOptions(floors).map(n=><option key={n} value={n}>{n}</option>)}</SmartSelect></Field><div className="space-y-1 text-sm"><p className="font-medium">Laiptinių apskaita</p>{([2,3] as const).map(n=><label key={n} className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={factor===n} onChange={e=>onOverride(e.target.checked?n:1)}/>Skaičiuoti kaip {n} laiptines</label>)}<button type="button" className="text-xs text-primary underline" onClick={()=>onOverride(null)}>{override==null?"Automatinis":"Grąžinti automatinį"}</button></div></div>;
 }
 
 export function AddressFormDialog({
@@ -100,13 +101,13 @@ export function AddressFormDialog({
             <Field label="Gatvė"><input className={inputCls} value={parts.street} onChange={e=>{const p={...parts,street:e.target.value};setParts(p);up("street",joinStreet(p.street,p.number));}} placeholder="Pavyzdžio g." autoFocus /></Field>
             <Field label="Namo nr."><AddressManualInput label="Namo nr." name="sa-object-house-number" value={parts.number} onChange={value=>{const p={...parts,number:value};setParts(p);up("street",joinStreet(p.street,p.number));}} placeholder="12A" maxLength={40}/></Field>
           </div>
-          <Field label="Miestas"><select className={inputCls} value={city.choice} onChange={e=>{const p={choice:e.target.value,custom:""};setCity(p);up("city",joinCity(p.choice,p.custom));}}>{["Kaunas","Kauno rajonas","Vilnius","Kitas"].map(c=><option key={c}>{c}</option>)}</select></Field>
+          <Field label="Miestas"><SmartSelect className={inputCls} value={city.choice} onChange={e=>{const p={choice:e.target.value,custom:""};setCity(p);up("city",joinCity(p.choice,p.custom));}}>{["Kaunas","Kauno rajonas","Vilnius","Kitas"].map(c=><option key={c}>{c}</option>)}</SmartSelect></Field>
           {(city.choice==="Kitas"||city.choice==="Kauno rajonas")&&<Field label={city.choice==="Kitas"?"Miestas arba gyvenvietė":"Gyvenvietė"}><input className={inputCls} value={city.custom} onChange={e=>{const p={...city,custom:e.target.value};setCity(p);up("city",joinCity(p.choice,p.custom));}} placeholder="Įveskite pavadinimą"/></Field>}
           <div className="grid gap-3">
             <Field label="Valymo tipas">
-              <select className={inputCls} value={v.type} onChange={(e) => up("type", e.target.value as AddressInput["type"])}>
+              <SmartSelect className={inputCls} value={v.type} onChange={(e) => up("type", e.target.value as AddressInput["type"])}>
                 {Object.entries(ADDRESS_TYPE_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-              </select>
+              </SmartSelect>
             </Field>
             <label className="flex items-center gap-2 text-xs text-muted-foreground"><input type="checkbox" checked={showCodes} onChange={e=>setShowCodes(e.target.checked)}/> Rodyti prieigos informaciją redaguojant</label>
           </div>
@@ -116,9 +117,9 @@ export function AddressFormDialog({
           <div className="grid min-w-0 items-start gap-3" data-testid="address-service-groups"><div className={v.type==="abu"?"grid min-w-0 items-start gap-3 md:grid-cols-2":"grid min-w-0 gap-3"}>
             {v.type!=="teritorija"&&<div className="min-w-0 space-y-3 rounded-xl border p-3 sm:p-4"><h3 className="text-base font-semibold">Laiptinės</h3>
 <Field label="Valymo kartai per savaitę">
-      <select className={inputCls} aria-label="Laiptinių valymo dažnumas" value={v.stairwellVisitsPerWeek ?? ""} onChange={e=>up("stairwellVisitsPerWeek", e.target.value ? Number(e.target.value) : undefined)}>
+      <SmartSelect className={inputCls} aria-label="Laiptinių valymo dažnumas" value={v.stairwellVisitsPerWeek ?? ""} onChange={e=>up("stairwellVisitsPerWeek", e.target.value ? Number(e.target.value) : undefined)}>
         <option value="">Nenurodyta</option>{Array.from({length:7},(_,i)=>i+1).map(n=><option key={n} value={n}>{n} k. per savaitę</option>)}
-      </select>
+      </SmartSelect>
     </Field>
 <p className="text-xs text-muted-foreground">Dažnumas informacinis – grafiko nesukuria.</p>
               <StairCountControls floors={v.buildingFloorCount===undefined?commonBuildingFloors({...v,entranceDetails:rows}):v.buildingFloorCount} override={v.stairMultiplier} onFloors={n=>up("buildingFloorCount",n)} onOverride={n=>up("stairMultiplier",n)}/>
@@ -126,9 +127,9 @@ export function AddressFormDialog({
 <div className="flex flex-wrap items-center gap-1.5" aria-label="Pasirinkite laiptinę" data-testid="address-entrance-toolbar">{rows.map(r=><div key={r.number} className="inline-flex items-center gap-0.5"><Button type="button" size="sm" className="min-h-11" variant={activeEntrance?.number===r.number?"default":"outline"} aria-expanded={activeEntrance?.number===r.number} onClick={()=>setSelectedEntrance(r.number)}>{r.number} laiptinė</Button>{activeEntrance?.number===r.number&&<Button type="button" size="icon" variant="outline" className="size-11 shrink-0 text-muted-foreground" aria-label={`Pašalinti ${r.number} laiptinę`} title={`Pašalinti ${r.number} laiptinę`} onClick={()=>{setRowsEdited(true);setSelectedEntrance(rows.find(x=>x.number!==r.number)?.number??null);setRows(old=>old.filter(x=>x.number!==r.number));}}><Trash2 className="size-4"/></Button>}</div>)}<Button type="button" variant="outline" size="icon" className="size-11 shrink-0 text-primary" aria-label="Pridėti laiptinę" title="Pridėti laiptinę" disabled={Array.from({length:10},(_,j)=>j+1).every(n=>rows.some(r=>r.number===n))} onClick={()=>{setRowsEdited(true);const number=Array.from({length:10},(_,j)=>j+1).find(n=>!rows.some(r=>r.number===n));if(number!==undefined){setRows(old=>[...old,{number,code:""}]);setSelectedEntrance(number);}}}><Plus className="size-5"/></Button></div>
               {address&&address.entranceDetails===undefined&&address.entrances>0&&!rowsEdited&&<p className="text-xs text-muted-foreground">Ankstesnis laiptinių skaičius: {address.entrances}. Pridėkite konkrečias laiptines; išsaugojus sąrašą skaičius bus atnaujintas.</p>}
               {rows.map((row,i)=>row.number===activeEntrance?.number?<div className="min-w-0 space-y-3 rounded-lg border p-3" key={row.number}><div className="flex items-end gap-2"><div className="min-w-0 flex-1"><Field label="Laiptinės numeris">
-                <select aria-label={`Laiptinė ${i+1}`} className={inputCls} value={row.number} onChange={e=>{setRowsEdited(true);const number=Number(e.target.value);setSelectedEntrance(number);setRows(old=>old.map((x,j)=>j===i?{...x,number}:x));}}>
+                <SmartSelect aria-label={`Laiptinė ${i+1}`} className={inputCls} value={row.number} onChange={e=>{setRowsEdited(true);const number=Number(e.target.value);setSelectedEntrance(number);setRows(old=>old.map((x,j)=>j===i?{...x,number}:x));}}>
                   {Array.from(new Set([...Array.from({length:10},(_,j)=>j+1),row.number])).sort((a,b)=>a-b).map(n=><option key={n} value={n} disabled={n!==row.number&&rows.some(x=>x.number===n)}>{n} laiptinė</option>)}
-                </select></Field></div>
+                </SmartSelect></Field></div>
 </div><Field label="Laiptinės kodas"><AddressManualInput label={`Laiptinės kodas ${row.number}`} name={`sa-object-entry-${row.number}`} value={row.code} maxLength={250} placeholder="Kodas" masked={!showCodes} onChange={code=>{setRowsEdited(true);setRows(old=>old.map((x,j)=>j===i?{...x,code}:x));}}/>
 </Field>
                 <div className="grid gap-2">
@@ -145,12 +146,12 @@ export function AddressFormDialog({
             <h3 className="text-base font-semibold">{v.type==="laiptine"?"Teritorijos plotas ir planas":"Teritorija"}</h3>
             {v.type!=="laiptine"&&<>
 <Field label="Valymo kartai per savaitę">
-      <select className={inputCls} aria-label="Teritorijos valymo dažnumas" value={v.territoryVisitsPerWeek ?? ""} onChange={e=>up("territoryVisitsPerWeek", e.target.value ? Number(e.target.value) : undefined)}>
+      <SmartSelect className={inputCls} aria-label="Teritorijos valymo dažnumas" value={v.territoryVisitsPerWeek ?? ""} onChange={e=>up("territoryVisitsPerWeek", e.target.value ? Number(e.target.value) : undefined)}>
         <option value="">Nenurodyta</option>{Array.from({length:7},(_,i)=>i+1).map(n=><option key={n} value={n}>{n} k. per savaitę</option>)}
-      </select>
+      </SmartSelect>
     </Field>
 <p className="text-xs text-muted-foreground">Dažnumas informacinis – grafiko nesukuria.</p>
-            <Field label="Teritorijos prieigos laiptinė"><select className={inputCls} value={v.territoryEntranceNumber??""} onChange={e=>up("territoryEntranceNumber",e.target.value?Number(e.target.value):null)}><option value="">Nenurodyta</option>{territoryEntranceOptions(v,v.type==="teritorija"?(v.entranceDetails??[]):rows).map(n=><option key={n} value={n}>{n} laiptinė</option>)}</select></Field>
+            <Field label="Teritorijos prieigos laiptinė"><SmartSelect className={inputCls} value={v.territoryEntranceNumber??""} onChange={e=>up("territoryEntranceNumber",e.target.value?Number(e.target.value):null)}><option value="">Nenurodyta</option>{territoryEntranceOptions(v,v.type==="teritorija"?(v.entranceDetails??[]):rows).map(n=><option key={n} value={n}>{n} laiptinė</option>)}</SmartSelect></Field>
             <Field label="Teritorijos įėjimo kodas"><AddressManualInput label="Teritorijos įėjimo kodas" name="sa-object-yard-entry" maxLength={250} value={v.territoryAccessCode??""} masked={!showCodes} onChange={value=>up("territoryAccessCode",value)}/></Field>
             <p className="text-xs text-muted-foreground">Individualus teritorijos kodas turi pirmenybę. Jei jis tuščias, naudojamas pasirinktos laiptinės kodas (jei įvestas).</p>
             <Field label="Teritorijos įrankių vieta"><input className={inputCls} maxLength={2000} value={v.territoryToolsLocation??""} onChange={e=>up("territoryToolsLocation",e.target.value)}/></Field>
@@ -164,14 +165,14 @@ export function AddressFormDialog({
 </div></section>
 </div>            {address?.accessCode&&<Field label="Ankstesnis bendras durų kodas"><AddressManualInput label="Ankstesnis bendras durų kodas" name="sa-object-legacy-access" value={v.accessCode??""} maxLength={250} masked={!showCodes} onChange={value=>up("accessCode",value)}/></Field>}
 </div>
-          <section className="min-w-0 space-y-3 rounded-xl border p-3 sm:p-4"><h3 className="text-base font-semibold">Bendra namo informacija</h3><div className="grid min-w-0 items-start gap-3 sm:grid-cols-2" data-testid="address-building-information"><div className="min-w-0 space-y-3">            <Field label="Administratorius"><select className={inputCls} value={v.propertyAdministrator??""} onChange={e=>up("propertyAdministrator",e.target.value as AddressInput["propertyAdministrator"])}><option value="">Nepasirinkta</option>{PROPERTY_ADMINISTRATORS.map(k=><option key={k} value={k}>{k}</option>)}</select></Field>
+          <section className="min-w-0 space-y-3 rounded-xl border p-3 sm:p-4"><h3 className="text-base font-semibold">Bendra namo informacija</h3><div className="grid min-w-0 items-start gap-3 sm:grid-cols-2" data-testid="address-building-information"><div className="min-w-0 space-y-3">            <Field label="Administratorius"><SmartSelect className={inputCls} value={v.propertyAdministrator??""} onChange={e=>up("propertyAdministrator",e.target.value as AddressInput["propertyAdministrator"])}><option value="">Nepasirinkta</option>{PROPERTY_ADMINISTRATORS.map(k=><option key={k} value={k}>{k}</option>)}</SmartSelect></Field>
             {v.propertyAdministrator==="Kita"&&<Field label="Administratoriaus pavadinimas"><input className={inputCls} maxLength={250} required value={v.propertyAdministratorOther??""} onChange={e=>up("propertyAdministratorOther",e.target.value)}/></Field>}
 <Field label="Vandens vieta"><input className={inputCls} maxLength={2000} value={v.waterLocation??""} onChange={e=>up("waterLocation",e.target.value)}/></Field><Field label="Įrankių laikymo vieta"><input className={inputCls} maxLength={2000} value={v.toolLocation??""} onChange={e=>up("toolLocation",e.target.value)}/></Field>
           <Field label="Bendros valymo instrukcijos"><textarea className={textareaCls} value={v.instructions} onChange={(e) => up("instructions", e.target.value)} /></Field>
           <Field label="Pastabos"><textarea className={textareaCls} value={v.notes} onChange={(e) => up("notes", e.target.value)} /></Field></div><div className="min-w-0 space-y-3">            <Field label="Objekto būsena">
-              <select className={inputCls} value={v.status ?? "aktyvus"} onChange={e=>up("status",e.target.value as AddressInput["status"])}>
+              <SmartSelect className={inputCls} value={v.status ?? "aktyvus"} onChange={e=>up("status",e.target.value as AddressInput["status"])}>
                 {Object.entries(OBJECT_STATUS_LABEL).map(([key,label])=><option key={key} value={key}>{label}</option>)}
-              </select>
+              </SmartSelect>
             </Field>
           <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-amber-300 bg-amber-50/60 p-3">
             <input type="checkbox" className="mt-1 size-5 accent-amber-600" checked={Boolean(v.isPriority)} onChange={e=>up("isPriority",e.target.checked)}/>
@@ -250,12 +251,12 @@ export function JobFormDialog({
   const formContent=(
         <form onSubmit={submit} onBlur={e=>{if(job&&e.target instanceof HTMLElement&&e.target.matches("input,textarea,select")&&e.relatedTarget instanceof HTMLElement&&!e.relatedTarget.matches("button,[role=button]")&&!lock.current)void save(false);}} className="grid min-w-0 w-full max-w-full grid-cols-1 gap-4"><fieldset disabled={!job&&saveState==="saving"} className="contents">
           <div className={embedded?"hidden":"contents"}><Field label="Adresas">
-            <select className={inputCls} value={v.addressId} required disabled={Boolean(inspectionSource)} onChange={(e) => up("addressId", e.target.value)}>
+            <SmartSelect className={inputCls} value={v.addressId} required disabled={Boolean(inspectionSource)} onChange={(e) => up("addressId", e.target.value)}>
               {availableAddresses.length === 0 ? <option value="">Nėra aktyvių adresų</option>:manualSelection&&<option value="">Pasirinkite adresą</option>}
               {job && v.addressId && !isAvailableJobAddress(addresses.find(a=>a.id===v.addressId)) &&
                 <option value={v.addressId} disabled>Šio darbo adresas archyvuotas arba pašalintas</option>}
               {availableAddresses.map((a) => <option key={a.id} value={a.id}>{a.street}, {a.city}</option>)}
-            </select>
+            </SmartSelect>
           </Field></div>
           {availableAddresses.length===0 && <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
             <p>Nėra aktyvių adresų. Darbą galėsite sukurti tik pridėję aktyvų adresą. Pašalinti adresai ir jų darbų istorija lieka išsaugoti.</p>
@@ -263,16 +264,16 @@ export function JobFormDialog({
           </div>}
           <div className="grid min-w-0 w-full grid-cols-1 gap-4 sm:grid-cols-2">
             {!taskMode&&<Field label="Tipas">
-              <select className={inputCls} value={typeChosen?v.type:""} required disabled={Boolean(inspectionSource)} onChange={(e) => {if(e.target.value){setTypeChosen(true);up("type",e.target.value as JobInput["type"]);}else setTypeChosen(false);}}>
+              <SmartSelect className={inputCls} value={typeChosen?v.type:""} required disabled={Boolean(inspectionSource)} onChange={(e) => {if(e.target.value){setTypeChosen(true);up("type",e.target.value as JobInput["type"]);}else setTypeChosen(false);}}>
                 {manualSelection&&<option value="">Pasirinkite darbo tipą</option>}
                 {Object.entries(JOB_TYPE_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-              </select>
+              </SmartSelect>
             </Field>}
             {!taskMode&&<Field label={inspectionSource||typeChosen&&v.type==="patikrinimas"?"Patikrą atliks":manualSelection?"Darbuotojas":"Valymo darbuotojas"}>
-              <select className={inputCls} value={v.assignedPersonId??""} required={Boolean(inspectionSource)} onChange={e=>{const p=workerChoices.find(x=>x.id===e.target.value);setV(prev=>({...prev,assignedPersonId:p?.id,worker:p?.name??""}));setSaveState(prev=>prev==="saving"||prev==="error"?prev:"dirty");}}>
+              <SmartSelect className={inputCls} value={v.assignedPersonId??""} required={Boolean(inspectionSource)} onChange={e=>{const p=workerChoices.find(x=>x.id===e.target.value);setV(prev=>({...prev,assignedPersonId:p?.id,worker:p?.name??""}));setSaveState(prev=>prev==="saving"||prev==="error"?prev:"dirty");}}>
                 <option value="">Nepriskirtas</option>
                 {workerChoices.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
-              </select>
+              </SmartSelect>
             </Field>}
             {typeChosen&&isStairJob(v.type)&&v.addressId&&<section className="min-w-0 space-y-2 rounded-lg border p-3 sm:col-span-2">
               <div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-sm">Kurias laiptines valyti?</strong><span className="text-sm text-muted-foreground">{selectedEntrances.length} iš {entranceOptions.length}</span></div>
@@ -282,23 +283,23 @@ export function JobFormDialog({
               {selectedEntrances.length>0&&<details className="rounded border p-2 text-sm"><summary className="cursor-pointer font-medium">Durų kodai · automatiškai iš adreso</summary>{selectedEntranceInfo(selectedAddress,selectedEntrances).map((r:any)=><div key={r.number} className="mt-2 border-t pt-2"><strong>{r.number} laiptinė</strong>{r.available?<>{r.code?<AccessCode code={r.code}/>:<p className="text-xs text-muted-foreground">Kodas neįvestas</p>}{r.floorCount&&<p className="text-xs">Aukštai: {r.floorCount}</p>}{r.waterLocation&&<p className="whitespace-pre-wrap break-words">Vanduo: {r.waterLocation}</p>}{r.toolLocation&&<p className="whitespace-pre-wrap break-words">Įrankiai: {r.toolLocation}</p>}{r.instructions&&<p className="whitespace-pre-wrap break-words text-xs"><strong>Instrukcijos: </strong>{r.instructions}</p>}{r.notes&&<p className="whitespace-pre-wrap text-xs">{r.notes}</p>}</>:<p className="text-xs text-muted-foreground">Anksčiau priskirta laiptinė; dabartinė adreso kortelė jos nebeturi.</p>}</div>)}</details>}
             </section>}
             {typeChosen&&["teritorija","abu"].includes(v.type)&&v.addressId&&(()=>{const access=territoryAccessInfo(selectedAddress,v.type,selectedEntrances);return access?<section className="rounded-lg border p-3 text-sm sm:col-span-2"><strong>Teritorijos prieiga</strong><p className="text-xs text-muted-foreground">{access.entranceNumber?access.entranceNumber+" laiptinė":access.source==="firstEntrance"?"1 laiptinė · automatiškai iš adreso":"Teritorijos kodas"}</p><AccessCode code={access.code}/></section>:null})()}
-            {taskMode?<><Field label="Atsakingas asmuo"><select className={inputCls} required value={responsible} onChange={x=>setResponsible(x.target.value)}><option value="">Pasirinkite atsakingą asmenį</option>{managers.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}{allowAdminTask&&<option value={ADMIN_TASK_ID}>Administratorius (rolė)</option>}</select></Field><section className="space-y-2 rounded-lg border p-3 sm:col-span-2"><strong className="text-sm">Ką patikrinti?</strong>{TASK_CHECKLIST.map((item:string)=><label key={item} className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-primary" checked={checks.includes(item)} onChange={()=>setChecks(prev=>prev.includes(item)?prev.filter(x=>x!==item):[...prev,item])}/>{item}</label>)}</section></>:<Field label="Atsakingas vadybininkas">
-              <select className={inputCls} value={isAdminResponsible(v)?ADMIN_TASK_ID:v.managerId ?? ""} onChange={e=>{const admin=e.target.value===ADMIN_TASK_ID;setV(prev=>({...prev,managerId:admin?undefined:e.target.value||undefined,instructions:withAdminResponsibility(prev.instructions,admin)}));setSaveState(prev=>prev==="saving"||prev==="error"?prev:"dirty");}}>
+            {taskMode?<><Field label="Atsakingas asmuo"><SmartSelect className={inputCls} required value={responsible} onChange={x=>setResponsible(x.target.value)}><option value="">Pasirinkite atsakingą asmenį</option>{managers.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}{allowAdminTask&&<option value={ADMIN_TASK_ID}>Administratorius (rolė)</option>}</SmartSelect></Field><section className="space-y-2 rounded-lg border p-3 sm:col-span-2"><strong className="text-sm">Ką patikrinti?</strong>{TASK_CHECKLIST.map((item:string)=><label key={item} className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-primary" checked={checks.includes(item)} onChange={()=>setChecks(prev=>prev.includes(item)?prev.filter(x=>x!==item):[...prev,item])}/>{item}</label>)}</section></>:<Field label="Atsakingas vadybininkas">
+              <SmartSelect className={inputCls} value={isAdminResponsible(v)?ADMIN_TASK_ID:v.managerId ?? ""} onChange={e=>{const admin=e.target.value===ADMIN_TASK_ID;setV(prev=>({...prev,managerId:admin?undefined:e.target.value||undefined,instructions:withAdminResponsibility(prev.instructions,admin)}));setSaveState(prev=>prev==="saving"||prev==="error"?prev:"dirty");}}>
                 <option value="">Nepriskirta</option>
                 {managers.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
                 {allowAdminTask&&<option value={ADMIN_TASK_ID}>Administratorius</option>}
-              </select>
+              </SmartSelect>
             </Field>}
             <Field label="Suplanuota data"><input type="date" className={inputCls} value={v.date} onChange={(e) => up("date", e.target.value)} /></Field>
             <Field label="Prioritetas">
-              <select className={inputCls} value={v.priority} onChange={(e) => up("priority", e.target.value as JobInput["priority"])}>
+              <SmartSelect className={inputCls} value={v.priority} onChange={(e) => up("priority", e.target.value as JobInput["priority"])}>
                 {Object.entries(PRIORITY_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-              </select>
+              </SmartSelect>
             </Field>
             {planningOnly?<Field label="Būsena"><p className="min-h-10 rounded-md border bg-muted/40 px-3 py-2 text-sm">{STATUS_LABEL[v.status]} · keičiama skiltyje „Darbai“</p></Field>:<Field label="Būsena">
-              <select className={inputCls} value={v.status} disabled={Boolean(inspectionSource)} onChange={(e) => up("status", e.target.value as JobInput["status"])}>
+              <SmartSelect className={inputCls} value={v.status} disabled={Boolean(inspectionSource)} onChange={(e) => up("status", e.target.value as JobInput["status"])}>
                 {Object.entries(STATUS_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-              </select>
+              </SmartSelect>
             </Field>}
           </div>
           {addresses.find(a=>a.id===v.addressId)?.gpsProtectionEnabled&&<p className="rounded-lg border p-3 text-xs text-muted-foreground">Šiam objektui įjungta GPS apsauga (50 m). Nustatymas valdomas tik objekto kortelėje.</p>}

@@ -1,3 +1,4 @@
+import {SmartSelect} from "@/components/ui/smart-select";
 import {useSessionViewState} from "@/lib/session-navigation.tsx";
 import { useMemo, useState } from "react";
 import {useSessionRead} from "@/lib/session-read";
@@ -110,10 +111,10 @@ function AnalyticsPage({source:{addresses,jobs,people}}:{source:ChartData}){
     <div className="grid gap-3 sm:grid-cols-[2fr_1fr]">
       <Dates label="Statistikos datos" span={period} onChange={setPeriod}/>
       <label className="text-xs font-semibold">Paslaugų tipas
-        <select value={kind} onChange={e=>setKind(e.target.value as typeof kind)} className="mt-1 w-full rounded-lg border bg-card p-2.5 text-sm">
+        <SmartSelect value={kind} onChange={e=>setKind(e.target.value as typeof kind)} className="mt-1 w-full rounded-lg border bg-card p-2.5 text-sm">
           <option value="visos">Visi darbai</option><option value="laiptine">Laiptinių valymas</option>
           <option value="teritorija">Teritorijų valymas</option><option value="patikrinimas">Patikrinimai</option>
-        </select>
+        </SmartSelect>
       </label>
     </div>
     <p className="text-xs text-muted-foreground">Žemiau kiekviena diagrama turi savo kalendorių ir palyginimo pasirinkimą.</p>

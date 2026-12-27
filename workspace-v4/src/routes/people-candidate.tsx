@@ -1,3 +1,4 @@
+import {SmartSelect} from "@/components/ui/smart-select";
 import {useSessionViewState} from "@/lib/session-navigation.tsx";
 import {useWorkspace} from "@/lib/workspace";
 import {applicationPersonnelAction,applicationScheduleEdit,applicationView} from "@/lib/application-access.mjs";
@@ -43,7 +44,7 @@ const newPerson=():PersonInput=>({
 function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
  const toast=useRouteToast(),{session}=useWorkspace();const privateAdmin=session.role==="admin",canEdit=applicationPersonnelAction(session,"update"),canCreate=applicationPersonnelAction(session,"create"),canArchive=applicationPersonnelAction(session,"archive"),canAssign=applicationScheduleEdit(session);
  const calendarPlanningHome=applicationView(session,"calendar")&&applicationView(session,"people")&&applicationView(session,"addresses");
-  const {data:{people,jobs,addresses,recruitmentLinks,schedules:workAssignments},busy,foregroundBusy,mutate,ready,recordPending}=useCoreShell();
+  const {data:{people,jobs,addresses,recruitmentLinks,schedules:workAssignments},busy,foregroundBusy,mutate,ready,recordPending,recordHidden}=useCoreShell();
   // This page is behind the admin-only CoreDataGate; the account API independently checks admin access.
   const [accountEmails,setAccountEmails]=useState<Record<string,string>|null>(null),[accountInfo,setAccountInfo]=useState<Record<string,{role:string;state:string;active:boolean}>|null>(null),[emailError,setEmailError]=useState(false);
   useEffect(()=>{if(!privateAdmin){setAccountEmails({});setAccountInfo({});return;}if(!ready)return;const c=new AbortController();let live=true;const load=async()=>{try{const r=await fetch("/api/workspace/accounts",{signal:c.signal,credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer"});const v=await r.json();if(!r.ok||v?.ok!==true||!Array.isArray(v.accounts))throw Error("ACCOUNT_EMAIL_UNCONFIRMED");if(live){setAccountEmails(Object.fromEntries(v.accounts.filter((a:any)=>a?.state!=="deleted"&&typeof a.personId==="string"&&typeof a.email==="string"&&a.email).map((a:any)=>[a.personId,a.email])));setAccountInfo(Object.fromEntries(v.accounts.filter((a:any)=>a?.state!=="deleted"&&typeof a.personId==="string"&&["admin","manager","worker"].includes(a.role)&&["active","pending","suspended"].includes(a.state)&&typeof a.active==="boolean").map((a:any)=>[a.personId,{role:a.role,state:a.state,active:a.active}])));setEmailError(false);}}catch{if(live){setAccountEmails(null);setAccountInfo(null);setEmailError(true);}}};void load();return()=>{live=false;c.abort();};},[ready]);
@@ -208,18 +209,18 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
       <div className="mb-4 grid gap-2 sm:grid-cols-[2fr_1fr]">
         <div className="relative"><Search className="absolute left-3 top-3 size-4 text-muted-foreground"/>
           <input className={inputCls+" pl-10"} placeholder="Ieškoti darbuotojo…" aria-label="Ieškoti darbuotojo" value={search} onChange={e=>setSearch(e.target.value)}/></div>
-        <select className={inputCls} aria-label="Personalo grupė" value={filter} onChange={e=>setFilter(e.target.value)}>
+        <SmartSelect className={inputCls} aria-label="Personalo grupė" value={filter} onChange={e=>setFilter(e.target.value)}>
           <option value="visi">Visas personalas</option>
           <option value="darbuotojas">Darbuotojai</option>
           <option value="vadybininkas">Vadybininkai</option>
           <option value="kandidatas">Kandidatai</option>
-        </select>
+        </SmartSelect>
       </div>
       {tab==="archyvas"&&<p className="mb-3 rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
         Išėję darbuotojai saugomi archyve su darbo laikotarpiais. Sugrįžus spaudžiama „Grįžo“ – neprarandama ankstesnė istorija.
       </p>}
       <RecordShare records={filtered.filter(p=>shareIds.includes(p.id)).map(p=>({id:p.id,title:p.name,...(p.avatarPhotoId?{photo:{url:"/api/workspace/person-avatar?personId="+encodeURIComponent(p.id),name:"SA-profilis-"+p.id}}:{}),fields:{"Pareigos":personPositionLabel(p)||personGroupLabel(p)||"","Būsena":STATUSES[p.status],"Telefonas":p.phone||"","Darbuotojo kodas":p.employeeCode||"","Darbo pradžia":p.startedAt||"Nežinoma","Gyvenamosios vietos adresas":[p.homeAddress,p.homeCity==="Kitas"?p.homeCityOther:p.homeCity].filter(Boolean).join(", "),"Pastabos":p.notes||""}}))} fields={["Pareigos","Būsena","Telefonas","Darbuotojo kodas","Darbo pradžia","Gyvenamosios vietos adresas","Pastabos"]} defaults={["Pareigos","Būsena"]} disabled={busy} onClear={()=>setShareIds([])}/>
-      <div className="space-y-2">{filtered.length?filtered.map(p=>{
+      <div className="space-y-2">{filtered.length?filtered.filter(p=>!recordHidden("people",p.id)).map(p=>{
         const workerJobs=jobs.filter(j=>!j.archivedAt&&!j.deletedAt&&p.role==="darbuotojas"&&j.assignedPersonId===p.id);
         const managerJobs=jobs.filter(j=>!j.archivedAt&&!j.deletedAt&&p.role==="vadybininkas"&&j.managerId===p.id);
         const assigned=p.role==="darbuotojas"?workerJobs:managerJobs;
@@ -276,20 +277,20 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
           <Field label="Darbuotojo kodas (neprivaloma)"><input className={inputCls} type="text" inputMode="numeric" maxLength={12} value={draft.employeeCode||""} onChange={e=>setDraft(d=>({...d,employeeCode:e.target.value}))} placeholder="Pvz., 005"/></Field>
           <Field label="Telefono numeris (neprivaloma)"><input type="tel" autoComplete="tel" inputMode="tel" maxLength={22} className={inputCls} value={draft.phone||""} onChange={e=>setDraft(d=>({...d,phone:e.target.value}))} placeholder="+370 6XX XXXXX"/></Field>
           <details open className="space-y-3 rounded-lg border p-3"><summary className="cursor-pointer font-semibold">Darbo informacija</summary><div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Personalo grupė"><select disabled={!privateAdmin&&!!editing} aria-label="Personalo grupė" className={inputCls} value={draft.showPersonnelGroup===false?"":draft.role}
+            <Field label="Personalo grupė"><SmartSelect disabled={!privateAdmin&&!!editing} aria-label="Personalo grupė" className={inputCls} value={draft.showPersonnelGroup===false?"":draft.role}
               onChange={e=>e.target.value===""?setDraft(d=>({...d,showPersonnelGroup:false})):changeRole(e.target.value as PersonRole)}>
               <option value="">Nepasirinkta</option>
               {Object.entries(ROLES).map(([value,label])=><option key={value} value={value}>{label}</option>)}
-            </select></Field>
-            <Field label="Pareigos"><select aria-label="Pareigos" className={inputCls} value={draft.position??""} onChange={e=>setDraft(d=>({...d,position:e.target.value as PersonPosition}))}>
+            </SmartSelect></Field>
+            <Field label="Pareigos"><SmartSelect aria-label="Pareigos" className={inputCls} value={draft.position??""} onChange={e=>setDraft(d=>({...d,position:e.target.value as PersonPosition}))}>
               <option value="">Nepasirinkta</option>
               {Object.entries(PERSON_POSITION_LABEL).map(([value,label])=><option key={value} value={value}>{label}</option>)}
-            </select></Field>
+            </SmartSelect></Field>
           </div>
           <Field label="Tikslus pareigų pavadinimas (neprivaloma)"><input className={inputCls} maxLength={100} value={draft.positionTitle||""} onChange={e=>setDraft(d=>({...d,positionTitle:e.target.value}))} placeholder="Pvz., Teritorijos tvarkytojas"/></Field>
-          <Field label="Būsena"><select disabled={!privateAdmin&&!!editing} className={inputCls} value={draft.status} onChange={e=>changeStatus(e.target.value as PersonStatus)}>
+          <Field label="Būsena"><SmartSelect disabled={!privateAdmin&&!!editing} className={inputCls} value={draft.status} onChange={e=>changeStatus(e.target.value as PersonStatus)}>
             {Object.entries(STATUSES).map(([value,label])=><option key={value} value={value}>{label}</option>)}
-          </select></Field>
+          </SmartSelect></Field>
           <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
             <PersonnelDateField
               label={editing?.status==="nebedirba"&&draft.status==="aktyvus"?"Naujo darbo laikotarpio pradžia":"Dirba nuo (data)"}
@@ -305,7 +306,7 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
           {privateAdmin&&<details className="space-y-3 rounded-lg border p-3">
             <summary className="cursor-pointer font-semibold"><House className="mr-2 inline size-5 text-primary"/> Gyvenamoji vieta</summary>
             <Field label="Adresas (neprivaloma)"><input className={inputCls} maxLength={240} autoComplete="off" value={draft.homeAddress||""} onChange={e=>setDraft(d=>({...d,homeAddress:e.target.value}))} placeholder="Gatvė, namo ir buto numeris"/></Field>
-            <Field label="Miestas / rajonas"><select className={inputCls} value={draft.homeCity||""} onChange={e=>setDraft(d=>({...d,homeCity:e.target.value,homeCityOther:e.target.value==="Kitas"?d.homeCityOther:""}))}>{["","Kaunas","Vilnius","Kauno rajonas","Kitas"].map(city=><option key={city} value={city}>{city||"Pasirinkti"}</option>)}</select></Field>
+            <Field label="Miestas / rajonas"><SmartSelect className={inputCls} value={draft.homeCity||""} onChange={e=>setDraft(d=>({...d,homeCity:e.target.value,homeCityOther:e.target.value==="Kitas"?d.homeCityOther:""}))}>{["","Kaunas","Vilnius","Kauno rajonas","Kitas"].map(city=><option key={city} value={city}>{city||"Pasirinkti"}</option>)}</SmartSelect></Field>
             {draft.homeCity==="Kitas"&&<Field label="Miestas / gyvenvietė"><input className={inputCls} maxLength={100} value={draft.homeCityOther||""} onChange={e=>setDraft(d=>({...d,homeCityOther:e.target.value}))} placeholder="Įrašykite gyvenvietę"/></Field>}
           </details>}
           {privateAdmin&&<Field label="Pastabos"><textarea className={textareaCls} rows={3} value={draft.notes} onChange={e=>setDraft(d=>({...d,notes:e.target.value}))} placeholder="Personalo pastabos (be slaptažodžių)"/></Field>}

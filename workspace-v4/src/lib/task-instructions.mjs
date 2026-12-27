@@ -8,3 +8,11 @@ export function taskInstructions({admin,checks,instructions,addressInstructions}
  const selected=TASK_CHECKLIST.filter(x=>checks.includes(x));
  return [admin?"Atsakingas: Administratorius":"",selected.length?"Patikrinti: "+selected.join(", "):"",instructions.trim()||addressInstructions||""].filter(Boolean).join("\n");
 }
+
+// Display-only labelling: never rewrite historical instructions or responsibility markers.
+export function displayJobInstructions(value){
+ const lines=String(value??"").split("\n"),body=[],labels=[];
+ for(const line of lines){if(/^(Atsakingas|Patikrinti):/.test(line))labels.push(line);else if(line.trim())body.push(line);}
+ if(body.length)labels.push(/^Instrukcija:/.test(body[0])?body.join("\n"):"Instrukcija: "+body.join("\n"));
+ return labels.join("\n");
+}
