@@ -31,5 +31,5 @@ test("V4.5.95 shared assignment panel has three controls for an assigned worker,
  assert.equal((actions.match(/<Button\b/g)||[]).length,3);assert.match(actions,/onServiceTransfer\(service,g.rules\)/);assert.match(actions,/onServiceEdit\(service,g.rules\)/);assert.match(actions,/onServiceRemove\(service,g.rules\)/);assert.doesNotMatch(actions,/<Plus/);
  assert.match(panel,/!grouped.size&&/);assert.equal((panel.match(/<Plus\b/g)||[]).length,1);assert.doesNotMatch(panel,/schedule-chooser|Sujungti suderinamus grafikus|<details/);
  for(const component of [card,detail,quick])assert.match(component,/<ServiceAssignmentPanel/);
- assert.match(quick,/editable=\{false\}/);assert.match(card,/!inlineAccess&&!a.archivedAt&&onAssign/);
+ assert.match(quick,/editable=\{false\}/);assert.match(card,/aria-expanded=\{expanded\}/);
 });

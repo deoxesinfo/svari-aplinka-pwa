@@ -1,3 +1,11 @@
+### 2026-12-28 — V4.5.113 SMART PLANNING / DATA / KEYBOARD / ADDRESS CARDS (TEST kandidatas)
+- LIVE bazė V4.5.112 SHA eeeaaa19838a9113fc255ad2f8e2665658c40ee0, Pages 816d45ba-e3dd-4975-85f6-f0e8eaad0745; antras rollback V4.5.111 SHA 64b899e70785b376fa66aff9a105033f31aa3389, Pages 81b3046a-ab37-4a8d-83a0-37b16a0f161c. Rollback tik kodą, ne D1/R2; faktinis grąžinimas nevykdytas.
+- Planavimo adresų rodinyje vienas grafikų valdymas; įspėjimai nukreipia į jį. Darbuotojų priskyrimai išsaugoti.
+- Saugus vieno grafiko valymo tipo keitimas: esamas apsaugotas schedule change kelias, būsimi darbai, dienos ir darbuotojas; ankstesni bei įrodymus turintys darbai neliečiami. Konfliktai stabdomi, kelių tipų grafikai automatiškai nesujungiami. Neaktyvaus adreso tipo dažniai paliekami.
+- Natyvūs įvesties režimai pagal lauko paskirtį; prisijungimo vardas ir slaptažodis išsaugoti.
+- Adresų kortelės kompaktiškos telefone, išsamios kompiuteryje, vienas išskleidimas, keturi leidžiami veiksmai; planavimas ir fotografavimas atitinkamose skiltyse. Esamos teisės, informacija ir ribotų rolių priskyrimo veiksmai išsaugoti.
+- TEST/LIVE atskiri D1/R2, TEST PUSH/scheduler/purge išjungti; automatiniai build išjungti. ZERO MIGRATIONS, FREE ONLY, jokie realūs duomenys nekeičiami. Naršyklės rolės ir įrenginiai tik po TEST build; STOP po paleidimo.
+
 ### 2026-12-28 — V4.5.112 UNIVERSAL RESPONSIVE DROPDOWN, SMART SYSTEM WARNINGS, SMART CAMERA VISIBILITY (TEST kandidatas)
 - DATA PROTECTION FIRST / FAST: LIVE V4.5.111 SHA 64b899e70785b376fa66aff9a105033f31aa3389, Pages 81b3046a-ab37-4a8d-83a0-37b16a0f161c; ankstesnis V4.5.110 SHA 6203ff1bdbad27390812dee736598ee94803a6cc, Pages fadcaa1f-7473-4064-84ef-7e1657afdf9e. Abu sėkmingi, palikti kodo-only rollback taikiniais. Cloudflare Pages grįžimas į ankstesnį sėkmingą production diegimą; faktinio rollback nevykdyta, dabartinės paskyros tiesioginė rollback teisė atskirai nepatvirtinta. D1/R2 atgal neatkuriami.
 - Atskiri TEST ir LIVE D1/R2, TEST PUSH/Scheduler/purge išjungti, automatiniai build išjungti. Tik UI ir jau įkeltų grafikų įspėjimų projekcija; serveris, duomenų ryšiai, autorizacija, saugyklos, automatizacijos, visi rašymo API nekeičiami. ZERO MIGRATIONS, FREE ONLY.

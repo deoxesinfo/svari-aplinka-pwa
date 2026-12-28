@@ -25,7 +25,7 @@ test("same warning source on planning and bell, existing admin conflict and reco
  const core=read("lib/core-data.tsx"),bell=read("components/app/ReleaseBell.tsx"),calendar=read("routes/calendar-candidate.tsx"),quick=read("components/app/JobQuickActions.tsx"),css=read("styles.css");
  assert.match(core,/serviceConflicts=session.role==="admin"&&data\?/);assert.match(core,/scheduleWarnings:ScheduleWarning\[\]=serviceConflicts.map/);
  assert.match(calendar,/warnings=\{core.scheduleWarnings\}/);assert.match(bell,/useOptionalCoreData\(\)\?\.scheduleWarnings/);
- assert.match(calendar,/setAddressPanelOpen\(true\)/);assert.match(bell,/warnings.length/);
+ assert.match(calendar,/setAddressFilter\(w\.addressId\?\?""\)/);assert.match(bell,/warnings.length/);
  assert.match(quick,/sa-job-quick-camera/);assert.match(css,/\(hover:hover\) and \(pointer:fine\)\{\.sa-job-quick-camera\{display:none!important/);
  assert.match(quick,/<JobPhotoGallery/);assert.match(quick,/applicationEdit\(session,"photos"\)/);
 });

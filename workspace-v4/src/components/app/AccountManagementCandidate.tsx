@@ -218,7 +218,7 @@ export function AccountManagementCandidate(){
           </SmartSelect>
         </label>:<><label className="space-y-1 text-sm font-medium">Vardas ir pavardė<input required maxLength={150} disabled={busy} value={newName} onChange={e=>setNewName(e.target.value)} className="w-full rounded-lg border bg-background p-3"/></label><label className="space-y-1 text-sm font-medium">Personalo rolė<SmartSelect value={newRole} disabled={busy} onChange={e=>{const role=e.target.value as PresetRole;setNewRole(role);setInitialRoutes({});setInitialRights(defaultStaffPermissions(role,templates));}} className="w-full rounded-lg border bg-background p-3"><option value="director">Direktorė</option><option value="manager">Vadybininkas</option><option value="worker">Darbuotojas</option></SmartSelect></label><label className="space-y-1 text-sm font-medium">Darbo pradžia<input type="date" required value={startDate} disabled={busy} onChange={e=>setStartDate(e.target.value)} className="block w-full min-w-0 rounded-lg border bg-background p-3"/></label></>}
         <label className="space-y-1 text-sm font-medium">El. paštas (prisijungimo vardas)
-          <input type="email" required={!selectedAccount} disabled={busy||!!selectedAccount} className="w-full rounded-lg border bg-background p-3" value={email} onChange={e=>setEmail(e.target.value)} autoComplete="off" placeholder="darbuotojas@example.com"/>
+          <input type="email" inputMode="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} required={!selectedAccount} disabled={busy||!!selectedAccount} className="w-full rounded-lg border bg-background p-3" value={email} onChange={e=>setEmail(e.target.value)} autoComplete="off" placeholder="darbuotojas@example.com"/>
         </label>
         {selectedAccount?<div className="sm:col-span-2 rounded-lg border bg-muted/40 p-3"><p className="font-semibold">Esamos teisės · {roleLabel(selectedAccount)}</p><div className="mt-2 grid gap-1 sm:grid-cols-2">{SA_MODULES.map(m=><div key={m.key} className="flex justify-between gap-2 text-sm"><span>{m.name}</span><span>{LEVELS.find(l=>l.value===(selectedAccount.permissions[m.key]??"none"))?.label}</span></div>)}</div><Button className="mt-3" type="button" variant="outline" onClick={()=>{setExpanded(selectedAccount.userId);requestAnimationFrame(()=>document.getElementById("sa-account-"+selectedAccount.userId)?.scrollIntoView({block:"center",behavior:"smooth"}));}}>Atidaryti paskyrą</Button></div>:<>
         <div className="sm:col-span-2 space-y-2">
@@ -307,7 +307,7 @@ export function AccountManagementCandidate(){
         </DialogHeader>
         <div className="space-y-2">
           <p className="text-sm">Norėdami patvirtinti, įveskite visą el. pašto adresą: <strong>{deleteTarget?.email}</strong></p>
-          <input type="email" autoComplete="off" aria-label="Patvirtinti ištrinimą el. paštu"
+          <input type="email" inputMode="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="off" aria-label="Patvirtinti ištrinimą el. paštu"
             value={deleteConfirmation} onChange={e=>setDeleteConfirmation(e.target.value)}
             className="w-full rounded-lg border border-input bg-background p-3" placeholder="Įveskite el. paštą"/>
           <p className="text-xs text-muted-foreground">Jeigu žmogui tik laikinai nereikia prieigos, rinkitės „Sustabdyti paskyrą“.</p>

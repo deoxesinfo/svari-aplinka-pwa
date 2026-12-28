@@ -87,7 +87,7 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
  };
  const formContent=<>      {draft&&<form onSubmit={e=>void save(e)} className="space-y-4">
        <div className="space-y-2">
-         <p className="text-sm font-semibold">Valymo tipai</p>
+         <p className="text-sm font-semibold">Valymo tipai</p>{repairDraft&&<p className="text-xs text-muted-foreground">Pirminės dienos, darbuotojas ir nustatymai perkelti. Pakeitimas taikomas nuo rytojaus, istorija lieka; nesaugūs konfliktai neleidžia išsaugoti.</p>}
          {(["laiptine","teritorija"] as const).filter(type=>(!service||type===service)&&(address?.type==="abu"||address?.type===type))
            .map(type=><label key={type} className="flex items-center gap-2 rounded-lg border p-3 text-sm">
            <input type="checkbox" className="size-4 accent-primary" checked={draft.service_types.includes(type)} disabled={!!service}
@@ -203,7 +203,7 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
  return <Dialog open={open} onOpenChange={o=>{if(!savingLock.current)onOpenChange(o)}}>
    <DialogContent className="max-h-[90dvh] w-[calc(100vw-1rem)] max-w-xl overflow-y-auto px-4 pb-6 pt-6 sm:p-6">
      <DialogHeader>
-       <DialogTitle>{repairDraft?"Sujungti suderinamus grafikus":editRule?"Redaguoti grafiką":"Priskirti darbą"}</DialogTitle>
+       <DialogTitle>{repairDraft?"Keisti valymo tipą":editRule?"Redaguoti grafiką":"Priskirti darbą"}</DialogTitle>
        <DialogDescription>{address?.street}, {address?.city} · darbuotojas pasirenkamas iš Personalo sąrašo</DialogDescription>
      </DialogHeader>
      {formContent}

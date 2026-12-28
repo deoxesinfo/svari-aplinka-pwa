@@ -13,9 +13,9 @@ test("canonical planning links preserve independent module permissions and exist
  assert.equal(applicationView({...manager,permissions:{...manager.permissions,calendar:"none"}},"calendar"),false);
  const people=read("routes/people-candidate.tsx"),addresses=read("routes/addresses-candidate.tsx"),detail=read("routes/address-detail-candidate.tsx"),calendar=read("routes/calendar-candidate.tsx"),jobs=read("routes/jobs-candidate.tsx");
  assert.ok(people.includes('search={{personId:p.id}}'));assert.ok(people.includes(':<EmployeeAssignments'));
- assert.ok(addresses.includes('!useCalendarFor(a)?'));assert.ok(addresses.includes('search:{addressId:a.id}'));
+ assert.ok(addresses.includes('!useCalendarFor(a)?'));assert.ok(!addresses.includes('search:{addressId:a.id}'));
  assert.ok(detail.includes('search={{addressId:a.id}}'));assert.ok(detail.includes(':<AssignedSchedules'));
- assert.ok(calendar.includes('useSessionViewState("calendar.person",linkedPerson)'));assert.ok(calendar.includes('useSessionViewState("calendar.address",linkedAddress)'));
+ assert.ok(calendar.includes('useSessionViewState("calendar.person",linkedPerson)'));assert.ok(calendar.includes('useSessionViewState("calendar.addressFilter",linkedAddress)'));
  assert.ok(jobs.includes('Planuoti darbus'));assert.ok(jobs.includes('!employee&&!calendarPlanningHome'));
 });
 

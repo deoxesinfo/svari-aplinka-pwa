@@ -105,6 +105,7 @@ export function prepareAddress(cmd,addresses,id,now,today){
   for(const k of ["buildingFloorCount","stairMultiplier","territoryEntranceNumber","territoryAreaM2","propertyAdministrator","propertyAdministratorOther","territoryAreaOutdated","territoryObservations","territoryAccessCode","territoryInstructions","territoryToolsLocation","waterLocation","toolLocation"])if(previous?.[k]!==undefined&&cmd.data[k]===undefined)a[k]=previous[k];
   if(a.propertyAdministrator==="Kita"&&!a.propertyAdministratorOther?.trim())throw Error("ADDRESS_ADMINISTRATOR_INVALID");
   if(previous?.planPhotoIds!==undefined&&cmd.data.planPhotoIds===undefined)a.planPhotoIds=previous.planPhotoIds;
+  for(const [k,inactive] of [["stairwellVisitsPerWeek",a.type==="teritorija"],["territoryVisitsPerWeek",a.type==="laiptine"]])if(previous?.[k]!=null&&(inactive||previous.type!==a.type&&cmd.data[k]===undefined))a[k]=previous[k];
   if(previous?.archivedAt)a={...a,status:"sustabdytas",archivedAt:previous.archivedAt,preArchiveStatus:previous.preArchiveStatus};
  }else if(cmd.action==="archive"){
   if(previous.archivedAt)throw Error("ADDRESS_STATE_INVALID");

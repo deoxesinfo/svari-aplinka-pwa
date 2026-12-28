@@ -1,6 +1,6 @@
 import { useEffect,useRef,useState,type TouchEvent } from "react";
 import { Link } from "@tanstack/react-router";
-import { Archive,ArchiveRestore,Building2,Eye,Image,MoreHorizontal,Pencil,Plus,Star,Trash2,TreeDeciduous } from "lucide-react";
+import { Archive,ArchiveRestore,Building2,ChevronDown,Eye,Image,MoreHorizontal,Pencil,Star,Trash2,TreeDeciduous } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Pill } from "./ui-bits";
 import {AddressIdentity,AddressService} from "./SharedRecordPresentation";
@@ -12,13 +12,15 @@ import {addressCardAccess} from "@/lib/address-card-access.mjs";
 import {ServiceAssignmentPanel,type Service,type ServiceInfo,type ServiceActions} from "./ServiceAssignmentPanel";
 type ServiceContext=Record<Service,ServiceInfo>;
 
-export function AddressCard({address:a,jobCount,photoCount,onAssign,onOpenCalendar,onEdit,onRemove,onArchive,onPreview,selection,inlineAccess=false,showAccessCodes=false,serviceContext,assignmentsReady=false,assignmentsRestricted=false,onServiceAssign,onServiceEdit,onServiceTransfer,onServiceRemove}:{
+export function AddressCard({address:a,jobCount,photoCount,onEdit,onRemove,onArchive,onPreview,selection,inlineAccess=false,showAccessCodes=false,serviceContext,assignmentsReady=false,assignmentsRestricted=false,onServiceAssign,onServiceEdit,onServiceTransfer,onServiceRemove}:{
  address:Pick<Address,"id"|"street"|"city"|"type">&Partial<Address>;jobCount:number|null;photoCount:number|null;
- onAssign?:()=>void;onOpenCalendar?:()=>void;onEdit?:()=>void;onRemove?:()=>void;onArchive?:()=>void;onPreview?:(trigger:HTMLButtonElement)=>void;
+ onEdit?:()=>void;onRemove?:()=>void;onArchive?:()=>void;onPreview?:(trigger:HTMLButtonElement)=>void;
  selection?:{checked:boolean;disabled?:boolean;onChange:()=>void};
  inlineAccess?:boolean;showAccessCodes?:boolean;serviceContext?:ServiceContext;assignmentsReady?:boolean;assignmentsRestricted?:boolean;
 }&ServiceActions){
  const summary=addressCardAccess(a,false);
+ const [expanded,setExpanded]=useState(()=>typeof window!=="undefined"&&window.matchMedia("(min-width: 768px)").matches);
+ useEffect(()=>{const media=window.matchMedia("(min-width: 768px)");const change=()=>setExpanded(media.matches);media.addEventListener?.("change",change);return()=>media.removeEventListener?.("change",change);},[]);
  const [shown,setShown]=useState(false);const actionCount=Number(!!onArchive)+Number(!!onEdit)+Number(!!onRemove);
  const menu=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null);
  useEffect(()=>{if(!shown)return;const close=(e:PointerEvent)=>{if(!menu.current?.contains(e.target as Node))setShown(false);};const key=(e:KeyboardEvent)=>{if(e.key==="Escape"){setShown(false);trigger.current?.focus();}};document.addEventListener("pointerdown",close);document.addEventListener("keydown",key);return()=>{document.removeEventListener("pointerdown",close);document.removeEventListener("keydown",key);};},[shown]);
@@ -53,13 +55,10 @@ export function AddressCard({address:a,jobCount,photoCount,onAssign,onOpenCalend
       <div className="min-w-0 space-y-1 rounded-lg bg-muted/35 px-3 py-2 text-xs text-muted-foreground">
        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><Building2 className="size-4 shrink-0" aria-hidden="true"/>{summary.buildingFloors!==null&&<strong className="text-foreground">Namas: {summary.buildingFloors} aukšt.</strong>}{a.type!=="teritorija"&&<span>{a.entranceDetails?.length??a.entrances??0} laipt.</span>}<span>{jobCount===null?"Darbai –":jobCount+" darbai"}</span><span className="ml-auto flex items-center gap-1"><Image className="size-3.5" aria-hidden="true"/>{photoCount===null?"Nuotr. –":photoCount+" nuotr."}</span></div>
       </div>
-      {inlineAccess&&!selection&&<AddressAccessSummary address={a} showAccessCodes={showAccessCodes} context={serviceContext} ready={assignmentsReady} restricted={assignmentsRestricted} onServiceAssign={onServiceAssign} onServiceEdit={onServiceEdit} onServiceTransfer={onServiceTransfer} onServiceRemove={onServiceRemove}/>}
+      {inlineAccess&&!selection&&<div className="min-w-0 space-y-2"><button type="button" className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg bg-muted/50 px-3 py-2 text-left text-sm font-medium text-primary" aria-expanded={expanded} aria-controls={"address-info-"+a.id} onClick={()=>setExpanded(v=>!v)}>Išsami informacija<ChevronDown className={"size-4 shrink-0 transition-transform "+(expanded?"rotate-180":"")}/></button><div id={"address-info-"+a.id} hidden={!expanded}>{expanded&&<AddressAccessSummary address={a} showAccessCodes={showAccessCodes} context={serviceContext} ready={assignmentsReady} restricted={assignmentsRestricted} onServiceAssign={onServiceAssign} onServiceEdit={onServiceEdit} onServiceTransfer={onServiceTransfer} onServiceRemove={onServiceRemove}/>}</div></div>}
     </div>
-    <div className="mt-4 flex min-w-0 flex-nowrap items-center gap-1 border-t pt-3 sm:gap-2">
-     {!inlineAccess&&!a.archivedAt&&onAssign&&<Button type="button" size="sm" className="min-h-10 min-w-0 shrink gap-1 rounded-lg px-1.5 text-[11px] sm:gap-2 sm:px-3 sm:text-xs" onClick={onAssign} aria-label="Sukurti darbą"><Plus className="size-4"/><span className="truncate">Sukurti darbą</span></Button>}
-     {onOpenCalendar&&!selection&&<Button type="button" size="sm" variant="outline" className="min-h-10 shrink-0 text-xs" onClick={onOpenCalendar}>Planuoti</Button>}
+    <div className="mt-4 flex min-w-0 flex-nowrap items-center justify-end gap-2 border-t pt-3">
      {onPreview&&<Button type="button" size="icon" variant="outline" className="size-10 shrink-0 rounded-lg text-primary" title="Peržiūrėti adresą" aria-label={"Peržiūrėti "+a.street} aria-haspopup="dialog" onClick={e=>onPreview(e.currentTarget)}><Eye className="size-4"/></Button>}
-     <div className="ml-auto"/>
      <MapPinLink street={a.street} city={a.city} latitude={a.latitude} longitude={a.longitude} confirmed={Boolean(a.gpsLocationConfirmed)}/>
      <MapsLink street={a.street} city={a.city} latitude={a.latitude} longitude={a.longitude} confirmed={Boolean(a.gpsLocationConfirmed)} iconOnly/>
      {onEdit&&<Button size="icon" variant="outline" className="size-10 shrink-0 rounded-lg" title="Redaguoti" aria-label={"Redaguoti "+a.street} onClick={onEdit}><Pencil className="size-4"/></Button>}

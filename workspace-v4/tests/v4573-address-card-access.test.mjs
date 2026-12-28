@@ -18,7 +18,7 @@ test("existing server scope is preserved, redacted, archived and unauthorized co
 test("original shared card retains actions; inline summary has no fetch, edit, export or extra permission",()=>{
  const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
  const c=read("src/components/app/AddressCard.tsx"),r=read("src/routes/addresses-candidate.tsx");
- assert.match(c,/inlineAccess&&!selection&&<AddressAccessSummary/);
+ assert.match(c,/expanded&&<AddressAccessSummary/);
  assert.match(r,/inlineAccess=\{allowed\} showAccessCodes=\{applicationAddressAction\(session,"update"\)\}/);
  assert.doesNotMatch(c.slice(c.indexOf("function AddressAccessSummary")),/fetch\(|mutate\(|localStorage|sessionStorage/);
  assert.match(c,/<MapPinLink/);assert.match(c,/<MapsLink/);assert.match(c,/<Eye/);
