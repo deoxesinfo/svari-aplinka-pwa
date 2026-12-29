@@ -6,7 +6,7 @@ import {rowOf,CORE_QUERIES} from "./core-contract.mjs";
 import {targetRow} from "./core-target.mjs";
 import {pin} from "./address-job-contract.mjs";
 import {plusDay} from "./schedule-contract.mjs";
-import {validateChangeCommand,planScheduleChange,assertNoOverlap} from "./schedule-change-contract.mjs";
+import {validateChangeCommand,planScheduleChange,assertNoOverlap,isScheduleTypeRepair} from "./schedule-change-contract.mjs";
 import {occurrenceRead,scheduleChangeBatch,confirmScheduleChange} from "./schedule-change-sql.mjs";
 export async function activeAddressRules(db,org,addressId){
  const query=CORE_QUERIES.schedules.replace(" ORDER BY id LIMIT ?"," AND address_id=? AND active=1 ORDER BY id LIMIT ?");
@@ -26,7 +26,7 @@ export async function changeSchedule({db,command,org,actor,sessionHash,accessSQL
   if(address?.gpsProtectionEnabled&&!pin(address)&&c.operation!=="remove")return json(409,{ok:false,code:"SCHEDULE_GPS_PIN_REQUIRED"});
   if(["monthly","biweekly"].includes(c.data?.recurrence||rule.recurrence)){const marker=await db.prepare("SELECT version FROM sa_schema_versions WHERE version='0019' LIMIT 1").first();if(marker?.version!=="0019")return json(409,{ok:false,code:"SCHEDULE_CADENCE_SCHEMA_REQUIRED"});}
   if(c.scope==="rule"&&c.operation!=="remove"&&(c.data?.stair_entrance_numbers??rule.stair_entrance_numbers)!=null){if(!await staircaseSchemaReady(db))return json(409,{ok:false,code:"SCHEDULE_ENTRANCES_SCHEMA_REQUIRED"});}
-  const q=occurrenceRead(org,rule.id,c.scope==="date"?c.date:plusDay(today,1),c,c.mergeRules?.map(r=>r.id)??[]),read=await db.prepare(q.sql).bind(...q.args).all();
+  const q=occurrenceRead(org,rule.id,c.scope==="date"?c.date:plusDay(today,1),c,c.mergeRules?.map(r=>r.id)??[],isScheduleTypeRepair(c,rule,address)),read=await db.prepare(q.sql).bind(...q.args).all();
   if(read.success!==true||!Array.isArray(read.results)||read.results.length>56)return json(409,{ok:false,code:"SCHEDULE_HISTORY_PROTECTED"});
   plan=planScheduleChange({command:c,rule,address,source,target,others,rows:read.results,today,now,newId:crypto.randomUUID(),jobId:()=>crypto.randomUUID(),assignmentId:crypto.randomUUID(),retainedId:crypto.randomUUID(),retainedAssignmentId:crypto.randomUUID()});
  }catch(e){return json(409,{ok:false,code:e instanceof Error&&/^SCHEDULE_[A-Z_]+$/.test(e.message)?e.message:"SCHEDULE_PLAN_INVALID"});}

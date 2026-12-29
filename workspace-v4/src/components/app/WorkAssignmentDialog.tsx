@@ -86,10 +86,10 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
      const count=result.generated;
      toast.success((editRule?"Grafikas atnaujintas.":"Priskyrimas sukurtas.")+" Nauji darbai: "+count+"."+(result.preserved?" Išsaugoti ankstesni pakeisti darbai: "+result.preserved+".":"")+(result.merged?" Sujungta grafikų: "+result.merged+".":""));
      onSaved?.();
-   }catch(error){toast.error(group?assignmentError(error):error instanceof Error&&["SCHEDULE_MERGE_CHANGED","SCHEDULE_MERGE_CONFIRM_REQUIRED"].includes(error.message)?"Grafikų sąrašas pasikeitė arba nepatvirtintas. Atšaukite langą, atnaujinkite duomenis ir peržiūrėkite sujungimą iš naujo.":error instanceof Error&&error.message==="SCHEDULE_OVERLAP_INCOMPATIBLE"?"Kitas grafikas nesuderinamas: kitas darbuotojas, pasikartojantis grafikas arba skirtingi nustatymai. Nieko nepakeista.":error instanceof Error&&error.message==="SCHEDULE_WORKER_SERVICE_CONFLICT"?"Darbuotojo pareigos neatitinka pasirinkto valymo tipo.":error instanceof Error&&error.message==="SCHEDULE_DUPLICATE_VISIT"?"Šiam darbuotojui jau priskirtas sutampantis vizitas. Redaguokite arba sujunkite esamą grafiką.":error.message==="SCHEDULE_OVERLAP"?"Pasirinktas objektas jau turi persidengiantį tos rūšies grafiką.":error instanceof Error&&error.message==="SCHEDULE_HISTORY_PROTECTED"?"Būsimi darbai turi istoriją, nuotraukų arba pavadavimų. Grafikas nepakeistas.":error instanceof Error&&error.message==="SCHEDULE_MONTHLY_ANCHOR_REVIEW"?"Pasirinkite naują mėnesinio grafiko pradžios datą.":error instanceof Error&&error.message==="SCHEDULE_ENTRANCES_SCHEMA_REQUIRED"?"Individualios grafiko laiptinės dar neaktyvuotos duomenų bazėje.":error instanceof Error&&error.message==="SCHEDULE_CADENCE_SCHEMA_REQUIRED"?"Nauji periodai dar neaktyvuoti duomenų bazėje.":error instanceof Error?error.message:"Nepavyko išsaugoti priskyrimo");}finally{savingLock.current=false;setSaving(false);}
+   }catch(error){toast.error(group?assignmentError(error):error instanceof Error&&["SCHEDULE_MERGE_CHANGED","SCHEDULE_MERGE_CONFIRM_REQUIRED"].includes(error.message)?"Grafikų sąrašas pasikeitė arba nepatvirtintas. Atšaukite langą, atnaujinkite duomenis ir peržiūrėkite sujungimą iš naujo.":error instanceof Error&&error.message==="SCHEDULE_OVERLAP_INCOMPATIBLE"?"Kitas grafikas nesuderinamas: kitas darbuotojas, pasikartojantis grafikas arba skirtingi nustatymai. Nieko nepakeista.":error instanceof Error&&error.message==="SCHEDULE_WORKER_SERVICE_CONFLICT"?"Darbuotojo pareigos neatitinka pasirinkto valymo tipo.":error instanceof Error&&error.message==="SCHEDULE_DUPLICATE_VISIT"?"Šiam darbuotojui jau priskirtas sutampantis vizitas. Redaguokite arba sujunkite esamą grafiką.":error.message==="SCHEDULE_OVERLAP"?"Pasirinktas objektas jau turi persidengiantį tos rūšies grafiką.":error instanceof Error&&error.message==="SCHEDULE_HISTORY_PROTECTED"?"Būsimi darbai turi istoriją, nuotraukų arba pavadavimų. Grafikas nepakeistas.":error instanceof Error&&error.message==="SCHEDULE_MONTHLY_ANCHOR_REVIEW"?"Pasirinkite naują mėnesinio grafiko pradžios datą.":error instanceof Error&&error.message==="SCHEDULE_ENTRANCES_SCHEMA_REQUIRED"?"Individualios grafiko laiptinės dar neaktyvuotos duomenų bazėje.":error instanceof Error&&error.message==="SCHEDULE_CADENCE_SCHEMA_REQUIRED"?"Nauji periodai dar neaktyvuoti duomenų bazėje.":error instanceof Error&&error.message==="SCHEDULE_CONFLICT"?"Grafikas pasikeitė. Atnaujinkite duomenis ir bandykite dar kartą.":error instanceof Error&&error.message==="SCHEDULE_GPS_PIN_REQUIRED"?"Adrese nenurodyta GPS vieta. Patikrinkite objekto nustatymus.":error instanceof Error?error.message:"Nepavyko išsaugoti priskyrimo");}finally{savingLock.current=false;setSaving(false);}
 
  };
- const formContent=<>      {draft&&<form onSubmit={e=>void save(e)} className="space-y-4">
+ const formContent=<>      {draft&&<form onSubmit={e=>void save(e)} className="sa-assignment-form min-w-0 w-full max-w-full space-y-4">
        <div className="space-y-2">
          <p className="text-sm font-semibold">Darbo tipai</p>{repairDraft&&<p className="text-xs text-muted-foreground">Pirminės dienos, darbuotojas ir nustatymai perkelti. Pakeitimas taikomas nuo rytojaus, istorija lieka; nesaugūs konfliktai neleidžia išsaugoti.</p>}
          {(["laiptine","teritorija"] as const).filter(type=>(!service||type===service)&&(address?.type==="abu"||address?.type===type))
@@ -123,7 +123,7 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
        </div>}
        {draft.recurrence==="once"?
          <Field label="Darbo data">
-           <input type="date" className={inputCls} min={editRule?cutoff:todayISO()} value={draft.single_date||todayISO()}
+           <input type="date" className={inputCls+" block min-w-0 max-w-full"} min={editRule?cutoff:todayISO()} value={draft.single_date||todayISO()}
              onChange={e=>update({single_date:e.target.value})}/>
          </Field>:
          <div className="space-y-3">
@@ -140,7 +140,7 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
              </div>
            })}
            <Field label={draft.recurrence==="monthly"?"Pirmojo mėnesinio darbo data":"Grafiko pradžia"}>
-             <input type="date" min={editRule?undefined:todayISO()} className={inputCls} value={draft.start_date}
+             <input type="date" min={editRule?undefined:todayISO()} className={inputCls+" block min-w-0 max-w-full"} value={draft.start_date}
                onChange={e=>update({start_date:e.target.value})}/>
            </Field>
            {draft.recurrence==="monthly"&&<p className="text-xs text-muted-foreground">Kartojama tą pačią mėnesio dieną. Trumpesnį mėnesį – paskutinę jo dieną.</p>}
@@ -173,7 +173,7 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
              Įmonė suteikia nuolatinį bilietą
            </label>
            {draft.company_pass&&<Field label="Bilieto galiojimas iki (neprivaloma)">
-             <input type="date" className={inputCls} value={draft.pass_valid_until||""}
+             <input type="date" className={inputCls+" block min-w-0 max-w-full"} value={draft.pass_valid_until||""}
                onChange={e=>update({pass_valid_until:e.target.value||null})}/>
            </Field>}
          </>}
@@ -207,7 +207,7 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
      </form>} </>;
  if(embedded)return formContent;
  return <Dialog open={open} onOpenChange={o=>{if(!savingLock.current)onOpenChange(o)}}>
-   <DialogContent className="max-h-[90dvh] w-[calc(100vw-1rem)] max-w-xl overflow-y-auto px-4 pb-6 pt-6 sm:p-6">
+   <DialogContent className="sa-assignment-dialog max-h-[90dvh] w-[calc(100vw-1rem)] max-w-xl min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain px-4 pb-6 pt-6 sm:p-6">
      <DialogHeader>
        <DialogTitle>{repairDraft?"Keisti valymo tipą":editRule?"Redaguoti grafiką":"Priskirti darbą"}</DialogTitle>
        <DialogDescription>{address?.street}, {address?.city} · darbuotojas pasirenkamas iš Personalo sąrašo</DialogDescription>

@@ -4,8 +4,11 @@ import {workDay} from "../src/lib/job-day-outcomes.mjs";
 import {scheduleBatch,confirmScheduleBatch} from "./schedule-write-sql.mjs";
 // All identifiers are fixed SQL; all caller data is bound. Never delete jobs, photos, schedules or occurrence tombstones.
 export const evidenceSQL=j=>"EXISTS(SELECT 1 FROM sa_photo_metadata m WHERE m.organization_id="+j+".organization_id AND m.job_id="+j+".id) OR EXISTS(SELECT 1 FROM sa_photo_upload_intents m WHERE m.organization_id="+j+".organization_id AND m.job_id="+j+".id) OR EXISTS(SELECT 1 FROM sa_v4_media_uploads m WHERE m.organization_id="+j+".organization_id AND m.job_id="+j+".id)";
-export function occurrenceRead(org,ruleId,cutoff,c,mergeIds=[]){
- return {sql:"SELECT o.schedule_id,j.id,j.address_id,j.status,j.scheduled_date,j.updated_at,j.archived_at,j.deleted_at,j.data_json,o.work_date,o.service,a.person_id,a.manager_user_id,CASE WHEN "+evidenceSQL("j")+" THEN 1 ELSE 0 END AS has_evidence FROM sa_schedule_occurrences o JOIN sa_jobs j ON j.organization_id=o.organization_id AND j.id=o.job_id LEFT JOIN sa_job_account_assignments a ON a.organization_id=j.organization_id AND a.job_id=j.id WHERE o.organization_id=? AND o.schedule_id IN(SELECT value FROM json_each(?)) AND o.work_date>=?"+(c.scope==="date"?" AND o.work_date=? AND o.service=?":"")+" ORDER BY o.work_date,o.service LIMIT 57",args:[org,JSON.stringify([ruleId,...mergeIds]),cutoff,...(c.scope==="date"?[c.date,c.service]:[])]};
+// Keep the old rule's tombstones out of a type-repair mutation and use the exact
+// same predicate for the transactional snapshot guard. Never ignore other rules.
+const ignoreRepairTombstones=" AND NOT(o.schedule_id=? AND EXISTS(SELECT 1 FROM sa_jobs old_job WHERE old_job.organization_id=o.organization_id AND old_job.id=o.job_id AND (old_job.archived_at IS NOT NULL OR old_job.deleted_at IS NOT NULL)))";
+export function occurrenceRead(org,ruleId,cutoff,c,mergeIds=[],repairArchivedRule=false){
+ return {sql:"SELECT o.schedule_id,j.id,j.address_id,j.status,j.scheduled_date,j.updated_at,j.archived_at,j.deleted_at,j.data_json,o.work_date,o.service,a.person_id,a.manager_user_id,CASE WHEN "+evidenceSQL("j")+" THEN 1 ELSE 0 END AS has_evidence FROM sa_schedule_occurrences o JOIN sa_jobs j ON j.organization_id=o.organization_id AND j.id=o.job_id LEFT JOIN sa_job_account_assignments a ON a.organization_id=j.organization_id AND a.job_id=j.id WHERE o.organization_id=? AND o.schedule_id IN(SELECT value FROM json_each(?)) AND o.work_date>=?"+(c.scope==="date"?" AND o.work_date=? AND o.service=?":"")+(repairArchivedRule?ignoreRepairTombstones:"")+" ORDER BY o.work_date,o.service LIMIT 57",args:[org,JSON.stringify([ruleId,...mergeIds]),cutoff,...(c.scope==="date"?[c.date,c.service]:[]),...(repairArchivedRule?[ruleId]:[])]};
 }
 export function ruleSnapshotGuard(org,addressId,rules){
  const packed=JSON.stringify(rules.map(r=>({id:r.id,revision:r.updated_at})));
@@ -24,8 +27,8 @@ export function scheduleChangeBatch(plan,ctx,accessSQL){
  const replacedIds=[rule.id,...mergedRules.map(r=>r.id)],replacedJSON=JSON.stringify(replacedIds);
  const aa=[auditId,org,actor,rule.id],audit="EXISTS(SELECT 1 FROM sa_activity_log l WHERE l.id=? AND l.organization_id=? AND l.actor_id=? AND l.subject_type='schedule' AND l.subject_id=?)";
  const revisions=JSON.stringify(rows.map(j=>({id:j.id,revision:j.updated_at,date:j.work_date,service:j.service,person:j.person_id,schedule:j.schedule_id??rule.id}))),ids=JSON.stringify(rows.map(j=>j.id));
- const occurrenceWhere="o.organization_id=? AND o.schedule_id IN(SELECT value FROM json_each(?)) AND o.work_date>=?"+(c.scope==="date"?" AND o.work_date=? AND o.service=?":"");
- const oa=[org,replacedJSON,cutoff,...(c.scope==="date"?[c.date,c.service]:[])];
+ const occurrenceWhere="o.organization_id=? AND o.schedule_id IN(SELECT value FROM json_each(?)) AND o.work_date>=?"+(c.scope==="date"?" AND o.work_date=? AND o.service=?":"")+(plan.repairArchivedRule?ignoreRepairTombstones:"");
+ const oa=[org,replacedJSON,cutoff,...(c.scope==="date"?[c.date,c.service]:[]),...(plan.repairArchivedRule?[rule.id]:[])];
  const gs=ruleSnapshotGuard(org,address.id,others);
  const guard=[applicationScheduleActorSQL(accessSQL),"EXISTS(SELECT 1 FROM sa_schedule_rules WHERE organization_id=? AND id=? AND updated_at=? AND address_id=? AND person_id=? AND active=?)","EXISTS(SELECT 1 FROM sa_addresses WHERE organization_id=? AND id=? AND updated_at=? AND archived_at IS NULL AND deleted_at IS NULL AND status NOT IN('sustabdytas','nebeaptarnaujamas'))",workerGuard,gs.sql,
  "(SELECT count(*) FROM sa_schedule_occurrences o WHERE "+occurrenceWhere+")=json_array_length(?)",

@@ -51,7 +51,7 @@ export function ReleaseBell({state,unreadMessages=null,unreadCounts=null}:{state
  const [open,setOpen]=useState(false);const trigger=useRef<HTMLButtonElement>(null);
  const {notices,ready,error,busy,refresh,acknowledge,acknowledgeAll}=state;
  const warnings=useOptionalCoreData()?.scheduleWarnings??[];
- const total=notices.length+(unreadMessages??0)+warnings.length;
+ const total=notices.length+(unreadMessages??0);
  return <><button ref={trigger} type="button" aria-expanded={open} aria-haspopup="dialog" className="relative grid size-10 shrink-0 place-items-center rounded-lg hover:bg-muted" aria-label={total?"Pranešimai ("+total+" nauji)":"Pranešimai"} onClick={()=>{setOpen(true);refresh();}}><Bell className="size-5"/>{total>0&&<span className="absolute right-0 top-0 rounded-full bg-primary px-1.5 text-[10px] font-bold text-primary-foreground">{total>99?"99+":total}</span>}</button>
  <Dialog open={open} onOpenChange={v=>{if(!busy)setOpen(v);}}>
   <DialogPrimitive.Portal>

@@ -33,6 +33,11 @@ export function freshStart(d,cutoff){
  if(d.recurrence==="monthly"&&all[0].slice(-2)!==d.start_date.slice(-2))fail("SCHEDULE_MONTHLY_ANCHOR_REVIEW");
  return {...d,start_date:all[0]};
 }
+// Only a single incompatible cleaning rule can be repaired this way. Archived/deleted
+// occurrences belong to its old service and remain untouched; active evidence still blocks.
+export function isScheduleTypeRepair(c,rule,address){
+ return c?.scope==="rule"&&c.operation==="edit"&&!c.service&&rule?.service_types?.length===1&&["laiptine","teritorija"].includes(rule.service_types[0])&&["laiptine","teritorija"].includes(address?.type)&&rule.service_types[0]!==address.type&&c.data?.service_types?.length===1&&c.data.service_types[0]===address.type&&c.data.address_id===rule.address_id&&c.data.person_id===rule.person_id;
+}
 export function pendingSafe(j,pristine){
  if(!j||j.status!=="laukia"||j.archived_at||j.deleted_at||j.scheduled_date!==j.work_date||j.has_evidence!==0||!j.person_id)return false;
  let data;try{data=JSON.parse(j.data_json);}catch{return false;}
@@ -95,5 +100,5 @@ export function planScheduleChange({command,rule,address,source,target,others,ro
   }
   if(rows.some(j=>j.schedule_id!==undefined&&j.schedule_id!==rule.id&&!mergedIds.has(j.schedule_id)))fail("SCHEDULE_CONFLICT");
  }
- return {c,rule,address,source,target,others,rows,cutoff,now,replacement,occurrences,assignmentId,mergedRules,...(retained?{retained,retainedOccurrences,retainedAssignmentId}:{})};
+ return {c,rule,address,source,target,others,rows,cutoff,now,replacement,occurrences,assignmentId,mergedRules,repairArchivedRule:isScheduleTypeRepair(c,rule,address),...(retained?{retained,retainedOccurrences,retainedAssignmentId}:{})};
 }

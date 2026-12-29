@@ -388,3 +388,13 @@ input[type=checkbox]:disabled{opacity:.55;cursor:not-allowed;}
 
 /* Quick camera is a phone action; desktop retains the job detail and gallery. */
 @media (min-width:768px) and (hover:hover) and (pointer:fine){.sa-job-quick-camera{display:none!important;}}
+
+/* V4.5.115: these two dialogs have one vertical scroll owner; no horizontal drift. */
+.sa-quick-photo-dialog,.sa-assignment-dialog{display:block;box-sizing:border-box;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y pinch-zoom;-webkit-overflow-scrolling:touch;}
+.sa-quick-photo-dialog>*+*,.sa-assignment-dialog>*+*{margin-top:1rem;}
+.sa-quick-photo-dialog>button.absolute,.sa-assignment-dialog>button.absolute{margin-top:0;}
+.sa-quick-photo-dialog>*,.sa-assignment-dialog>*,.sa-assignment-form>*{min-width:0;max-width:100%;}
+.sa-assignment-form label{min-width:0;max-width:100%;}
+.sa-assignment-form input[type=date],.sa-assignment-form input[type=time]{display:block;box-sizing:border-box;min-width:0;max-width:100%;width:100%;margin:0;-webkit-appearance:none;appearance:none;}
+.sa-assignment-form input[type=date]::-webkit-date-and-time-value,.sa-assignment-form input[type=time]::-webkit-date-and-time-value{min-width:0;max-width:100%;text-align:left;}
+.sa-assignment-form input[type=date]::-webkit-datetime-edit,.sa-assignment-form input[type=time]::-webkit-datetime-edit{min-width:0;overflow:hidden;}

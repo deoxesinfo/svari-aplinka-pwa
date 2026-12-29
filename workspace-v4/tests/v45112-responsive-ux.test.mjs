@@ -25,7 +25,14 @@ test("same warning source on planning and bell, existing admin conflict and reco
  const core=read("lib/core-data.tsx"),bell=read("components/app/ReleaseBell.tsx"),calendar=read("routes/calendar-candidate.tsx"),quick=read("components/app/JobQuickActions.tsx"),css=read("styles.css");
  assert.match(core,/serviceConflicts=session.role==="admin"&&data\?/);assert.match(core,/scheduleWarnings:ScheduleWarning\[\]=serviceConflicts.map/);
  assert.match(calendar,/warnings=\{core.scheduleWarnings\}/);assert.match(bell,/useOptionalCoreData\(\)\?\.scheduleWarnings/);
- assert.match(calendar,/setAddressFilter\(w\.addressId\?\?""\)/);assert.match(bell,/warnings.length/);
+ assert.match(calendar,/setAddressFilter\(w\.addressId\?\?""\)/);assert.match(bell,/<ScheduleWarnings warnings=\{warnings\}/);assert.doesNotMatch(bell,/const total=.*warnings/);
  assert.match(quick,/sa-job-quick-camera/);assert.match(css,/\(hover:hover\) and \(pointer:fine\)\{\.sa-job-quick-camera\{display:none!important/);
  assert.match(quick,/<JobPhotoGallery/);assert.match(quick,/applicationEdit\(session,"photos"\)/);
+});
+
+test("V4.5.115 camera and assignment dialogs keep vertical scroll and bounded native dates",()=>{
+ const quick=read("components/app/JobQuickActions.tsx"),assign=read("components/app/WorkAssignmentDialog.tsx"),css=read("styles.css");
+ const photo=quick.slice(quick.indexOf("function QuickPhotoDialog"),quick.indexOf("function QuickNotesDialog"));
+ assert.match(photo,/sa-quick-photo-dialog/);assert.doesNotMatch(photo,/onTouchStart=|onTouchEnd=/);assert.match(photo,/pendingPhotos\(\)/);assert.match(photo,/<JobPhotoGallery/);
+ assert.match(assign,/sa-assignment-dialog/);assert.match(assign,/sa-assignment-form/);assert.match(css,/\.sa-quick-photo-dialog,\.sa-assignment-dialog\{[^}]*overflow-x:hidden;overflow-y:auto/);assert.match(css,/\.sa-assignment-form input\[type=date\][^\{]*\{[^}]*max-width:100%/);
 });
