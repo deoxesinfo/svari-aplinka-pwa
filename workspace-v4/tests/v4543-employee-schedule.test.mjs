@@ -45,7 +45,7 @@ test("V4.5.95 Tuesday on retained rule and Thursday on new rule resolve the same
  assert.deepEqual(employeeRowAssignment(rules,{...rows[0],service:"patikrinimas"},"p",now),[]);
  assert.equal(tue.scheduleId,"old");assert.equal(thu.scheduleId,"new");
  const ui=readFileSync(new URL("../src/components/app/EmployeeAssignments.tsx",import.meta.url),"utf8");
- assert.match(ui,/const canRule=\(row:Row\)=>groupFor\(row\).length>0/);
+ assert.match(ui,/const canRule=\(row:Row\)=>row.service!=="kita"&&groupFor\(row\).length>0/);
  assert.match(ui,/if\(canRule\(row\)\)openGroup\(row,a\)/);
  assert.match(ui,/scope==="rule"\?group\[0\]:r/);
 });

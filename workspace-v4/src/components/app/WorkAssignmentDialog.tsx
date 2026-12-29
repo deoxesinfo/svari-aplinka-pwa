@@ -14,7 +14,7 @@ import {assignmentRefs,assignmentError,serviceDrafts,serviceScheduleLabels} from
 import {sameVisitOverlap,classifyScheduleConversion,conversionRefs,scheduleConversionToday} from "@/lib/schedule-conversion.mjs";
 import {weekDate} from "@/lib/employee-schedule-view.mjs";
 import {defaultCleaningServices} from "@/lib/cleaning-defaults.mjs";
-type CleaningService="laiptine"|"teritorija";type TransportMode="self"|"public"|"company";type AssignmentDraft=Omit<CoreSchedule,"id"|"active"|"created_at"|"updated_at">;
+type CleaningService="laiptine"|"teritorija"|"kita";type TransportMode="self"|"public"|"company";type AssignmentDraft=Omit<CoreSchedule,"id"|"active"|"created_at"|"updated_at">;
 import { todayISO } from "@/lib/dates";
 import type { Address } from "@/lib/types";
 

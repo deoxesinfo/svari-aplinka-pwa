@@ -21,7 +21,7 @@ test("missing permissions do not expose worker names or future visits",()=>{
 test("one common staircase control, compact responsive service panels and explicit authorized actions",()=>{
  const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8"),form=read("src/components/app/forms.tsx"),card=read("src/components/app/AddressCard.tsx"),route=read("src/routes/addresses-candidate.tsx"),dialog=read("src/components/app/WorkAssignmentDialog.tsx"),plan=read("src/components/app/ObjectPlanGallery.tsx"),panel=read("src/components/app/ServiceAssignmentPanel.tsx");
  assert.equal((form.match(/<StairCountControls\b/g)||[]).length,1);assert.doesNotMatch(form,/Individualus aukštų skaičius/);
- assert.match(card,/data-testid="compact-address-services"/);assert.match(card,/md:grid-cols-2/);assert.match(card,/assignments\("laiptine"\)/);assert.match(card,/assignments\("teritorija"\)/);assert.match(panel,/Nepriskirta/);assert.match(panel,/Priskyrimų peržiūra neprieinama/);assert.match(card,/<ServiceAssignmentPanel/);assert.match(route,/ready&&canAssign&&!a.archivedAt/);assert.match(dialog,/disabled=\{!!service\}/);
+ assert.match(card,/data-testid="compact-address-services"/);assert.match(card,/md:grid-cols-2/);assert.match(card,/assignments\("laiptine"\)/);assert.match(card,/assignments\("teritorija"\)/);assert.match(panel,/Nepriskirta/);assert.match(panel,/Priskyrimų peržiūra neprieinama/);assert.match(card,/<ServiceAssignmentPanel/);assert.match(route,/ready&&canAssign&&!a.archivedAt/);assert.match(dialog,/disabled=\{!!service\|\|custom\}/);
  assert.match(plan,/IntersectionObserver/);assert.match(plan,/loading="lazy"/);
 });
 

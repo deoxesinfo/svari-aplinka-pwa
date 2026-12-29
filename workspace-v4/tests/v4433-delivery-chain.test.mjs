@@ -16,7 +16,8 @@ const org=id(1),admin=id(2),worker=id(3),foreign=id(4),msg=id(5),receipt=id(6),l
 function fixture(){
  const sqlite=new DatabaseSync(":memory:"),now=Date.now(),stamp=n=>new Date(now+n).toISOString();
  // Isolated legacy fixture upgraded through the actual V4.5.12 and V4.5.19 migrations.
- sqlite.exec(`CREATE TABLE sa_sessions(id TEXT,user_id TEXT,revoked_at TEXT,expires_at TEXT);
+ sqlite.exec(`CREATE TABLE sa_activity_log(id TEXT PRIMARY KEY,organization_id TEXT,actor_id TEXT,subject_type TEXT,subject_id TEXT,action TEXT,details_json TEXT,created_at TEXT);
+ CREATE TABLE sa_sessions(id TEXT,user_id TEXT,revoked_at TEXT,expires_at TEXT);
  CREATE TABLE sa_users(id TEXT,suspended_at TEXT,deleted_at TEXT);
  CREATE TABLE sa_memberships(user_id TEXT,organization_id TEXT,active INT,role TEXT,UNIQUE(organization_id,user_id));
  CREATE TABLE sa_organizations(id TEXT PRIMARY KEY);
