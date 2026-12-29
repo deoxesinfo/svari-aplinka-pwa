@@ -10,8 +10,8 @@ import {Pill,ServiceTypePill,SERVICE_COLORS} from "./ui-bits";
 import {JOB_TYPE_LABEL,type JobType} from "@/lib/types";
 import {calendarCounts} from "@/lib/calendar-presentation.mjs";
 import {parseISO,fmtLong} from "@/lib/dates";
-export const TYPES:JobType[]=["laiptine","teritorija","abu","patikrinimas"];
-export const SHORT:Record<JobType,string>={laiptine:"Laiptinės",teritorija:"Teritorija",abu:"Abu",patikrinimas:"Patikrinimai"};
+export const TYPES:JobType[]=["laiptine","teritorija","abu","patikrinimas","kita"];
+export const SHORT:Record<JobType,string>={laiptine:"Laiptinės",teritorija:"Teritorija",abu:"Abu",patikrinimas:"Patikrinimai",kita:"Kiti darbai"};
 const WEEKDAYS=["Pr","An","Tr","Kt","Pn","Št","Sk"];
 type Counts=ReturnType<typeof calendarCounts>;
 function typeColor(t:JobType){return SERVICE_COLORS[t]?.color??"#64748b";}

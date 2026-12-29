@@ -18,6 +18,7 @@ import {buildWriteBatch,validateWriteResults} from "./core-write-sql.mjs";
 import {purgeCoreRecord} from "./core-record-purge.mjs";
 import {removeAddressRetainingPhotos} from "./address-retained-removal.mjs";
 import {purgeOwnedJobMedia} from "./job-owned-media-purge.mjs";
+import {queueSmartJob} from "./smart-push-events.mjs";
 import {queueJobCompletion} from "./job-completion-push.mjs";
 import {resolveMediaContext} from "./media-environment.mjs";
 async function readCommand(request){
@@ -81,6 +82,7 @@ export async function writeCore(ctx,entity){
   if(confirmed.conflict)return json(409,{ok:false,code:"CORE_CONFLICT"});
   const saved=rowOf(entity,confirmed.row);
   if(entity==="jobs"&&saved.status==="atlikta"&&state.jobs.some(j=>j.id===saved.id&&j.status==="laukia"))queueJobCompletion(ctx,org,saved.id,actor,auditId);
+  if(entity==="jobs"){const before=state.jobs.find(j=>j.id===saved.id);if(command.action==="inspection"&&saved.inspection&&before?.inspection!==saved.inspection)queueSmartJob(ctx,{org,job:saved.id,actor,event:auditId,category:"quality"});else if(command.action==="create"||command.action==="transfer"||command.action==="update"&&(before?.assignedPersonId!==saved.assignedPersonId||before?.managerId!==saved.managerId))queueSmartJob(ctx,{org,job:saved.id,actor,event:auditId,category:saved.type==="patikrinimas"?"tasks":"jobs"});}
   return json(command.action==="create"?201:200,{ok:true,item:scoped?applicationProjection(entity,saved,principal,entity):saved,affectedJobs:confirmed.affectedJobs});
  }catch{return json(503,{ok:false,code:"CORE_WRITE_UNCONFIRMED"});}
 }

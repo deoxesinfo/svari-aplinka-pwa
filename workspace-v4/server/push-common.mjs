@@ -1,5 +1,8 @@
 import {inventoryAnyReminderEditSQL} from "./route-permissions.mjs";
 import {validPushKey} from "./ad-reminder-contract.mjs";
+// Category gates never broaden the existing recipient/device permission predicates.
+export const categoryGate=key=>{if(!["jobs","tasks","reminders","messages","cars","quality","updates"].includes(key))throw Error("PUSH_CATEGORY_INVALID");return preferenceGate("'"+key+"'")};
+export const preferenceGate=categorySQL=> "COALESCE((SELECT json_extract(l.details_json,'$.value') FROM sa_activity_log l WHERE l.organization_id=p.organization_id AND l.actor_id=p.user_id AND l.subject_type='push_preference' AND l.subject_id='enabled' AND l.action='push.preference' ORDER BY l.created_at DESC,l.id DESC LIMIT 1),1)<>0 AND COALESCE((SELECT json_extract(l.details_json,'$.value') FROM sa_activity_log l WHERE l.organization_id=p.organization_id AND l.actor_id=p.user_id AND l.subject_type='push_preference' AND l.subject_id=("+categorySQL+") AND l.action='push.preference' ORDER BY l.created_at DESC,l.id DESC LIMIT 1),1)<>0";
 export const PUSH_PREFIX="sa-device:durable:";
 export const pushConfig=e=>e?.SA_PUSH_ENABLED==="true"&&validPushKey(e.SA_PUSH_VAPID_PUBLIC_KEY)&&typeof e.SA_PUSH_VAPID_PRIVATE_JWK==="string"&&e.SA_PUSH_VAPID_PRIVATE_JWK.length>0&&typeof e.SA_PUSH_VAPID_SUBJECT==="string"&&e.SA_PUSH_VAPID_SUBJECT.length>0?{publicKey:e.SA_PUSH_VAPID_PUBLIC_KEY,privateJwk:e.SA_PUSH_VAPID_PRIVATE_JWK,subject:e.SA_PUSH_VAPID_SUBJECT}:null;
 // Device delivery survives passive session expiry only. Explicit revocation and all current account, personnel and permission guards remain mandatory.

@@ -1,0 +1,6 @@
+export const PUSH_CATEGORIES=Object.freeze({jobs:"Darbai",tasks:"Užduotys ir patikrinimai",reminders:"Priminimai",messages:"Žinutės ir atsakymai",cars:"Automobiliai",quality:"Valymo kokybė",updates:"Sistemos atnaujinimai"});
+export const defaultPushPreferences=()=>({enabled:true,categories:Object.fromEntries(Object.keys(PUSH_CATEGORIES).map(k=>[k,true]))});
+export function normalizePreferences(value){const defaults=defaultPushPreferences();if(!value)return defaults;return {enabled:value.enabled!==false&&value.enabled!==0,categories:{...defaults.categories,...Object.fromEntries(Object.entries(value.categories??{}).filter(([k,v])=>Object.hasOwn(PUSH_CATEGORIES,k)&&typeof v==="boolean"))}}}
+export function normalizeTag(value){if(typeof value!=="string")throw Error("TAG_INVALID");const label=value.trim().replace(/\s+/gu," ");if(!label||label.length>100||/[\u0000-\u001f\u007f]/u.test(label))throw Error("TAG_INVALID");return {label,key:label.toLocaleLowerCase("lt")}}
+export function customScheduleNotes(name,notes){return "Darbo pavadinimas: "+normalizeTag(name).label+"\n"+String(notes??"")}
+export function parseCustomScheduleNotes(notes){const [head,...rest]=String(notes??"").split("\n");if(!head.startsWith("Darbo pavadinimas: "))return {name:"",notes:String(notes??"")};return {name:head.slice("Darbo pavadinimas: ".length),notes:rest.join("\n")}}

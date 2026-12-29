@@ -1,5 +1,5 @@
 export type AddressType = "laiptine" | "teritorija" | "abu";
-export type JobType = "laiptine" | "teritorija" | "patikrinimas" | "abu";
+export type JobType = "laiptine" | "teritorija" | "patikrinimas" | "abu" | "kita";
 export type JobStatus = "laukia" | "atlikta";
 export type PhotoTag = "pries" | "po" | "problema";
 export type Inspection = "patikrinta" | "taisyti" | null;
@@ -135,6 +135,7 @@ export interface Comment {
 
 export type TabelisFact={version:1;addressId:string;addressName:string;type:JobType;personId:string|null;personName:string;stairs:number|null;territory:number|null;entranceNumbers?:number[];stairWeights?:{number:number;units:number}[];partialEntrances?:boolean;partialTerritory?:boolean;capturedAt:string;verifiedAt?:string;verifiedBy?:string};
 export interface Job {
+  jobName?: string;
   /** Explicit job-specific entrance numbers; legacy jobs may omit this. */
   entranceNumbers?:number[];
   tabelisPlan?:TabelisFact;
@@ -198,6 +199,7 @@ export const ADDRESS_TYPE_LABEL: Record<AddressType, string> = {
   abu: "Laiptinė + teritorija",
 };
 export const JOB_TYPE_LABEL: Record<JobType, string> = {
+  kita:"Kitas darbas",
   laiptine: "Laiptinių valymas",
   teritorija: "Teritorijos valymas",
   patikrinimas: "Patikrinimas",

@@ -1,5 +1,5 @@
 import {cadenceDates} from "./recurrence-cadence.mjs";
-const services=["laiptine","teritorija"];
+const services=["laiptine","teritorija","kita"];
 const date=(d,n=0)=>{const a=new Date(d+"T00:00:00Z");a.setUTCDate(a.getUTCDate()+n);return a.toISOString().slice(0,10)};
 const weekday=d=>(new Date(d+"T00:00:00Z").getUTCDay()+6)%7+1;
 const live=a=>!!a&&!a.archivedAt&&!a.deletedAt&&!["sustabdytas","nebeaptarnaujamas"].includes(a.status);

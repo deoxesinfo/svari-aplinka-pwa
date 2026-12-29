@@ -3,7 +3,7 @@ import {isStairJob,normalizeJobEntrances,sameEntranceSelection} from "../src/lib
 import {normalizeEntranceDetails,normalizePlanPhotoIds,normalizeTerritoryInfo,preserveEntranceInfo} from "../src/lib/address-extensions.mjs";
 import {workDay,dayOutcome,canActOnDay,canCancelOnDay,undoTarget} from "../src/lib/job-day-outcomes.mjs";
 // V4.1 address/job commands. Candidate, never accepts tenant or authentication data from the caller.
-const addressesFields=["street","city","type","entrances","entranceDetails","planPhotoIds","status","isPriority","stairwellVisitsPerWeek","territoryVisitsPerWeek","buildingFloorCount","stairMultiplier","territoryEntranceNumber","territoryAreaM2","propertyAdministrator","propertyAdministratorOther","territoryAreaOutdated","territoryObservations","territoryAccessCode","territoryInstructions","territoryToolsLocation","waterLocation","toolLocation","instructions","accessCode","notes","serviceStartedAt","serviceEndedAt","latitude","longitude","gpsLocationConfirmed","gpsReference","gpsProtectionEnabled"],jobFields=["addressId","type","worker","assignedPersonId","managerId","date","priority","instructions","status","notes","gpsRequired","gpsRadiusMeters","entranceNumbers"];
+const addressesFields=["street","city","type","entrances","entranceDetails","planPhotoIds","status","isPriority","stairwellVisitsPerWeek","territoryVisitsPerWeek","buildingFloorCount","stairMultiplier","territoryEntranceNumber","territoryAreaM2","propertyAdministrator","propertyAdministratorOther","territoryAreaOutdated","territoryObservations","territoryAccessCode","territoryInstructions","territoryToolsLocation","waterLocation","toolLocation","instructions","accessCode","notes","serviceStartedAt","serviceEndedAt","latitude","longitude","gpsLocationConfirmed","gpsReference","gpsProtectionEnabled"],jobFields=["addressId","type","jobName","worker","assignedPersonId","managerId","date","priority","instructions","status","notes","gpsRequired","gpsRadiusMeters","entranceNumbers"];
 function obj(v){return v!==null&&typeof v==="object"&&!Array.isArray(v);}
 function day(v){if(typeof v!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;const d=new Date(v+"T00:00:00Z");return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===v;}
 function dateOpt(v){if(v==null||v==="")return undefined;if(!day(v))throw Error("CORE_DATE_INVALID");return v;}
@@ -57,7 +57,7 @@ function jobDraft(input,previous,addresses,people){
  only(input,jobFields);
  const address=addresses.find(a=>a.id===input.addressId);
  if(!available(address))throw Error("JOB_ADDRESS_UNAVAILABLE");
- const type=one(input.type,["laiptine","teritorija","patikrinimas","abu"]),priority=one(input.priority,["zema","vidutine","auksta"]);
+ const type=one(input.type,["laiptine","teritorija","patikrinimas","abu","kita"]),priority=one(input.priority,["zema","vidutine","auksta"]);
  const status=one(input.status,["laukia","atlikta"]),date=dateOpt(input.date);
  if(!date)throw Error("CORE_DATE_INVALID");
  const worker=txt(input.worker,150);
@@ -80,7 +80,7 @@ function jobDraft(input,previous,addresses,people){
  if(isStairJob(type)&&previous?.entranceNumbers!==undefined&&!sameTarget&&input.entranceNumbers===undefined)throw Error("JOB_ENTRANCES_INVALID");
  const entranceNumbers=isStairJob(type)?normalizeJobEntrances(input.entranceNumbers,address,type,oldSelection):undefined;
  if(!isStairJob(type)&&input.entranceNumbers!==undefined)throw Error("JOB_ENTRANCES_INVALID");
- return {addressId:address.id,type,worker:person?.name||"",assignedPersonId:person?.id,managerId:manager?.id,date,priority,instructions:txt(input.instructions,8000)||address.instructions||"",status:nextStatus,notes:txt(input.notes,8000),...(entranceNumbers!==undefined?{entranceNumbers}:{})};
+ return {addressId:address.id,type,...(type==="kita"?{jobName:txt(input.jobName,100,true)}:{}),worker:person?.name||"",assignedPersonId:person?.id,managerId:manager?.id,date,priority,instructions:txt(input.instructions,8000)||address.instructions||"",status:nextStatus,notes:txt(input.notes,8000),...(entranceNumbers!==undefined?{entranceNumbers}:{})};
 }
 export function prepareAddress(cmd,addresses,id,now,today){
  assertCommand(cmd,["create","update","archive","restore","delete","restoreDeleted"]);
@@ -139,7 +139,7 @@ export function prepareJob(cmd,state,id,now,author=null){
   if(previous&&(previous.tabelisPlan||previous.tabelisCompletion)&&(hasWorkEvidence(previous)||previous.date<workDay(now))&&(["addressId","date","type","assignedPersonId"].some(k=>previous[k]!==draft[k])||!sameEntranceSelection(previous.entranceNumbers,draft.entranceNumbers)))throw Error("JOB_TABELIS_HISTORY_PROTECTED");
   if(create)j=history({...draft,id,createdAt:now,inspection:null,comments:[],history:[],completedAt:draft.status==="atlikta"?updatedAt:undefined},updatedAt,"Darbas sukurtas");
   else{
-   j={...previous,...draft};if(draft.entranceNumbers===undefined)delete j.entranceNumbers;
+   j={...previous,...draft};if(draft.type!=="kita")delete j.jobName;if(draft.entranceNumbers===undefined)delete j.entranceNumbers;
    if(draft.status!==previous.status){
     j.completedAt=draft.status==="atlikta"?updatedAt:undefined;
     if(draft.status==="laukia")j.inspection=null;

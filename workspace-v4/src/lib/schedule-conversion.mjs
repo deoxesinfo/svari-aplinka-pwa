@@ -1,8 +1,10 @@
+import {parseCustomScheduleNotes} from "./smart-job-options.mjs";
 import {ruleDates,weekStart} from "./employee-schedule-view.mjs";
 export function schedulesOverlap(a,b,today){
  if(!a.active||!b.active||a.address_id!==b.address_id)return false;
  const common=a.service_types.filter(s=>b.service_types.includes(s));
  for(const service of common){
+  if(service==="kita"&&parseCustomScheduleNotes(a.notes).name.toLocaleLowerCase("lt")!==parseCustomScheduleNotes(b.notes).name.toLocaleLowerCase("lt"))continue;
   if(a.recurrence==="once"||b.recurrence==="once"){
    const one=a.recurrence==="once"?a:b,other=one===a?b:a;
    if(one.single_date>=today&&ruleDates(other,service,one.single_date,one.single_date).length)return true;
@@ -25,6 +27,7 @@ export function sameVisitOverlap(a,b,today){
  if(!a.active||!b.active||a.address_id!==b.address_id||a.person_id!==b.person_id||(a.start_time??null)!==(b.start_time??null))return false;
  return a.service_types.some(service=>{
   if(!b.service_types.includes(service))return false;
+  if(service==="kita"&&parseCustomScheduleNotes(a.notes).name.toLocaleLowerCase("lt")!==parseCustomScheduleNotes(b.notes).name.toLocaleLowerCase("lt"))return false;
   if(service==="laiptine"&&a.stair_entrance_numbers?.length&&b.stair_entrance_numbers?.length&&!a.stair_entrance_numbers.some(n=>b.stair_entrance_numbers.includes(n)))return false;
   const aa={...a,service_types:[service]},bb={...b,service_types:[service]};
   if(a.recurrence==="monthly"||b.recurrence==="monthly"){
@@ -46,7 +49,7 @@ export function weeklyDuplicateProposal(rules,selectedId,today){
  if(group.length<2||group.length>MAX_CONVERSION_RULES+1)return null;
  const rule=[...group].sort((a,b)=>a.created_at.localeCompare(b.created_at)||a.id.localeCompare(b.id))[0],{id,active:ignored,created_at,updated_at,...draft}=rule;
  const union=key=>[...new Set(group.flatMap(r=>r[key]))].sort((a,b)=>a-b);
- return {rule,draft:{...draft,service_types:["laiptine","teritorija"].filter(t=>group.some(r=>r.service_types.includes(t))),stair_days:union("stair_days"),yard_days:union("yard_days")},ids:group.map(r=>r.id)};
+ return {rule,draft:{...draft,service_types:["laiptine","teritorija","kita"].filter(t=>group.some(r=>r.service_types.includes(t))),stair_days:union("stair_days"),yard_days:union("yard_days")},ids:group.map(r=>r.id)};
 }
 // Absorb a complete once-only rule or fully covered compatible weekly duplicate, never a partial/incompatible rule.
 export function classifyScheduleConversion(original,replacement,others,cutoff,address){

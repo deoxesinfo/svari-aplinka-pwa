@@ -70,6 +70,7 @@ const fields={
   ],
   "jobs": [
     "type",
+    "jobName",
     "worker",
     "managerId",
     "priority",
@@ -109,7 +110,7 @@ export function rowOf(kind,row){
  if(kind==="schedules"){
   const serviceTypes=parseJSON(row.service_types),stairDays=parseJSON(row.stair_days),yardDays=parseJSON(row.yard_days);
   const dayList=v=>Array.isArray(v)&&new Set(v).size===v.length&&v.every(d=>Number.isInteger(d)&&d>=1&&d<=7);
-  if(!nonempty(row.address_id)||!nonempty(row.person_id)||!allow(row.recurrence,["once","weekly","biweekly","monthly"])||!Array.isArray(serviceTypes)||serviceTypes.length<1||new Set(serviceTypes).size!==serviceTypes.length||!serviceTypes.every(t=>allow(t,["laiptine","teritorija"]))||!dayList(stairDays)||!dayList(yardDays)||!dateOnly(row.start_date)||(row.recurrence==="once"&&!dateOnly(row.single_date))||!allow(row.travel_mode,["self","public","company"])||!allow(row.company_pass,[0,1])||!allow(row.active,[0,1])||(row.company_pass===1&&row.travel_mode!=="public")||!optionalText(row.notes)||!stamp(row.updated_at)||!stamp(row.created_at))throw Error("CORE_SCHEDULE_INVALID");
+  if(!nonempty(row.address_id)||!nonempty(row.person_id)||!allow(row.recurrence,["once","weekly","biweekly","monthly"])||!Array.isArray(serviceTypes)||serviceTypes.length<1||new Set(serviceTypes).size!==serviceTypes.length||!serviceTypes.every(t=>allow(t,["laiptine","teritorija","kita"]))||!dayList(stairDays)||!dayList(yardDays)||!dateOnly(row.start_date)||(row.recurrence==="once"&&!dateOnly(row.single_date))||!allow(row.travel_mode,["self","public","company"])||!allow(row.company_pass,[0,1])||!allow(row.active,[0,1])||(row.company_pass===1&&row.travel_mode!=="public")||!optionalText(row.notes)||!stamp(row.updated_at)||!stamp(row.created_at))throw Error("CORE_SCHEDULE_INVALID");
   const selected=row.stair_entrance_numbers==null?undefined:parseJSON(row.stair_entrance_numbers);if(selected!==undefined&&(!serviceTypes.includes("laiptine")||!validEntranceSelection(selected)))throw Error("CORE_SCHEDULE_INVALID");
   return {id:row.id,address_id:row.address_id,person_id:row.person_id,recurrence:row.recurrence,...(selected?{stair_entrance_numbers:selected}:{}),service_types:serviceTypes,stair_days:stairDays,yard_days:yardDays,single_date:row.single_date,start_date:row.start_date,start_time:row.start_time,travel_mode:row.travel_mode,company_pass:row.company_pass===1,pass_valid_until:row.pass_valid_until,notes:row.notes||"",active:row.active===1,created_at:row.created_at,updated_at:row.updated_at};
  }
@@ -140,11 +141,12 @@ export function rowOf(kind,row){
   Object.assign(out,normalizeTerritoryInfo(out));
   out.notes??="";out.instructions??="";out.accessCode??="";
  }else if(kind==="jobs"){
-  if(!nonempty(row.address_id)||!dateOnly(row.scheduled_date)||!allow(out.status,["laukia","atlikta"])||!allow(out.type,["laiptine","teritorija","patikrinimas","abu"])||!allow(out.priority,["zema","vidutine","auksta"])||!optionalText(out.worker)||!optionalText(out.notes)||!optionalText(out.instructions)||!allow(out.inspection??null,[null,"patikrinta","taisyti"]))throw Error("CORE_JOB_INVALID");
+  if(!nonempty(row.address_id)||!dateOnly(row.scheduled_date)||!allow(out.status,["laukia","atlikta"])||!allow(out.type,["laiptine","teritorija","patikrinimas","abu","kita"])||!allow(out.priority,["zema","vidutine","auksta"])||!optionalText(out.worker)||!optionalText(out.notes)||!optionalText(out.instructions)||!allow(out.inspection??null,[null,"patikrinta","taisyti"]))throw Error("CORE_JOB_INVALID");
   if(out.completedAt!==undefined&&!stamp(out.completedAt))throw Error("CORE_COMPLETION_INVALID");
   if(out.history!==undefined&&(!Array.isArray(out.history)||out.history.some(h=>!record(h)||!stamp(h.at)||typeof h.text!=="string")))throw Error("CORE_HISTORY_INVALID");
   if(out.comments!==undefined&&(!Array.isArray(out.comments)||out.comments.some(h=>!record(h)||!nonempty(h.id)||!stamp(h.at)||typeof h.text!=="string"||(h.authorName!==undefined&&(typeof h.authorName!=="string"||!h.authorName.trim()||h.authorName.length>150))||(h.authorId!==undefined&&(typeof h.authorId!=="string"||!h.authorId))||(h.authorRole!==undefined&&!["admin","manager","worker"].includes(h.authorRole)))))throw Error("CORE_COMMENT_INVALID");
-  if(nonempty(row.schedule_id)){if(!allow(row.schedule_service,["laiptine","teritorija"])||!dateOnly(row.occurrence_date))throw Error("CORE_OCCURRENCE_INVALID");out.scheduleId=row.schedule_id;out.scheduleService=row.schedule_service;out.occurrenceDate=row.occurrence_date;}
+  if(out.type==="kita"&&(!nonempty(out.jobName)||out.jobName.length>100))throw Error("CORE_JOB_INVALID");
+  if(nonempty(row.schedule_id)){if(!allow(row.schedule_service,["laiptine","teritorija","kita"])||!dateOnly(row.occurrence_date))throw Error("CORE_OCCURRENCE_INVALID");out.scheduleId=row.schedule_id;out.scheduleService=row.schedule_service;out.occurrenceDate=row.occurrence_date;}
   out.addressId=row.address_id;out.date=row.scheduled_date;out.assignedPersonId=row.assigned_person_id||undefined;out.archivedAt=row.archived_at||undefined;out.deletedAt=row.deleted_at||undefined;out.worker??="";out.notes??="";out.instructions??="";out.history??=[];out.comments??=[];out.inspection??=null;
  }
  return out;

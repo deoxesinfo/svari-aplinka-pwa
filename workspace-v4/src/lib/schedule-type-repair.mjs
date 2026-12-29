@@ -1,6 +1,7 @@
 // Adapt only a single active rule; the existing schedule change API owns validation,
 // conflict detection, future replacement and historical evidence protection.
 export function scheduleTypeRepairDraft(rule,address,target=address?.type){
+ if(rule?.service_types?.includes("kita"))return null;
  if(!rule?.active||rule.address_id!==address?.id||!["laiptine","teritorija"].includes(target)||!(address.type==="abu"||address.type===target))return null;
  if(rule.service_types.length===1&&rule.service_types[0]===target)return null;
  if(address.type==="abu"&&rule.service_types.length!==1)return null;

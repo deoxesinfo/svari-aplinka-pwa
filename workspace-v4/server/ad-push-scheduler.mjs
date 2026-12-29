@@ -1,7 +1,7 @@
 import {sendPush,pushFailureCode} from "./web-push.mjs";
 import {validPushKey} from "./ad-reminder-contract.mjs";
-import {ADMIN_PUSH} from "./push-common.mjs";
-const active=ADMIN_PUSH;
+import {ADMIN_PUSH,categoryGate} from "./push-common.mjs";
+const active=ADMIN_PUSH+" AND "+categoryGate("reminders");
 const identity="r.organization_id=p.organization_id AND r.user_id=p.user_id";
 const current="r.enabled=1 AND r.next_due_at IS NOT NULL AND r.next_due_at<=? AND r.notified_at IS NULL";
 const pending="NOT EXISTS(SELECT 1 FROM sa_ad_push_deliveries d WHERE d.organization_id=r.organization_id AND d.user_id=r.user_id AND d.link_id=r.link_id AND d.revision=r.revision AND d.subscription_id=p.id)";

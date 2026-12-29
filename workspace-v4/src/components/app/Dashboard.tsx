@@ -12,7 +12,7 @@ import {JobIdentity,JobStatusPill,JobWorker,JobDateLine} from "./SharedRecordPre
 import {fmtLong} from "@/lib/dates";
 import {getOverview} from "@/lib/workspace";
 import {LoadingIndicator} from "@/components/app/LoadingIndicator";
-const TABS=[{k:"all",l:"Visi"},{k:"laiptine",l:"Laiptinių valymas"},{k:"teritorija",l:"Teritorijų valymas"}] as const;
+const TABS=[{k:"all",l:"Visi"},{k:"laiptine",l:"Laiptinių valymas"},{k:"teritorija",l:"Teritorijų valymas"},{k:"kita",l:"Kiti darbai"}] as const;
 type Job={id:string;date:string;type:string;status:"laukia"|"atlikta";priority?:string;street?:string;city?:string;worker?:string};
 type Data={ok:true;date:string;jobs:Job[];summary:{all:number;done:number;pending:number;overdue:number}};
 type StatusFilter="all"|"done"|"pending"|"overdue";

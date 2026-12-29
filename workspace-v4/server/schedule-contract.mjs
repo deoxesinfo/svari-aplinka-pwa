@@ -1,3 +1,4 @@
+import {normalizeTag,parseCustomScheduleNotes} from "../src/lib/smart-job-options.mjs";
 import {cadenceDates} from "../src/lib/recurrence-cadence.mjs";
 import {normalizeJobEntrances,entranceNumbersFor} from "../src/lib/job-entrances.mjs";
 // Candidate recurrence planner. Pure calendar dates, no Supabase or automatic DB writes.
@@ -13,17 +14,18 @@ export function validateScheduleDraft(d,state,today,{existing=false}={}){
  const address=state.addresses.find(a=>a.id===d.address_id),person=state.people.find(p=>p.id===d.person_id);
  if(!activeAddress(address))throw Error("SCHEDULE_ADDRESS_UNAVAILABLE");
  if(!activeWorker(person))throw Error("SCHEDULE_WORKER_UNAVAILABLE");
- if(!["once","weekly","biweekly","monthly"].includes(d.recurrence)||!Array.isArray(d.service_types)||d.service_types.length<1||d.service_types.length>2||new Set(d.service_types).size!==d.service_types.length||d.service_types.some(t=>!["laiptine","teritorija"].includes(t)||address.type!=="abu"&&address.type!==t))throw Error("SCHEDULE_SERVICE_INVALID");
+ if(!["once","weekly","biweekly","monthly"].includes(d.recurrence)||!Array.isArray(d.service_types)||d.service_types.length<1||d.service_types.length>2||new Set(d.service_types).size!==d.service_types.length||d.service_types.some(t=>!["laiptine","teritorija","kita"].includes(t)||t!=="kita"&&address.type!=="abu"&&address.type!==t)||d.service_types.includes("kita")&&d.service_types.length!==1)throw Error("SCHEDULE_SERVICE_INVALID");
  if(!existing&&!person.temporaryWorker&&((person.position==="valytojas"&&d.service_types.includes("teritorija"))||(person.position==="kiemsargis"&&d.service_types.includes("laiptine"))))throw Error("SCHEDULE_WORKER_SERVICE_CONFLICT");
+ const custom=d.service_types.includes("kita");if(custom)normalizeTag(parseCustomScheduleNotes(d.notes).name);
  const stair=days(d.stair_days),yard=days(d.yard_days);
  let selected; if(d.stair_entrance_numbers!=null){try{if(!d.service_types.includes("laiptine"))throw Error("INVALID");selected=normalizeJobEntrances(d.stair_entrance_numbers,address,"laiptine");}catch{throw Error("SCHEDULE_ENTRANCES_INVALID");}}
  if(!day(d.start_date)||d.recurrence==="once"&&(!day(d.single_date)||d.single_date<today))throw Error("SCHEDULE_DATE_INVALID");
- if(["weekly","biweekly"].includes(d.recurrence)&&(d.service_types.includes("laiptine")&&!stair.length||d.service_types.includes("teritorija")&&!yard.length))throw Error("SCHEDULE_DAYS_INVALID");
+ if(["weekly","biweekly"].includes(d.recurrence)&&(d.service_types.includes("laiptine")&&!stair.length||(d.service_types.includes("teritorija")||custom)&&!yard.length))throw Error("SCHEDULE_DAYS_INVALID");
  if(d.start_time!=null&&d.start_time!==""&&(typeof d.start_time!=="string"||!/^([01]\d|2[0-3]):[0-5]\d$/.test(d.start_time)))throw Error("SCHEDULE_TIME_INVALID");
  if(!["self","public","company"].includes(d.travel_mode)||typeof d.company_pass!=="boolean"||d.company_pass&&d.travel_mode!=="public")throw Error("SCHEDULE_TRAVEL_INVALID");
  if(d.company_pass&&d.pass_valid_until!=null&&!day(d.pass_valid_until))throw Error("SCHEDULE_DATE_INVALID");
  if(typeof (d.notes??"")!=="string"||(d.notes??"").trim().length>2000)throw Error("SCHEDULE_NOTES_INVALID");
- return {address_id:address.id,person_id:person.id,recurrence:d.recurrence,service_types:[...d.service_types],stair_days:["weekly","biweekly"].includes(d.recurrence)&&d.service_types.includes("laiptine")?stair:[],yard_days:["weekly","biweekly"].includes(d.recurrence)&&d.service_types.includes("teritorija")?yard:[],single_date:d.recurrence==="once"?d.single_date:null,start_date:d.start_date,start_time:d.start_time||null,travel_mode:d.travel_mode,company_pass:d.company_pass,pass_valid_until:d.company_pass?d.pass_valid_until??null:null,notes:(d.notes??"").trim(),...(selected?{stair_entrance_numbers:selected}:{})};
+ return {address_id:address.id,person_id:person.id,recurrence:d.recurrence,service_types:[...d.service_types],stair_days:["weekly","biweekly"].includes(d.recurrence)&&d.service_types.includes("laiptine")?stair:[],yard_days:["weekly","biweekly"].includes(d.recurrence)&&(d.service_types.includes("teritorija")||custom)?yard:[],single_date:d.recurrence==="once"?d.single_date:null,start_date:d.start_date,start_time:d.start_time||null,travel_mode:d.travel_mode,company_pass:d.company_pass,pass_valid_until:d.company_pass?d.pass_valid_until??null:null,notes:(d.notes??"").trim(),...(selected?{stair_entrance_numbers:selected}:{})};
 }
 export function occurrenceKey(scheduleId,date,service){return JSON.stringify([scheduleId,date,service]);}
 export function planOccurrences(rule,state,existing,today,horizon=28){
@@ -45,7 +47,7 @@ export function planOccurrences(rule,state,existing,today,horizon=28){
    const key=occurrenceKey(rule.id,date,service);
    if(seen.has(key))continue;
    seen.add(key);
-   out.push({schedule_id:rule.id,work_date:date,service,addressId:address.id,assignedPersonId:person.id,worker:person.name,priority:"vidutine",status:"laukia",instructions:address.instructions||"",notes:d.notes,startTime:d.start_time||undefined,...(service==="laiptine"&&stairNumbers?{entranceNumbers:[...stairNumbers]}:{})});
+   out.push({schedule_id:rule.id,work_date:date,service,addressId:address.id,assignedPersonId:person.id,worker:person.name,priority:"vidutine",status:"laukia",instructions:address.instructions||"",notes:service==="kita"?parseCustomScheduleNotes(d.notes).notes:d.notes,...(service==="kita"?{jobName:parseCustomScheduleNotes(d.notes).name}:{}),startTime:d.start_time||undefined,...(service==="laiptine"&&stairNumbers?{entranceNumbers:[...stairNumbers]}:{})});
   }
  }
  return out;

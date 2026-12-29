@@ -1,3 +1,4 @@
+import {JobNameTags} from "./SmartJobOptions";
 import {SmartSelect} from "@/components/ui/smart-select";
 import {useAppConfirm} from "./AppConfirmProvider";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -269,6 +270,7 @@ export function JobFormDialog({
                 {Object.entries(JOB_TYPE_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
               </SmartSelect>
             </Field>}
+            {!taskMode&&typeChosen&&v.type==="kita"&&<JobNameTags value={v.jobName??""} onChange={name=>up("jobName",name)}/>}
             {!taskMode&&<Field label={inspectionSource||typeChosen&&v.type==="patikrinimas"?"Patikrą atliks":manualSelection?"Darbuotojas":"Valymo darbuotojas"}>
               <SmartSelect className={inputCls} value={v.assignedPersonId??""} required={Boolean(inspectionSource)} onChange={e=>{const p=workerChoices.find(x=>x.id===e.target.value);setV(prev=>({...prev,assignedPersonId:p?.id,worker:p?.name??""}));setSaveState(prev=>prev==="saving"||prev==="error"?prev:"dirty");}}>
                 <option value="">Nepriskirtas</option>

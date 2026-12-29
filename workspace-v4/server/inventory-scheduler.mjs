@@ -1,12 +1,12 @@
 import {inventoryReminderKindEditSQL} from "./route-permissions.mjs";
-import {ADMIN_PUSH,PRIVATE_ACTIVE_PUSH,COMPANY_ACTIVE_PUSH} from "./push-common.mjs";
+import {ADMIN_PUSH,PRIVATE_ACTIVE_PUSH,COMPANY_ACTIVE_PUSH,preferenceGate} from "./push-common.mjs";
 import {vehicleSchemaReady,ownedDB,grantExists} from "./private-vehicles.mjs";
 import {sendPush} from "./web-push.mjs";
 import {reminderMatches} from "./inventory-reminder-contract.mjs";
 import {inventoryMarkerReady,inventoryDeliverySchemaGuard} from "./inventory-scheduler-readiness.mjs";
 // The existing worker calls the Pages tick. No separate cron or new credentials.
 // Date target must still match current record; stock cycles rearm only on crossing above the threshold.
-const legacyGate="("+ADMIN_PUSH+" OR ("+COMPANY_ACTIVE_PUSH+" AND "+inventoryReminderKindEditSQL("p.organization_id","p.user_id","i.kind")+"))";
+const legacyGate="("+ADMIN_PUSH+" OR ("+COMPANY_ACTIVE_PUSH+" AND "+inventoryReminderKindEditSQL("p.organization_id","p.user_id","i.kind")+")) AND "+preferenceGate("CASE WHEN i.kind='vehicle' THEN 'cars' ELSE 'reminders' END");
 const candidate="SELECT r.*,i.kind AS item_kind,i.details_json,i.archived_at,i.status,i.quantity_milli,p.id AS subscription_id,p.endpoint,p.p256dh,p.auth_secret AS auth FROM sa_inventory_reminders r JOIN sa_inventory_items i ON i.organization_id=r.organization_id AND i.id=r.item_id JOIN sa_push_subscriptions p ON p.organization_id=r.organization_id AND p.user_id=r.owner_id WHERE r.enabled=1 AND r.push=1 AND i.archived_at IS NULL AND i.status<>'inactive' AND ((r.kind='low_stock' AND i.quantity_milli<=r.threshold_milli) OR (r.kind<>'low_stock' AND r.due_at<=? AND (r.kind='custom' OR json_extract(i.details_json,CASE r.kind WHEN 'oil' THEN '$.oilDate' ELSE '$.'||r.kind END)=r.target_date))) AND "+legacyGate+" AND NOT EXISTS(SELECT 1 FROM sa_inventory_deliveries d WHERE d.organization_id=r.organization_id AND d.reminder_id=r.id AND d.revision=r.revision AND d.cycle='1' AND d.channel='push' AND d.destination_id=p.id)";
 export async function runInventoryPush(db,config,now=Date.now(),send=sendPush){
  if(!await inventoryMarkerReady(db))return {enabled:false};
@@ -17,7 +17,7 @@ export async function runInventoryPush(db,config,now=Date.now(),send=sendPush){
  return {enabled:true,claimed:legacy.claimed+owned.claimed,accepted:legacy.accepted+owned.accepted};
 }
 const ownedJoin="JOIN sa_private_vehicle_directory v ON v.owner_id=i.organization_id AND v.vehicle_id=i.id JOIN sa_push_subscriptions p ON p.organization_id=v.organization_id AND p.user_id=r.owner_id";
-const ownedGate="r.owner_id=v.owner_id AND "+grantExists("v.organization_id","v.owner_id")+" AND "+PRIVATE_ACTIVE_PUSH;
+const ownedGate="r.owner_id=v.owner_id AND "+grantExists("v.organization_id","v.owner_id")+" AND "+PRIVATE_ACTIVE_PUSH+" AND "+preferenceGate("'cars'");
 async function runScope(db,config,now,send,owned,schemaGuard){
  const scopeSql=sql=>owned?sql.replace("JOIN sa_push_subscriptions p ON p.organization_id=r.organization_id AND p.user_id=r.owner_id",ownedJoin).replace(legacyGate,ownedGate):sql;
  const stamp=new Date(now).toISOString(),q=await db.prepare(scopeSql(candidate)+" ORDER BY r.created_at,r.id,p.id LIMIT 2").bind(stamp).all();if(q.success!==true||!Array.isArray(q.results))throw Error("INVENTORY_PUSH_READ");

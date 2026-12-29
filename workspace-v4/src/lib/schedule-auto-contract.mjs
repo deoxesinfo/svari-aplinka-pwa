@@ -9,7 +9,7 @@ export function missingAutomaticFills(commands,data,today){
  if(!Array.isArray(data?.jobs)||!Array.isArray(data?.schedules)||!Array.isArray(data?.addresses)||!Array.isArray(data?.people))return commands;
  const rules=new Map(data.schedules.map(r=>[r.id,r])),occurrences=new Map();
  for(const j of data.jobs){
-  if(typeof j.scheduleId!=="string"||!["laiptine","teritorija"].includes(j.scheduleService)||typeof j.occurrenceDate!=="string")continue;
+  if(typeof j.scheduleId!=="string"||!["laiptine","teritorija","kita"].includes(j.scheduleService)||typeof j.occurrenceDate!=="string")continue;
   const list=occurrences.get(j.scheduleId)??[];list.push({schedule_id:j.scheduleId,work_date:j.occurrenceDate,service:j.scheduleService});occurrences.set(j.scheduleId,list);
  }
  return commands.filter(c=>{

@@ -15,7 +15,7 @@ import {employeeRowAssignment,employeeRowPeriod,assignmentRefs,assignmentError,s
 import type {Service} from "./ServiceAssignmentPanel";
 type Row={addressId:string;date:string;day:number;service:string;rule:CoreSchedule|null;job:CoreJob|null};
 const labels=["Pirmadienis","Antradienis","Trečiadienis","Ketvirtadienis","Penktadienis","Šeštadienis","Sekmadienis"];
-const serviceLabel=(s:string)=>s==="laiptine"?"Laiptinių valymas":s==="teritorija"?"Teritorijos valymas":s==="abu"?"Laiptinės ir teritorija":"Patikrinimas";
+const serviceLabel=(s:string)=>s==="laiptine"?"Laiptinių valymas":s==="teritorija"?"Teritorijos valymas":s==="abu"?"Laiptinės ir teritorija":s==="kita"?"Kitas darbas":"Patikrinimas";
 const available=(a:CoreAddress)=>!a.archivedAt&&!a.deletedAt&&!["sustabdytas","nebeaptarnaujamas"].includes(a.status);
 export function EmployeeAssignments({person,rules,addresses,jobs,canEdit,selectedDate:calendarDate}:{person:CorePerson;rules:CoreSchedule[];addresses:CoreAddress[];jobs:CoreJob[];canEdit:boolean;selectedDate?:string}){
  const today=todayISO(),[from,setFrom]=useState(()=>weekStart(today)),[day,setDay]=useState<number|null>(null);
@@ -30,9 +30,9 @@ export function EmployeeAssignments({person,rules,addresses,jobs,canEdit,selecte
  const selectable=addresses.filter(available).sort((a,b)=>a.street.localeCompare(b.street,"lt"));
  const startChange=(row:Row,operation:"transfer"|"remove")=>{setChange({row,operation});setScope(canDate(row)?"date":"rule");setTarget("");};
  const groupFor=(row:Row):CoreSchedule[]=>employeeRowAssignment(rules,row,person.id,today);
- const canRule=(row:Row)=>groupFor(row).length>0;
+ const canRule=(row:Row)=>row.service!=="kita"&&groupFor(row).length>0;
  const openGroup=(row:Row,a:CoreAddress)=>{const group=groupFor(row);if(!group.length)return;setEditRule(group[0]);setEditService(row.service as Service);setEditGroup(group);setDraftAddress(a);};
- const canDate=(row:Row)=>Boolean(row.rule&&row.job?.status==="laukia"&&row.date>=today&&row.job.scheduleId===row.rule.id);
+ const canDate=(row:Row)=>row.service!=="kita"&&Boolean(row.rule&&row.job?.status==="laukia"&&row.date>=today&&row.job.scheduleId===row.rule.id);
  const saveChange=async()=>{if(!change||busy)return;const {row,operation}=change,r=row.rule;if(operation==="transfer"&&!target)return;
  try{const group=scope==="rule"?groupFor(row):[],base=scope==="rule"?group[0]:r;if(!base||(scope==="rule"?!canRule(row):!canDate(row)))return;const v=await mutate("schedules",{action:"change",operation,scope:scope==="rule"?"assignment":"date",id:base.id,expectedUpdatedAt:base.updated_at,confirmed:true,...(scope==="date"?{date:row.date,service:row.service,jobId:row.job?.id,expectedJobUpdatedAt:row.job?.updatedAt}:{service:row.service,groupRules:assignmentRefs(group)}),...(operation==="transfer"?{person_id:target}:{})},undefined,()=>setChange(null));
  toast.success((operation==="transfer"?"Priskyrimas perkeltas.":"Priskyrimas pašalintas.")+(v.preserved?" Išsaugoti ankstesni pakeisti darbai: "+v.preserved+".":""));}catch(e){toast.error(scope==="rule"?assignmentError(e):e instanceof Error&&e.message==="SCHEDULE_HISTORY_PROTECTED"?"Darbas turi istoriją, nuotraukų arba pavadavimą. Pakeitimas neatliktas.":e instanceof Error&&e.message==="SCHEDULE_OVERLAP"?"Šiai dienai jau yra kitas tos rūšies grafikas.":e instanceof Error?e.message:"Pakeitimas nepatvirtintas.");}};

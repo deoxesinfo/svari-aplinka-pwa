@@ -90,7 +90,7 @@ function JobDialogContent({ jobId, onClose,surface }: { jobId: string; onClose: 
       <div className="min-w-0 flex-1">
         <DialogTitle className="truncate text-lg font-bold sm:text-xl">{address?.street ?? "Darbas"}</DialogTitle>
         <DialogDescription className="truncate text-xs sm:text-sm">
-          {JOB_TYPE_LABEL[job.type]} · {address?.city ?? ""} · {fmtLong(job.date)}
+          {job.type==="kita"?job.jobName||JOB_TYPE_LABEL[job.type]:JOB_TYPE_LABEL[job.type]} · {address?.city ?? ""} · {fmtLong(job.date)}
         </DialogDescription>
       </div>
     </header>

@@ -1,3 +1,5 @@
+import {JobNameTags} from "./SmartJobOptions";
+import {customScheduleNotes,parseCustomScheduleNotes} from "@/lib/smart-job-options.mjs";
 import {SmartSelect} from "@/components/ui/smart-select";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {useRouteToast} from "@/lib/route-toast";
@@ -56,12 +58,14 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
   if(draft.recurrence==="once"&&(recurrence==="weekly"||recurrence==="biweekly")&&draft.single_date){
    const day=(new Date(draft.single_date+"T00:00:00Z").getUTCDay()+6)%7+1;
    if(draft.service_types.includes("laiptine")&&!draft.stair_days.length)patch.stair_days=[day];
-   if(draft.service_types.includes("teritorija")&&!draft.yard_days.length)patch.yard_days=[day];
+   if((draft.service_types.includes("teritorija")||draft.service_types.includes("kita"))&&!draft.yard_days.length)patch.yard_days=[day];
   }
   update(patch);
  };
  const toggleService=(type:CleaningService)=>update({service_types:
    draft?.service_types.includes(type)?draft.service_types.filter(t=>t!==type):[...(draft?.service_types||[]),type],...(type==="laiptine"&&draft?.service_types.includes(type)?{stair_entrance_numbers:undefined}:{})});
+ const custom=draft?.service_types.includes("kita")??false;
+ const customInfo=parseCustomScheduleNotes(draft?.notes);
  const availableNumbers=entranceNumbersFor(address) as number[],scheduleNumbers=draft?.stair_entrance_numbers??availableNumbers;
  const toggleDay=(kind:"stair_days"|"yard_days",day:number)=>{
    const old=draft?.[kind]||[];
@@ -87,12 +91,14 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
  };
  const formContent=<>      {draft&&<form onSubmit={e=>void save(e)} className="space-y-4">
        <div className="space-y-2">
-         <p className="text-sm font-semibold">Valymo tipai</p>{repairDraft&&<p className="text-xs text-muted-foreground">Pirminės dienos, darbuotojas ir nustatymai perkelti. Pakeitimas taikomas nuo rytojaus, istorija lieka; nesaugūs konfliktai neleidžia išsaugoti.</p>}
+         <p className="text-sm font-semibold">Darbo tipai</p>{repairDraft&&<p className="text-xs text-muted-foreground">Pirminės dienos, darbuotojas ir nustatymai perkelti. Pakeitimas taikomas nuo rytojaus, istorija lieka; nesaugūs konfliktai neleidžia išsaugoti.</p>}
          {(["laiptine","teritorija"] as const).filter(type=>(!service||type===service)&&(address?.type==="abu"||address?.type===type))
            .map(type=><label key={type} className="flex items-center gap-2 rounded-lg border p-3 text-sm">
-           <input type="checkbox" className="size-4 accent-primary" checked={draft.service_types.includes(type)} disabled={!!service}
+           <input type="checkbox" className="size-4 accent-primary" checked={draft.service_types.includes(type)} disabled={!!service||custom}
              onChange={()=>toggleService(type)}/>{type==="laiptine"?"Laiptinių valymas":"Teritorijos valymas"}
            </label>)}
+         {!service&&<label className="flex items-center gap-2 rounded-lg border p-3 text-sm"><input type="checkbox" className="size-4 accent-primary" checked={custom} disabled={!!editRule} onChange={()=>update(custom?{service_types:address.type==="abu"?["laiptine","teritorija"]:[address.type],notes:customInfo.notes,yard_days:[],stair_days:[]}:{service_types:["kita"],stair_entrance_numbers:undefined,stair_days:[],yard_days:initialDay?[initialDay]:[],notes:"Darbo pavadinimas: \n"+draft.notes})}/>Kitas darbas</label>}
+         {custom&&<JobNameTags value={customInfo.name} onChange={name=>update({notes:"Darbo pavadinimas: "+name+"\n"+customInfo.notes})}/>}
        </div>
        {draft.service_types.includes("laiptine")&&availableNumbers.length>0&&<section className="space-y-2 rounded-lg border p-3 text-sm"><div className="flex items-center justify-between"><strong>Kurias laiptines valyti?</strong><span>{scheduleNumbers.length} iš {availableNumbers.length}</span></div><div className="grid max-h-60 grid-cols-5 gap-2 overflow-auto sm:grid-cols-8">{availableNumbers.map(n=><button type="button" key={n} aria-pressed={scheduleNumbers.includes(n)} aria-label={n+" laiptinė"} onClick={()=>update({stair_entrance_numbers:scheduleNumbers.includes(n)?scheduleNumbers.filter(x=>x!==n):[...scheduleNumbers,n].sort((a,b)=>a-b)})} className={"min-h-11 rounded-lg border font-semibold "+(scheduleNumbers.includes(n)?"bg-green-700 border-green-700 text-white":"bg-card")}>{n}</button>)}</div><div className="flex flex-wrap gap-2"><Button type="button" variant="outline" size="sm" onClick={()=>update({stair_entrance_numbers:undefined})}>Visos pagal adresą</Button><Button type="button" variant="ghost" size="sm" onClick={()=>update({stair_entrance_numbers:[]})}>Atžymėti visas</Button></div><p className="text-xs text-muted-foreground">{draft.stair_entrance_numbers===undefined?"Visos laiptinės pagal aktualų adresą.":"Pasirinkti konkretūs numeriai bus naudojami kiekvienam naujam grafiko darbui."}</p></section>}
        <Field label="Darbuotojas">
@@ -124,7 +130,7 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
            {draft.recurrence!=="monthly"&&draft.service_types.map(type=>{
              const key=type==="laiptine"?"stair_days":"yard_days";
              return <div key={type} className="space-y-2">
-               <p className="text-sm font-medium">{type==="laiptine"?"Laiptinių valymo dienos":"Teritorijos valymo dienos"}</p>
+               <p className="text-sm font-medium">{type==="laiptine"?"Laiptinių valymo dienos":type==="kita"?"Darbo dienos":"Teritorijos valymo dienos"}</p>
                <div className="flex flex-wrap gap-1.5">
                  {DAYS.map((day,i)=><button key={day} type="button"
                    aria-pressed={draft[key].includes(i+1)}
@@ -176,8 +182,8 @@ export function WorkAssignmentDialog({address,open,onOpenChange,onSaved,initialP
          </p>}
        </div>
        <Field label="Papildoma informacija (neprivaloma)">
-         <textarea rows={3} maxLength={2000} className={textareaCls} value={draft.notes}
-           onChange={e=>update({notes:e.target.value})} placeholder="Pvz., susitikti su vairuotoju, paimti raktus…"/>
+         <textarea rows={3} maxLength={2000} className={textareaCls} value={custom?customInfo.notes:draft.notes}
+           onChange={e=>update({notes:custom?"Darbo pavadinimas: "+customInfo.name+"\n"+e.target.value:e.target.value})} placeholder="Pvz., susitikti su vairuotoju, paimti raktus…"/>
        </Field>
        {draft.recurrence!=="once"&&<p className="rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground">
          Darbai sugeneruojami artimiausioms 4 savaitėms. Atidarant programėlę grafikas bus papildomas.

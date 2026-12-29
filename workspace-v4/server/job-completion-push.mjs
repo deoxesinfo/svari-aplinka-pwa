@@ -1,4 +1,4 @@
-import {pushConfig,ACTIVE_PUSH} from "./push-common.mjs";
+import {pushConfig,ACTIVE_PUSH,preferenceGate} from "./push-common.mjs";
 import {sendPush} from "./web-push.mjs";
 import {writeMailboxStatement} from "./mailbox-fence-writer.mjs";
 const uuid=v=>typeof v==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(v);
@@ -23,7 +23,7 @@ export async function dispatchJobCompletionPush(db,config,{org=null,event=null,s
   const claim=await writeMailboxStatement(db,db.prepare("UPDATE sa_push_outbox SET status='processing',attempt_count=attempt_count+1,processed_at=? WHERE id=? AND organization_id=? AND status='pending'").bind(now,row.id,row.organization_id));if(claim.meta?.changes!==1)continue;
   let accepted=0;
   try{
-   const query="SELECT p.id,p.endpoint,p.p256dh,p.auth_secret AS auth FROM sa_push_subscriptions p WHERE p.organization_id=? AND p.user_id=? AND "+permitted+" AND EXISTS(SELECT 1 FROM sa_jobs j WHERE j.organization_id=p.organization_id AND j.id=? AND j.status='atlikta' AND j.archived_at IS NULL AND j.deleted_at IS NULL)";
+   const query="SELECT p.id,p.endpoint,p.p256dh,p.auth_secret AS auth FROM sa_push_subscriptions p WHERE p.organization_id=? AND p.user_id=? AND "+permitted+" AND EXISTS(SELECT 1 FROM sa_jobs j WHERE j.organization_id=p.organization_id AND j.id=? AND j.status='atlikta' AND j.archived_at IS NULL AND j.deleted_at IS NULL AND "+preferenceGate("CASE WHEN json_extract(j.data_json,'$.type')='patikrinimas' THEN 'tasks' ELSE 'jobs' END")+")";
    const devices=await db.prepare(query+" LIMIT 4").bind(row.organization_id,row.recipient_id,job).all();
    if(devices.success&&devices.results.length<=3)for(const d of devices.results){
     const active=await db.prepare(query+" AND p.id=?").bind(row.organization_id,row.recipient_id,job,d.id).first();if(!active)continue;
