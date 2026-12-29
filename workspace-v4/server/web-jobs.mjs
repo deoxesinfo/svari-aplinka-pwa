@@ -29,9 +29,9 @@ export async function readJobs(db){
 export async function writeJobs(db,previous,next){
  const raw=JSON.stringify(next),doc=JSON.stringify({pages:[],media:[],settings:{},jobManagement:next});
  // Compare the job revision, not the unrelated CMS revision; preserve concurrent CMS content.
- const r=await db.prepare("INSERT INTO web_cms_published(id,document,revision) SELECT 1,?,0 WHERE ?=0 OR EXISTS(SELECT 1 FROM web_cms_published WHERE id=1) ON CONFLICT(id) DO UPDATE SET document=json_set(web_cms_published.document,'$.jobManagement',json(?)) WHERE COALESCE(json_extract(web_cms_published.document,'$.jobManagement.revision'),0)=?").bind(doc,previous.revision,raw,previous.revision).run();
- if(r.success!==true||r.meta?.changes!==1)throw Error('CONFLICT');
- return next;
+ const row=await db.prepare("INSERT INTO web_cms_published(id,document,revision) SELECT 1,?,0 WHERE CAST(? AS INTEGER)=0 OR EXISTS(SELECT 1 FROM web_cms_published WHERE id=1) ON CONFLICT(id) DO UPDATE SET document=json_set(web_cms_published.document,'$.jobManagement',json(?)) WHERE COALESCE(CAST(json_extract(web_cms_published.document,'$.jobManagement.revision') AS INTEGER),0)=CAST(? AS INTEGER) RETURNING json_extract(document,'$.jobManagement') AS jobs").bind(doc,previous.revision,raw,previous.revision).first();
+ if(!row?.jobs)throw Error('CONFLICT');
+ return normalizeJobs(JSON.parse(row.jobs));
 }
 export const EMPTY_JOBS={
  lt:['Šiuo metu aktyvių darbo skelbimų nėra.','Kviečiame apsilankyti vėliau ir susipažinti su naujais darbo pasiūlymais.'],
