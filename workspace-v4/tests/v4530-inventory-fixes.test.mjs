@@ -54,5 +54,5 @@ test("pending upload and disabled storage fail before deletion; R2 failure leave
 });
 test("maintenance cards use configured values and no synthetic date; restore cannot interrupt purge",()=>{
  const route=readFileSync(new URL("../src/routes/inventory-candidate.tsx",import.meta.url),"utf8"),handler=readFileSync(new URL("../server/inventory-handler.ts",import.meta.url),"utf8");
- assert.ok(route.includes('{a.inspection&&<Term'));assert.ok(route.includes('{a.insurance&&<Term'));assert.ok(route.includes('a.oilDate||Number.isSafeInteger(a.oilKm)'));assert.ok(route.includes('target!-odometer!'));assert.ok(route.includes('mileageDate(a.odometerUpdatedAt)'));assert.ok(handler.includes('$._archivePurgePending'));
+ assert.ok(route.includes('{a.inspection&&<Term'));assert.ok(route.includes('{(a.insurance||a.insuranceProvider)&&<Term'));assert.ok(route.includes('subtitle={a.insuranceProvider} date={a.insurance??null}'));assert.ok(route.includes('a.oilDate||Number.isSafeInteger(a.oilKm)'));assert.ok(route.includes('target!-odometer!'));assert.ok(route.includes('mileageDate(a.odometerUpdatedAt)'));assert.ok(handler.includes('$._archivePurgePending'));
 });
