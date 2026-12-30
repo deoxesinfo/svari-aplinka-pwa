@@ -25,6 +25,7 @@ export function confirmMutation(kind,command,value){
  if(kind==="people"&&["trash","restoreTrash"].includes(command.action)){if(value.id!==command.id)throw Error("CORE_MUTATION_UNCONFIRMED");return value;}
  if(["addresses","jobs"].includes(kind)&&command.action==="purge"){if(value.id!==command.id||value.removed!==true)throw Error("CORE_MUTATION_UNCONFIRMED");return value;}
  if(kind==="people"&&command.action==="purge"){if(value.id!==command.id||value.removed!==true)throw Error("CORE_MUTATION_UNCONFIRMED");return value;}
+ if(kind==="recruitmentLinks"&&command.action==="rename"){if(value.id!==command.id||value.title!==command.title.trim())throw Error("CORE_MUTATION_UNCONFIRMED");return value;}
  if(kind==="recruitmentLinks"&&["activate","deactivate"].includes(command.action)){if(value.id!==command.id||value.active!==(command.action==="activate"))throw Error("CORE_MUTATION_UNCONFIRMED");return value;}
  if(kind==="recruitmentLinks"&&["delete","restore","purge","deletePermanent"].includes(command.action)){if(value.id!==command.id)throw Error("CORE_MUTATION_UNCONFIRMED");return value;}
  if(!validId(item?.id)||command.action!=="create"&&item.id!==command.id)throw Error("CORE_MUTATION_UNCONFIRMED");

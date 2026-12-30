@@ -204,7 +204,7 @@ function PeoplePage({fixedTab}:{fixedTab?:Tab}={}){
           <div><Button type="submit" disabled={busy}><Plus/> Pridėti nuorodą</Button></div>
         </form>
       </CompactSettingsCard>
-      <AdReminderCards links={recruitmentLinks} showWebJobs={privateAdmin} filter={adFilter} onShowAll={()=>setAdFilter("all")} coreBusy={busy} onRemove={setRemoveLinkId} onStatus={async(id,active)=>{try{await mutate("recruitmentLinks",{action:active?"activate":"deactivate",id});toast.success(active?"Skelbimas aktyvuotas":"Skelbimas deaktyvuotas");return true;}catch{toast.error("Skelbimo būsena nepatvirtinta. Patikrinkite duomenis.");return false;}}}/>
+      <AdReminderCards links={recruitmentLinks} showWebJobs={privateAdmin} filter={adFilter} onShowAll={()=>setAdFilter("all")} coreBusy={busy} onRemove={setRemoveLinkId} onRename={async(id,title,expectedTitle)=>{try{await mutate("recruitmentLinks",{action:"rename",id,title,expectedTitle});toast.success("Pavadinimas išsaugotas");return true;}catch{toast.error("Pavadinimas nepatvirtintas. Patikrinkite duomenis.");return false;}}} onStatus={async(id,active)=>{try{await mutate("recruitmentLinks",{action:active?"activate":"deactivate",id});toast.success(active?"Skelbimas aktyvuotas":"Skelbimas deaktyvuotas");return true;}catch{toast.error("Skelbimo būsena nepatvirtinta. Patikrinkite duomenis.");return false;}}}/>
     </>:<>
       <div className="mb-4 grid gap-2 sm:grid-cols-[2fr_1fr]">
         <div className="relative"><Search className="absolute left-3 top-3 size-4 text-muted-foreground"/>

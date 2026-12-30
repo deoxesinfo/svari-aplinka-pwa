@@ -29,13 +29,15 @@ export async function writeRecruitment(ctx){
  const org=p.organization.id,actor=p.user.id,db=e.SA_DB,create=command.action==="create",id=create?crypto.randomUUID():command.id,log=crypto.randomUUID(),now=new Date().toISOString();
  try{
   const present="json_type(data_json,'$._trashedAt') IS NULL";
-  const state=command.action==="deactivate"?present+" AND json_type(data_json,'$._inactiveAt') IS NULL":command.action==="activate"?present+" AND json_type(data_json,'$._inactiveAt')='text'":["delete","deletePermanent"].includes(command.action)?present:"json_type(data_json,'$._trashedAt')='text'";
+  const state=command.action==="rename"?present+" AND json_extract(data_json,'$.title')=?":command.action==="deactivate"?present+" AND json_type(data_json,'$._inactiveAt') IS NULL":command.action==="activate"?present+" AND json_type(data_json,'$._inactiveAt')='text'":["delete","deletePermanent"].includes(command.action)?present:"json_type(data_json,'$._trashedAt')='text'";
+  const renameArgs=command.action==="rename"?[command.expectedTitle]:[];
   const guard=create?"NOT EXISTS(SELECT 1 FROM sa_recruitment_links WHERE id=?)":"EXISTS(SELECT 1 FROM sa_recruitment_links WHERE organization_id=? AND id=? AND "+state+")";
-  const a=db.prepare("INSERT INTO sa_activity_log(id,organization_id,actor_id,action,subject_type,subject_id,details_json) SELECT ?,?,?,?,'recruitment_link',?,'{}' WHERE "+auth+" AND "+guard).bind(log,org,actor,"recruitment."+command.action,id,await sha256(token),actor,org,...(create?[id]:[org,id]));
+  const a=db.prepare("INSERT INTO sa_activity_log(id,organization_id,actor_id,action,subject_type,subject_id,details_json) SELECT ?,?,?,?,'recruitment_link',?,'{}' WHERE "+auth+" AND "+guard).bind(log,org,actor,"recruitment."+command.action,id,await sha256(token),actor,org,...(create?[id]:[org,id,...renameArgs]));
   const auditArgs=[log,org,id];
   const scoped="organization_id=? AND id=? AND "+state+" AND "+audit;
   let statements,wIndex;
   if(create){statements=[a,db.prepare("INSERT INTO sa_recruitment_links(id,organization_id,data_json,created_at) SELECT ?,?,?,? WHERE "+audit).bind(id,org,JSON.stringify(command.data),now,...auditArgs)];wIndex=1;}
+  else if(command.action==="rename"){statements=[a,db.prepare("UPDATE sa_recruitment_links SET data_json=json_set(data_json,'$.title',?) WHERE "+scoped).bind(command.title,org,id,...renameArgs,...auditArgs)];wIndex=1;}
   else if(command.action==="deactivate"){
    // Record only previously enabled accounts; never create or transfer subscriptions.
    statements=[a,db.prepare("UPDATE sa_recruitment_links SET data_json=json_set(data_json,'$._inactiveAt',?,'$._inactiveEnabledUsers',json((SELECT json_group_array(user_id) FROM sa_ad_reminders WHERE organization_id=? AND link_id=? AND enabled=1))) WHERE "+scoped).bind(now,org,id,org,id,...auditArgs),db.prepare("UPDATE sa_ad_reminders SET enabled=0 WHERE organization_id=? AND link_id=? AND "+audit).bind(org,id,...auditArgs)];wIndex=1;
@@ -52,6 +54,6 @@ export async function writeRecruitment(ctx){
   const x=out[0].meta?.changes,y=out[wIndex].meta?.changes;
   if(x===0&&y===0)return json(409,{ok:false,code:"LINK_CONFLICT"});
   if(x!==1||y!==1)throw Error("LINK_WRITE_UNCONFIRMED");
-  return json(create?201:200,{ok:true,id,...(create?{item:{id,...command.data,active:true,createdAt:now}}:command.action==="activate"||command.action==="deactivate"?{active:command.action==="activate"}:{})});
+  return json(create?201:200,{ok:true,id,...(create?{item:{id,...command.data,active:true,createdAt:now}}:command.action==="activate"||command.action==="deactivate"?{active:command.action==="activate"}:command.action==="rename"?{title:command.title}:{})});
  }catch{return json(503,{ok:false,code:"LINK_WRITE_UNCONFIRMED"});}
 }

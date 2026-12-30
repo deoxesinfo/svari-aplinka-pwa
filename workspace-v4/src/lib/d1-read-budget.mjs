@@ -11,7 +11,7 @@ export function createReadCadence(interval){
 // Proven dependency groups for known core writes. Unknown and irreversible operations
 // retain full verified readback. Read plan still intersects the current account grants.
 export function mutationReadScope(kind,action){
- if(kind==="recruitmentLinks"&&["create","activate","deactivate","delete","restore","purge","deletePermanent"].includes(action))return ["recruitmentLinks"];
+ if(kind==="recruitmentLinks"&&["create","rename","activate","deactivate","delete","restore","purge","deletePermanent"].includes(action))return ["recruitmentLinks"];
  if(kind==="jobs"&&["status","missed","undoOutcome","cancelOverdue","archive","restore","restoreDeleted","comment","inspection"].includes(action))return ["jobs","overview"];
  if(kind==="jobs"&&["create","update","transfer"].includes(action))return ["jobs","addresses","people","overview"];
  if(kind==="addresses"&&action==="create")return ["addresses"];

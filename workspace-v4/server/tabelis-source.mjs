@@ -18,7 +18,7 @@ export function tabelisLimit(kind,observed,maximum){
 export function tabelisSnapshotFits(raw,source){
  // Use the exact persisted shape and worst-case realistic metadata, not row count or JS string length.
  if(typeof raw!=="string"||byteLength(raw)>TABELIS_RECEIPT_MAX_BYTES)return false;
- const detail=JSON.stringify({version:1,reportVersion:4,month:"9999-12",digest:"0".repeat(64),source:source??JSON.parse(raw),confirmedAt:"9999-12-31T23:59:59.999Z",asOf:"9999-12-31",previousId:"0".repeat(128)});
+ const detail=JSON.stringify({version:1,reportVersion:5,month:"9999-12",digest:"0".repeat(64),source:source??JSON.parse(raw),confirmedAt:"9999-12-31T23:59:59.999Z",asOf:"9999-12-31",previousId:"0".repeat(128)});
  return byteLength(detail)<=TABELIS_RECEIPT_MAX_BYTES;
 }
 // Attendance uses only the fields needed for automatic D/PD, outstanding work and transfer history.
@@ -75,7 +75,7 @@ export function parseTabelisSource(raw){
 export function closeAllowed(source,month,today){if(month>=today.slice(0,7))return false;return ["laiptine","teritorija"].every(service=>{const r=makeTabelis(source,month,today,service);return r.stats.unknown===0&&!r.warnings.some(w=>w.includes("darbuotojo ID")||w.includes("atlikimo datos")||w.includes("neišlikęs"))&&!r.entries.some(e=>e.status==="pending");});}
 // Store a single immutable business receipt in the existing activity table. Exact source equality is checked inside the write transaction.
 export function closeTabelisStatement(q,{id,org,actor,month,source,digest,now,previousId=null}){
- const detail=JSON.stringify({version:1,reportVersion:4,month,digest,source:JSON.parse(source),confirmedAt:now,asOf:workDay(now),previousId});
+ const detail=JSON.stringify({version:1,reportVersion:5,month,digest,source:JSON.parse(source),confirmedAt:now,asOf:workDay(now),previousId});
  if(byteLength(source)>TABELIS_RECEIPT_MAX_BYTES||byteLength(detail)>TABELIS_RECEIPT_MAX_BYTES)throw Object.assign(Error("TABELIS_SNAPSHOT_LIMIT"),{limit:{kind:"receiptBytes",observed:Math.max(byteLength(source),byteLength(detail)),maximum:TABELIS_RECEIPT_MAX_BYTES}});
  const current="(SELECT id FROM sa_activity_log WHERE organization_id=? AND subject_type='tabelis' AND subject_id=? AND action='tabelis.confirm' ORDER BY created_at DESC,id DESC LIMIT 1)";
  return {sql:"INSERT INTO sa_activity_log(id,organization_id,actor_id,action,subject_type,subject_id,details_json,created_at) SELECT ?,?,?,'tabelis.confirm','tabelis',?,?,? WHERE EXISTS(SELECT 1 FROM ("+q.sql+") fresh WHERE fresh.source=?) AND "+current+" IS ? RETURNING id",args:[id,org,actor,month,detail,now,...q.args,source,org,month,previousId]};
@@ -88,7 +88,7 @@ export function quantityVerification(source,c,month,today,now,actor){
  const j=source.jobs.find(x=>x.id===c.id);
  if(!j||j.updatedAt!==c.expectedUpdatedAt||!["laiptine","abu"].includes(j.type)||!["plan","completion"].includes(c.target)||!Number.isSafeInteger(c.quantity)||c.quantity<1||c.quantity>10000||c.confirmed!==true||typeof c.reason!=="string"||c.reason.trim().length<5||c.reason.length>500)throw Error("TABELIS_VERIFY_CONFLICT");
  const day=c.target==="plan"?j.date:j.status==="atlikta"&&j.completedAt?workDay(j.completedAt):null;
- if(!day||!day.startsWith(month+"-")||day>today)throw Error("TABELIS_VERIFY_CONFLICT");
+ if(!day||day>today||!day.startsWith(month+"-")&&!(c.target==="completion"&&day<j.date&&j.date.startsWith(month+"-")))throw Error("TABELIS_VERIFY_CONFLICT");
  const key=c.target==="plan"?"tabelisPlan":"tabelisCompletion",old=j[key];
  if(Number.isSafeInteger(old?.stairs)&&old.stairs>0)throw Error("TABELIS_VERIFY_CONFLICT");
  const history=j.history??[],transfer=history.find(h=>h.workAction==="transfer"),firstMiss=history.find(h=>h.workAction==="missed"&&h.workDay===j.date),completed=history.filter(h=>h.workAction==="completed").at(-1);
